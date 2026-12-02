@@ -3,14 +3,15 @@
 
 use std::borrow::Cow;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 mod sound;
 
 use chrono::{Datelike, Local};
 use gpui::{
     App, Application, Bounds, Context, Div, Entity, Focusable, FontWeight, KeyBinding, Render,
-    Window, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions, div, point,
-    prelude::*, px, rgb, size,
+    Timer, Window, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions, div,
+    point, prelude::*, px, rgb, size,
 };
 use piggy_core::dex_catalog::{DexEntry, FISH, FORMS, SKINS};
 use piggy_core::growth::level_progress;
@@ -50,6 +51,8 @@ const SETTINGS_HEIGHT: f32 = 360.0;
 const STUDY_HEIGHT: f32 = 470.0;
 /// Work page height with a scrolling job list.
 const WORK_HEIGHT: f32 = 500.0;
+/// Pomodoro page height (hero, options, stats).
+const POMODORO_HEIGHT: f32 = 360.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -161,6 +164,26 @@ enum PendingChange {
 struct PendingSave {
     candidate: NativeSave,
     change: PendingChange,
+}
+
+struct PomodoroState {
+    active: bool,
+    minutes: u32,
+    ends_at: Option<Instant>,
+    done_today: u32,
+    generation: u64,
+}
+
+impl Default for PomodoroState {
+    fn default() -> Self {
+        Self {
+            active: false,
+            minutes: 25,
+            ends_at: None,
+            done_today: 0,
+            generation: 0,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -675,6 +698,7 @@ struct PiggyPanel {
     dex_section: Option<DexSection>,
     dex_detail: Option<DexDetail>,
     work_trait: Option<&'static str>,
+    pomodoro: PomodoroState,
 }
 
 impl PiggyPanel {
@@ -711,6 +735,7 @@ impl PiggyPanel {
             dex_section: None,
             dex_detail: None,
             work_trait: None,
+            pomodoro: PomodoroState::default(),
         }
     }
 
@@ -744,6 +769,14 @@ impl PiggyPanel {
             Route::App(AppKey::Card) => {
                 CARD_HEIGHT
                     + if self.card_edit.is_some() { 12. } else { 0. }
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
+            Route::App(AppKey::Pomodoro) => {
+                POMODORO_HEIGHT
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -1602,6 +1635,168 @@ impl PiggyPanel {
                 .map(|map| map.len())
                 .unwrap_or(0),
         }
+    }
+
+    fn start_pomodoro(&mut self, minutes: u32, cx: &mut Context<Self>) {
+        self.pomodoro.generation = self.pomodoro.generation.wrapping_add(1);
+        let generation = self.pomodoro.generation;
+        self.pomodoro.active = true;
+        self.pomodoro.minutes = minutes;
+        self.pomodoro.ends_at = Some(Instant::now() + Duration::from_secs(u64::from(minutes) * 60));
+        self.notice = None;
+        cx.spawn(async move |this, cx| {
+            loop {
+                Timer::after(Duration::from_secs(1)).await;
+                let keep_going = this
+                    .update(cx, |state, cx| {
+                        if !state.pomodoro.active || state.pomodoro.generation != generation {
+                            return false;
+                        }
+                        let done = state
+                            .pomodoro
+                            .ends_at
+                            .map(|end| Instant::now() >= end)
+                            .unwrap_or(false);
+                        if done {
+                            state.pomodoro.active = false;
+                            state.pomodoro.ends_at = None;
+                            state.pomodoro.done_today += 1;
+                            cx.notify();
+                            false
+                        } else {
+                            cx.notify();
+                            true
+                        }
+                    })
+                    .unwrap_or(false);
+                if !keep_going {
+                    break;
+                }
+            }
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn cancel_pomodoro(&mut self, cx: &mut Context<Self>) {
+        self.pomodoro.active = false;
+        self.pomodoro.ends_at = None;
+        self.pomodoro.generation = self.pomodoro.generation.wrapping_add(1);
+        cx.notify();
+    }
+
+    fn render_pomodoro(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let on_back = cx.listener(|this, _, window, cx| {
+            this.notice = None;
+            this.route = Route::Home;
+            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            cx.notify();
+        });
+        let active = self.pomodoro.active;
+        let seconds_left = self
+            .pomodoro
+            .ends_at
+            .map(|end| {
+                let millis = end.saturating_duration_since(Instant::now()).as_millis();
+                millis.div_ceil(1000) as u64
+            })
+            .unwrap_or(0);
+
+        let mut hero = div().flex().flex_col().items_center().gap(px(6.));
+        let mut content = panel_content();
+
+        if active {
+            hero = hero
+                .child(div().text_size(px(44.)).line_height(px(48.)).child("🍅"))
+                .child(
+                    div()
+                        .text_size(px(34.))
+                        .line_height(px(38.))
+                        .font_weight(FontWeight(800.))
+                        .text_color(rgb(theme::TEXT))
+                        .child(clock_text(seconds_left)),
+                )
+                .child(
+                    div()
+                        .text_size(px(10.5))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::TEXT_2))
+                        .child(format!("{} 分钟 · 到点提醒", self.pomodoro.minutes)),
+                )
+                .child(
+                    button("pomodoro-cancel", "⏹", "放弃这一个")
+                        .on_click(cx.listener(|this, _, _, cx| this.cancel_pomodoro(cx))),
+                );
+            content = content.child(app_header("🍅", "番茄钟", Some("专注中".into()), on_back));
+        } else {
+            hero = hero
+                .child(div().text_size(px(38.)).line_height(px(42.)).child("🍅"))
+                .child(
+                    div()
+                        .text_size(px(15.))
+                        .font_weight(FontWeight(800.))
+                        .text_color(rgb(theme::TEXT))
+                        .child("专注多久？"),
+                )
+                .child(
+                    div()
+                        .text_size(px(10.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::TEXT_2))
+                        .child("挑个时长，我陪你"),
+                );
+            let mut options = div().grid().grid_cols(2).gap(px(8.)).w_full().mt(px(8.));
+            for minutes in [15u32, 25, 45, 60] {
+                options = options.child(
+                    pomodoro_option(minutes, minutes == 25)
+                        .id(gpui::SharedString::from(format!("pomo-{minutes}")))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.start_pomodoro(minutes, cx);
+                        })),
+                );
+            }
+            hero = hero.child(options);
+            content = content.child(app_header("🍅", "番茄钟", None, on_back));
+        }
+
+        content
+            .child(hero)
+            .child(
+                div()
+                    .flex()
+                    .justify_between()
+                    .items_center()
+                    .mt(px(10.))
+                    .px(px(10.))
+                    .py(px(8.))
+                    .rounded(px(12.))
+                    .border_2()
+                    .border_color(rgb(theme::BORDER_LIGHT))
+                    .bg(rgb(theme::BG_CONTENT))
+                    .child(
+                        div()
+                            .text_size(px(10.5))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::TEXT_2))
+                            .child(format!("今天完成 {} 个", self.pomodoro.done_today)),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(10.5))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(theme::TEXT))
+                            .child("+8 🪙 · +6 💗"),
+                    ),
+            )
+            .child(
+                div()
+                    .mt(px(8.))
+                    .text_center()
+                    .text_size(px(9.5))
+                    .line_height(px(14.))
+                    .text_color(rgb(theme::TEXT_2))
+                    .child("骨架：本地倒计时可跑；到点暂不结算金币/心情。"),
+            )
     }
 
     fn render_work(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -2869,6 +3064,49 @@ fn update_card_field(save: &mut NativeSave, field: CardField, text: &str) {
     }
 }
 
+fn clock_text(seconds: u64) -> String {
+    format!("{:02}:{:02}", seconds / 60, seconds % 60)
+}
+
+fn pomodoro_option(minutes: u32, featured: bool) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .py(px(8.))
+        .rounded(px(12.))
+        .border_2()
+        .border_color(if featured {
+            rgb(theme::PRIMARY_ACTIVE)
+        } else {
+            rgb(theme::BORDER_LIGHT)
+        })
+        .bg(if featured {
+            rgb(theme::PRIMARY)
+        } else {
+            rgb(theme::BG_INPUT)
+        })
+        .text_color(if featured {
+            gpui::white()
+        } else {
+            gpui::Hsla::from(rgb(theme::TEXT))
+        })
+        .cursor_pointer()
+        .child(
+            div()
+                .text_size(px(17.))
+                .font_weight(FontWeight(800.))
+                .child(minutes.to_string()),
+        )
+        .child(
+            div()
+                .text_size(px(9.5))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child("分钟"),
+        )
+}
+
 fn rarity_label(rarity: &str) -> &'static str {
     match rarity {
         "common" => "普通",
@@ -3193,6 +3431,7 @@ impl Render for PiggyPanel {
             Route::App(AppKey::Dex) => self.render_dex(cx).into_any_element(),
             Route::App(AppKey::Study) => self.render_study(cx).into_any_element(),
             Route::App(AppKey::Work) => self.render_work(cx).into_any_element(),
+            Route::App(AppKey::Pomodoro) => self.render_pomodoro(cx).into_any_element(),
             Route::App(AppKey::Settings) => self.render_settings(cx).into_any_element(),
             Route::App(app) => self.render_app(app, cx).into_any_element(),
         };
@@ -3398,6 +3637,13 @@ mod tests {
         let message = panel.buy_item("bread", 1);
         assert_eq!(panel.view.coins, 3);
         assert!(message.contains("金币不够"));
+    }
+
+    #[test]
+    fn pomodoro_clock_formats_minutes_and_seconds() {
+        assert_eq!(clock_text(0), "00:00");
+        assert_eq!(clock_text(65), "01:05");
+        assert_eq!(clock_text(25 * 60), "25:00");
     }
 
     #[test]
