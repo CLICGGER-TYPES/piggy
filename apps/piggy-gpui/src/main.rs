@@ -2658,7 +2658,7 @@ impl PiggyPanel {
                     .text_size(px(9.5))
                     .line_height(px(14.))
                     .text_color(rgb(theme::TEXT_2))
-                    .child("骨架：本地倒计时可跑；到点暂不结算金币/心情。"),
+                    .child("到点会结算金币/心情；休息计时与系统通知待接。"),
             )
     }
 
