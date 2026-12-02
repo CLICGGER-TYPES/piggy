@@ -183,13 +183,14 @@ impl PanelView {
                 .unwrap_or(0) as i32
         };
         let clamp_u8 = |value: i64| value.clamp(0, 255) as u8;
-        let daily = owner.get("daily");
-        let daily_number = |key: &str| {
-            daily
-                .and_then(|daily| daily.get(key))
-                .and_then(Value::as_i64)
-                .unwrap_or(0)
-        };
+        // Old `daily.signIn.index` is zero-based; the panel shows 1..=7.
+        let sign_in_index = owner
+            .get("daily")
+            .and_then(|daily| daily.get("signIn"))
+            .and_then(|sign_in| sign_in.get("index"))
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+            .max(0);
 
         Self {
             name: pig
@@ -209,8 +210,8 @@ impl PanelView {
             charm: trait_value("charm"),
             strong: trait_value("strong"),
             weight_g: number(pig, "weightG").clamp(0, i64::from(i32::MAX)) as i32,
-            sign_in_day: clamp_u8(daily_number("signInDay")).max(1),
-            sign_in_cycle: clamp_u8(daily_number("cycle")).max(1),
+            sign_in_day: (sign_in_index % 7 + 1) as u8,
+            sign_in_cycle: 7,
         }
     }
 
@@ -571,7 +572,7 @@ mod tests {
     #[test]
     fn native_save_maps_to_panel_view() {
         let save = piggy_core::save::import_legacy(
-            r#"{"version":15,"name":"团子","coins":1234,"xp":5000,"satiety":50,"happiness":60,"cleanliness":70,"health":4,"traits":{"intel":3,"charm":2,"strong":1},"weightG":2400,"daily":{"signInDay":3,"cycle":7}}"#
+            r#"{"version":15,"name":"团子","coins":1234,"xp":5000,"satiety":50,"happiness":60,"cleanliness":70,"health":4,"traits":{"intel":3,"charm":2,"strong":1},"weightG":2400,"daily":{"signIn":{"index":3}}}"#
                 .as_bytes(),
         )
         .unwrap();
@@ -587,7 +588,7 @@ mod tests {
         assert_eq!(view.charm, 2);
         assert_eq!(view.strong, 1);
         assert_eq!(view.weight_g, 2400);
-        assert_eq!(view.sign_in_day, 3);
+        assert_eq!(view.sign_in_day, 4);
         assert_eq!(view.sign_in_cycle, 7);
     }
 
