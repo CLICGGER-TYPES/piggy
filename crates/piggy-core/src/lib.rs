@@ -1,0 +1,14 @@
+//! Shared domain core for the GPUI native shell and the future DSH WASM shell.
+
+/// Workspace version inherited from the package metadata.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn version_is_exposed() {
+        assert!(!VERSION.is_empty());
+    }
+}

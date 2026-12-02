@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = [
+  "apps/piggy-gpui",
+  "crates/piggy-core",
+  "crates/piggy-ext-sdk",
+  "services/piggy-room",
+]
+
+[workspace.package]
+version = "0.1.0-alpha.0"
+edition = "2024"
+license = "MIT"
+rust-version = "1.97"

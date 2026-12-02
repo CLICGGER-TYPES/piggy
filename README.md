@@ -18,9 +18,16 @@ GPUI + Bevy 的原生猪客户端（alpha 规划中）。
 - [模块清单与依赖图](docs/ANNEX-A-MODULES.md)
 - [性能基准](docs/ANNEX-B-PERF-BASELINE.md)
 
+## 开发
+
+```bash
+cargo run -p piggy-gpui
+cargo test --workspace
+```
+
 ## 状态
 
-alpha 合同 v0.1 已确认；模块清单待冻结。尚未发布。
+alpha 合同 v0.1 已确认；M0.1 工程基座已建立，模块清单待冻结。尚未发布。
 
 ## 许可证
 
