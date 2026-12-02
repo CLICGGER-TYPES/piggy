@@ -13,6 +13,7 @@ mod tests {
     }
 }
 
+pub mod dex_catalog;
 pub mod growth;
 pub mod items;
 pub mod profile;

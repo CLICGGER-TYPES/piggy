@@ -12,6 +12,7 @@ use gpui::{
     Window, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions, div, point,
     prelude::*, px, rgb, size,
 };
+use piggy_core::dex_catalog::{DexEntry, FISH, FORMS, SKINS};
 use piggy_core::growth::level_progress;
 use piggy_core::items::{ITEMS, ItemKind, item_by_key};
 use piggy_core::profile::{
@@ -228,6 +229,79 @@ struct ShopPick {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DexSection {
+    Forms,
+    Skins,
+    Fish,
+    Items,
+    Souvenirs,
+}
+
+impl DexSection {
+    const ALL: [Self; 5] = [
+        Self::Forms,
+        Self::Skins,
+        Self::Fish,
+        Self::Items,
+        Self::Souvenirs,
+    ];
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::Forms => "forms",
+            Self::Skins => "skins",
+            Self::Fish => "fish",
+            Self::Items => "items",
+            Self::Souvenirs => "souvenirs",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Forms => "形态",
+            Self::Skins => "皮肤",
+            Self::Fish => "鱼类",
+            Self::Items => "道具",
+            Self::Souvenirs => "纪念品",
+        }
+    }
+
+    fn emoji(self) -> &'static str {
+        match self {
+            Self::Forms => "🐷",
+            Self::Skins => "🎨",
+            Self::Fish => "🐟",
+            Self::Items => "🎒",
+            Self::Souvenirs => "🧳",
+        }
+    }
+
+    fn color(self) -> TileColor {
+        match self {
+            Self::Forms => TileColor::Pink,
+            Self::Skins => TileColor::Purple,
+            Self::Fish => TileColor::Blue,
+            Self::Items => TileColor::Orange,
+            Self::Souvenirs => TileColor::Teal,
+        }
+    }
+
+    fn total(self, dex: &Value) -> usize {
+        match self {
+            Self::Forms => FORMS.len(),
+            Self::Skins => SKINS.len(),
+            Self::Fish => FISH.len(),
+            Self::Items => ITEMS.len(),
+            Self::Souvenirs => dex
+                .get("souvenirs")
+                .and_then(Value::as_object)
+                .map(|map| map.len())
+                .unwrap_or(0),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Route {
     Home,
     App(AppKey),
@@ -368,6 +442,7 @@ struct PanelView {
     inventory: Vec<(String, i64)>,
     time_scale: u8,
     offline_feed: bool,
+    dex: Value,
 }
 
 impl PanelView {
@@ -463,6 +538,10 @@ impl PanelView {
             .get("isOfflineFeedEnabled")
             .and_then(Value::as_bool)
             .unwrap_or(true);
+        let dex = owner
+            .get("dex")
+            .cloned()
+            .unwrap_or_else(|| Value::Object(Default::default()));
         let graduations = pig
             .get("lessons")
             .and_then(Value::as_object)
@@ -514,6 +593,7 @@ impl PanelView {
             inventory,
             time_scale,
             offline_feed,
+            dex,
         }
     }
 
@@ -554,6 +634,7 @@ impl PanelView {
             ],
             time_scale: 1,
             offline_feed: true,
+            dex: Value::Object(Default::default()),
         }
     }
 }
@@ -572,6 +653,7 @@ struct PiggyPanel {
     retry_save: Option<PendingSave>,
     shop_shelf: Option<ShopShelf>,
     shop_pick: Option<ShopPick>,
+    dex_section: Option<DexSection>,
 }
 
 impl PiggyPanel {
@@ -605,6 +687,7 @@ impl PiggyPanel {
             retry_save: None,
             shop_shelf: None,
             shop_pick: None,
+            dex_section: None,
         }
     }
 
@@ -643,6 +726,25 @@ impl PiggyPanel {
                     } else {
                         0.
                     }
+            }
+            Route::App(AppKey::Dex) => {
+                let base = if let Some(section) = self.dex_section {
+                    let count = self.dex_entries_len(section);
+                    let rows = count.div_ceil(3);
+                    if rows == 0 {
+                        APP_HEIGHT
+                    } else {
+                        (BAG_BASE_HEIGHT + (rows.saturating_sub(1) as f32) * BAG_ROW_HEIGHT)
+                            .min(520.)
+                    }
+                } else {
+                    300.
+                };
+                base + if self.notice.is_some() {
+                    self.notice_height()
+                } else {
+                    0.
+                }
             }
             Route::App(AppKey::Shop) => {
                 self.shop_height()
@@ -1412,6 +1514,194 @@ impl PiggyPanel {
             })
     }
 
+    fn dex_acquired(&self, section: DexSection, key: &str) -> Option<i64> {
+        let entries = self.view.dex.get(section.key())?.as_object()?;
+        let entry = entries.get(key)?;
+        let count = entry
+            .get("count")
+            .and_then(Value::as_i64)
+            .unwrap_or(1)
+            .max(1);
+        Some(count)
+    }
+
+    fn dex_got(&self, section: DexSection) -> usize {
+        match section {
+            DexSection::Forms => FORMS
+                .iter()
+                .filter(|entry| self.dex_acquired(section, entry.key).is_some())
+                .count(),
+            DexSection::Skins => SKINS
+                .iter()
+                .filter(|entry| self.dex_acquired(section, entry.key).is_some())
+                .count(),
+            DexSection::Fish => FISH
+                .iter()
+                .filter(|entry| self.dex_acquired(section, entry.key).is_some())
+                .count(),
+            DexSection::Items => ITEMS
+                .iter()
+                .filter(|entry| self.dex_acquired(section, entry.key).is_some())
+                .count(),
+            DexSection::Souvenirs => self.dex_entries_len(section),
+        }
+    }
+
+    fn dex_entries_len(&self, section: DexSection) -> usize {
+        match section {
+            DexSection::Forms => FORMS.len(),
+            DexSection::Skins => SKINS.len(),
+            DexSection::Fish => FISH.len(),
+            DexSection::Items => ITEMS.len(),
+            DexSection::Souvenirs => self
+                .view
+                .dex
+                .get("souvenirs")
+                .and_then(Value::as_object)
+                .map(|map| map.len())
+                .unwrap_or(0),
+        }
+    }
+
+    fn render_dex(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let section = self.dex_section;
+        let on_back = cx.listener(|this, _, window, cx| {
+            this.notice = None;
+            if this.dex_section.is_some() {
+                this.dex_section = None;
+            } else {
+                this.route = Route::Home;
+            }
+            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            cx.notify();
+        });
+
+        let mut content = panel_content();
+        if let Some(message) = self.notice.clone() {
+            content = content.child(self.notice_block(message, cx));
+        }
+
+        let Some(section) = section else {
+            let mut grid = div()
+                .grid()
+                .grid_cols(3)
+                .gap_x(px(8.))
+                .gap_y(px(10.))
+                .pt(px(4.));
+            for candidate in DexSection::ALL {
+                let got = self.dex_got(candidate);
+                let total = candidate.total(&self.view.dex);
+                grid = grid.child(
+                    dex_section_tile(candidate, got, total)
+                        .id(gpui::SharedString::from(format!(
+                            "dex-section-{}",
+                            candidate.key()
+                        )))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.dex_section = Some(candidate);
+                            this.notice = None;
+                            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                            cx.notify();
+                        })),
+                );
+            }
+            return content
+                .child(app_header("📖", "图鉴", None, on_back))
+                .child(grid);
+        };
+
+        let got = self.dex_got(section);
+        let total = self.dex_entries_len(section);
+        let mut grid = div().grid().grid_cols(3).gap(px(8.)).pt(px(4.));
+        let mut empty = false;
+
+        match section {
+            DexSection::Forms => {
+                for entry in FORMS {
+                    grid = grid.child(dex_entry_tile(
+                        entry,
+                        self.dex_acquired(section, entry.key),
+                        section,
+                    ));
+                }
+            }
+            DexSection::Skins => {
+                for entry in SKINS {
+                    grid = grid.child(dex_entry_tile(
+                        entry,
+                        self.dex_acquired(section, entry.key),
+                        section,
+                    ));
+                }
+            }
+            DexSection::Fish => {
+                for entry in FISH {
+                    grid = grid.child(dex_entry_tile(
+                        entry,
+                        self.dex_acquired(section, entry.key),
+                        section,
+                    ));
+                }
+            }
+            DexSection::Items => {
+                for item in ITEMS {
+                    let entry = DexEntry {
+                        key: item.key,
+                        label: item.label,
+                        emoji: item.emoji,
+                        rarity: "",
+                    };
+                    grid = grid.child(dex_entry_tile(
+                        &entry,
+                        self.dex_acquired(section, item.key),
+                        section,
+                    ));
+                }
+            }
+            DexSection::Souvenirs => {
+                let entries = self
+                    .view
+                    .dex
+                    .get("souvenirs")
+                    .and_then(Value::as_object)
+                    .cloned()
+                    .unwrap_or_default();
+                empty = entries.is_empty();
+                for (key, record) in entries {
+                    let label = record
+                        .get("label")
+                        .and_then(Value::as_str)
+                        .unwrap_or(&key)
+                        .to_string();
+                    let emoji = record
+                        .get("emoji")
+                        .and_then(Value::as_str)
+                        .unwrap_or("🧳")
+                        .to_string();
+                    let count = record
+                        .get("count")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(1)
+                        .max(1);
+                    grid = grid.child(dex_live_entry_tile(&emoji, &label, count, section));
+                }
+            }
+        }
+
+        content
+            .child(app_header(
+                section.emoji(),
+                section.label(),
+                Some(format!("{got}/{total}").into()),
+                on_back,
+            ))
+            .child(if empty {
+                empty_state("这一页还没有收录内容。").into_any_element()
+            } else {
+                grid.into_any_element()
+            })
+    }
+
     fn render_shop(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let shelf = self.shop_shelf;
         let on_back = cx.listener(|this, _, window, cx| {
@@ -2018,6 +2308,184 @@ fn update_card_field(save: &mut NativeSave, field: CardField, text: &str) {
     }
 }
 
+fn dex_section_tile(section: DexSection, got: usize, total: usize) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(3.))
+        .min_w_0()
+        .cursor_pointer()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(56.))
+                .rounded(px(15.))
+                .bg(rgb(section.color().hex()))
+                .shadow(vec![theme::tile_shadow(3.)])
+                .child(
+                    div()
+                        .text_size(px(26.))
+                        .line_height(px(28.))
+                        .child(section.emoji()),
+                ),
+        )
+        .child(
+            div()
+                .w_full()
+                .truncate()
+                .text_center()
+                .text_size(px(10.5))
+                .font_weight(FontWeight::BOLD)
+                .text_color(rgb(theme::TEXT))
+                .child(section.label()),
+        )
+        .child(
+            div()
+                .text_size(px(9.5))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(theme::TEXT_2))
+                .child(if total == 0 {
+                    "等待收录".to_string()
+                } else {
+                    format!("{got}/{total}")
+                }),
+        )
+}
+
+fn dex_entry_tile(entry: &DexEntry, acquired: Option<i64>, section: DexSection) -> Div {
+    let unlocked = acquired.is_some();
+    let mut square = div()
+        .relative()
+        .flex()
+        .items_center()
+        .justify_center()
+        .size(px(56.))
+        .rounded(px(15.))
+        .bg(rgb(section.color().hex()))
+        .shadow(vec![theme::tile_shadow(3.)]);
+    if !unlocked {
+        square = square.opacity(0.35);
+    }
+    square = square.child(
+        div()
+            .text_size(px(26.))
+            .line_height(px(28.))
+            .child(entry.emoji),
+    );
+    if let Some(count) = acquired
+        && count > 1
+    {
+        square = square.child(
+            div()
+                .absolute()
+                .top(px(-5.))
+                .right(px(-6.))
+                .px(px(5.))
+                .py(px(2.))
+                .rounded(px(8.))
+                .bg(rgb(theme::PRIMARY))
+                .text_size(px(9.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(gpui::white())
+                .child(format!("×{count}")),
+        );
+    }
+    if !unlocked {
+        square = square.child(
+            div()
+                .absolute()
+                .top(px(-5.))
+                .left(px(-4.))
+                .px(px(4.))
+                .py(px(2.))
+                .rounded(px(8.))
+                .bg(rgb(theme::BG_CONTENT))
+                .text_size(px(9.))
+                .child("🔒"),
+        );
+    }
+    let label = if unlocked {
+        entry.label.to_string()
+    } else {
+        format!("未知{}", section.label())
+    };
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(4.))
+        .min_w_0()
+        .child(square)
+        .child(
+            div()
+                .w_full()
+                .truncate()
+                .text_center()
+                .text_size(px(10.5))
+                .font_weight(FontWeight::BOLD)
+                .text_color(if unlocked {
+                    rgb(theme::TEXT)
+                } else {
+                    rgb(theme::TEXT_2)
+                })
+                .child(label),
+        )
+}
+
+fn dex_live_entry_tile(emoji: &str, label: &str, count: i64, section: DexSection) -> Div {
+    let mut square = div()
+        .relative()
+        .flex()
+        .items_center()
+        .justify_center()
+        .size(px(56.))
+        .rounded(px(15.))
+        .bg(rgb(section.color().hex()))
+        .shadow(vec![theme::tile_shadow(3.)])
+        .child(
+            div()
+                .text_size(px(26.))
+                .line_height(px(28.))
+                .child(emoji.to_string()),
+        );
+    if count > 1 {
+        square = square.child(
+            div()
+                .absolute()
+                .top(px(-5.))
+                .right(px(-6.))
+                .px(px(5.))
+                .py(px(2.))
+                .rounded(px(8.))
+                .bg(rgb(theme::PRIMARY))
+                .text_size(px(9.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(gpui::white())
+                .child(format!("×{count}")),
+        );
+    }
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(4.))
+        .min_w_0()
+        .child(square)
+        .child(
+            div()
+                .w_full()
+                .truncate()
+                .text_center()
+                .text_size(px(10.5))
+                .font_weight(FontWeight::BOLD)
+                .text_color(rgb(theme::TEXT))
+                .child(label.to_string()),
+        )
+}
+
 fn shop_item_tile(item: &'static piggy_core::items::Item, owned: i64, color: TileColor) -> Div {
     let mut badge = div()
         .absolute()
@@ -2151,6 +2619,7 @@ impl Render for PiggyPanel {
             Route::App(AppKey::Card) => self.render_card(cx).into_any_element(),
             Route::App(AppKey::Bag) => self.render_bag(cx).into_any_element(),
             Route::App(AppKey::Shop) => self.render_shop(cx).into_any_element(),
+            Route::App(AppKey::Dex) => self.render_dex(cx).into_any_element(),
             Route::App(AppKey::Settings) => self.render_settings(cx).into_any_element(),
             Route::App(app) => self.render_app(app, cx).into_any_element(),
         };
@@ -2310,6 +2779,27 @@ mod tests {
         assert!(view.inventory.contains(&("apple".to_string(), 3)));
         assert!(view.inventory.contains(&("soap".to_string(), 1)));
         assert!(view.inventory.contains(&("unknown".to_string(), 2)));
+    }
+
+    #[test]
+    fn dex_sections_count_unlocked_entries() {
+        let mut panel = PiggyPanel::new();
+        panel.view.dex = serde_json::json!({
+            "forms": {"king": {"count": 1}},
+            "skins": {},
+            "fish": {"fish_crucian": {"count": 3}},
+            "items": {"apple": {"count": 4}},
+            "souvenirs": {"shell": {"count": 1}}
+        });
+        assert_eq!(panel.dex_got(DexSection::Forms), 1);
+        assert_eq!(panel.dex_got(DexSection::Skins), 0);
+        assert_eq!(panel.dex_got(DexSection::Fish), 1);
+        assert_eq!(panel.dex_got(DexSection::Items), 1);
+        assert_eq!(panel.dex_got(DexSection::Souvenirs), 1);
+        assert_eq!(panel.dex_entries_len(DexSection::Forms), 2);
+        assert_eq!(panel.dex_entries_len(DexSection::Skins), 13);
+        assert_eq!(panel.dex_entries_len(DexSection::Fish), 100);
+        assert_eq!(panel.dex_entries_len(DexSection::Items), 90);
     }
 
     #[test]
