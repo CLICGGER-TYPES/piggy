@@ -209,3 +209,51 @@ debug 构建约 11–12ms，不能作为性能结论。
 - 嵌套 niri 报告输出 60Hz，但客户端帧间隔 p50=4.36ms，说明该嵌套后端没有按 60Hz 节流，不能当 60Hz 数据。
 - 没有临时修改主人 GNOME 显示器模式（144/240）的权限，所以 60Hz 真机数据未拿到。
 - 需要主人同意临时切 HDMI 到 60Hz，或提供另一台 60Hz 环境。
+
+## G0 结论草稿（未定稿，等主人两条决策）
+
+> 状态：**未通过**。60Hz 帧间隔和 GNOME 像素置顶未拿到，不能按“通过”处理。
+
+### 已验证
+
+- niri 26.04 嵌套：GPUI 292×520 + Bevy 512×512 可浮动、并排定位、设尺寸、切换焦点。
+- niri 像素证据：`docs/notes/g0-niri-two-window.png`（截图里有 niri 自己的 Hotkeys 浮层；两个应用窗口和猪都真实渲染）。
+- GNOME XWayland：`ConfigureWindow` 可定位；`_NET_WM_STATE_ABOVE` 后 `_NET_CLIENT_LIST_STACKING` 中 piggy 从 bg 下面移到最上面。
+- release 帧间隔：
+  - HDMI 144Hz：p50 6.95ms / p95 8.03ms / p99 11.73ms
+  - eDP 240Hz：p50 4.32ms / p95 5.45ms / p99 8.46ms
+  - native Wayland 144Hz：p50 7.11ms / p95 10.72ms / p99 16.60ms
+
+### 未验证
+
+- GNOME 像素置顶（portal/截图权限，等主人定；EWMH 堆叠不等于肉眼确认）。
+- 60Hz 真实帧间隔（嵌套 niri 不按 60Hz 节流；未改主人显示器模式）。
+- 两窗之间自然点击/焦点行为（并排方案不需要输入转发，但点击面板/猪时焦点怎么走还没实测）。
+- 长时间运行的内存/CPU/掉帧。
+- 多显示器、DPI、最大化窗口覆盖等真实桌面场景。
+
+### 平台差异
+
+| 能力 | niri | GNOME |
+|---|---|---|
+| 绝对定位 | IPC `move-floating-window` 可用 | 仅 XWayland `ConfigureWindow` 可用 |
+| 设尺寸 | IPC `set-window-width/height` 可用 | 窗口自身尺寸；X11 可调 |
+| 置顶 | 未做像素验证 | EWMH above 接受，堆叠顺序变化；像素未验 |
+| 输入转发 | 并排方案不需要 | 并排方案不需要 |
+| 原生 Wayland 定位 | 不行，需要 niri IPC | 不行，需要 XWayland |
+
+### 并排方案剩余风险
+
+1. **GNOME 置顶兜底**：最大化/全屏窗口可能盖住猪；需要明确是接受“面板在普通窗口之上”，还是改用 X11 override/其他策略。
+2. **60Hz 用户**：144/240 已达标，但 60Hz 未测；低刷下可能更容易看到掉帧或输入延迟。
+3. **焦点**：GPUI 面板和 Bevy 场景是两个窗口；点击不同窗口会切焦点，键盘快捷键归属需要规则。
+4. **平铺合成器**：niri 需要 adapter；其他 tiling compositor（sway/hyprland）不一定有同样 IPC，首版只承诺 niri + GNOME XWayland。
+5. **缩放/多屏**：XWayland 下窗口物理像素和逻辑像素有偏移（实测 y 偏移来自装饰），需要统一坐标换算。
+6. **构建/包体**：Bevy release 编译时间和包体会显著高于纯 GPUI，需要后续优化。
+
+### 等主人的两条决策
+
+1. GNOME 像素置顶怎么验：允许弹一次 portal 授权，还是主人肉眼确认，还是先接受 EWMH 证据。
+2. 60Hz 怎么验：允许临时把 HDMI 切到 60Hz 测完恢复，还是用另一台 60Hz 机器。
+
+这两条不解决，G0 不签字，不进入全量面板迁移。
