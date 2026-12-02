@@ -1750,8 +1750,8 @@ impl PiggyPanel {
                             .text_color(rgb(theme::TEXT_BODY))
                             .child(description_text),
                     )
-                    .child(
-                        div()
+                    .child({
+                        let mut facts = div()
                             .w_full()
                             .mt(px(6.))
                             .pt(px(8.))
@@ -1760,12 +1760,12 @@ impl PiggyPanel {
                             .border_dashed()
                             .child(key_value_row("分类", section.label()))
                             .child(key_value_row("获得次数", format!("{count} 次")))
-                            .child(key_value_row("来源", source)),
-                    );
-
-            if !rarity.is_empty() {
-                info = info.child(key_value_row("稀有度", rarity_label(&rarity)));
-            }
+                            .child(key_value_row("来源", source));
+                        if !rarity.is_empty() {
+                            facts = facts.child(key_value_row("稀有度", rarity_label(&rarity)));
+                        }
+                        facts
+                    });
 
             let card = div()
                 .relative()
