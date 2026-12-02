@@ -32,3 +32,31 @@
 - 同窗口直接混排暂不成立；先把双窗口合成作为最短路径验证。
 - 如果双窗口的层级/定位在 niri/Wayland 下不稳定，CPU 回读可作为保底，但要先测 1080p 60fps。
 - GPU 共享纹理是长期最优，但不作为第一版默认方案。
+
+## niri 26.04 IPC 探针（2026-12-02）
+
+在 GNOME Wayland 里用 `niri -c /tmp/niri-min.kdl` 启一个嵌套 niri（`wayland-1`），跑 GPUI hello，设置 `app_id = "piggy"`：
+
+```bash
+niri msg -j windows
+# is_floating=false, window_size=[616,768], tile_pos_in_workspace_view=null
+niri msg action move-window-to-floating
+niri msg action move-floating-window -x 100 -y 50
+# is_floating=true, tile_pos_in_workspace_view=[100,50]
+niri msg action set-window-width 292
+niri msg action set-window-height 520
+```
+
+结论：
+
+- niri IPC 能读 `is_floating`、`tile_pos_in_workspace_view`、`is_focused`，也能把窗口切浮动、设绝对位置和尺寸。
+- GPUI 必须设置 `app_id`，否则 niri 里是 null，无法做 window-rule/定向操作。
+- 因此 **路径 A 在 niri 下可行**，但需要一个 niri IPC adapter（不是纯 Wayland 通用能力）。
+
+GNOME Wayland 没有 niri IPC，普通 toplevel 不能自己绝对定位；旧 Electron 客户端用 XWayland 解决置顶/定位。GPUI 已验证能在 `WAYLAND_DISPLAY` 为空时通过 X11/XWayland 启动；GNOME 下优先走 XWayland，具体定位/置顶还要用 X11 探针补测。
+
+## 当前选路
+
+- niri：路径 A（双窗口 + niri IPC adapter）。
+- GNOME：路径 A 的 XWayland 变体，或退到路径 B（Bevy 离屏回读进 GPUI 单窗口）。
+- 纯 Wayland 通用双窗口合成不成立。

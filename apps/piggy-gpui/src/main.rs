@@ -1,8 +1,8 @@
 //! GPUI shell spike for M0.2. The real panel UI lands after G0.
 
 use gpui::{
-    App, Application, Bounds, Context, Render, Window, WindowBounds, WindowOptions, div,
-    prelude::*, px, rgb, size,
+    App, Application, Bounds, Context, Render, TitlebarOptions, Window, WindowBounds,
+    WindowOptions, div, prelude::*, px, rgb, size,
 };
 
 struct PiggyShell;
@@ -29,6 +29,11 @@ fn main() {
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
+                titlebar: Some(TitlebarOptions {
+                    title: Some("piggy".into()),
+                    ..Default::default()
+                }),
+                app_id: Some("piggy".into()),
                 ..Default::default()
             },
             |_, cx| cx.new(|_| PiggyShell),
