@@ -170,6 +170,10 @@ enum PendingChange {
         coins: i64,
         inventory: Vec<(String, i64)>,
     },
+    Extensions {
+        values: Value,
+        removed: Vec<String>,
+    },
 }
 
 struct PendingSave {
@@ -1102,6 +1106,10 @@ impl PiggyPanel {
                 self.view.coins = coins;
                 self.view.inventory = inventory;
             }
+            PendingChange::Extensions { values, removed } => {
+                self.view.extensions = values;
+                self.view.extensions_removed = removed;
+            }
         }
     }
 
@@ -1820,6 +1828,103 @@ impl PiggyPanel {
         cx.notify();
     }
 
+    fn apply_extension_toggle(
+        &mut self,
+        key: &str,
+        on: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let label = EXTENSIONS
+            .iter()
+            .find(|extension| extension.key == key)
+            .map(|extension| extension.label)
+            .unwrap_or(key);
+        let mut values = self.view.extensions.clone();
+        if let Some(object) = values.as_object_mut() {
+            object.insert(key.to_string(), Value::Bool(on));
+        }
+        let removed = self.view.extensions_removed.clone();
+        let change = PendingChange::Extensions { values, removed };
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            set_extension_enabled_in_save(save, key, on);
+        }
+        let has_save = candidate.is_some();
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        self.notice = Some(match result {
+            Ok(_) if has_save => format!("{label}已{}（已保存）", if on { "开" } else { "关" }),
+            Ok(_) => format!(
+                "{label}已{}（未找到可写入的存档）",
+                if on { "开" } else { "关" }
+            ),
+            Err(error) => format!("保存失败，可点重试：{error}"),
+        });
+        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        cx.notify();
+    }
+
+    fn apply_extension_installed(
+        &mut self,
+        key: &str,
+        installed: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let label = EXTENSIONS
+            .iter()
+            .find(|extension| extension.key == key)
+            .map(|extension| extension.label)
+            .unwrap_or(key);
+        let mut removed = self.view.extensions_removed.clone();
+        let mut values = self.view.extensions.clone();
+        if installed {
+            removed.retain(|entry| entry != key);
+            if let Some(object) = values.as_object_mut() {
+                object.insert(key.to_string(), Value::Bool(true));
+            }
+        } else {
+            if !removed.iter().any(|entry| entry == key) {
+                removed.push(key.to_string());
+            }
+            if let Some(object) = values.as_object_mut() {
+                object.remove(key);
+            }
+        }
+        let change = PendingChange::Extensions { values, removed };
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            set_extension_installed_in_save(save, key, installed);
+        }
+        let has_save = candidate.is_some();
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        self.notice = Some(match result {
+            Ok(_) if has_save => format!(
+                "{label}已{}（已保存）",
+                if installed { "安装" } else { "移除" }
+            ),
+            Ok(_) => format!(
+                "{label}已{}（未找到可写入的存档）",
+                if installed { "安装" } else { "移除" }
+            ),
+            Err(error) => format!("保存失败，可点重试：{error}"),
+        });
+        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        cx.notify();
+    }
+
     fn render_extensions(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
@@ -1839,11 +1944,14 @@ impl PiggyPanel {
             .collect();
 
         let mut content = panel_content();
+        if let Some(message) = self.notice.clone() {
+            content = content.child(self.notice_block(message, cx));
+        }
         content = content
             .child(app_header(
                 "🧩",
                 "扩展",
-                Some(format!("{} / {} · 只读", installed.len(), EXTENSIONS.len()).into()),
+                Some(format!("{} / {}", installed.len(), EXTENSIONS.len()).into()),
                 on_back,
             ))
             .child(
@@ -1852,7 +1960,7 @@ impl PiggyPanel {
                     .text_size(px(9.5))
                     .line_height(px(14.))
                     .text_color(rgb(theme::TEXT_2))
-                    .child("只读：安装、更新、开关与删除待接。"),
+                    .child("开关、安装与移除会写回 piggy.save.json。"),
             )
             .child(section_title(
                 "已安装",
@@ -1871,13 +1979,39 @@ impl PiggyPanel {
             };
             let mut list = div().flex().flex_col();
             for extension in installed {
-                let status = if enabled(extension.key) { "开" } else { "关" };
+                let key = extension.key;
+                let on = enabled(key);
+                let control = div()
+                    .flex()
+                    .flex_none()
+                    .flex_col()
+                    .items_end()
+                    .gap(px(3.))
+                    .child(
+                        switch(gpui::SharedString::from(format!("ext-toggle-{key}")), on).on_click(
+                            cx.listener(move |this, _, window, cx| {
+                                this.apply_extension_toggle(key, !on, window, cx);
+                            }),
+                        ),
+                    )
+                    .child(
+                        mini_button(
+                            gpui::SharedString::from(format!("ext-remove-{key}")),
+                            "移除",
+                            false,
+                        )
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                this.apply_extension_installed(key, false, window, cx);
+                            },
+                        )),
+                    );
                 list = list.child(extension_card(
                     extension.emoji,
                     extension.label,
                     extension.description,
-                    status,
                     true,
+                    control,
                 ));
             }
             content = content.child(list);
@@ -1892,12 +2026,21 @@ impl PiggyPanel {
         } else {
             let mut list = div().flex().flex_col();
             for extension in missing {
+                let key = extension.key;
+                let control = mini_button(
+                    gpui::SharedString::from(format!("ext-install-{key}")),
+                    "安装",
+                    true,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_extension_installed(key, true, window, cx);
+                }));
                 list = list.child(extension_card(
                     extension.emoji,
                     extension.label,
                     extension.description,
-                    "未安装",
                     false,
+                    control,
                 ));
             }
             content = content.child(list);
@@ -3689,6 +3832,53 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
+fn set_extension_enabled_in_save(save: &mut NativeSave, key: &str, on: bool) {
+    if let Some(owner) = save.owner.as_object_mut() {
+        let mut values = owner
+            .get("extensions")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        values.insert(key.to_string(), Value::Bool(on));
+        owner.insert("extensions".to_string(), Value::Object(values));
+    }
+}
+
+fn set_extension_installed_in_save(save: &mut NativeSave, key: &str, installed: bool) {
+    if let Some(owner) = save.owner.as_object_mut() {
+        let mut removed: Vec<String> = owner
+            .get("extensionsRemoved")
+            .and_then(Value::as_array)
+            .map(|entries| {
+                entries
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut values = owner
+            .get("extensions")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        if installed {
+            removed.retain(|entry| entry != key);
+            values.insert(key.to_string(), Value::Bool(true));
+        } else {
+            if !removed.iter().any(|entry| entry == key) {
+                removed.push(key.to_string());
+            }
+            values.remove(key);
+        }
+        owner.insert(
+            "extensionsRemoved".to_string(),
+            Value::Array(removed.into_iter().map(Value::String).collect()),
+        );
+        owner.insert("extensions".to_string(), Value::Object(values));
+    }
+}
+
 fn update_time_scale_field(save: &mut NativeSave, scale: u8) {
     if let Some(pig) = save.pig.as_object_mut() {
         pig.insert("timeScale".to_string(), Value::from(f64::from(scale)));
@@ -3711,23 +3901,9 @@ fn extension_card(
     emoji: &'static str,
     label: &'static str,
     description: &'static str,
-    status: &'static str,
     installed: bool,
+    control: impl IntoElement,
 ) -> Div {
-    let status_bg = if !installed {
-        rgb(theme::BG_DISABLED)
-    } else if status == "开" {
-        rgb(theme::PRIMARY)
-    } else {
-        rgb(theme::BG_CONTENT)
-    };
-    let status_fg = if !installed {
-        gpui::Hsla::from(rgb(theme::TEXT_DISABLED))
-    } else if status == "开" {
-        gpui::white()
-    } else {
-        gpui::Hsla::from(rgb(theme::TEXT_2))
-    };
     div()
         .flex()
         .items_center()
@@ -3788,20 +3964,7 @@ fn extension_card(
                         .child(description),
                 ),
         )
-        .child(
-            div()
-                .flex_none()
-                .px(px(7.))
-                .py(px(3.))
-                .rounded(px(50.))
-                .border_2()
-                .border_color(rgb(theme::BORDER_LIGHT))
-                .bg(status_bg)
-                .text_size(px(9.5))
-                .font_weight(FontWeight::BOLD)
-                .text_color(status_fg)
-                .child(status),
-        )
+        .child(control)
 }
 
 fn clock_text(seconds: u64) -> String {
@@ -4403,6 +4566,33 @@ mod tests {
             text: "momo".to_string(),
         });
         assert_eq!(panel.view.name, "momo");
+    }
+
+    #[test]
+    fn extension_helpers_update_save_and_removed_list() {
+        let mut save = piggy_core::save::import_legacy(
+            r#"{"version":15,"name":"团子","extensions":{"pomodoro":true,"fishing":true},"extensionsRemoved":[]}"#.as_bytes(),
+        )
+        .unwrap();
+        set_extension_enabled_in_save(&mut save, "pomodoro", false);
+        set_extension_installed_in_save(&mut save, "fishing", false);
+        assert_eq!(save.owner["extensions"]["pomodoro"], false);
+        assert_eq!(save.owner["extensionsRemoved"][0], "fishing");
+        set_extension_installed_in_save(&mut save, "fishing", true);
+        assert_eq!(save.owner["extensionsRemoved"].as_array().unwrap().len(), 0);
+        assert_eq!(save.owner["extensions"]["fishing"], true);
+    }
+
+    #[test]
+    fn extensions_pending_change_updates_the_view() {
+        let mut panel = PiggyPanel::new();
+        panel.apply_change(PendingChange::Extensions {
+            values: serde_json::json!({"pomodoro": false, "fishing": true}),
+            removed: vec!["fishing".to_string()],
+        });
+        assert_eq!(panel.view.extensions["pomodoro"], false);
+        assert_eq!(panel.view.extensions["fishing"], true);
+        assert_eq!(panel.view.extensions_removed, vec!["fishing".to_string()]);
     }
 
     #[test]
