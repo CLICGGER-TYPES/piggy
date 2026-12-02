@@ -674,6 +674,24 @@ pub fn trip_by_key(key: &str) -> Option<&'static Trip> {
     TRIPS.iter().find(|trip| trip.key == key)
 }
 
+/// Amounts returned when a trip is recalled early. `happiness` is removed
+/// from the pig (the trip had added it), `satiety` is restored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TripRefund {
+    pub coins: i64,
+    pub happiness: i64,
+    pub satiety: i64,
+}
+
+fn proportional(amount: i64, remaining: i64, total: i64) -> i64 {
+    if amount == 0 || remaining <= 0 {
+        return 0;
+    }
+    let sign = amount.signum();
+    let abs = amount.abs();
+    sign * ((abs.saturating_mul(remaining) + total / 2) / total)
+}
+
 /// The trip currently in progress, as stored in `pig.activity`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TripActivity {
@@ -770,6 +788,18 @@ impl TripActivity {
         })
     }
 
+    /// Refund the unused share of the trip (full at departure, zero at
+    /// arrival). The return values are deltas to apply to the current stats.
+    pub fn recall_refund(&self, now_ms: i64) -> TripRefund {
+        let total = (self.ends_at - self.started_at).max(1);
+        let remaining = (self.ends_at - now_ms).clamp(0, total);
+        TripRefund {
+            coins: proportional(self.cost, remaining, total),
+            happiness: proportional(self.happiness, remaining, total),
+            satiety: proportional(-self.satiety, remaining, total),
+        }
+    }
+
     pub fn seconds_left(&self, now_ms: i64) -> u64 {
         let remaining = (self.ends_at - now_ms).max(0) as u64;
         remaining.div_ceil(1000)
@@ -802,6 +832,30 @@ mod tests {
             let pick = pick_souvenir(&TRIPS[0], seed);
             assert!(TRIPS[0].souvenirs.iter().any(|entry| entry.key == pick.key));
         }
+    }
+
+    #[test]
+    fn recall_refund_is_proportional_to_unused_time() {
+        let activity = TripActivity::start(&TRIPS[0], 0, 100);
+        assert_eq!(
+            activity.recall_refund(0),
+            TripRefund {
+                coins: 15,
+                happiness: 5,
+                satiety: 3
+            }
+        );
+        assert_eq!(
+            activity.recall_refund(50_000),
+            TripRefund {
+                coins: 8,
+                happiness: 3,
+                satiety: 2
+            }
+        );
+        assert_eq!(activity.recall_refund(99_000), TripRefund::default());
+        assert_eq!(activity.recall_refund(100_000), TripRefund::default());
+        assert_eq!(activity.recall_refund(120_000), TripRefund::default());
     }
 
     #[test]
