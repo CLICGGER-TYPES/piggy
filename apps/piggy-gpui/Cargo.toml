@@ -9,3 +9,4 @@ rust-version.workspace = true
 gpui = "0.2.2"
 piggy-core = { path = "../../crates/piggy-core" }
 piggy-ui = { path = "../../crates/piggy-ui" }
+serde_json = "1"

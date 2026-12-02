@@ -5,6 +5,8 @@
 
 pub mod store;
 
+pub use store::SaveStore;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;

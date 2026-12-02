@@ -2,17 +2,20 @@
 //! the status page. Remaining app bodies are placeholders until their M1 commit.
 
 use std::borrow::Cow;
+use std::path::PathBuf;
 
 use gpui::{
     App, Application, Bounds, Context, FontWeight, Render, Window, WindowBackgroundAppearance,
     WindowBounds, WindowDecorations, WindowOptions, div, point, prelude::*, px, rgb, size,
 };
 use piggy_core::growth::level_progress;
+use piggy_core::save::{NativeSave, SaveStore};
 use piggy_ui::components::{
     MeterColor, NoticeKind, action_area, app_header, button, empty_state, key_value_row,
     labelled_bar, notice, panel_content, panel_shell, section_title, tile, tile_grid,
 };
 use piggy_ui::theme::{self, TileColor};
+use serde_json::Value;
 
 const HOME_PAGE_SIZE: usize = 9;
 /// Home content is three 72px rows plus title, dots, and version.
@@ -153,7 +156,65 @@ struct PanelView {
 }
 
 impl PanelView {
-    /// Temporary demo values until M1 wires `SaveStore` into the panel.
+    /// Read the native save once at startup; fall back to demo data when the
+    /// file is absent or unreadable. M1 never writes to the save.
+    fn load() -> Self {
+        let Some(root) = save_root() else {
+            return Self::demo();
+        };
+        match SaveStore::new(root).read_native() {
+            Ok(Some(save)) => Self::from_native(&save),
+            Ok(None) => Self::demo(),
+            Err(error) => {
+                eprintln!("piggy save could not be read, using demo data: {error}");
+                Self::demo()
+            }
+        }
+    }
+
+    fn from_native(save: &NativeSave) -> Self {
+        let pig = &save.pig;
+        let owner = &save.owner;
+        let number = |value: &Value, key: &str| value.get(key).and_then(Value::as_i64).unwrap_or(0);
+        let trait_value = |key: &str| {
+            pig.get("traits")
+                .and_then(|traits| traits.get(key))
+                .and_then(Value::as_i64)
+                .unwrap_or(0) as i32
+        };
+        let clamp_u8 = |value: i64| value.clamp(0, 255) as u8;
+        let daily = owner.get("daily");
+        let daily_number = |key: &str| {
+            daily
+                .and_then(|daily| daily.get(key))
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+        };
+
+        Self {
+            name: pig
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|name| !name.trim().is_empty())
+                .unwrap_or("猪猪")
+                .to_string(),
+            coins: number(owner, "coins"),
+            xp: number(pig, "xp"),
+            satiety: clamp_u8(number(pig, "satiety")),
+            happiness: clamp_u8(number(pig, "happiness")),
+            cleanliness: clamp_u8(number(pig, "cleanliness")),
+            health: clamp_u8(number(pig, "health")),
+            max_health: 5,
+            intel: trait_value("intel"),
+            charm: trait_value("charm"),
+            strong: trait_value("strong"),
+            weight_g: number(pig, "weightG").clamp(0, i64::from(i32::MAX)) as i32,
+            sign_in_day: clamp_u8(daily_number("signInDay")).max(1),
+            sign_in_cycle: clamp_u8(daily_number("cycle")).max(1),
+        }
+    }
+
+    /// Temporary demo values when no native save exists yet.
     fn demo() -> Self {
         Self {
             name: "猪猪".to_string(),
@@ -186,7 +247,7 @@ impl PiggyPanel {
         Self {
             route: Route::Home,
             home_page: 0,
-            view: PanelView::demo(),
+            view: PanelView::load(),
             notice: None,
         }
     }
@@ -427,6 +488,17 @@ impl Render for PiggyPanel {
     }
 }
 
+/// Per-profile data directory. `PIGGY_SAVE_DIR` overrides it for probes.
+fn save_root() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("PIGGY_SAVE_DIR") {
+        return Some(PathBuf::from(dir));
+    }
+    if let Some(dir) = std::env::var_os("XDG_DATA_HOME") {
+        return Some(PathBuf::from(dir).join("piggy"));
+    }
+    std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share/piggy"))
+}
+
 fn main() {
     let x = std::env::var("PIGGY_X")
         .ok()
@@ -494,6 +566,29 @@ mod tests {
             assert!(!app.label().is_empty());
             assert!(!app.emoji().is_empty());
         }
+    }
+
+    #[test]
+    fn native_save_maps_to_panel_view() {
+        let save = piggy_core::save::import_legacy(
+            r#"{"version":15,"name":"团子","coins":1234,"xp":5000,"satiety":50,"happiness":60,"cleanliness":70,"health":4,"traits":{"intel":3,"charm":2,"strong":1},"weightG":2400,"daily":{"signInDay":3,"cycle":7}}"#
+                .as_bytes(),
+        )
+        .unwrap();
+        let view = PanelView::from_native(&save);
+        assert_eq!(view.name, "团子");
+        assert_eq!(view.coins, 1234);
+        assert_eq!(view.xp, 5000);
+        assert_eq!(view.satiety, 50);
+        assert_eq!(view.happiness, 60);
+        assert_eq!(view.cleanliness, 70);
+        assert_eq!(view.health, 4);
+        assert_eq!(view.intel, 3);
+        assert_eq!(view.charm, 2);
+        assert_eq!(view.strong, 1);
+        assert_eq!(view.weight_g, 2400);
+        assert_eq!(view.sign_in_day, 3);
+        assert_eq!(view.sign_in_cycle, 7);
     }
 
     #[test]
