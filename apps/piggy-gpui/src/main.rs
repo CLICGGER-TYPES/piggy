@@ -738,7 +738,7 @@ impl PiggyPanel {
                             .min(520.)
                     }
                 } else {
-                    300.
+                    250.
                 };
                 base + if self.notice.is_some() {
                     self.notice_height()
