@@ -1,0 +1,42 @@
+//! Buttons and action grids.
+
+use gpui::{Div, ElementId, FontWeight, Stateful, div, prelude::*, px, rgb};
+
+use crate::theme;
+
+/// Old `.dp-btn`: cream pill, 2px border, soft shadow, emoji + label.
+pub fn button(
+    id: impl Into<ElementId>,
+    leading: &'static str,
+    label: &'static str,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(5.))
+        .px(px(6.))
+        .py(px(8.))
+        .rounded(px(50.))
+        .border_2()
+        .border_color(rgb(theme::BORDER))
+        .bg(rgb(theme::BG_INPUT))
+        .shadow(vec![theme::soft_shadow()])
+        .text_size(px(11.))
+        .font_weight(FontWeight::BOLD)
+        .text_color(rgb(theme::TEXT_BODY))
+        .cursor_pointer()
+        .hover(|style| {
+            style
+                .border_color(rgb(0xa89878))
+                .shadow(vec![theme::panel_shadow()])
+        })
+        .child(div().text_size(px(12.)).child(leading))
+        .child(div().child(label))
+}
+
+/// Old `.dp-actions`: two equal columns with an 8px gap.
+pub fn action_area() -> Div {
+    div().grid().grid_cols(2).gap(px(8.)).mt(px(10.))
+}

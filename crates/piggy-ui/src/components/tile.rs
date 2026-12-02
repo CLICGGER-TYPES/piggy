@@ -20,6 +20,7 @@ pub fn tile(
         .flex_col()
         .items_center()
         .gap(px(4.))
+        .h(px(72.))
         .min_w_0()
         .cursor_pointer()
         .group(group.clone())

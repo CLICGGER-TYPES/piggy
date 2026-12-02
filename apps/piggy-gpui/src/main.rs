@@ -1,5 +1,5 @@
-//! M1 panel skeleton: the 292×520 cream card, the home tile grid, and the
-//! per-app header. App bodies are placeholders until their M1 commit.
+//! M1 panel: the cream card, the home tile grid, the shared app header, and
+//! the status page. Remaining app bodies are placeholders until their M1 commit.
 
 use std::borrow::Cow;
 
@@ -7,8 +7,10 @@ use gpui::{
     App, Application, Bounds, Context, FontWeight, Render, Window, WindowBackgroundAppearance,
     WindowBounds, WindowDecorations, WindowOptions, div, point, prelude::*, px, rgb, size,
 };
+use piggy_core::growth::level_progress;
 use piggy_ui::components::{
-    app_header, empty_state, panel_content, panel_shell, section_title, tile, tile_grid,
+    MeterColor, NoticeKind, action_area, app_header, button, empty_state, key_value_row,
+    labelled_bar, notice, panel_content, panel_shell, section_title, tile, tile_grid,
 };
 use piggy_ui::theme::{self, TileColor};
 
@@ -17,6 +19,9 @@ const HOME_PAGE_SIZE: usize = 9;
 const HOME_HEIGHT: f32 = 337.0;
 /// Old panel minimum height.
 const APP_HEIGHT: f32 = 120.0;
+/// Status page content height (five meters, traits, weight, sign-in, actions).
+const STATUS_HEIGHT: f32 = 398.0;
+const NOTICE_HEIGHT: f32 = 48.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Route {
@@ -132,8 +137,19 @@ impl AppKey {
 #[derive(Debug, Clone)]
 struct PanelView {
     name: String,
-    level: u32,
     coins: i64,
+    xp: i64,
+    satiety: u8,
+    happiness: u8,
+    cleanliness: u8,
+    health: u8,
+    max_health: u8,
+    intel: i32,
+    charm: i32,
+    strong: i32,
+    weight_g: i32,
+    sign_in_day: u8,
+    sign_in_cycle: u8,
 }
 
 impl PanelView {
@@ -141,8 +157,19 @@ impl PanelView {
     fn demo() -> Self {
         Self {
             name: "猪猪".to_string(),
-            level: 1,
             coins: 500,
+            xp: 180,
+            satiety: 70,
+            happiness: 70,
+            cleanliness: 90,
+            health: 5,
+            max_health: 5,
+            intel: 0,
+            charm: 0,
+            strong: 0,
+            weight_g: 1200,
+            sign_in_day: 1,
+            sign_in_cycle: 7,
         }
     }
 }
@@ -151,6 +178,7 @@ struct PiggyPanel {
     route: Route,
     home_page: usize,
     view: PanelView,
+    notice: Option<&'static str>,
 }
 
 impl PiggyPanel {
@@ -159,12 +187,21 @@ impl PiggyPanel {
             route: Route::Home,
             home_page: 0,
             view: PanelView::demo(),
+            notice: None,
         }
     }
 
-    fn height_for(route: Route) -> f32 {
-        match route {
+    fn height_for(&self) -> f32 {
+        match self.route {
             Route::Home => HOME_HEIGHT,
+            Route::App(AppKey::Status) => {
+                STATUS_HEIGHT
+                    + if self.notice.is_some() {
+                        NOTICE_HEIGHT
+                    } else {
+                        0.
+                    }
+            }
             Route::App(_) => APP_HEIGHT,
         }
     }
@@ -187,10 +224,8 @@ impl PiggyPanel {
                     .id(gpui::SharedString::from(format!("home-tile-{}", app.key())))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.route = Route::App(app);
-                        window.resize(size(
-                            px(theme::PANEL_WIDTH),
-                            px(PiggyPanel::height_for(this.route)),
-                        ));
+                        this.notice = None;
+                        window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
                         cx.notify();
                     })),
             );
@@ -226,7 +261,11 @@ impl PiggyPanel {
 
         panel_content()
             .child(section_title(
-                format!("{} Lv.{}", self.view.name, self.view.level),
+                format!(
+                    "{} Lv.{}",
+                    self.view.name,
+                    level_progress(self.view.xp).level
+                ),
                 Some(format!("🪙 {}", self.view.coins).into()),
             ))
             .child(grid)
@@ -242,13 +281,123 @@ impl PiggyPanel {
             )
     }
 
+    fn render_status(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let progress = level_progress(self.view.xp);
+        let (title, emoji) = piggy_core::growth::title_for(progress.level);
+        let level_label = format!("⭐ Lv.{} {} {}", progress.level, emoji, title);
+        let level_value = if progress.maxed {
+            "满级".to_string()
+        } else {
+            format!("还差 {} 成长", progress.to_next)
+        };
+
+        let on_back = cx.listener(|this, _, window, cx| {
+            this.route = Route::Home;
+            this.notice = None;
+            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            cx.notify();
+        });
+
+        let mut content = panel_content();
+        if let Some(message) = self.notice {
+            content = content.child(notice(NoticeKind::Info, None::<String>, message));
+        }
+
+        let mut actions = action_area();
+        for (action, icon, label) in [
+            ("feed", "🍎", "喂食"),
+            ("bathe", "🛁", "洗澡"),
+            ("play", "🎾", "玩耍"),
+            ("pet", "❤️", "摸摸"),
+        ] {
+            actions = actions.child(
+                button(
+                    gpui::SharedString::from(format!("care-{action}")),
+                    icon,
+                    label,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.notice = Some(match action {
+                        "feed" => "M1.2 先做布局：喂食会跳到背包食物货架。",
+                        "bathe" => "M1.2 先做布局：洗澡会跳到背包洗浴货架。",
+                        "play" => "M1.2 先做布局：玩耍会跳到背包玩具货架。",
+                        _ => "M1.2 先做布局：摸摸会在互动接好后生效。",
+                    });
+                    window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                    cx.notify();
+                })),
+            );
+        }
+
+        content
+            .child(app_header(
+                "📋",
+                "状态",
+                Some(format!("🪙 {}", self.view.coins).into()),
+                on_back,
+            ))
+            .child(labelled_bar(
+                level_label,
+                level_value,
+                f32::from(progress.percent),
+                MeterColor::Warning,
+            ))
+            .child(labelled_bar(
+                "🍚 饱食",
+                format!("{}%", self.view.satiety),
+                f32::from(self.view.satiety),
+                MeterColor::Warning,
+            ))
+            .child(labelled_bar(
+                "❤️ 心情",
+                format!("{}%", self.view.happiness),
+                f32::from(self.view.happiness),
+                MeterColor::Mood,
+            ))
+            .child(labelled_bar(
+                "🫧 清洁",
+                format!("{}%", self.view.cleanliness),
+                f32::from(self.view.cleanliness),
+                MeterColor::Clean,
+            ))
+            .child(labelled_bar(
+                "💚 健康",
+                format!("{}/{}", self.view.health, self.view.max_health),
+                f32::from(self.view.health) * 100. / f32::from(self.view.max_health),
+                MeterColor::Health,
+            ))
+            .child(
+                div()
+                    .flex()
+                    .gap(px(10.))
+                    .mt(px(8.))
+                    .mb(px(3.))
+                    .text_size(px(10.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::TEXT_2))
+                    .child(format!("🧠 智力 {}", self.view.intel))
+                    .child(format!("✨ 魅力 {}", self.view.charm))
+                    .child(format!("💪 武力 {}", self.view.strong)),
+            )
+            .child(key_value_row(
+                "⚖️ 体重",
+                format!("{:.1} kg", f64::from(self.view.weight_g) / 1000.),
+            ))
+            .child(key_value_row(
+                "📅 签到",
+                format!(
+                    "第 {}/{} 天 · 今天还没签",
+                    self.view.sign_in_day, self.view.sign_in_cycle
+                ),
+            ))
+            .child(actions)
+    }
+
     fn render_app(&mut self, app: AppKey, cx: &mut Context<Self>) -> impl IntoElement {
         let on_back = cx.listener(|this, _, window, cx| {
             this.route = Route::Home;
-            window.resize(size(
-                px(theme::PANEL_WIDTH),
-                px(PiggyPanel::height_for(this.route)),
-            ));
+            this.notice = None;
+            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
             cx.notify();
         });
 
@@ -271,6 +420,7 @@ impl Render for PiggyPanel {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = match self.route {
             Route::Home => self.render_home(cx).into_any_element(),
+            Route::App(AppKey::Status) => self.render_status(cx).into_any_element(),
             Route::App(app) => self.render_app(app, cx).into_any_element(),
         };
         panel_shell().child(content)
@@ -298,12 +448,10 @@ fn main() {
         {
             eprintln!("failed to load bundled emoji font: {error}");
         }
+
         let bounds = Bounds::new(
             point(px(x), px(y)),
-            size(
-                px(theme::PANEL_WIDTH),
-                px(PiggyPanel::height_for(Route::Home)),
-            ),
+            size(px(theme::PANEL_WIDTH), px(HOME_HEIGHT)),
         );
         cx.open_window(
             WindowOptions {
@@ -346,5 +494,14 @@ mod tests {
             assert!(!app.label().is_empty());
             assert!(!app.emoji().is_empty());
         }
+    }
+
+    #[test]
+    fn status_height_grows_only_when_a_notice_is_shown() {
+        let mut panel = PiggyPanel::new();
+        panel.route = Route::App(AppKey::Status);
+        assert_eq!(panel.height_for(), STATUS_HEIGHT);
+        panel.notice = Some("x");
+        assert_eq!(panel.height_for(), STATUS_HEIGHT + NOTICE_HEIGHT);
     }
 }

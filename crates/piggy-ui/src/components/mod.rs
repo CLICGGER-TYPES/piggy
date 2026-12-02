@@ -1,12 +1,18 @@
 //! Reusable panel components. M1 adds one component at a time; every panel
 //! must use these instead of reimplementing base controls.
 
+mod button;
 mod header;
+mod meter;
+mod notice;
 mod panel;
 mod section;
 mod tile;
 
+pub use button::{action_area, button};
 pub use header::app_header;
+pub use meter::{MeterColor, labelled_bar, meter};
+pub use notice::{NoticeKind, notice};
 pub use panel::{panel_content, panel_shell};
-pub use section::{empty_state, section_title};
+pub use section::{empty_state, key_value_row, section_title};
 pub use tile::{tile, tile_grid};

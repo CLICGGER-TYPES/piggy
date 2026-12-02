@@ -34,6 +34,27 @@ pub fn section_title(title: impl Into<SharedString>, detail: Option<SharedString
     row
 }
 
+/// Old `.dp-row`: 11px label on the left, bold value on the right.
+pub fn key_value_row(label: impl Into<SharedString>, value: impl Into<SharedString>) -> Div {
+    let label: SharedString = label.into();
+    let value: SharedString = value.into();
+
+    div()
+        .flex()
+        .justify_between()
+        .my(px(2.))
+        .text_size(px(11.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(theme::TEXT_BODY))
+        .child(div().child(label))
+        .child(
+            div()
+                .font_weight(FontWeight::BOLD)
+                .text_color(rgb(theme::TEXT))
+                .child(value),
+        )
+}
+
 /// Old `.dp-empty`: one line of 10.5px muted text, never a big illustration.
 pub fn empty_state(text: impl Into<SharedString>) -> Div {
     let text: SharedString = text.into();
