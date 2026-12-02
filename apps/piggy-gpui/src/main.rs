@@ -159,6 +159,77 @@ struct PendingSave {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ShopShelf {
+    Food,
+    Bath,
+    Toy,
+    Bait,
+    Medicine,
+    Promotion,
+}
+
+impl ShopShelf {
+    const ALL: [Self; 6] = [
+        Self::Food,
+        Self::Bath,
+        Self::Toy,
+        Self::Bait,
+        Self::Medicine,
+        Self::Promotion,
+    ];
+
+    fn kind(self) -> ItemKind {
+        match self {
+            Self::Food => ItemKind::Food,
+            Self::Bath => ItemKind::Bath,
+            Self::Toy => ItemKind::Toy,
+            Self::Bait => ItemKind::Bait,
+            Self::Medicine => ItemKind::Medicine,
+            Self::Promotion => ItemKind::Promotion,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Food => "食物",
+            Self::Bath => "洗浴",
+            Self::Toy => "玩具",
+            Self::Bait => "鱼饵",
+            Self::Medicine => "药品",
+            Self::Promotion => "晋升",
+        }
+    }
+
+    fn emoji(self) -> &'static str {
+        match self {
+            Self::Food => "🍎",
+            Self::Bath => "🧼",
+            Self::Toy => "🪀",
+            Self::Bait => "🪱",
+            Self::Medicine => "💊",
+            Self::Promotion => "👑",
+        }
+    }
+
+    fn color(self) -> TileColor {
+        match self {
+            Self::Food => TileColor::Pink,
+            Self::Bath => TileColor::Teal,
+            Self::Toy => TileColor::Yellow,
+            Self::Bait => TileColor::Blue,
+            Self::Medicine => TileColor::Green,
+            Self::Promotion => TileColor::Purple,
+        }
+    }
+}
+
+#[derive(Clone)]
+struct ShopPick {
+    key: String,
+    quantity: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Route {
     Home,
     App(AppKey),
@@ -501,7 +572,8 @@ struct PiggyPanel {
     store: Option<SaveStore>,
     sound_on: bool,
     retry_save: Option<PendingSave>,
-    shop_shelf: BagShelf,
+    shop_shelf: Option<ShopShelf>,
+    shop_pick: Option<ShopPick>,
 }
 
 impl PiggyPanel {
@@ -533,7 +605,8 @@ impl PiggyPanel {
             store,
             sound_on: false,
             retry_save: None,
-            shop_shelf: BagShelf::Food,
+            shop_shelf: None,
+            shop_pick: None,
         }
     }
 
@@ -765,26 +838,28 @@ impl PiggyPanel {
         banner
     }
 
-    fn buy_item(&mut self, key: &str) -> String {
+    fn buy_item(&mut self, key: &str, quantity: u32) -> String {
         let Some(item) = item_by_key(key) else {
             return "这个商品不在目录里。".to_string();
         };
         if item.price <= 0 {
             return format!("{} {}是自带物品，不卖。", item.emoji, item.label);
         }
-        if self.view.coins < item.price {
-            return format!("金币不够：{} 需要 {} 金币。", item.label, item.price);
+        let quantity = i64::from(quantity.max(1));
+        let total = item.price * quantity;
+        if self.view.coins < total {
+            return format!("金币不够：{} ×{quantity} 需要 {total} 金币。", item.label);
         }
 
-        let coins = self.view.coins - item.price;
+        let coins = self.view.coins - total;
         let mut inventory = self.view.inventory.clone();
         if let Some((_, count)) = inventory
             .iter_mut()
             .find(|(inventory_key, _)| inventory_key == key)
         {
-            *count += 1;
+            *count += quantity;
         } else {
-            inventory.push((key.to_string(), 1));
+            inventory.push((key.to_string(), quantity));
         }
 
         let mut candidate = self.save.clone();
@@ -1335,28 +1410,136 @@ impl PiggyPanel {
         let shelf = self.shop_shelf;
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
-            this.route = Route::Home;
+            this.shop_pick = None;
+            if this.shop_shelf.is_some() {
+                this.shop_shelf = None;
+            } else {
+                this.route = Route::Home;
+            }
             window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
             cx.notify();
         });
 
-        let mut chips = div().flex().gap(px(5.)).mb(px(8.));
-        for candidate in BagShelf::ALL {
-            let id = gpui::SharedString::from(format!("shop-shelf-{}", candidate.label()));
-            chips = chips.child(
-                filter_chip(
-                    id,
-                    candidate.emoji(),
-                    candidate.label(),
-                    None,
-                    candidate == shelf,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.shop_shelf = candidate;
-                    this.notice = None;
-                    window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
-                    cx.notify();
-                })),
+        let mut content = panel_content();
+        if let Some(message) = self.notice.clone() {
+            content = content.child(self.notice_block(message, cx));
+        }
+
+        let Some(shelf) = shelf else {
+            let mut grid = div()
+                .grid()
+                .grid_cols(3)
+                .gap_x(px(8.))
+                .gap_y(px(10.))
+                .pt(px(4.));
+            for candidate in ShopShelf::ALL {
+                grid = grid.child(
+                    tile(
+                        match candidate {
+                            ShopShelf::Food => "shop-shelf-food",
+                            ShopShelf::Bath => "shop-shelf-bath",
+                            ShopShelf::Toy => "shop-shelf-toy",
+                            ShopShelf::Bait => "shop-shelf-bait",
+                            ShopShelf::Medicine => "shop-shelf-medicine",
+                            ShopShelf::Promotion => "shop-shelf-promotion",
+                        },
+                        candidate.emoji(),
+                        candidate.label(),
+                        candidate.color(),
+                    )
+                    .id(gpui::SharedString::from(format!(
+                        "shop-shelf-{}",
+                        candidate.label()
+                    )))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.shop_shelf = Some(candidate);
+                        this.shop_pick = None;
+                        this.notice = None;
+                        window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                        cx.notify();
+                    })),
+                );
+            }
+            return content
+                .child(app_header(
+                    "🛒",
+                    "商店",
+                    Some(format!("🪙 {}", self.view.coins).into()),
+                    on_back,
+                ))
+                .child(grid);
+        };
+
+        let mut pick_bar = None;
+        if let Some(pick) = self.shop_pick.as_ref()
+            && let Some(item) = item_by_key(&pick.key)
+        {
+            let quantity = pick.quantity;
+            let total = item.price * i64::from(quantity);
+            pick_bar = Some(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .px(px(7.))
+                    .py(px(6.))
+                    .mb(px(8.))
+                    .rounded(px(12.))
+                    .border_2()
+                    .border_color(rgb(theme::BORDER_LIGHT))
+                    .bg(rgb(theme::BG_CONTENT))
+                    .text_size(px(10.5))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(theme::TEXT))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .child(format!("{} {}", item.emoji, item.label)),
+                    )
+                    .child(
+                        mini_button("shop-qty-minus", "-", false).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                if let Some(pick) = this.shop_pick.as_mut() {
+                                    pick.quantity = pick.quantity.saturating_sub(1).max(1);
+                                }
+                                cx.notify();
+                            },
+                        )),
+                    )
+                    .child(div().child(quantity.to_string()))
+                    .child(
+                        mini_button("shop-qty-plus", "+", false).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                if let Some(pick) = this.shop_pick.as_mut() {
+                                    pick.quantity = (pick.quantity + 1).min(99);
+                                }
+                                cx.notify();
+                            },
+                        )),
+                    )
+                    .child(div().child(format!("{total} 🪙")))
+                    .child(
+                        mini_button("shop-qty-buy", "买", true).on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                let Some(pick) = this.shop_pick.clone() else {
+                                    return;
+                                };
+                                this.notice = Some(this.buy_item(&pick.key, pick.quantity));
+                                this.shop_pick = None;
+                                window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                                cx.notify();
+                            },
+                        )),
+                    )
+                    .child(
+                        mini_button("shop-qty-cancel", "算了", false).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.shop_pick = None;
+                                cx.notify();
+                            },
+                        )),
+                    ),
             );
         }
 
@@ -1375,29 +1558,34 @@ impl PiggyPanel {
                 .map(|(_, count)| *count)
                 .unwrap_or(0);
             let key = item.key;
+            let kind = item.kind;
             grid = grid.child(
                 shop_item_tile(item, owned, shelf.color())
                     .id(gpui::SharedString::from(format!("shop-buy-{key}")))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.notice = Some(this.buy_item(key));
-                        window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if kind == ItemKind::Promotion && owned > 0 {
+                            this.notice = Some(format!("{} 已拥有。", item.label));
+                            this.shop_pick = None;
+                        } else {
+                            this.shop_pick = Some(ShopPick {
+                                key: key.to_string(),
+                                quantity: 1,
+                            });
+                            this.notice = None;
+                        }
                         cx.notify();
                     })),
             );
         }
 
-        let mut content = panel_content();
-        if let Some(message) = self.notice.clone() {
-            content = content.child(self.notice_block(message, cx));
-        }
         content
             .child(app_header(
-                "🛒",
-                "商店",
+                shelf.emoji(),
+                shelf.label(),
                 Some(format!("🪙 {}", self.view.coins).into()),
                 on_back,
             ))
-            .child(chips)
+            .child(if let Some(bar) = pick_bar { bar } else { div() })
             .child(if count == 0 {
                 empty_state("这个货架还空着。").into_any_element()
             } else {
@@ -2125,13 +2313,19 @@ mod tests {
         panel.store = None;
         panel.view.coins = 100;
         panel.view.inventory = Vec::new();
-        let message = panel.buy_item("apple");
+        let message = panel.buy_item("apple", 1);
         assert_eq!(panel.view.coins, 94);
         assert_eq!(panel.view.inventory, vec![("apple".to_string(), 1)]);
         assert!(message.contains("未找到可写入的存档"));
 
+        panel.view.coins = 100;
+        panel.view.inventory = Vec::new();
+        panel.buy_item("apple", 2);
+        assert_eq!(panel.view.coins, 88);
+        assert_eq!(panel.view.inventory, vec![("apple".to_string(), 2)]);
+
         panel.view.coins = 3;
-        let message = panel.buy_item("bread");
+        let message = panel.buy_item("bread", 1);
         assert_eq!(panel.view.coins, 3);
         assert!(message.contains("金币不够"));
     }
