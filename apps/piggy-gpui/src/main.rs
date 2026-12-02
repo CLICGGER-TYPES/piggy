@@ -1168,11 +1168,14 @@ impl PiggyPanel {
                 "小猪时间流逝速度；写入 piggy.save.json",
                 time_control,
             ))
-            .child(setting_switch_block(
-                "离线自动照顾",
-                "关掉后离线不再自动喂食/洗澡；写入 piggy.save.json",
-                offline,
-            ))
+            .child(
+                setting_switch_block(
+                    "离线自动照顾",
+                    "关掉后离线不再自动喂食/洗澡；写入 piggy.save.json",
+                    offline,
+                )
+                .border_b(px(0.)),
+            )
     }
 
     fn render_card(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
