@@ -3746,6 +3746,7 @@ version = "0.1.0-alpha.0"
 dependencies = [
  "gpui",
  "piggy-core",
+ "piggy-ui",
 ]
 
 [[package]]
@@ -3753,6 +3754,13 @@ name = "piggy-room"
 version = "0.1.0-alpha.0"
 dependencies = [
  "piggy-core",
+]
+
+[[package]]
+name = "piggy-ui"
+version = "0.1.0-alpha.0"
+dependencies = [
+ "gpui",
 ]
 
 [[package]]

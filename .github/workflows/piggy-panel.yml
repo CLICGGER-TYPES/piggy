@@ -1,0 +1,30 @@
+name: Piggy panel artifact
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.97.1"
+      - uses: Swatinem/rust-cache@v2
+      - name: Linux GUI dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libfontconfig1-dev libfreetype6-dev
+      - name: Build panel
+        run: cargo build --release -j 8 -p piggy-gpui
+      - uses: actions/upload-artifact@v4
+        with:
+          name: piggy-panel-linux-x86_64
+          path: target/release/piggy-gpui
+          retention-days: 7

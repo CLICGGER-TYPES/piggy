@@ -5,6 +5,7 @@ members = [
   "apps/piggy-gpui",
   "crates/piggy-core",
   "crates/piggy-ext-sdk",
+  "crates/piggy-ui",
   "services/piggy-room",
 ]
 
