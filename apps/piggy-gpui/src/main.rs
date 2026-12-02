@@ -112,6 +112,14 @@ impl CardField {
             Self::Motto => 24,
         }
     }
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::Name => "name",
+            Self::Catchphrase => "catchphrase",
+            Self::Motto => "motto",
+        }
+    }
 }
 
 struct CardEdit {
@@ -263,20 +271,6 @@ struct PanelView {
 impl PanelView {
     /// Read the native save once at startup; fall back to demo data when the
     /// file is absent or unreadable. M1 never writes to the save.
-    fn load() -> Self {
-        let Some(root) = save_root() else {
-            return Self::demo();
-        };
-        match SaveStore::new(root).read_native() {
-            Ok(Some(save)) => Self::from_native(&save),
-            Ok(None) => Self::demo(),
-            Err(error) => {
-                eprintln!("piggy save could not be read, using demo data: {error}");
-                Self::demo()
-            }
-        }
-    }
-
     fn from_native(save: &NativeSave) -> Self {
         let pig = &save.pig;
         let owner = &save.owner;
@@ -457,18 +451,37 @@ struct PiggyPanel {
     bag_shelf: BagShelf,
     bag_back: Route,
     card_edit: Option<CardEdit>,
+    save: Option<NativeSave>,
+    store: Option<SaveStore>,
 }
 
 impl PiggyPanel {
     fn new() -> Self {
+        let store = save_root().map(SaveStore::new);
+        let save = match &store {
+            Some(store) => match store.read_native() {
+                Ok(save) => save,
+                Err(error) => {
+                    eprintln!("piggy save could not be read, using demo data: {error}");
+                    None
+                }
+            },
+            None => None,
+        };
+        let view = save
+            .as_ref()
+            .map(PanelView::from_native)
+            .unwrap_or_else(PanelView::demo);
         Self {
             route: Route::Home,
             home_page: 0,
-            view: PanelView::load(),
+            view,
             notice: None,
             bag_shelf: BagShelf::Food,
             bag_back: Route::Home,
             card_edit: None,
+            save,
+            store,
         }
     }
 
@@ -783,15 +796,41 @@ impl PiggyPanel {
         let Some(edit) = self.card_edit.take() else {
             return;
         };
+        let field = edit.field;
         let text = edit.input.read(cx).content().trim().to_string();
         if text.is_empty() {
             self.card_edit = Some(edit);
             return;
         }
-        match edit.field {
-            CardField::Name => self.view.name = text,
-            CardField::Catchphrase => self.view.catchphrase = text,
-            CardField::Motto => self.view.motto = text,
+
+        let mut pending = self.save.clone();
+        if let Some(save) = pending.as_mut() {
+            update_card_field(save, field, &text);
+        }
+        let result = match (&pending, &self.store) {
+            (Some(save), Some(store)) => store
+                .write_native_with_backup(save, now_ms())
+                .map(|backup| backup.is_some()),
+            _ => Ok(false),
+        };
+
+        match result {
+            Ok(backed_up) => {
+                match field {
+                    CardField::Name => self.view.name = text,
+                    CardField::Catchphrase => self.view.catchphrase = text,
+                    CardField::Motto => self.view.motto = text,
+                }
+                self.save = pending;
+                self.notice = Some(if backed_up {
+                    "已保存到 piggy.save.json（旧档已备份）".to_string()
+                } else {
+                    "已改（没有找到可写入的存档）".to_string()
+                });
+            }
+            Err(error) => {
+                self.notice = Some(format!("保存失败：{error}"));
+            }
         }
         window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
         cx.notify();
@@ -1072,7 +1111,15 @@ impl PiggyPanel {
                 .child(foot),
         );
 
-        panel_content()
+        let mut content = panel_content();
+        if let Some(message) = self.notice.as_deref() {
+            content = content.child(notice(
+                NoticeKind::Info,
+                None::<String>,
+                message.to_string(),
+            ));
+        }
+        content
             .child(app_header("🪪", "居民卡", None, on_back))
             .child(
                 div()
@@ -1169,6 +1216,19 @@ fn bag_item_tile(emoji: &'static str, label: &'static str, count: i64, color: Ti
                 .text_color(rgb(theme::TEXT))
                 .child(label),
         )
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn update_card_field(save: &mut NativeSave, field: CardField, text: &str) {
+    if let Some(pig) = save.pig.as_object_mut() {
+        pig.insert(field.key().to_string(), Value::String(text.to_string()));
+    }
 }
 
 fn card_field(label: &'static str, value: String, bubble: bool) -> Div {
@@ -1398,6 +1458,20 @@ mod tests {
         assert!(view.inventory.contains(&("apple".to_string(), 3)));
         assert!(view.inventory.contains(&("soap".to_string(), 1)));
         assert!(view.inventory.contains(&("unknown".to_string(), 2)));
+    }
+
+    #[test]
+    fn card_edits_update_the_native_pig_object() {
+        let mut save = piggy_core::save::import_legacy(
+            r#"{"version":15,"name":"团子","catchphrase":"嘿嘿","motto":"旧签名"}"#.as_bytes(),
+        )
+        .unwrap();
+        update_card_field(&mut save, CardField::Name, "momo");
+        update_card_field(&mut save, CardField::Catchphrase, "yay");
+        update_card_field(&mut save, CardField::Motto, "新签名");
+        assert_eq!(save.pig["name"], "momo");
+        assert_eq!(save.pig["catchphrase"], "yay");
+        assert_eq!(save.pig["motto"], "新签名");
     }
 
     #[test]

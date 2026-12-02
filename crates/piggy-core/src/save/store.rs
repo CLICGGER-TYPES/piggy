@@ -69,6 +69,48 @@ impl SaveStore {
         Ok(())
     }
 
+    /// Write a native save after copying the previous file into `backups/`.
+    ///
+    /// The write itself is still atomic. If it fails, the backup is copied
+    /// back over the native path as a best-effort rollback; the backup file is
+    /// kept either way.
+    pub fn write_native_with_backup(
+        &self,
+        save: &NativeSave,
+        now_ms: i64,
+    ) -> Result<Option<PathBuf>, SaveError> {
+        save.validate()?;
+        let native = self.native_path();
+        let backup = if native.exists() {
+            fs::create_dir_all(self.backup_dir())?;
+            let mut backup = self
+                .backup_dir()
+                .join(format!("piggy.save-v{}-{now_ms}.json", save.schema_version));
+            let mut suffix = 1;
+            while backup.exists() {
+                backup = self.backup_dir().join(format!(
+                    "piggy.save-v{}-{now_ms}-{suffix}.json",
+                    save.schema_version
+                ));
+                suffix += 1;
+            }
+            fs::copy(&native, &backup)?;
+            Some(backup)
+        } else {
+            None
+        };
+
+        match self.write_native(save) {
+            Ok(()) => Ok(backup),
+            Err(error) => {
+                if let Some(backup) = &backup {
+                    let _ = fs::copy(backup, &native);
+                }
+                Err(error)
+            }
+        }
+    }
+
     /// Import the legacy `state.json` into a new native save.
     ///
     /// The legacy source is copied to `backups/` first and never modified.
@@ -145,6 +187,52 @@ mod tests {
         assert_eq!(backups.len(), 1);
         assert_eq!(fs::read(&backups[0]).unwrap(), legacy);
         assert_eq!(store.read_native().unwrap(), Some(save));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn write_with_backup_keeps_the_previous_file() {
+        let root = temp_root("backup");
+        let _ = fs::remove_dir_all(&root);
+        let store = SaveStore::new(&root);
+        let mut first = NativeSave::empty();
+        first.owner = serde_json::json!({"coins": 1});
+        store.write_native(&first).unwrap();
+
+        let mut second = first.clone();
+        second.owner = serde_json::json!({"coins": 2});
+        let backup = store
+            .write_native_with_backup(&second, 1_700_000_000_000)
+            .unwrap()
+            .expect("existing save should be backed up");
+
+        assert!(backup.exists());
+        assert!(backup.to_string_lossy().contains("piggy.save-v1-"));
+        let backup_json: serde_json::Value =
+            serde_json::from_slice(&fs::read(&backup).unwrap()).unwrap();
+        assert_eq!(backup_json["owner"]["coins"], 1);
+        assert_eq!(store.read_native().unwrap(), Some(second));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn invalid_native_write_does_not_touch_the_file() {
+        let root = temp_root("invalid-write");
+        let _ = fs::remove_dir_all(&root);
+        let store = SaveStore::new(&root);
+        let mut save = NativeSave::empty();
+        save.owner = serde_json::json!({"coins": 7});
+        store.write_native(&save).unwrap();
+        let before = fs::read(store.native_path()).unwrap();
+
+        let mut bad = save.clone();
+        bad.format = "not-piggy".to_string();
+        assert!(
+            store
+                .write_native_with_backup(&bad, 1_700_000_000_001)
+                .is_err()
+        );
+        assert_eq!(fs::read(store.native_path()).unwrap(), before);
         let _ = fs::remove_dir_all(&root);
     }
 
