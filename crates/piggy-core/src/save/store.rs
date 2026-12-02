@@ -236,6 +236,38 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn failed_write_rolls_back_to_the_backup() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = temp_root("rollback");
+        let _ = fs::remove_dir_all(&root);
+        let store = SaveStore::new(&root);
+        fs::create_dir_all(store.backup_dir()).unwrap();
+        let mut original = NativeSave::empty();
+        original.owner = serde_json::json!({"coins": 11});
+        store.write_native(&original).unwrap();
+        let before = fs::read(store.native_path()).unwrap();
+
+        // Backups stay writable, but the native directory cannot create the
+        // temp file, so the write fails after the backup exists.
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o555)).unwrap();
+        let mut next = original.clone();
+        next.owner = serde_json::json!({"coins": 22});
+        let result = store.write_native_with_backup(&next, 1_700_000_000_002);
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert!(result.is_err());
+        assert_eq!(fs::read(store.native_path()).unwrap(), before);
+        let backups: Vec<_> = fs::read_dir(store.backup_dir())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect();
+        assert_eq!(backups.len(), 1, "the failed attempt keeps its backup");
+        let _ = fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn invalid_native_is_rejected() {
         let root = temp_root("invalid");

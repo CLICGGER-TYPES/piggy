@@ -1,7 +1,7 @@
 # M1.1 面板外壳与主屏骨架
 
 日期：2026-12-02  
-状态：M1.1 外壳与主屏、M1.2 状态页、M1.3 存档只读接入、M1.4 居民卡只读、M1.5 背包货架只读、M1.6 物品使用/照顾闭环（内存态）、M1.7 共享 TextField/居民卡编辑均已在 VM 验收
+状态：M1.1 外壳与主屏、M1.2 状态页、M1.3 存档只读接入、M1.4 居民卡只读、M1.5 背包货架只读、M1.6 物品使用/照顾闭环（内存态）、M1.7 共享 TextField/居民卡编辑、M1.8 编辑写回存档均已在 VM 验收
 
 ## 范围
 
@@ -52,7 +52,7 @@
 
 ## 下一步
 
-M1.8：把居民卡编辑写回 native 存档（原子写 + 备份），再接设置页；之后商店等其余面板。
+M1.9：设置页（音效/时间倍率/离线喂食等只读或内存态开关），并把背包物品使用接入存档；之后商店等面板。
 
 ## M1.2 状态页
 
@@ -116,3 +116,12 @@ M1.8：把居民卡编辑写回 native 存档（原子写 + 备份），再接�
 - 输入长度沿用旧上限：名字 5、口头禅 6、签名 24（字符数，不是 UTF-16 单元）。
 - VM 实测：名字“团子”清空后输入“momo”提交成功；口头禅“嘿嘿”→“yay”提交成功；取消按钮能把“momo”回退为“团子”。截图：`m1-panel-textfield.png`、`m1-panel-card-edit.png`、`m1-panel-catchphrase-edit.png`。
 - 仍缺：撤销/重做、双击选词、Enter 提交、输入法候选窗位置细调；居民卡编辑还没有写回存档。
+
+## M1.8 居民卡编辑写回存档
+
+- `SaveStore::write_native_with_backup()`：先校验，再把旧 `piggy.save.json` 复制到 `backups/piggy.save-v1-<ms>.json`，然后走原有 temp→fsync→rename 原子写；写失败把备份复制回 native 路径并返回错误。
+- 应用保留启动时读到的 `NativeSave` 与 `SaveStore`；提交名字/口头禅/签名时先克隆存档改 `pig` 字段，写成功后才替换内存和 UI，写失败 UI 不变并显示错误。
+- 卡片页现在会显示保存结果横幅：成功是“已保存到 piggy.save.json（旧档已备份）”；没有存档时提示“已改（没有找到可写入的存档）”。
+- 测试：`write_with_backup_keeps_the_previous_file`、`failed_write_rolls_back_to_the_backup`（把目录设为只读，让写失败，断言 native 未变、备份保留）、`invalid_native_write_does_not_touch_the_file`。
+- VM 实测：编辑名字“团子”→“momo”，保存后 native JSON 为 `momo`，`backups/` 出现 `piggy.save-v1-<ms>.json`；杀进程重启后居民卡仍显示 `momo`。截图：`m1-panel-save-write.png`、`m1-panel-save-restart.png`。
+- 仍只写居民卡三个字段；物品使用、状态变化仍只在内存。失败横幅/重试入口和自动备份清理策略留到后续。
