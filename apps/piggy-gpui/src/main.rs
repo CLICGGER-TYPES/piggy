@@ -56,6 +56,8 @@ const WORK_HEIGHT: f32 = 500.0;
 const POMODORO_HEIGHT: f32 = 360.0;
 /// Travel page height with a scrolling destination list.
 const TRAVEL_HEIGHT: f32 = 500.0;
+/// Skins page height with a scrolling skin list.
+const SKINS_HEIGHT: f32 = 500.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -339,6 +341,15 @@ struct DexDetail {
     key: String,
 }
 
+#[derive(Debug, Clone)]
+struct CustomSkin {
+    key: String,
+    label: String,
+    emoji: String,
+    description: String,
+    author: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Route {
     Home,
@@ -482,6 +493,8 @@ struct PanelView {
     offline_feed: bool,
     dex: Value,
     lessons: Value,
+    current_skin: String,
+    custom_skins: Vec<CustomSkin>,
 }
 
 impl PanelView {
@@ -585,6 +598,46 @@ impl PanelView {
             .get("lessons")
             .cloned()
             .unwrap_or_else(|| Value::Object(Default::default()));
+        let current_skin = pig
+            .get("skin")
+            .and_then(Value::as_str)
+            .unwrap_or("default")
+            .to_string();
+        let custom_skins = pig
+            .get("customSkins")
+            .and_then(Value::as_array)
+            .map(|entries| {
+                entries
+                    .iter()
+                    .filter_map(|entry| {
+                        let key = entry.get("key").and_then(Value::as_str)?;
+                        Some(CustomSkin {
+                            key: key.to_string(),
+                            label: entry
+                                .get("label")
+                                .and_then(Value::as_str)
+                                .unwrap_or(key)
+                                .to_string(),
+                            emoji: entry
+                                .get("emoji")
+                                .and_then(Value::as_str)
+                                .unwrap_or("🎨")
+                                .to_string(),
+                            description: entry
+                                .get("description")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_string(),
+                            author: entry
+                                .get("author")
+                                .and_then(Value::as_str)
+                                .unwrap_or("玩家")
+                                .to_string(),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         let graduations = pig
             .get("lessons")
             .and_then(Value::as_object)
@@ -638,6 +691,8 @@ impl PanelView {
             offline_feed,
             dex,
             lessons,
+            current_skin,
+            custom_skins,
         }
     }
 
@@ -680,6 +735,8 @@ impl PanelView {
             offline_feed: true,
             dex: Value::Object(Default::default()),
             lessons: Value::Object(Default::default()),
+            current_skin: "default".to_string(),
+            custom_skins: Vec::new(),
         }
     }
 }
@@ -772,6 +829,14 @@ impl PiggyPanel {
             Route::App(AppKey::Card) => {
                 CARD_HEIGHT
                     + if self.card_edit.is_some() { 12. } else { 0. }
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
+            Route::App(AppKey::Skins) => {
+                SKINS_HEIGHT
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -1694,6 +1759,169 @@ impl PiggyPanel {
         self.pomodoro.ends_at = None;
         self.pomodoro.generation = self.pomodoro.generation.wrapping_add(1);
         cx.notify();
+    }
+
+    fn render_skins(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let on_back = cx.listener(|this, _, window, cx| {
+            this.notice = None;
+            this.route = Route::Home;
+            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            cx.notify();
+        });
+
+        let mut entries: Vec<(String, String, String, String, String, bool)> = vec![(
+            "default".to_string(),
+            "默认小猪".to_string(),
+            "🐷".to_string(),
+            "熟悉的小猪。".to_string(),
+            "dsh-piggy".to_string(),
+            true,
+        )];
+        for skin in SKINS {
+            let unlocked = if skin.source == "职业解锁" {
+                self.dex_acquired(DexSection::Skins, skin.key).is_some()
+            } else {
+                true
+            };
+            entries.push((
+                skin.key.to_string(),
+                skin.label.to_string(),
+                skin.emoji.to_string(),
+                skin.description.to_string(),
+                skin.source.to_string(),
+                unlocked,
+            ));
+        }
+        for skin in &self.view.custom_skins {
+            entries.push((
+                skin.key.clone(),
+                skin.label.clone(),
+                skin.emoji.clone(),
+                skin.description.clone(),
+                format!("玩家 · {}", skin.author),
+                true,
+            ));
+        }
+
+        let unlocked_count = entries.iter().filter(|entry| entry.5).count();
+        let mut list = div().flex().flex_col();
+        for (key, label, emoji, description, source, unlocked) in entries {
+            let current = self.view.current_skin == key;
+            let status = if current {
+                "使用中"
+            } else if !unlocked {
+                "🔒 职业解锁"
+            } else {
+                "可用"
+            };
+            let status_bg = if current {
+                rgb(theme::PRIMARY)
+            } else if !unlocked {
+                rgb(theme::BG_DISABLED)
+            } else {
+                rgb(theme::BG_CONTENT)
+            };
+            let status_fg = if current {
+                gpui::white()
+            } else if !unlocked {
+                gpui::Hsla::from(rgb(theme::TEXT_DISABLED))
+            } else {
+                gpui::Hsla::from(rgb(theme::TEXT_2))
+            };
+            list = list.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .py(px(6.))
+                    .border_b(px(1.5))
+                    .border_color(rgb(theme::BORDER_LIGHT))
+                    .border_dashed()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(34.))
+                            .rounded(px(10.))
+                            .bg(if unlocked {
+                                rgb(TileColor::Purple.hex())
+                            } else {
+                                rgb(theme::BG_DISABLED)
+                            })
+                            .opacity(if unlocked { 1. } else { 0.5 })
+                            .child(div().text_size(px(18.)).child(emoji)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_1()
+                            .min_w_0()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(theme::TEXT))
+                                    .child(label),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(9.5))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::TEXT_2))
+                                    .child(if unlocked {
+                                        if description.is_empty() {
+                                            source
+                                        } else {
+                                            format!("{description} · {source}")
+                                        }
+                                    } else {
+                                        "完成对应职业工作后解锁".to_string()
+                                    }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .px(px(7.))
+                            .py(px(3.))
+                            .rounded(px(50.))
+                            .border_2()
+                            .border_color(rgb(theme::BORDER_LIGHT))
+                            .bg(status_bg)
+                            .text_size(px(9.5))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(status_fg)
+                            .child(status),
+                    ),
+            );
+        }
+
+        panel_content()
+            .child(app_header(
+                "🎨",
+                "换肤",
+                Some(
+                    format!(
+                        "{unlocked_count}/{} · 只读",
+                        self.view.custom_skins.len() + SKINS.len() + 1
+                    )
+                    .into(),
+                ),
+                on_back,
+            ))
+            .child(
+                div()
+                    .mb(px(4.))
+                    .text_size(px(9.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::TEXT_2))
+                    .child("只读：换肤动作待接；形态优先显示。"),
+            )
+            .child(list)
     }
 
     fn render_travel(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -3564,6 +3792,7 @@ impl Render for PiggyPanel {
             Route::App(AppKey::Work) => self.render_work(cx).into_any_element(),
             Route::App(AppKey::Pomodoro) => self.render_pomodoro(cx).into_any_element(),
             Route::App(AppKey::Travel) => self.render_travel(cx).into_any_element(),
+            Route::App(AppKey::Skins) => self.render_skins(cx).into_any_element(),
             Route::App(AppKey::Settings) => self.render_settings(cx).into_any_element(),
             Route::App(app) => self.render_app(app, cx).into_any_element(),
         };
