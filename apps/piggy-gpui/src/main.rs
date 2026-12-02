@@ -23,7 +23,7 @@ use piggy_core::profile::{
     Personality, Zodiac, personality_by_key, stage_label, valid_birthday, zodiac_for,
 };
 use piggy_core::save::{NativeSave, SaveStore};
-use piggy_core::school::{SUBJECTS, stage_for_next_lesson, trait_label};
+use piggy_core::school::{SUBJECTS, Subject, stage_for_next_lesson, trait_label};
 use piggy_core::travel::TRIPS;
 use piggy_ui::components::text_field::{
     Backspace, Copy, Cut, Delete, End, Home, Left, Paste, Right, SelectAll, SelectLeft, SelectRight,
@@ -179,6 +179,13 @@ enum PendingChange {
         happiness: u8,
     },
     Skin(String),
+    Study {
+        lessons: Value,
+        coins: i64,
+        intel: i32,
+        charm: i32,
+        strong: i32,
+    },
 }
 
 struct PendingSave {
@@ -1144,6 +1151,19 @@ impl PiggyPanel {
                 self.view.happiness = happiness;
             }
             PendingChange::Skin(key) => self.view.current_skin = key,
+            PendingChange::Study {
+                lessons,
+                coins,
+                intel,
+                charm,
+                strong,
+            } => {
+                self.view.lessons = lessons;
+                self.view.coins = coins;
+                self.view.intel = intel;
+                self.view.charm = charm;
+                self.view.strong = strong;
+            }
         }
     }
 
@@ -2893,6 +2913,127 @@ impl PiggyPanel {
             .child(list)
     }
 
+    fn apply_study_lesson(
+        &mut self,
+        subject: &'static Subject,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let count = self
+            .view
+            .lessons
+            .get(subject.key)
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        let stage = stage_for_next_lesson(count.min(u64::from(u32::MAX)) as u32);
+        if let Some(reason) = study_block_reason(
+            self.view.coins,
+            stage.tuition,
+            self.view.satiety,
+            self.view.health,
+            false,
+        ) {
+            self.notice = Some(if reason == "金币不足" {
+                format!("{reason}：{} 需要 {}🪙", subject.label, stage.tuition)
+            } else {
+                reason.to_string()
+            });
+            cx.notify();
+            return;
+        }
+
+        let mut lessons = self.view.lessons.clone();
+        if let Some(object) = lessons.as_object_mut() {
+            object.insert(subject.key.to_string(), Value::from(count + 1));
+        }
+        let coins = self.view.coins - stage.tuition;
+        let mut intel = self.view.intel;
+        let mut charm = self.view.charm;
+        let mut strong = self.view.strong;
+        let add = |value: &mut i32, amount: i64| {
+            *value = (*value + amount as i32).max(0);
+        };
+        match subject.primary_trait {
+            "intel" => add(&mut intel, stage.gain),
+            "charm" => add(&mut charm, stage.gain),
+            _ => add(&mut strong, stage.gain),
+        }
+        if let Some(secondary) = subject.secondary_trait
+            && stage.secondary_gain > 0
+        {
+            match secondary {
+                "intel" => add(&mut intel, stage.secondary_gain),
+                "charm" => add(&mut charm, stage.secondary_gain),
+                _ => add(&mut strong, stage.secondary_gain),
+            }
+        }
+
+        let change = PendingChange::Study {
+            lessons,
+            coins,
+            intel,
+            charm,
+            strong,
+        };
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            if let Some(owner) = save.owner.as_object_mut() {
+                owner.insert("coins".to_string(), Value::from(coins));
+            }
+            if let Some(pig) = save.pig.as_object_mut() {
+                let mut lesson_map = pig
+                    .get("lessons")
+                    .and_then(Value::as_object)
+                    .cloned()
+                    .unwrap_or_default();
+                lesson_map.insert(subject.key.to_string(), Value::from(count + 1));
+                pig.insert("lessons".to_string(), Value::Object(lesson_map));
+                let mut traits = pig
+                    .get("traits")
+                    .and_then(Value::as_object)
+                    .cloned()
+                    .unwrap_or_default();
+                traits.insert("intel".to_string(), Value::from(intel));
+                traits.insert("charm".to_string(), Value::from(charm));
+                traits.insert("strong".to_string(), Value::from(strong));
+                pig.insert("traits".to_string(), Value::Object(traits));
+            }
+        }
+        let has_save = candidate.is_some();
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        let gain = format!("+{} {}", stage.gain, trait_label(subject.primary_trait));
+        let secondary = subject
+            .secondary_trait
+            .filter(|_| stage.secondary_gain > 0)
+            .map(|trait_key| format!(" / +{} {}", stage.secondary_gain, trait_label(trait_key)))
+            .unwrap_or_default();
+        self.notice = Some(match result {
+            Ok(_) if has_save => format!(
+                "上完{}第{}节：{}{}（已保存）",
+                subject.label,
+                count + 1,
+                gain,
+                secondary
+            ),
+            Ok(_) => format!(
+                "上完{}第{}节：{}{}（未找到可写入的存档）",
+                subject.label,
+                count + 1,
+                gain,
+                secondary
+            ),
+            Err(error) => format!("上课保存失败，可点重试：{error}"),
+        });
+        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        cx.notify();
+    }
+
     fn render_study(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
@@ -2929,6 +3070,35 @@ impl PiggyPanel {
                 .filter(|_| stage.secondary_gain > 0)
                 .map(|trait_key| format!(" / +{} {}", stage.secondary_gain, trait_label(trait_key)))
                 .unwrap_or_default();
+            let control = if let Some(reason) = study_block_reason(
+                self.view.coins,
+                stage.tuition,
+                self.view.satiety,
+                self.view.health,
+                false,
+            ) {
+                div()
+                    .flex_none()
+                    .px(px(6.))
+                    .py(px(3.))
+                    .rounded(px(50.))
+                    .bg(rgb(theme::BG_DISABLED))
+                    .text_size(px(9.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(theme::TEXT_DISABLED))
+                    .child(reason)
+                    .into_any_element()
+            } else {
+                mini_button(
+                    gpui::SharedString::from(format!("study-{}", subject.key)),
+                    "上课",
+                    true,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_study_lesson(subject, window, cx);
+                }))
+                .into_any_element()
+            };
 
             list = list.child(
                 div()
@@ -2996,15 +3166,20 @@ impl PiggyPanel {
                                     .text_color(rgb(theme::TEXT_2))
                                     .child(format!("{gain}{secondary}")),
                             ),
-                    ),
+                    )
+                    .child(control),
             );
         }
 
-        panel_content()
+        let mut content = panel_content();
+        if let Some(message) = self.notice.clone() {
+            content = content.child(self.notice_block(message, cx));
+        }
+        content
             .child(app_header(
                 "📚",
                 "学习",
-                Some(format!("{total} 节 · 只读").into()),
+                Some(format!("{total} 节 · {}🪙", self.view.coins).into()),
                 on_back,
             ))
             .child(list)
@@ -4114,6 +4289,26 @@ fn extension_card(
         .child(control)
 }
 
+fn study_block_reason(
+    coins: i64,
+    tuition: i64,
+    satiety: u8,
+    health: u8,
+    dead: bool,
+) -> Option<&'static str> {
+    if dead {
+        Some("猪不在了")
+    } else if health <= 1 {
+        Some("健康太弱")
+    } else if satiety < 15 {
+        Some("太饿了")
+    } else if coins < tuition {
+        Some("金币不足")
+    } else {
+        None
+    }
+}
+
 fn pomodoro_reward(coins: i64, happiness: u8) -> (i64, u8) {
     (coins + 8, (happiness + 6).min(100))
 }
@@ -4694,6 +4889,31 @@ mod tests {
         let message = panel.buy_item("bread", 1);
         assert_eq!(panel.view.coins, 3);
         assert!(message.contains("金币不够"));
+    }
+
+    #[test]
+    fn study_gates_cover_coins_hunger_and_health() {
+        assert_eq!(study_block_reason(100, 60, 50, 4, false), None);
+        assert_eq!(study_block_reason(10, 60, 50, 4, false), Some("金币不足"));
+        assert_eq!(study_block_reason(100, 60, 10, 4, false), Some("太饿了"));
+        assert_eq!(study_block_reason(100, 60, 50, 1, false), Some("健康太弱"));
+    }
+
+    #[test]
+    fn study_change_updates_lessons_coins_and_traits() {
+        let mut panel = PiggyPanel::new();
+        panel.apply_change(PendingChange::Study {
+            lessons: serde_json::json!({"chinese": 21}),
+            coins: 4261,
+            intel: 6,
+            charm: 3,
+            strong: 1,
+        });
+        assert_eq!(panel.view.lessons["chinese"], 21);
+        assert_eq!(panel.view.coins, 4261);
+        assert_eq!(panel.view.intel, 6);
+        assert_eq!(panel.view.charm, 3);
+        assert_eq!(panel.view.strong, 1);
     }
 
     #[test]
