@@ -14,6 +14,7 @@ use gpui::{
     point, prelude::*, px, rgb, size,
 };
 use piggy_core::dex_catalog::{DexEntry, FISH, FORMS, SKINS};
+use piggy_core::fishing::{RODS, SPOTS};
 use piggy_core::growth::level_progress;
 use piggy_core::items::{ITEMS, ItemKind, item_by_key};
 use piggy_core::jobs::{JOBS, trait_label as job_trait_label};
@@ -58,6 +59,8 @@ const POMODORO_HEIGHT: f32 = 360.0;
 const TRAVEL_HEIGHT: f32 = 500.0;
 /// Skins page height with a scrolling skin list.
 const SKINS_HEIGHT: f32 = 500.0;
+/// Fishing page height (spots + rods).
+const FISHING_HEIGHT: f32 = 500.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -495,6 +498,8 @@ struct PanelView {
     lessons: Value,
     current_skin: String,
     custom_skins: Vec<CustomSkin>,
+    fishing_spot: String,
+    fishing_rod: u8,
 }
 
 impl PanelView {
@@ -598,6 +603,17 @@ impl PanelView {
             .get("lessons")
             .cloned()
             .unwrap_or_else(|| Value::Object(Default::default()));
+        let fishing = pig.get("fishing");
+        let fishing_spot = fishing
+            .and_then(|fishing| fishing.get("spot"))
+            .and_then(Value::as_str)
+            .unwrap_or("river")
+            .to_string();
+        let fishing_rod = fishing
+            .and_then(|fishing| fishing.get("rod"))
+            .and_then(Value::as_u64)
+            .unwrap_or(1)
+            .clamp(1, 4) as u8;
         let current_skin = pig
             .get("skin")
             .and_then(Value::as_str)
@@ -693,6 +709,8 @@ impl PanelView {
             lessons,
             current_skin,
             custom_skins,
+            fishing_spot,
+            fishing_rod,
         }
     }
 
@@ -737,6 +755,8 @@ impl PanelView {
             lessons: Value::Object(Default::default()),
             current_skin: "default".to_string(),
             custom_skins: Vec::new(),
+            fishing_spot: "river".to_string(),
+            fishing_rod: 1,
         }
     }
 }
@@ -829,6 +849,14 @@ impl PiggyPanel {
             Route::App(AppKey::Card) => {
                 CARD_HEIGHT
                     + if self.card_edit.is_some() { 12. } else { 0. }
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
+            Route::App(AppKey::Fishing) => {
+                FISHING_HEIGHT
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -1759,6 +1787,168 @@ impl PiggyPanel {
         self.pomodoro.ends_at = None;
         self.pomodoro.generation = self.pomodoro.generation.wrapping_add(1);
         cx.notify();
+    }
+
+    fn render_fishing(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let on_back = cx.listener(|this, _, window, cx| {
+            this.notice = None;
+            this.route = Route::Home;
+            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            cx.notify();
+        });
+
+        let mut spots = div().flex().flex_col();
+        for (index, spot) in SPOTS.iter().enumerate() {
+            let current = self.view.fishing_spot == spot.key;
+            let color = [TileColor::Blue, TileColor::Teal, TileColor::Yellow][index % 3];
+            spots = spots.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .py(px(4.))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(30.))
+                            .rounded(px(9.))
+                            .bg(rgb(color.hex()))
+                            .shadow(vec![theme::tile_shadow(2.)])
+                            .child(div().text_size(px(16.)).child(spot.emoji)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(theme::TEXT))
+                            .child(spot.label),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(px(9.5))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::TEXT_2))
+                            .child(if spot.price == 0 {
+                                "免费".to_string()
+                            } else {
+                                format!("{}🪙 解锁", spot.price)
+                            }),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .px(px(6.))
+                            .py(px(2.))
+                            .rounded(px(50.))
+                            .bg(if current {
+                                rgb(theme::PRIMARY)
+                            } else {
+                                rgb(theme::BG_CONTENT)
+                            })
+                            .text_size(px(9.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(if current {
+                                gpui::white()
+                            } else {
+                                gpui::Hsla::from(rgb(theme::TEXT_2))
+                            })
+                            .child(if current { "当前" } else { "—" }),
+                    ),
+            );
+        }
+
+        let mut rods = div().flex().flex_col();
+        for rod in RODS {
+            let current = self.view.fishing_rod == rod.level;
+            rods = rods.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .py(px(4.))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(30.))
+                            .rounded(px(9.))
+                            .bg(rgb(TileColor::Brown.hex()))
+                            .shadow(vec![theme::tile_shadow(2.)])
+                            .child(div().text_size(px(16.)).child(rod.emoji)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(theme::TEXT))
+                            .child(rod.label),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(px(9.5))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::TEXT_2))
+                            .child(if rod.price == 0 {
+                                "自带".to_string()
+                            } else {
+                                format!("{}🪙", rod.price)
+                            }),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .px(px(6.))
+                            .py(px(2.))
+                            .rounded(px(50.))
+                            .bg(if current {
+                                rgb(theme::PRIMARY)
+                            } else {
+                                rgb(theme::BG_CONTENT)
+                            })
+                            .text_size(px(9.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(if current {
+                                gpui::white()
+                            } else {
+                                gpui::Hsla::from(rgb(theme::TEXT_2))
+                            })
+                            .child(if current { "当前" } else { "—" }),
+                    ),
+            );
+        }
+
+        panel_content()
+            .child(app_header(
+                "🎣",
+                "钓鱼",
+                Some(format!("{} / 100 鱼类 · 只读", self.dex_got(DexSection::Fish)).into()),
+                on_back,
+            ))
+            .child(section_title("钓点", None))
+            .child(spots)
+            .child(div().mt(px(8.)).child(section_title("鱼竿", None)))
+            .child(rods)
+            .child(
+                div()
+                    .mt(px(8.))
+                    .text_size(px(9.5))
+                    .line_height(px(14.))
+                    .text_color(rgb(theme::TEXT_2))
+                    .child("只读：抛竿、搏斗、自动钓鱼待接。"),
+            )
     }
 
     fn render_skins(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -3793,6 +3983,7 @@ impl Render for PiggyPanel {
             Route::App(AppKey::Pomodoro) => self.render_pomodoro(cx).into_any_element(),
             Route::App(AppKey::Travel) => self.render_travel(cx).into_any_element(),
             Route::App(AppKey::Skins) => self.render_skins(cx).into_any_element(),
+            Route::App(AppKey::Fishing) => self.render_fishing(cx).into_any_element(),
             Route::App(AppKey::Settings) => self.render_settings(cx).into_any_element(),
             Route::App(app) => self.render_app(app, cx).into_any_element(),
         };
