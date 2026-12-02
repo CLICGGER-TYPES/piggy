@@ -11,7 +11,7 @@ use gpui::{
     prelude::*, px, rgb, size,
 };
 use piggy_core::growth::level_progress;
-use piggy_core::items::{ItemKind, item_by_key};
+use piggy_core::items::{ITEMS, ItemKind, item_by_key};
 use piggy_core::profile::{
     Personality, Zodiac, personality_by_key, stage_label, valid_birthday, zodiac_for,
 };
@@ -41,6 +41,8 @@ const CARD_HEIGHT: f32 = 372.0;
 const BAG_BASE_HEIGHT: f32 = 168.0;
 /// Settings page height (three setting blocks).
 const SETTINGS_HEIGHT: f32 = 360.0;
+/// Shop height with a scrolling item grid.
+const SHOP_HEIGHT: f32 = 400.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,6 +145,10 @@ enum PendingChange {
         inventory: Vec<(String, i64)>,
     },
     Pet(u8),
+    Purchase {
+        coins: i64,
+        inventory: Vec<(String, i64)>,
+    },
 }
 
 struct PendingSave {
@@ -493,6 +499,7 @@ struct PiggyPanel {
     store: Option<SaveStore>,
     sound_on: bool,
     retry_save: Option<PendingSave>,
+    shop_shelf: BagShelf,
 }
 
 impl PiggyPanel {
@@ -524,6 +531,7 @@ impl PiggyPanel {
             store,
             sound_on: false,
             retry_save: None,
+            shop_shelf: BagShelf::Food,
         }
     }
 
@@ -549,6 +557,14 @@ impl PiggyPanel {
             Route::App(AppKey::Card) => {
                 CARD_HEIGHT
                     + if self.card_edit.is_some() { 12. } else { 0. }
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
+            Route::App(AppKey::Shop) => {
+                SHOP_HEIGHT
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -687,6 +703,10 @@ impl PiggyPanel {
                 self.view.inventory = inventory;
             }
             PendingChange::Pet(happiness) => self.view.happiness = happiness,
+            PendingChange::Purchase { coins, inventory } => {
+                self.view.coins = coins;
+                self.view.inventory = inventory;
+            }
         }
     }
 
@@ -738,6 +758,66 @@ impl PiggyPanel {
             ));
         }
         banner
+    }
+
+    fn buy_item(&mut self, key: &str) -> String {
+        let Some(item) = item_by_key(key) else {
+            return "这个商品不在目录里。".to_string();
+        };
+        if item.price <= 0 {
+            return format!("{} {}是自带物品，不卖。", item.emoji, item.label);
+        }
+        if self.view.coins < item.price {
+            return format!("金币不够：{} 需要 {} 金币。", item.label, item.price);
+        }
+
+        let coins = self.view.coins - item.price;
+        let mut inventory = self.view.inventory.clone();
+        if let Some((_, count)) = inventory
+            .iter_mut()
+            .find(|(inventory_key, _)| inventory_key == key)
+        {
+            *count += 1;
+        } else {
+            inventory.push((key.to_string(), 1));
+        }
+
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut()
+            && let Some(owner) = save.owner.as_object_mut()
+        {
+            owner.insert("coins".to_string(), Value::from(coins));
+            let inventory_json: serde_json::Map<String, Value> = inventory
+                .iter()
+                .map(|(key, count)| (key.clone(), Value::from(*count)))
+                .collect();
+            owner.insert("inventory".to_string(), Value::Object(inventory_json));
+        }
+        let has_save = candidate.is_some();
+        let change = PendingChange::Purchase { coins, inventory };
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        match result {
+            Ok(_) => {
+                if has_save {
+                    format!(
+                        "买了 {} {}（-{} 金币，已保存）",
+                        item.emoji, item.label, item.price
+                    )
+                } else {
+                    format!(
+                        "买了 {} {}（-{} 金币，未找到可写入的存档）",
+                        item.emoji, item.label, item.price
+                    )
+                }
+            }
+            Err(error) => format!("购买未保存，可点重试：{error}"),
+        }
     }
 
     fn apply_pet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1243,6 +1323,80 @@ impl PiggyPanel {
             })
     }
 
+    fn render_shop(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let shelf = self.shop_shelf;
+        let on_back = cx.listener(|this, _, window, cx| {
+            this.notice = None;
+            this.route = Route::Home;
+            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            cx.notify();
+        });
+
+        let mut chips = div().flex().gap(px(5.)).mb(px(8.));
+        for candidate in BagShelf::ALL {
+            let id = gpui::SharedString::from(format!("shop-shelf-{}", candidate.label()));
+            chips = chips.child(
+                filter_chip(
+                    id,
+                    candidate.emoji(),
+                    candidate.label(),
+                    None,
+                    candidate == shelf,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.shop_shelf = candidate;
+                    this.notice = None;
+                    window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                    cx.notify();
+                })),
+            );
+        }
+
+        let mut grid = div().grid().grid_cols(3).gap(px(8.)).pt(px(4.));
+        let mut count = 0;
+        for item in ITEMS
+            .iter()
+            .filter(|item| item.kind == shelf.kind() && item.price > 0)
+        {
+            count += 1;
+            let owned = self
+                .view
+                .inventory
+                .iter()
+                .find(|(key, _)| key == item.key)
+                .map(|(_, count)| *count)
+                .unwrap_or(0);
+            let key = item.key;
+            grid = grid.child(
+                shop_item_tile(item, owned, shelf.color())
+                    .id(gpui::SharedString::from(format!("shop-buy-{key}")))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.notice = Some(this.buy_item(key));
+                        window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                        cx.notify();
+                    })),
+            );
+        }
+
+        let mut content = panel_content();
+        if let Some(message) = self.notice.clone() {
+            content = content.child(self.notice_block(message, cx));
+        }
+        content
+            .child(app_header(
+                "🛒",
+                "商店",
+                Some(format!("🪙 {}", self.view.coins).into()),
+                on_back,
+            ))
+            .child(chips)
+            .child(if count == 0 {
+                empty_state("这个货架还空着。").into_any_element()
+            } else {
+                grid.into_any_element()
+            })
+    }
+
     fn render_settings(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
@@ -1659,6 +1813,69 @@ fn update_card_field(save: &mut NativeSave, field: CardField, text: &str) {
     }
 }
 
+fn shop_item_tile(item: &'static piggy_core::items::Item, owned: i64, color: TileColor) -> Div {
+    let mut badge = div()
+        .absolute()
+        .top(px(-5.))
+        .right(px(-6.))
+        .px(px(5.))
+        .py(px(2.))
+        .rounded(px(8.))
+        .bg(rgb(theme::PRIMARY))
+        .text_size(px(9.))
+        .font_weight(FontWeight::BOLD)
+        .text_color(gpui::white());
+    if owned > 0 {
+        badge = badge.child(format!("×{owned}"));
+    } else {
+        badge = badge.opacity(0.);
+    }
+
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(3.))
+        .min_w_0()
+        .cursor_pointer()
+        .child(
+            div()
+                .relative()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(56.))
+                .rounded(px(15.))
+                .bg(rgb(color.hex()))
+                .shadow(vec![theme::tile_shadow(3.)])
+                .hover(|style| style.shadow(vec![theme::tile_shadow(5.)]))
+                .child(
+                    div()
+                        .text_size(px(26.))
+                        .line_height(px(28.))
+                        .child(item.emoji),
+                )
+                .child(badge),
+        )
+        .child(
+            div()
+                .w_full()
+                .truncate()
+                .text_center()
+                .text_size(px(10.5))
+                .font_weight(FontWeight::BOLD)
+                .text_color(rgb(theme::TEXT))
+                .child(item.label),
+        )
+        .child(
+            div()
+                .text_size(px(9.5))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(theme::TEXT_2))
+                .child(format!("{} 🪙", item.price)),
+        )
+}
+
 fn card_field(label: &'static str, value: String, bubble: bool) -> Div {
     let mut pill = div()
         .flex_1()
@@ -1728,6 +1945,7 @@ impl Render for PiggyPanel {
             Route::App(AppKey::Status) => self.render_status(cx).into_any_element(),
             Route::App(AppKey::Card) => self.render_card(cx).into_any_element(),
             Route::App(AppKey::Bag) => self.render_bag(cx).into_any_element(),
+            Route::App(AppKey::Shop) => self.render_shop(cx).into_any_element(),
             Route::App(AppKey::Settings) => self.render_settings(cx).into_any_element(),
             Route::App(app) => self.render_app(app, cx).into_any_element(),
         };
@@ -1887,6 +2105,24 @@ mod tests {
         assert!(view.inventory.contains(&("apple".to_string(), 3)));
         assert!(view.inventory.contains(&("soap".to_string(), 1)));
         assert!(view.inventory.contains(&("unknown".to_string(), 2)));
+    }
+
+    #[test]
+    fn buying_deducts_coins_and_adds_inventory() {
+        let mut panel = PiggyPanel::new();
+        panel.save = None;
+        panel.store = None;
+        panel.view.coins = 100;
+        panel.view.inventory = Vec::new();
+        let message = panel.buy_item("apple");
+        assert_eq!(panel.view.coins, 94);
+        assert_eq!(panel.view.inventory, vec![("apple".to_string(), 1)]);
+        assert!(message.contains("未找到可写入的存档"));
+
+        panel.view.coins = 3;
+        let message = panel.buy_item("bread");
+        assert_eq!(panel.view.coins, 3);
+        assert!(message.contains("金币不够"));
     }
 
     #[test]
