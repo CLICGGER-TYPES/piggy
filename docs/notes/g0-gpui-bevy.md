@@ -184,3 +184,28 @@ after:  _NET_CLIENT_LIST_STACKING = [..., 0x4400000, 0x3e00001]
 - 发送 `_NET_WM_STATE_ABOVE` 后：piggy 移到最上面。
 
 这是 EWMH 层的堆叠证据，不是像素截图；真实视觉置顶仍需主人确认或可用截图工具。
+
+### release 帧间隔（2026-12-02 15:56）
+
+构建：`nice -n 10 cargo build -j 8 --release`，独立一次构建；Bevy 0.20.1，512×512，RTX 4060，Vulkan，600 帧，`WinitSettings::continuous()`，`PresentMode::Fifo`。
+
+```text
+GNOME XWayland，HDMI 144Hz:
+FRAME_MS n=600 p50=6.95 p95=8.03 p99=11.73 max=92.89 min=4.12
+
+GNOME XWayland，eDP 240Hz:
+FRAME_MS n=600 p50=4.32 p95=5.45 p99=8.46 max=75.87 min=4.00
+
+GNOME native Wayland（窗口落在 144Hz 输出）:
+FRAME_MS n=600 p50=7.11 p95=10.72 p99=16.60 max=91.26 min=4.08
+```
+
+对照：144Hz 理论 6.94ms，240Hz 理论 4.17ms；release 下 p50 已对齐，144/240 均可达。
+
+debug 构建约 11–12ms，不能作为性能结论。
+
+### 60Hz 未完成
+
+- 嵌套 niri 报告输出 60Hz，但客户端帧间隔 p50=4.36ms，说明该嵌套后端没有按 60Hz 节流，不能当 60Hz 数据。
+- 没有临时修改主人 GNOME 显示器模式（144/240）的权限，所以 60Hz 真机数据未拿到。
+- 需要主人同意临时切 HDMI 到 60Hz，或提供另一台 60Hz 环境。
