@@ -1738,6 +1738,14 @@ impl PiggyPanel {
                 on_back,
             ))
             .child(chips)
+            .child(
+                div()
+                    .mb(px(4.))
+                    .text_size(px(9.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::TEXT_2))
+                    .child("只读：班次消耗为饱食 / 清洁"),
+            )
             .child(list)
     }
 
