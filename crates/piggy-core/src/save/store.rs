@@ -111,6 +111,38 @@ impl SaveStore {
         }
     }
 
+    /// Native-save backups, oldest first. Legacy import backups are excluded.
+    pub fn backup_files(&self) -> Result<Vec<PathBuf>, SaveError> {
+        let dir = self.backup_dir();
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(SaveError::Io(error)),
+        };
+        let mut files = Vec::new();
+        for entry in entries {
+            let path = entry?.path();
+            let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+                continue;
+            };
+            if name.starts_with("piggy.save-v") && name.ends_with(".json") {
+                files.push(path);
+            }
+        }
+        files.sort();
+        Ok(files)
+    }
+
+    /// Delete the oldest native-save backups, keeping `keep` newest files.
+    pub fn prune_backups(&self, keep: usize) -> Result<usize, SaveError> {
+        let files = self.backup_files()?;
+        let remove = files.len().saturating_sub(keep);
+        for path in files.into_iter().take(remove) {
+            fs::remove_file(path)?;
+        }
+        Ok(remove)
+    }
+
     /// Import the legacy `state.json` into a new native save.
     ///
     /// The legacy source is copied to `backups/` first and never modified.
@@ -233,6 +265,28 @@ mod tests {
                 .is_err()
         );
         assert_eq!(fs::read(store.native_path()).unwrap(), before);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn prune_backups_keeps_the_newest_files() {
+        let root = temp_root("prune");
+        let _ = fs::remove_dir_all(&root);
+        let store = SaveStore::new(&root);
+        let mut save = NativeSave::empty();
+        store.write_native(&save).unwrap();
+        for step in 1..=4 {
+            save.owner = serde_json::json!({ "coins": step });
+            store
+                .write_native_with_backup(&save, 1_700_000_000_000 + step)
+                .unwrap();
+        }
+        assert_eq!(store.backup_files().unwrap().len(), 4);
+        assert_eq!(store.prune_backups(2).unwrap(), 2);
+        let left = store.backup_files().unwrap();
+        assert_eq!(left.len(), 2);
+        assert!(left[0].to_string_lossy().contains("0003"));
+        assert!(left[1].to_string_lossy().contains("0004"));
         let _ = fs::remove_dir_all(&root);
     }
 

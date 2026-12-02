@@ -40,7 +40,7 @@ const CARD_HEIGHT: f32 = 372.0;
 /// Bag base height for one row of items (header, chips, grid row).
 const BAG_BASE_HEIGHT: f32 = 168.0;
 /// Settings page height (three setting blocks).
-const SETTINGS_HEIGHT: f32 = 300.0;
+const SETTINGS_HEIGHT: f32 = 360.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,6 +127,27 @@ impl CardField {
 struct CardEdit {
     field: CardField,
     input: Entity<TextField>,
+}
+
+enum PendingChange {
+    Card {
+        field: CardField,
+        text: String,
+    },
+    TimeScale(u8),
+    OfflineFeed(bool),
+    Bag {
+        satiety: u8,
+        happiness: u8,
+        cleanliness: u8,
+        inventory: Vec<(String, i64)>,
+    },
+    Pet(u8),
+}
+
+struct PendingSave {
+    candidate: NativeSave,
+    change: PendingChange,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -471,6 +492,7 @@ struct PiggyPanel {
     save: Option<NativeSave>,
     store: Option<SaveStore>,
     sound_on: bool,
+    retry_save: Option<PendingSave>,
 }
 
 impl PiggyPanel {
@@ -501,6 +523,7 @@ impl PiggyPanel {
             save,
             store,
             sound_on: false,
+            retry_save: None,
         }
     }
 
@@ -577,9 +600,18 @@ impl PiggyPanel {
             }
         }
         let has_save = candidate.is_some();
+        let change = PendingChange::Bag {
+            satiety: satiety as u8,
+            happiness: happiness as u8,
+            cleanliness: cleanliness as u8,
+            inventory: inventory.clone(),
+        };
         let result = match candidate {
-            Some(candidate) => self.persist_candidate(candidate),
-            None => Ok(false),
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
         };
 
         let mut parts = Vec::new();
@@ -600,10 +632,6 @@ impl PiggyPanel {
 
         match result {
             Ok(_) => {
-                self.view.satiety = satiety as u8;
-                self.view.happiness = happiness as u8;
-                self.view.cleanliness = cleanliness as u8;
-                self.view.inventory = inventory;
                 if has_save {
                     format!("{effect}（已保存）")
                 } else {
@@ -614,18 +642,114 @@ impl PiggyPanel {
         }
     }
 
-    fn persist_candidate(&mut self, candidate: NativeSave) -> Result<bool, String> {
-        let result = match &self.store {
+    fn write_candidate(&self, candidate: &NativeSave) -> Result<bool, String> {
+        match &self.store {
             Some(store) => store
-                .write_native_with_backup(&candidate, now_ms())
+                .write_native_with_backup(candidate, now_ms())
                 .map(|backup| backup.is_some())
                 .map_err(|error| error.to_string()),
             None => Err("没有可写入的存档".to_string()),
-        };
-        if result.is_ok() {
-            self.save = Some(candidate);
         }
-        result
+    }
+
+    fn apply_change(&mut self, change: PendingChange) {
+        match change {
+            PendingChange::Card { field, text } => match field {
+                CardField::Name => self.view.name = text,
+                CardField::Catchphrase => self.view.catchphrase = text,
+                CardField::Motto => self.view.motto = text,
+            },
+            PendingChange::TimeScale(scale) => self.view.time_scale = scale,
+            PendingChange::OfflineFeed(on) => self.view.offline_feed = on,
+            PendingChange::Bag {
+                satiety,
+                happiness,
+                cleanliness,
+                inventory,
+            } => {
+                self.view.satiety = satiety;
+                self.view.happiness = happiness;
+                self.view.cleanliness = cleanliness;
+                self.view.inventory = inventory;
+            }
+            PendingChange::Pet(happiness) => self.view.happiness = happiness,
+        }
+    }
+
+    fn save_change(
+        &mut self,
+        candidate: NativeSave,
+        change: PendingChange,
+    ) -> Result<bool, String> {
+        match self.write_candidate(&candidate) {
+            Ok(backed_up) => {
+                self.save = Some(candidate);
+                self.apply_change(change);
+                self.retry_save = None;
+                Ok(backed_up)
+            }
+            Err(error) => {
+                self.retry_save = Some(PendingSave { candidate, change });
+                Err(error)
+            }
+        }
+    }
+
+    fn retry_pending_save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(pending) = self.retry_save.take() else {
+            return;
+        };
+        match self.write_candidate(&pending.candidate) {
+            Ok(_) => {
+                self.save = Some(pending.candidate);
+                self.apply_change(pending.change);
+                self.notice = Some("重试成功，已保存".to_string());
+            }
+            Err(error) => {
+                self.retry_save = Some(pending);
+                self.notice = Some(format!("重试仍失败：{error}"));
+            }
+        }
+        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        cx.notify();
+    }
+
+    fn notice_block(&mut self, message: String, cx: &mut Context<Self>) -> Div {
+        let mut banner = notice(NoticeKind::Info, None::<String>, message);
+        if self.retry_save.is_some() {
+            banner = banner.child(div().flex().justify_end().mt(px(4.)).child(
+                mini_button("retry-save", "重试保存", true).on_click(
+                    cx.listener(|this, _, window, cx| this.retry_pending_save(window, cx)),
+                ),
+            ));
+        }
+        banner
+    }
+
+    fn apply_pet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let happiness = (self.view.happiness + 10).min(100);
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut()
+            && let Some(pig) = save.pig.as_object_mut()
+        {
+            pig.insert("happiness".to_string(), Value::from(happiness));
+        }
+        let change = PendingChange::Pet(happiness);
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        let message = match result {
+            Ok(true) => "❤️ 摸摸：心情 +10（已保存）".to_string(),
+            Ok(false) => "❤️ 摸摸：心情 +10（未找到可写入的存档）".to_string(),
+            Err(error) => format!("保存失败，可点重试：{error}"),
+        };
+        self.notice = Some(message);
+        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        cx.notify();
     }
 
     fn apply_time_scale(&mut self, scale: u8, window: &mut Window, cx: &mut Context<Self>) {
@@ -633,13 +757,16 @@ impl PiggyPanel {
         if let Some(save) = candidate.as_mut() {
             update_time_scale_field(save, scale);
         }
+        let change = PendingChange::TimeScale(scale);
         let result = match candidate {
-            Some(candidate) => self.persist_candidate(candidate),
-            None => Ok(false),
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
         };
         match result {
             Ok(backed_up) => {
-                self.view.time_scale = scale;
                 self.notice = Some(if backed_up {
                     "时间倍率已保存（旧档已备份）".to_string()
                 } else {
@@ -657,13 +784,16 @@ impl PiggyPanel {
         if let Some(save) = candidate.as_mut() {
             update_offline_feed_field(save, on);
         }
+        let change = PendingChange::OfflineFeed(on);
         let result = match candidate {
-            Some(candidate) => self.persist_candidate(candidate),
-            None => Ok(false),
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
         };
         match result {
             Ok(backed_up) => {
-                self.view.offline_feed = on;
                 self.notice = Some(if backed_up {
                     "离线喂食设置已保存（旧档已备份）".to_string()
                 } else {
@@ -789,12 +919,8 @@ impl PiggyPanel {
         });
 
         let mut content = panel_content();
-        if let Some(message) = self.notice.as_deref() {
-            content = content.child(notice(
-                NoticeKind::Info,
-                None::<String>,
-                message.to_string(),
-            ));
+        if let Some(message) = self.notice.clone() {
+            content = content.child(self.notice_block(message, cx));
         }
 
         let mut actions = action_area();
@@ -812,8 +938,9 @@ impl PiggyPanel {
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
                     if action == "pet" {
-                        this.view.happiness = (this.view.happiness + 10).min(100);
-                        this.notice = Some("❤️ 摸摸：心情 +10".to_string());
+                        this.apply_pet(window, cx);
+                        cx.notify();
+                        return;
                     } else {
                         this.bag_shelf = match action {
                             "feed" => BagShelf::Food,
@@ -925,25 +1052,23 @@ impl PiggyPanel {
             return;
         }
 
-        let mut pending = self.save.clone();
-        if let Some(save) = pending.as_mut() {
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
             update_card_field(save, field, &text);
         }
-        let result = match (&pending, &self.store) {
-            (Some(save), Some(store)) => store
-                .write_native_with_backup(save, now_ms())
-                .map(|backup| backup.is_some()),
-            _ => Ok(false),
+        let change = PendingChange::Card {
+            field,
+            text: text.clone(),
         };
-
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
         match result {
             Ok(backed_up) => {
-                match field {
-                    CardField::Name => self.view.name = text,
-                    CardField::Catchphrase => self.view.catchphrase = text,
-                    CardField::Motto => self.view.motto = text,
-                }
-                self.save = pending;
                 self.notice = Some(if backed_up {
                     "已保存到 piggy.save.json（旧档已备份）".to_string()
                 } else {
@@ -951,7 +1076,7 @@ impl PiggyPanel {
                 });
             }
             Err(error) => {
-                self.notice = Some(format!("保存失败：{error}"));
+                self.notice = Some(format!("保存失败，可点重试：{error}"));
             }
         }
         window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
@@ -1085,12 +1210,8 @@ impl PiggyPanel {
         }
 
         let mut content = panel_content();
-        if let Some(message) = self.notice.as_deref() {
-            content = content.child(notice(
-                NoticeKind::Info,
-                None::<String>,
-                message.to_string(),
-            ));
+        if let Some(message) = self.notice.clone() {
+            content = content.child(self.notice_block(message, cx));
         }
 
         content
@@ -1148,13 +1269,30 @@ impl PiggyPanel {
             },
         ));
 
+        let backup_count = self
+            .store
+            .as_ref()
+            .and_then(|store| store.backup_files().ok())
+            .map(|files| files.len())
+            .unwrap_or(0);
+        let clean_backups = mini_button("prune-backups", "清理旧备份", false).on_click(
+            cx.listener(|this, _, window, cx| {
+                let result = match &this.store {
+                    Some(store) => store.prune_backups(10).map_err(|error| error.to_string()),
+                    None => Err("没有可清理的存档目录".to_string()),
+                };
+                this.notice = Some(match result {
+                    Ok(removed) => format!("清理了 {removed} 份旧备份，保留最近 10 份"),
+                    Err(error) => format!("清理失败：{error}"),
+                });
+                window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                cx.notify();
+            }),
+        );
+
         let mut content = panel_content();
-        if let Some(message) = self.notice.as_deref() {
-            content = content.child(notice(
-                NoticeKind::Info,
-                None::<String>,
-                message.to_string(),
-            ));
+        if let Some(message) = self.notice.clone() {
+            content = content.child(self.notice_block(message, cx));
         }
         content
             .child(app_header("⚙️", "设置", None, on_back))
@@ -1168,11 +1306,16 @@ impl PiggyPanel {
                 "小猪时间流逝速度；写入 piggy.save.json",
                 time_control,
             ))
+            .child(setting_switch_block(
+                "离线自动照顾",
+                "关掉后离线不再自动喂食/洗澡；写入 piggy.save.json",
+                offline,
+            ))
             .child(
-                setting_switch_block(
-                    "离线自动照顾",
-                    "关掉后离线不再自动喂食/洗澡；写入 piggy.save.json",
-                    offline,
+                setting_body_block(
+                    "备份",
+                    format!("保留最近 10 份编辑备份；当前 {backup_count} 份"),
+                    clean_backups,
                 )
                 .border_b(px(0.)),
             )
@@ -1304,12 +1447,8 @@ impl PiggyPanel {
         );
 
         let mut content = panel_content();
-        if let Some(message) = self.notice.as_deref() {
-            content = content.child(notice(
-                NoticeKind::Info,
-                None::<String>,
-                message.to_string(),
-            ));
+        if let Some(message) = self.notice.clone() {
+            content = content.child(self.notice_block(message, cx));
         }
         content
             .child(app_header("🪪", "居民卡", None, on_back))
@@ -1447,7 +1586,12 @@ fn setting_switch_block(title: &'static str, note: &'static str, control: impl I
         )
 }
 
-fn setting_body_block(title: &'static str, note: &'static str, body: impl IntoElement) -> Div {
+fn setting_body_block(
+    title: &'static str,
+    note: impl Into<gpui::SharedString>,
+    body: impl IntoElement,
+) -> Div {
+    let note: gpui::SharedString = note.into();
     div()
         .py(px(10.))
         .border_b(px(1.5))
@@ -1729,6 +1873,22 @@ mod tests {
         assert!(view.inventory.contains(&("apple".to_string(), 3)));
         assert!(view.inventory.contains(&("soap".to_string(), 1)));
         assert!(view.inventory.contains(&("unknown".to_string(), 2)));
+    }
+
+    #[test]
+    fn pending_changes_apply_to_the_view() {
+        let mut panel = PiggyPanel::new();
+        panel.apply_change(PendingChange::Pet(88));
+        assert_eq!(panel.view.happiness, 88);
+        panel.apply_change(PendingChange::TimeScale(30));
+        assert_eq!(panel.view.time_scale, 30);
+        panel.apply_change(PendingChange::OfflineFeed(false));
+        assert!(!panel.view.offline_feed);
+        panel.apply_change(PendingChange::Card {
+            field: CardField::Name,
+            text: "momo".to_string(),
+        });
+        assert_eq!(panel.view.name, "momo");
     }
 
     #[test]
