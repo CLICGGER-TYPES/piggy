@@ -46,7 +46,7 @@ DSH 壳 ────┘（alpha 后接入）
 
 - [x] 合同、模块清单、性能基准
 - [x] M0.1：monorepo、workspace、CI 基座
-- [ ] M0.2：GPUI + Bevy 同窗口集成 spike
+- [~] M0.2：GPUI 壳已能启动；Bevy 同窗口集成验证中
 - [ ] G0：架构验证
 - [ ] 全部面板迁移、WASM 番茄钟、联机、性能收口
 

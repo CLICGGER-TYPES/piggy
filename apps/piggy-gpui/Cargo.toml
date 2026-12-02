@@ -6,4 +6,5 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+gpui = "0.2.2"
 piggy-core = { path = "../../crates/piggy-core" }
