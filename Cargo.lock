@@ -3747,6 +3747,7 @@ dependencies = [
  "gpui",
  "piggy-core",
  "piggy-ui",
+ "serde_json",
 ]
 
 [[package]]
