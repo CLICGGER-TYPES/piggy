@@ -1,7 +1,7 @@
 # M1.1 面板外壳与主屏骨架
 
 日期：2026-12-02  
-状态：M1.1 外壳与主屏、M1.2 状态页、M1.3 存档只读接入、M1.4 居民卡只读、M1.5 背包货架只读、M1.6 物品使用/照顾闭环（内存态）、M1.7 共享 TextField/居民卡编辑、M1.8 编辑写回存档均已在 VM 验收
+状态：M1.1 外壳与主屏、M1.2 状态页、M1.3 存档只读接入、M1.4 居民卡只读、M1.5 背包货架只读、M1.6 物品使用/照顾闭环（内存态）、M1.7 共享 TextField/居民卡编辑、M1.8 编辑写回存档、M1.9 设置页/背包写回均已在 VM 验收
 
 ## 范围
 
@@ -52,7 +52,7 @@
 
 ## 下一步
 
-M1.9：设置页（音效/时间倍率/离线喂食等只读或内存态开关），并把背包物品使用接入存档；之后商店等面板。
+M1.10：把摸摸/状态变化也写回存档，补设置页的备份清理/重试入口；之后商店等面板。
 
 ## M1.2 状态页
 
@@ -125,3 +125,12 @@ M1.9：设置页（音效/时间倍率/离线喂食等只读或内存态开关�
 - 测试：`write_with_backup_keeps_the_previous_file`、`failed_write_rolls_back_to_the_backup`（把目录设为只读，让写失败，断言 native 未变、备份保留）、`invalid_native_write_does_not_touch_the_file`。
 - VM 实测：编辑名字“团子”→“momo”，保存后 native JSON 为 `momo`，`backups/` 出现 `piggy.save-v1-<ms>.json`；杀进程重启后居民卡仍显示 `momo`。截图：`m1-panel-save-write.png`、`m1-panel-save-restart.png`。
 - 仍只写居民卡三个字段；物品使用、状态变化仍只在内存。失败横幅/重试入口和自动备份清理策略留到后续。
+
+## M1.9 设置页与背包写回
+
+- 设置页：音效（本机偏好，M1 未接声音输出）、时间倍率（1×/12×/30×/60×）、离线自动照顾开关。
+- 时间倍率写 `pig.timeScale`，离线喂食写 `pig.isOfflineFeedEnabled`，复用 `write_native_with_backup`；成功后横幅提示，失败回滚并显示错误。
+- 背包物品使用现在写回：`pig.satiety/happiness/cleanliness` + `owner.inventory`；先改存档克隆，写成功后才更新 UI；鱼饵仍提示去钓鱼页。
+- 设置页高度 300，最后一项去掉了多余虚线；开关/分段控件进了 `piggy-ui`。
+- VM 实测：时间倍率保存为 `60`、离线喂食保存为 `false`，重启设置页仍显示 60×/关；背包用苹果后 native JSON 为 `satiety=77`、`happiness=69`、`apple=2`，重启状态页仍是 77%/69%。截图：`m1-panel-settings.png`、`m1-panel-bag-write.png`、`m1-panel-bag-restart.png`。
+- 仍缺：音效实际输出、摸摸/状态变化写回、备份清理与重试入口。
