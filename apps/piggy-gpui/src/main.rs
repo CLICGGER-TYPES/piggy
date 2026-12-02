@@ -30,7 +30,7 @@ const APP_HEIGHT: f32 = 120.0;
 const STATUS_HEIGHT: f32 = 405.0;
 const NOTICE_HEIGHT: f32 = 39.0;
 /// Resident card height (header, 5 fields, footer).
-const CARD_HEIGHT: f32 = 380.0;
+const CARD_HEIGHT: f32 = 372.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Route {
