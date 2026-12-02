@@ -15,6 +15,7 @@ use gpui::{
 use piggy_core::dex_catalog::{DexEntry, FISH, FORMS, SKINS};
 use piggy_core::growth::level_progress;
 use piggy_core::items::{ITEMS, ItemKind, item_by_key};
+use piggy_core::jobs::{JOBS, trait_label as job_trait_label};
 use piggy_core::profile::{
     Personality, Zodiac, personality_by_key, stage_label, valid_birthday, zodiac_for,
 };
@@ -47,6 +48,8 @@ const BAG_BASE_HEIGHT: f32 = 168.0;
 const SETTINGS_HEIGHT: f32 = 360.0;
 /// Study page height for nine subject rows.
 const STUDY_HEIGHT: f32 = 470.0;
+/// Work page height with a scrolling job list.
+const WORK_HEIGHT: f32 = 500.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -671,6 +674,7 @@ struct PiggyPanel {
     shop_pick: Option<ShopPick>,
     dex_section: Option<DexSection>,
     dex_detail: Option<DexDetail>,
+    work_trait: Option<&'static str>,
 }
 
 impl PiggyPanel {
@@ -706,6 +710,7 @@ impl PiggyPanel {
             shop_pick: None,
             dex_section: None,
             dex_detail: None,
+            work_trait: None,
         }
     }
 
@@ -739,6 +744,14 @@ impl PiggyPanel {
             Route::App(AppKey::Card) => {
                 CARD_HEIGHT
                     + if self.card_edit.is_some() { 12. } else { 0. }
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
+            Route::App(AppKey::Work) => {
+                WORK_HEIGHT
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -1589,6 +1602,143 @@ impl PiggyPanel {
                 .map(|map| map.len())
                 .unwrap_or(0),
         }
+    }
+
+    fn render_work(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let on_back = cx.listener(|this, _, window, cx| {
+            this.notice = None;
+            this.route = Route::Home;
+            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            cx.notify();
+        });
+        let filter = self.work_trait;
+        let filtered: Vec<_> = JOBS
+            .iter()
+            .filter(|job| {
+                filter
+                    .map(|trait_key| job.trait_key == trait_key)
+                    .unwrap_or(true)
+            })
+            .collect();
+
+        let mut chips = div().flex().gap(px(4.)).mb(px(6.));
+        let filters: [(Option<&'static str>, &'static str, &'static str); 4] = [
+            (None, "💼", "全部"),
+            (Some("strong"), "💪", "武力"),
+            (Some("charm"), "✨", "魅力"),
+            (Some("intel"), "🧠", "智力"),
+        ];
+        for (trait_key, emoji, label) in filters {
+            let selected = filter == trait_key;
+            chips = chips.child(
+                filter_chip(
+                    gpui::SharedString::from(format!("work-filter-{label}")),
+                    emoji,
+                    label,
+                    None,
+                    selected,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.work_trait = trait_key;
+                    cx.notify();
+                })),
+            );
+        }
+
+        let mut list = div().flex().flex_col();
+        for job in filtered.iter() {
+            let color = match job.trait_key {
+                "intel" => TileColor::Blue,
+                "charm" => TileColor::Pink,
+                _ => TileColor::Orange,
+            };
+            list = list.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .py(px(5.))
+                    .border_b(px(1.5))
+                    .border_color(rgb(theme::BORDER_LIGHT))
+                    .border_dashed()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(34.))
+                            .rounded(px(10.))
+                            .bg(rgb(color.hex()))
+                            .shadow(vec![theme::tile_shadow(2.)])
+                            .child(div().text_size(px(18.)).child(job.emoji)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_1()
+                            .min_w_0()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(theme::TEXT))
+                                    .child(job.label),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(9.5))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::TEXT_2))
+                                    .child(job.requirements),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .flex_col()
+                            .items_end()
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(theme::TEXT))
+                                    .child(format!("+{} 🪙", job.coins)),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(9.5))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::TEXT_2))
+                                    .child(format!(
+                                        "{} 分钟 · {}",
+                                        job.minutes,
+                                        job_trait_label(job.trait_key)
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(9.5))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::TEXT_2))
+                                    .child(format!("🍚{} · 🫧{}", job.satiety, job.cleanliness)),
+                            ),
+                    ),
+            );
+        }
+
+        panel_content()
+            .child(app_header(
+                "💼",
+                "打工",
+                Some(format!("{} / {} · 只读", filtered.len(), JOBS.len()).into()),
+                on_back,
+            ))
+            .child(chips)
+            .child(list)
     }
 
     fn render_study(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -3034,6 +3184,7 @@ impl Render for PiggyPanel {
             Route::App(AppKey::Shop) => self.render_shop(cx).into_any_element(),
             Route::App(AppKey::Dex) => self.render_dex(cx).into_any_element(),
             Route::App(AppKey::Study) => self.render_study(cx).into_any_element(),
+            Route::App(AppKey::Work) => self.render_work(cx).into_any_element(),
             Route::App(AppKey::Settings) => self.render_settings(cx).into_any_element(),
             Route::App(app) => self.render_app(app, cx).into_any_element(),
         };

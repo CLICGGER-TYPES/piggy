@@ -16,6 +16,7 @@ mod tests {
 pub mod dex_catalog;
 pub mod growth;
 pub mod items;
+pub mod jobs;
 pub mod profile;
 pub mod save;
 pub mod school;
