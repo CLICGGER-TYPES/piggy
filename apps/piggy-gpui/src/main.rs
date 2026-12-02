@@ -4,6 +4,8 @@
 use std::borrow::Cow;
 use std::path::PathBuf;
 
+mod sound;
+
 use chrono::{Datelike, Local};
 use gpui::{
     App, Application, Bounds, Context, Div, Entity, Focusable, FontWeight, KeyBinding, Render,
@@ -662,6 +664,9 @@ impl PiggyPanel {
 
         match result {
             Ok(_) => {
+                if self.sound_on {
+                    sound::play_click();
+                }
                 if has_save {
                     format!("{effect}（已保存）")
                 } else {
@@ -836,6 +841,9 @@ impl PiggyPanel {
                 Ok(false)
             }
         };
+        if result.is_ok() && self.sound_on {
+            sound::play_click();
+        }
         let message = match result {
             Ok(true) => "❤️ 摸摸：心情 +10（已保存）".to_string(),
             Ok(false) => "❤️ 摸摸：心情 +10（未找到可写入的存档）".to_string(),
@@ -1408,6 +1416,9 @@ impl PiggyPanel {
         let sound =
             switch("setting-sound", self.sound_on).on_click(cx.listener(|this, _, window, cx| {
                 this.sound_on = !this.sound_on;
+                if this.sound_on {
+                    sound::play_click();
+                }
                 this.notice = Some(if this.sound_on {
                     "音效已开（本机偏好，暂不写存档）".to_string()
                 } else {
