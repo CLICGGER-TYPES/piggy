@@ -419,7 +419,7 @@ struct PiggyPanel {
     route: Route,
     home_page: usize,
     view: PanelView,
-    notice: Option<&'static str>,
+    notice: Option<String>,
     bag_shelf: BagShelf,
     bag_back: Route,
 }
@@ -448,8 +448,58 @@ impl PiggyPanel {
                     }
             }
             Route::App(AppKey::Card) => CARD_HEIGHT,
-            Route::App(AppKey::Bag) => self.bag_height(),
+            Route::App(AppKey::Bag) => {
+                self.bag_height()
+                    + if self.notice.is_some() {
+                        NOTICE_HEIGHT
+                    } else {
+                        0.
+                    }
+            }
             Route::App(_) => APP_HEIGHT,
+        }
+    }
+
+    fn use_bag_item(&mut self, key: &str) -> String {
+        let Some(item) = item_by_key(key) else {
+            return "这个物品不在目录里。".to_string();
+        };
+        if item.kind == ItemKind::Bait {
+            return format!("{} {}要在钓鱼页用。", item.emoji, item.label);
+        }
+        let satiety = i64::from(self.view.satiety) + i64::from(item.satiety);
+        let happiness = i64::from(self.view.happiness) + i64::from(item.happiness);
+        let cleanliness = i64::from(self.view.cleanliness) + i64::from(item.cleanliness);
+        self.view.satiety = satiety.clamp(0, 100) as u8;
+        self.view.happiness = happiness.clamp(0, 100) as u8;
+        self.view.cleanliness = cleanliness.clamp(0, 100) as u8;
+
+        if !item.default {
+            if let Some((_, count)) = self
+                .view
+                .inventory
+                .iter_mut()
+                .find(|(inventory_key, _)| inventory_key == key)
+            {
+                *count -= 1;
+            }
+            self.view.inventory.retain(|(_, count)| *count > 0);
+        }
+
+        let mut parts = Vec::new();
+        if item.satiety != 0 {
+            parts.push(format!("饱食 {:+}", item.satiety));
+        }
+        if item.happiness != 0 {
+            parts.push(format!("心情 {:+}", item.happiness));
+        }
+        if item.cleanliness != 0 {
+            parts.push(format!("清洁 {:+}", item.cleanliness));
+        }
+        if parts.is_empty() {
+            format!("{} {}：用掉了一个。", item.emoji, item.label)
+        } else {
+            format!("{} {}：{}", item.emoji, item.label, parts.join(" · "))
         }
     }
 
@@ -566,8 +616,12 @@ impl PiggyPanel {
         });
 
         let mut content = panel_content();
-        if let Some(message) = self.notice {
-            content = content.child(notice(NoticeKind::Info, None::<String>, message));
+        if let Some(message) = self.notice.as_deref() {
+            content = content.child(notice(
+                NoticeKind::Info,
+                None::<String>,
+                message.to_string(),
+            ));
         }
 
         let mut actions = action_area();
@@ -585,7 +639,8 @@ impl PiggyPanel {
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
                     if action == "pet" {
-                        this.notice = Some("M1.5 先把背包接上：摸摸会在互动接好后生效。");
+                        this.view.happiness = (this.view.happiness + 10).min(100);
+                        this.notice = Some("❤️ 摸摸：心情 +10".to_string());
                     } else {
                         this.bag_shelf = match action {
                             "feed" => BagShelf::Food,
@@ -694,8 +749,10 @@ impl PiggyPanel {
                     Some(count),
                     candidate == shelf,
                 )
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .on_click(cx.listener(move |this, _, window, cx| {
                     this.bag_shelf = candidate;
+                    this.notice = None;
+                    window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
                     cx.notify();
                 })),
             );
@@ -711,19 +768,32 @@ impl PiggyPanel {
                 continue;
             }
             count += 1;
-            grid = grid.child(bag_item_tile(
-                item.emoji,
-                item.label,
-                *quantity,
-                shelf.color(),
+            let key = key.clone();
+            grid = grid.child(
+                bag_item_tile(item.emoji, item.label, *quantity, shelf.color())
+                    .id(gpui::SharedString::from(format!("bag-item-{key}")))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.notice = Some(this.use_bag_item(&key));
+                        window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                        cx.notify();
+                    })),
+            );
+        }
+
+        let mut content = panel_content();
+        if let Some(message) = self.notice.as_deref() {
+            content = content.child(notice(
+                NoticeKind::Info,
+                None::<String>,
+                message.to_string(),
             ));
         }
 
-        panel_content()
+        content
             .child(app_header(
                 shelf.emoji(),
                 shelf.label(),
-                Some("只读展示".into()),
+                Some("点一下就用".into()),
                 on_back,
             ))
             .child(chips)
@@ -1147,6 +1217,25 @@ mod tests {
     }
 
     #[test]
+    fn using_food_updates_stats_and_consumes_inventory() {
+        let mut panel = PiggyPanel::new();
+        panel.view.satiety = 50;
+        panel.view.happiness = 10;
+        panel.view.inventory = vec![("apple".to_string(), 2)];
+        let message = panel.use_bag_item("apple");
+        assert_eq!(panel.view.satiety, 72);
+        assert_eq!(panel.view.happiness, 13);
+        assert_eq!(panel.view.inventory, vec![("apple".to_string(), 1)]);
+        assert!(message.contains("饱食 +22"));
+        panel.use_bag_item("apple");
+        assert!(panel.view.inventory.is_empty());
+
+        panel.view.inventory = vec![("ball".to_string(), 1)];
+        panel.use_bag_item("ball");
+        assert_eq!(panel.view.inventory, vec![("ball".to_string(), 1)]);
+    }
+
+    #[test]
     fn bag_shelves_cover_the_four_catalog_kinds() {
         let kinds: Vec<_> = BagShelf::ALL.iter().map(|shelf| shelf.kind()).collect();
         assert_eq!(kinds.len(), 4);
@@ -1161,7 +1250,7 @@ mod tests {
         let mut panel = PiggyPanel::new();
         panel.route = Route::App(AppKey::Status);
         assert_eq!(panel.height_for(), STATUS_HEIGHT);
-        panel.notice = Some("x");
+        panel.notice = Some("x".to_string());
         assert_eq!(panel.height_for(), STATUS_HEIGHT + NOTICE_HEIGHT);
     }
 }
