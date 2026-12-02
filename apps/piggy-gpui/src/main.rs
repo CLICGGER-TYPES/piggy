@@ -43,8 +43,6 @@ const CARD_HEIGHT: f32 = 372.0;
 const BAG_BASE_HEIGHT: f32 = 168.0;
 /// Settings page height (three setting blocks).
 const SETTINGS_HEIGHT: f32 = 360.0;
-/// Shop height with a scrolling item grid.
-const SHOP_HEIGHT: f32 = 400.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -610,6 +608,14 @@ impl PiggyPanel {
         }
     }
 
+    fn shop_height(&self) -> f32 {
+        match (self.shop_shelf.is_some(), self.shop_pick.is_some()) {
+            (false, _) => 300.,
+            (true, true) => 440.,
+            (true, false) => 400.,
+        }
+    }
+
     fn notice_height(&self) -> f32 {
         if self.retry_save.is_some() {
             70.
@@ -639,7 +645,7 @@ impl PiggyPanel {
                     }
             }
             Route::App(AppKey::Shop) => {
-                SHOP_HEIGHT
+                self.shop_height()
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -886,13 +892,13 @@ impl PiggyPanel {
             Ok(_) => {
                 if has_save {
                     format!(
-                        "买了 {} {}（-{} 金币，已保存）",
-                        item.emoji, item.label, item.price
+                        "买了 {} {} ×{quantity}（-{total} 金币，已保存）",
+                        item.emoji, item.label
                     )
                 } else {
                     format!(
-                        "买了 {} {}（-{} 金币，未找到可写入的存档）",
-                        item.emoji, item.label, item.price
+                        "买了 {} {} ×{quantity}（-{total} 金币，未找到可写入的存档）",
+                        item.emoji, item.label
                     )
                 }
             }
