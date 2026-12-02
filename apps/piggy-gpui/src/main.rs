@@ -22,7 +22,7 @@ use piggy_ui::components::text_field::{
 use piggy_ui::components::{
     MeterColor, NoticeKind, TextField, action_area, app_header, button, empty_state, filter_chip,
     key_value_row, labelled_bar, mini_button, notice, panel_content, panel_shell, section_title,
-    tile, tile_grid,
+    segment_button, segmented_control, switch, tile, tile_grid,
 };
 use piggy_ui::theme::{self, TileColor};
 use serde_json::Value;
@@ -39,6 +39,8 @@ const NOTICE_HEIGHT: f32 = 39.0;
 const CARD_HEIGHT: f32 = 372.0;
 /// Bag base height for one row of items (header, chips, grid row).
 const BAG_BASE_HEIGHT: f32 = 168.0;
+/// Settings page height (three setting blocks).
+const SETTINGS_HEIGHT: f32 = 300.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -266,6 +268,8 @@ struct PanelView {
     souvenirs: i64,
     graduations: i64,
     inventory: Vec<(String, i64)>,
+    time_scale: u8,
+    offline_feed: bool,
 }
 
 impl PanelView {
@@ -352,6 +356,15 @@ impl PanelView {
                     .collect()
             })
             .unwrap_or_default();
+        let time_scale = pig
+            .get("timeScale")
+            .and_then(Value::as_f64)
+            .unwrap_or(1.)
+            .clamp(1., 60.) as u8;
+        let offline_feed = pig
+            .get("isOfflineFeedEnabled")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
         let graduations = pig
             .get("lessons")
             .and_then(Value::as_object)
@@ -401,6 +414,8 @@ impl PanelView {
             souvenirs,
             graduations,
             inventory,
+            time_scale,
+            offline_feed,
         }
     }
 
@@ -439,6 +454,8 @@ impl PanelView {
                 ("ball".to_string(), 1),
                 ("bait_worm".to_string(), 5),
             ],
+            time_scale: 1,
+            offline_feed: true,
         }
     }
 }
@@ -453,6 +470,7 @@ struct PiggyPanel {
     card_edit: Option<CardEdit>,
     save: Option<NativeSave>,
     store: Option<SaveStore>,
+    sound_on: bool,
 }
 
 impl PiggyPanel {
@@ -482,6 +500,7 @@ impl PiggyPanel {
             card_edit: None,
             save,
             store,
+            sound_on: false,
         }
     }
 
@@ -498,6 +517,14 @@ impl PiggyPanel {
             }
             Route::App(AppKey::Card) => {
                 CARD_HEIGHT + if self.card_edit.is_some() { 12. } else { 0. }
+            }
+            Route::App(AppKey::Settings) => {
+                SETTINGS_HEIGHT
+                    + if self.notice.is_some() {
+                        NOTICE_HEIGHT
+                    } else {
+                        0.
+                    }
             }
             Route::App(AppKey::Bag) => {
                 self.bag_height()
@@ -518,24 +545,42 @@ impl PiggyPanel {
         if item.kind == ItemKind::Bait {
             return format!("{} {}要在钓鱼页用。", item.emoji, item.label);
         }
-        let satiety = i64::from(self.view.satiety) + i64::from(item.satiety);
-        let happiness = i64::from(self.view.happiness) + i64::from(item.happiness);
-        let cleanliness = i64::from(self.view.cleanliness) + i64::from(item.cleanliness);
-        self.view.satiety = satiety.clamp(0, 100) as u8;
-        self.view.happiness = happiness.clamp(0, 100) as u8;
-        self.view.cleanliness = cleanliness.clamp(0, 100) as u8;
+        let satiety = (i64::from(self.view.satiety) + i64::from(item.satiety)).clamp(0, 100);
+        let happiness = (i64::from(self.view.happiness) + i64::from(item.happiness)).clamp(0, 100);
+        let cleanliness =
+            (i64::from(self.view.cleanliness) + i64::from(item.cleanliness)).clamp(0, 100);
 
+        let mut inventory = self.view.inventory.clone();
         if !item.default {
-            if let Some((_, count)) = self
-                .view
-                .inventory
+            if let Some((_, count)) = inventory
                 .iter_mut()
                 .find(|(inventory_key, _)| inventory_key == key)
             {
                 *count -= 1;
             }
-            self.view.inventory.retain(|(_, count)| *count > 0);
+            inventory.retain(|(_, count)| *count > 0);
         }
+
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            if let Some(pig) = save.pig.as_object_mut() {
+                pig.insert("satiety".to_string(), Value::from(satiety as u8));
+                pig.insert("happiness".to_string(), Value::from(happiness as u8));
+                pig.insert("cleanliness".to_string(), Value::from(cleanliness as u8));
+            }
+            if let Some(owner) = save.owner.as_object_mut() {
+                let inventory_json: serde_json::Map<String, Value> = inventory
+                    .iter()
+                    .map(|(key, count)| (key.clone(), Value::from(*count)))
+                    .collect();
+                owner.insert("inventory".to_string(), Value::Object(inventory_json));
+            }
+        }
+        let has_save = candidate.is_some();
+        let result = match candidate {
+            Some(candidate) => self.persist_candidate(candidate),
+            None => Ok(false),
+        };
 
         let mut parts = Vec::new();
         if item.satiety != 0 {
@@ -547,11 +592,88 @@ impl PiggyPanel {
         if item.cleanliness != 0 {
             parts.push(format!("清洁 {:+}", item.cleanliness));
         }
-        if parts.is_empty() {
+        let effect = if parts.is_empty() {
             format!("{} {}：用掉了一个。", item.emoji, item.label)
         } else {
             format!("{} {}：{}", item.emoji, item.label, parts.join(" · "))
+        };
+
+        match result {
+            Ok(_) => {
+                self.view.satiety = satiety as u8;
+                self.view.happiness = happiness as u8;
+                self.view.cleanliness = cleanliness as u8;
+                self.view.inventory = inventory;
+                if has_save {
+                    format!("{effect}（已保存）")
+                } else {
+                    format!("{effect}（未找到可写入的存档）")
+                }
+            }
+            Err(error) => format!("保存失败：{error}"),
         }
+    }
+
+    fn persist_candidate(&mut self, candidate: NativeSave) -> Result<bool, String> {
+        let result = match &self.store {
+            Some(store) => store
+                .write_native_with_backup(&candidate, now_ms())
+                .map(|backup| backup.is_some())
+                .map_err(|error| error.to_string()),
+            None => Err("没有可写入的存档".to_string()),
+        };
+        if result.is_ok() {
+            self.save = Some(candidate);
+        }
+        result
+    }
+
+    fn apply_time_scale(&mut self, scale: u8, window: &mut Window, cx: &mut Context<Self>) {
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            update_time_scale_field(save, scale);
+        }
+        let result = match candidate {
+            Some(candidate) => self.persist_candidate(candidate),
+            None => Ok(false),
+        };
+        match result {
+            Ok(backed_up) => {
+                self.view.time_scale = scale;
+                self.notice = Some(if backed_up {
+                    "时间倍率已保存（旧档已备份）".to_string()
+                } else {
+                    "时间倍率已改（没有找到可写入的存档）".to_string()
+                });
+            }
+            Err(error) => self.notice = Some(format!("保存失败：{error}")),
+        }
+        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        cx.notify();
+    }
+
+    fn apply_offline_feed(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            update_offline_feed_field(save, on);
+        }
+        let result = match candidate {
+            Some(candidate) => self.persist_candidate(candidate),
+            None => Ok(false),
+        };
+        match result {
+            Ok(backed_up) => {
+                self.view.offline_feed = on;
+                self.notice = Some(if backed_up {
+                    "离线喂食设置已保存（旧档已备份）".to_string()
+                } else {
+                    "离线喂食已改（没有找到可写入的存档）".to_string()
+                });
+            }
+            Err(error) => self.notice = Some(format!("保存失败：{error}")),
+        }
+        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        cx.notify();
     }
 
     fn bag_height(&self) -> f32 {
@@ -986,6 +1108,73 @@ impl PiggyPanel {
             })
     }
 
+    fn render_settings(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let on_back = cx.listener(|this, _, window, cx| {
+            this.notice = None;
+            this.route = Route::Home;
+            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            cx.notify();
+        });
+
+        let sound =
+            switch("setting-sound", self.sound_on).on_click(cx.listener(|this, _, window, cx| {
+                this.sound_on = !this.sound_on;
+                this.notice = Some(if this.sound_on {
+                    "音效已开（本机偏好，暂不写存档）".to_string()
+                } else {
+                    "音效已关".to_string()
+                });
+                window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                cx.notify();
+            }));
+
+        let mut time_control = segmented_control();
+        for scale in [1u8, 12, 30, 60] {
+            time_control = time_control.child(
+                segment_button(
+                    gpui::SharedString::from(format!("scale-{scale}")),
+                    format!("{scale}×"),
+                    self.view.time_scale == scale,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_time_scale(scale, window, cx);
+                })),
+            );
+        }
+
+        let offline = switch("setting-offline-feed", self.view.offline_feed).on_click(cx.listener(
+            |this, _, window, cx| {
+                this.apply_offline_feed(!this.view.offline_feed, window, cx);
+            },
+        ));
+
+        let mut content = panel_content();
+        if let Some(message) = self.notice.as_deref() {
+            content = content.child(notice(
+                NoticeKind::Info,
+                None::<String>,
+                message.to_string(),
+            ));
+        }
+        content
+            .child(app_header("⚙️", "设置", None, on_back))
+            .child(setting_switch_block(
+                "音效",
+                "本机偏好；M1 暂未接声音输出",
+                sound,
+            ))
+            .child(setting_body_block(
+                "时间倍率",
+                "小猪时间流逝速度；写入 piggy.save.json",
+                time_control,
+            ))
+            .child(setting_switch_block(
+                "离线自动照顾",
+                "关掉后离线不再自动喂食/洗澡；写入 piggy.save.json",
+                offline,
+            ))
+    }
+
     fn render_card(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let on_back = cx.listener(|this, _, window, cx| {
             this.card_edit = None;
@@ -1218,11 +1407,89 @@ fn bag_item_tile(emoji: &'static str, label: &'static str, count: i64, color: Ti
         )
 }
 
+fn setting_switch_block(title: &'static str, note: &'static str, control: impl IntoElement) -> Div {
+    div()
+        .py(px(10.))
+        .border_b(px(1.5))
+        .border_color(rgb(theme::BORDER_LIGHT))
+        .border_dashed()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .min_w_0()
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .font_weight(FontWeight(700.))
+                                .text_color(rgb(theme::TEXT))
+                                .child(title),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .line_height(px(14.))
+                                .text_color(rgb(theme::TEXT_2))
+                                .child(note),
+                        ),
+                )
+                .child(control),
+        )
+}
+
+fn setting_body_block(title: &'static str, note: &'static str, body: impl IntoElement) -> Div {
+    div()
+        .py(px(10.))
+        .border_b(px(1.5))
+        .border_color(rgb(theme::BORDER_LIGHT))
+        .border_dashed()
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .font_weight(FontWeight(700.))
+                        .text_color(rgb(theme::TEXT))
+                        .child(title),
+                )
+                .child(
+                    div()
+                        .text_size(px(10.))
+                        .line_height(px(14.))
+                        .text_color(rgb(theme::TEXT_2))
+                        .child(note),
+                ),
+        )
+        .child(body)
+}
+
 fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|duration| duration.as_millis() as i64)
         .unwrap_or(0)
+}
+
+fn update_time_scale_field(save: &mut NativeSave, scale: u8) {
+    if let Some(pig) = save.pig.as_object_mut() {
+        pig.insert("timeScale".to_string(), Value::from(f64::from(scale)));
+    }
+}
+
+fn update_offline_feed_field(save: &mut NativeSave, on: bool) {
+    if let Some(pig) = save.pig.as_object_mut() {
+        pig.insert("isOfflineFeedEnabled".to_string(), Value::Bool(on));
+    }
 }
 
 fn update_card_field(save: &mut NativeSave, field: CardField, text: &str) {
@@ -1300,6 +1567,7 @@ impl Render for PiggyPanel {
             Route::App(AppKey::Status) => self.render_status(cx).into_any_element(),
             Route::App(AppKey::Card) => self.render_card(cx).into_any_element(),
             Route::App(AppKey::Bag) => self.render_bag(cx).into_any_element(),
+            Route::App(AppKey::Settings) => self.render_settings(cx).into_any_element(),
             Route::App(app) => self.render_app(app, cx).into_any_element(),
         };
         panel_shell().child(content)
@@ -1458,6 +1726,18 @@ mod tests {
         assert!(view.inventory.contains(&("apple".to_string(), 3)));
         assert!(view.inventory.contains(&("soap".to_string(), 1)));
         assert!(view.inventory.contains(&("unknown".to_string(), 2)));
+    }
+
+    #[test]
+    fn settings_update_the_native_pig_fields() {
+        let mut save = piggy_core::save::import_legacy(
+            r#"{"version":15,"name":"团子","timeScale":1,"isOfflineFeedEnabled":true}"#.as_bytes(),
+        )
+        .unwrap();
+        update_time_scale_field(&mut save, 30);
+        update_offline_feed_field(&mut save, false);
+        assert_eq!(save.pig["timeScale"], 30.0);
+        assert_eq!(save.pig["isOfflineFeedEnabled"], false);
     }
 
     #[test]

@@ -10,6 +10,7 @@ mod panel;
 mod section;
 pub mod text_field;
 mod tile;
+mod toggle;
 
 pub use button::{action_area, button, mini_button};
 pub use chip::filter_chip;
@@ -20,3 +21,4 @@ pub use panel::{panel_content, panel_shell};
 pub use section::{empty_state, key_value_row, section_title};
 pub use text_field::TextField;
 pub use tile::{tile, tile_grid};
+pub use toggle::{segment_button, segmented_control, switch};
