@@ -55,7 +55,7 @@ const STUDY_HEIGHT: f32 = 470.0;
 /// Work page height with a scrolling job list.
 const WORK_HEIGHT: f32 = 500.0;
 /// Pomodoro page height (hero, options, stats).
-const POMODORO_HEIGHT: f32 = 360.0;
+const POMODORO_HEIGHT: f32 = 420.0;
 /// Travel page height with a scrolling destination list.
 const TRAVEL_HEIGHT: f32 = 500.0;
 /// Skins page height with a scrolling skin list.
@@ -174,6 +174,10 @@ enum PendingChange {
         values: Value,
         removed: Vec<String>,
     },
+    Pomodoro {
+        coins: i64,
+        happiness: u8,
+    },
 }
 
 struct PendingSave {
@@ -187,6 +191,7 @@ struct PomodoroState {
     ends_at: Option<Instant>,
     done_today: u32,
     generation: u64,
+    settled: bool,
 }
 
 impl Default for PomodoroState {
@@ -197,7 +202,20 @@ impl Default for PomodoroState {
             ends_at: None,
             done_today: 0,
             generation: 0,
+            settled: false,
         }
+    }
+}
+
+impl PomodoroState {
+    /// Count a finished pomodoro exactly once. Returns false on repeat calls.
+    fn mark_settled(&mut self) -> bool {
+        if self.settled {
+            return false;
+        }
+        self.settled = true;
+        self.done_today += 1;
+        true
     }
 }
 
@@ -915,14 +933,7 @@ impl PiggyPanel {
                         0.
                     }
             }
-            Route::App(AppKey::Pomodoro) => {
-                POMODORO_HEIGHT
-                    + if self.notice.is_some() {
-                        self.notice_height()
-                    } else {
-                        0.
-                    }
-            }
+            Route::App(AppKey::Pomodoro) => POMODORO_HEIGHT,
             Route::App(AppKey::Work) => {
                 WORK_HEIGHT
                     + if self.notice.is_some() {
@@ -1109,6 +1120,10 @@ impl PiggyPanel {
             PendingChange::Extensions { values, removed } => {
                 self.view.extensions = values;
                 self.view.extensions_removed = removed;
+            }
+            PendingChange::Pomodoro { coins, happiness } => {
+                self.view.coins = coins;
+                self.view.happiness = happiness;
             }
         }
     }
@@ -1780,12 +1795,49 @@ impl PiggyPanel {
         }
     }
 
+    fn settle_pomodoro(&mut self, cx: &mut Context<Self>) {
+        if !self.pomodoro.mark_settled() {
+            return;
+        }
+        let (coins, happiness) = pomodoro_reward(self.view.coins, self.view.happiness);
+        let change = PendingChange::Pomodoro { coins, happiness };
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            if let Some(owner) = save.owner.as_object_mut() {
+                owner.insert("coins".to_string(), Value::from(coins));
+            }
+            if let Some(pig) = save.pig.as_object_mut() {
+                pig.insert("happiness".to_string(), Value::from(happiness));
+            }
+        }
+        let has_save = candidate.is_some();
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        self.notice = Some(match result {
+            Ok(_) if has_save => "🍅 完成一个番茄：+8 🪙 · +6 💗（已保存）".to_string(),
+            Ok(_) => "🍅 完成一个番茄：+8 🪙 · +6 💗（未找到可写入的存档）".to_string(),
+            Err(error) => format!("番茄结算保存失败，可点重试：{error}"),
+        });
+        cx.notify();
+    }
+
     fn start_pomodoro(&mut self, minutes: u32, cx: &mut Context<Self>) {
         self.pomodoro.generation = self.pomodoro.generation.wrapping_add(1);
         let generation = self.pomodoro.generation;
+        let seconds = std::env::var("PIGGY_POMODORO_TEST_SECONDS")
+            .ok()
+            .and_then(|value| value.parse::<u64>().ok())
+            .filter(|seconds| *seconds > 0)
+            .unwrap_or(u64::from(minutes) * 60);
         self.pomodoro.active = true;
         self.pomodoro.minutes = minutes;
-        self.pomodoro.ends_at = Some(Instant::now() + Duration::from_secs(u64::from(minutes) * 60));
+        self.pomodoro.settled = false;
+        self.pomodoro.ends_at = Some(Instant::now() + Duration::from_secs(seconds));
         self.notice = None;
         cx.spawn(async move |this, cx| {
             loop {
@@ -1803,7 +1855,7 @@ impl PiggyPanel {
                         if done {
                             state.pomodoro.active = false;
                             state.pomodoro.ends_at = None;
-                            state.pomodoro.done_today += 1;
+                            state.settle_pomodoro(cx);
                             cx.notify();
                             false
                         } else {
@@ -2512,6 +2564,9 @@ impl PiggyPanel {
 
         let mut hero = div().flex().flex_col().items_center().gap(px(6.));
         let mut content = panel_content();
+        if let Some(message) = self.notice.clone() {
+            content = content.child(self.notice_block(message, cx));
+        }
 
         if active {
             hero = hero
@@ -3967,6 +4022,10 @@ fn extension_card(
         .child(control)
 }
 
+fn pomodoro_reward(coins: i64, happiness: u8) -> (i64, u8) {
+    (coins + 8, (happiness + 6).min(100))
+}
+
 fn clock_text(seconds: u64) -> String {
     format!("{:02}:{:02}", seconds / 60, seconds % 60)
 }
@@ -4543,6 +4602,59 @@ mod tests {
         let message = panel.buy_item("bread", 1);
         assert_eq!(panel.view.coins, 3);
         assert!(message.contains("金币不够"));
+    }
+
+    #[test]
+    fn pomodoro_reward_adds_coins_and_clamps_happiness() {
+        assert_eq!(pomodoro_reward(100, 50), (108, 56));
+        assert_eq!(pomodoro_reward(0, 98), (8, 100));
+    }
+
+    #[test]
+    fn pomodoro_settlement_is_idempotent() {
+        let mut state = PomodoroState::default();
+        assert!(state.mark_settled());
+        assert!(!state.mark_settled());
+        assert_eq!(state.done_today, 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pomodoro_write_failure_keeps_a_retry_candidate() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = std::env::temp_dir().join(format!("piggy-pomo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let store = SaveStore::new(&root);
+        let mut original = NativeSave::empty();
+        original.owner = serde_json::json!({"coins": 10});
+        original.pig = serde_json::json!({"happiness": 50});
+        store.write_native(&original).unwrap();
+
+        let mut panel = PiggyPanel::new();
+        panel.save = Some(original.clone());
+        panel.store = Some(store);
+        panel.view.coins = 10;
+        panel.view.happiness = 50;
+
+        std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let mut candidate = original;
+        candidate.owner = serde_json::json!({"coins": 18});
+        candidate.pig = serde_json::json!({"happiness": 56});
+        let result = panel.save_change(
+            candidate,
+            PendingChange::Pomodoro {
+                coins: 18,
+                happiness: 56,
+            },
+        );
+        std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert!(result.is_err());
+        assert!(panel.retry_save.is_some());
+        assert_eq!(panel.view.coins, 10);
+        assert_eq!(panel.view.happiness, 50);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
