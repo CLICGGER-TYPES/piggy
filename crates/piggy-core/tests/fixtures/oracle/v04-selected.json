@@ -1,0 +1,14 @@
+{
+  "coins": 500,
+  "xp": 946,
+  "stage": "piglet",
+  "inventory": {
+    "apple": 1
+  },
+  "lessons": {
+    "chinese": 3,
+    "mathematics": 3
+  },
+  "isOfflineFeedEnabled": true,
+  "criticalDoctorVisits": 0
+}

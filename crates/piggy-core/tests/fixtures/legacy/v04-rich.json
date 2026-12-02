@@ -1,0 +1,1 @@
+{"version":4,"name":"测试猪","coins":60,"xp":100,"stage":"elder","hatched":true,"inventory":{"med1":2,"apple":1},"courses":{"literacy":2,"mathematics":3},"lessons":{"chinese":1},"finalForm":"crown","dialogue":{"open":{}},"activity":{"kind":"study","key":"mathematics","stage":"old"}}

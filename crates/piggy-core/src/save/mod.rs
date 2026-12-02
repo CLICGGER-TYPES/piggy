@@ -286,12 +286,9 @@ pub fn migrate_legacy(bytes: &[u8], _now_ms: i64) -> Result<NativeSave, SaveErro
     let mut version = original;
     let mut steps = Vec::new();
 
-    // v5: initial coins moved from 60 to 500.
+    // v5: starting coins moved from 60 to 500; the top-up is applied after
+    // the v10 medicine refund, matching the old on-disk-version check.
     if version < 5 {
-        let coins = object.get("coins").and_then(Value::as_i64).unwrap_or(0);
-        if coins < 500 {
-            object.insert("coins".to_string(), Value::from(500));
-        }
         steps.push("v4->v5".to_string());
         version = 5;
     }
@@ -474,6 +471,12 @@ pub fn migrate_legacy(bytes: &[u8], _now_ms: i64) -> Result<NativeSave, SaveErro
     }
 
     let _ = version;
+    if original < 5 {
+        let coins = object.get("coins").and_then(Value::as_i64).unwrap_or(0);
+        if (0..500).contains(&coins) {
+            object.insert("coins".to_string(), Value::from(500));
+        }
+    }
     object.insert("version".to_string(), Value::from(15));
     Ok(import_v15_object(&object, original as u16, steps))
 }
