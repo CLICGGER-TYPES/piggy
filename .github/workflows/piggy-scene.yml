@@ -1,0 +1,35 @@
+name: Piggy scene artifact
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.97.1"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/piggy-scene
+      - name: Linux GPU/window dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev libudev-dev pkg-config \
+            libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libx11-xcb-dev libxcb1-dev libfontconfig1-dev libfreetype6-dev
+      - name: Build scene
+        run: cargo build --release -j 8 --manifest-path apps/piggy-scene/Cargo.toml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: piggy-scene-linux-x86_64
+          path: |
+            apps/piggy-scene/target/release/piggy-scene
+            apps/piggy-scene/assets/pig.png
+          retention-days: 7

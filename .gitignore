@@ -4,3 +4,4 @@
 /dist
 .env
 spikes/bevy-spike/target/
+apps/piggy-scene/target/
