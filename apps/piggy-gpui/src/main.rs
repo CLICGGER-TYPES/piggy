@@ -3,7 +3,7 @@
 
 use gpui::{
     App, Application, Bounds, Context, FontWeight, Render, Window, WindowBackgroundAppearance,
-    WindowBounds, WindowOptions, div, point, prelude::*, px, rgb, size,
+    WindowBounds, WindowDecorations, WindowOptions, div, point, prelude::*, px, rgb, size,
 };
 use piggy_ui::components::{
     app_header, empty_state, panel_content, panel_shell, section_title, tile, tile_grid,
@@ -280,10 +280,14 @@ fn main() {
                 is_movable: true,
                 is_resizable: false,
                 window_background: WindowBackgroundAppearance::Transparent,
+                window_decorations: Some(WindowDecorations::Client),
                 app_id: Some("piggy-panel".into()),
                 ..Default::default()
             },
-            |_, cx| cx.new(|_| PiggyPanel::new()),
+            |window, cx| {
+                window.request_decorations(WindowDecorations::Client);
+                cx.new(|_| PiggyPanel::new())
+            },
         )
         .expect("open piggy panel window");
         cx.activate(true);
