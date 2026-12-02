@@ -33,8 +33,9 @@ const STATUS_HEIGHT: f32 = 405.0;
 const NOTICE_HEIGHT: f32 = 39.0;
 /// Resident card height (header, 5 fields, footer).
 const CARD_HEIGHT: f32 = 372.0;
-/// Bag height: header, shelf chips, and a scrolling item grid.
-const BAG_HEIGHT: f32 = 360.0;
+/// Bag base height for one row of items (header, chips, grid row).
+const BAG_BASE_HEIGHT: f32 = 168.0;
+const BAG_ROW_HEIGHT: f32 = 81.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum BagShelf {
@@ -447,8 +448,24 @@ impl PiggyPanel {
                     }
             }
             Route::App(AppKey::Card) => CARD_HEIGHT,
-            Route::App(AppKey::Bag) => BAG_HEIGHT,
+            Route::App(AppKey::Bag) => self.bag_height(),
             Route::App(_) => APP_HEIGHT,
+        }
+    }
+
+    fn bag_height(&self) -> f32 {
+        let shelf = self.bag_shelf;
+        let rows = self
+            .view
+            .inventory
+            .iter()
+            .filter(|(key, _)| item_by_key(key).map(|item| item.kind) == Some(shelf.kind()))
+            .count()
+            .div_ceil(3);
+        if rows == 0 {
+            APP_HEIGHT
+        } else {
+            BAG_BASE_HEIGHT + (rows.saturating_sub(1) as f32) * BAG_ROW_HEIGHT
         }
     }
 

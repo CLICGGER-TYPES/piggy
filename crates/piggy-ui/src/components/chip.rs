@@ -19,8 +19,8 @@ pub fn filter_chip(
         .id(id)
         .flex()
         .items_center()
-        .gap(px(4.))
-        .px(px(9.))
+        .gap(px(3.))
+        .px(px(7.))
         .py(px(3.))
         .rounded(px(50.))
         .border_2()
@@ -34,7 +34,7 @@ pub fn filter_chip(
         } else {
             rgb(theme::BG_CONTENT)
         })
-        .text_size(px(10.5))
+        .text_size(px(10.))
         .font_weight(FontWeight::BOLD)
         .text_color(if selected {
             gpui::white()
