@@ -1,0 +1,33 @@
+name: Bevy spike artifact
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.97.1"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: spikes/bevy-spike
+      - name: Linux GPU/window dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev libudev-dev pkg-config \
+            libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libx11-xcb-dev libxcb1-dev libfontconfig1-dev libfreetype6-dev
+      - name: Build spike
+        run: cargo build --release -j 8 --manifest-path spikes/bevy-spike/Cargo.toml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bevy-spike-linux-x86_64
+          path: spikes/bevy-spike/target/release/bevy-spike
+          retention-days: 7
