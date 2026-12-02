@@ -3086,7 +3086,11 @@ impl PiggyPanel {
                     .text_size(px(9.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(rgb(theme::TEXT_DISABLED))
-                    .child(reason)
+                    .child(if reason == "金币不足" {
+                        format!("差{}🪙", (stage.tuition - self.view.coins).max(0))
+                    } else {
+                        reason.to_string()
+                    })
                     .into_any_element()
             } else {
                 mini_button(
