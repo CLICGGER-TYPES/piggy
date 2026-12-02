@@ -1,6 +1,8 @@
 //! M1 panel skeleton: the 292×520 cream card, the home tile grid, and the
 //! per-app header. App bodies are placeholders until their M1 commit.
 
+use std::borrow::Cow;
+
 use gpui::{
     App, Application, Bounds, Context, FontWeight, Render, Window, WindowBackgroundAppearance,
     WindowBounds, WindowDecorations, WindowOptions, div, point, prelude::*, px, rgb, size,
@@ -11,6 +13,10 @@ use piggy_ui::components::{
 use piggy_ui::theme::{self, TileColor};
 
 const HOME_PAGE_SIZE: usize = 9;
+/// Home content is three 72px rows plus title, dots, and version.
+const HOME_HEIGHT: f32 = 337.0;
+/// Old panel minimum height.
+const APP_HEIGHT: f32 = 120.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Route {
@@ -156,6 +162,13 @@ impl PiggyPanel {
         }
     }
 
+    fn height_for(route: Route) -> f32 {
+        match route {
+            Route::Home => HOME_HEIGHT,
+            Route::App(_) => APP_HEIGHT,
+        }
+    }
+
     fn home_pages(&self) -> usize {
         AppKey::ALL.len().div_ceil(HOME_PAGE_SIZE)
     }
@@ -172,8 +185,12 @@ impl PiggyPanel {
             grid = grid.child(
                 tile(app.key(), app.emoji(), app.label(), app.color())
                     .id(gpui::SharedString::from(format!("home-tile-{}", app.key())))
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_click(cx.listener(move |this, _, window, cx| {
                         this.route = Route::App(app);
+                        window.resize(size(
+                            px(theme::PANEL_WIDTH),
+                            px(PiggyPanel::height_for(this.route)),
+                        ));
                         cx.notify();
                     })),
             );
@@ -226,8 +243,12 @@ impl PiggyPanel {
     }
 
     fn render_app(&mut self, app: AppKey, cx: &mut Context<Self>) -> impl IntoElement {
-        let on_back = cx.listener(|this, _, _, cx| {
+        let on_back = cx.listener(|this, _, window, cx| {
             this.route = Route::Home;
+            window.resize(size(
+                px(theme::PANEL_WIDTH),
+                px(PiggyPanel::height_for(this.route)),
+            ));
             cx.notify();
         });
 
@@ -267,9 +288,22 @@ fn main() {
         .unwrap_or(100.0);
 
     Application::new().run(move |cx: &mut App| {
+        // Emoji are the icon set; bundle the font so a clean Linux box and
+        // the AppImage do not depend on Noto Color Emoji being installed.
+        if let Err(error) = cx
+            .text_system()
+            .add_fonts(vec![Cow::Borrowed(
+                include_bytes!("../assets/NotoColorEmoji.ttf") as &[u8],
+            )])
+        {
+            eprintln!("failed to load bundled emoji font: {error}");
+        }
         let bounds = Bounds::new(
             point(px(x), px(y)),
-            size(px(theme::PANEL_WIDTH), px(theme::PANEL_HEIGHT)),
+            size(
+                px(theme::PANEL_WIDTH),
+                px(PiggyPanel::height_for(Route::Home)),
+            ),
         );
         cx.open_window(
             WindowOptions {
