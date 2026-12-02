@@ -1,6 +1,6 @@
 //! Panel shell and scrollable content area.
 
-use gpui::{Div, Stateful, div, prelude::*, px, rgb};
+use gpui::{Div, Stateful, div, prelude::*, px, relative, rgb};
 
 use crate::theme;
 
@@ -17,6 +17,7 @@ pub fn panel_shell() -> Div {
         .bg(rgb(theme::BG))
         .text_color(rgb(theme::TEXT_BODY))
         .text_size(px(11.))
+        .line_height(relative(1.3))
         .rounded(px(theme::RADIUS_CARD))
         .border_2()
         .border_color(rgb(theme::BORDER_LIGHT))

@@ -16,12 +16,12 @@ use piggy_ui::theme::{self, TileColor};
 
 const HOME_PAGE_SIZE: usize = 9;
 /// Home content is three 72px rows plus title, dots, and version.
-const HOME_HEIGHT: f32 = 337.0;
+const HOME_HEIGHT: f32 = 334.0;
 /// Old panel minimum height.
 const APP_HEIGHT: f32 = 120.0;
 /// Status page content height (five meters, traits, weight, sign-in, actions).
-const STATUS_HEIGHT: f32 = 398.0;
-const NOTICE_HEIGHT: f32 = 48.0;
+const STATUS_HEIGHT: f32 = 405.0;
+const NOTICE_HEIGHT: f32 = 39.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Route {
