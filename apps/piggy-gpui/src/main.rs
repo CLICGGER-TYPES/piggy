@@ -888,6 +888,7 @@ struct PiggyPanel {
     work_trait: Option<&'static str>,
     pomodoro: PomodoroState,
     travel_generation: u64,
+    recall_confirm: bool,
 }
 
 impl PiggyPanel {
@@ -926,6 +927,7 @@ impl PiggyPanel {
             work_trait: None,
             pomodoro: PomodoroState::default(),
             travel_generation: 0,
+            recall_confirm: false,
         }
     }
 
@@ -2624,6 +2626,7 @@ impl PiggyPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.recall_confirm = false;
         let astronaut_unlocked = self.dex_acquired(DexSection::Skins, "astronaut").is_some();
         if let Some(reason) = travel_block_reason(
             trip,
@@ -2732,6 +2735,7 @@ impl PiggyPanel {
     }
 
     fn settle_travel(&mut self, cx: &mut Context<Self>) {
+        self.recall_confirm = false;
         self.travel_generation = self.travel_generation.wrapping_add(1);
         let Some(activity) = self.view.activity.clone() else {
             self.notice = Some("没有进行中的旅行。".to_string());
@@ -2830,6 +2834,60 @@ impl PiggyPanel {
         cx.notify();
     }
 
+    fn recall_travel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.recall_confirm = false;
+        self.travel_generation = self.travel_generation.wrapping_add(1);
+        let Some(activity) = self.view.activity.clone() else {
+            self.notice = Some("没有进行中的旅行。".to_string());
+            cx.notify();
+            return;
+        };
+        let refund = activity.recall_refund(now_ms());
+        let coins = self.view.coins + refund.coins;
+        let happiness = (i64::from(self.view.happiness) - refund.happiness).clamp(0, 100) as u8;
+        let satiety = (i64::from(self.view.satiety) + refund.satiety).clamp(0, 100) as u8;
+        let change = PendingChange::Travel {
+            coins,
+            happiness,
+            satiety,
+            souvenirs: self.view.souvenir_list.clone(),
+            dex: self.view.dex.clone(),
+            activity: None,
+        };
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            if let Some(owner) = save.owner.as_object_mut() {
+                owner.insert("coins".to_string(), Value::from(coins));
+            }
+            if let Some(pig) = save.pig.as_object_mut() {
+                pig.insert("happiness".to_string(), Value::from(happiness));
+                pig.insert("satiety".to_string(), Value::from(satiety));
+                pig.insert("activity".to_string(), Value::Null);
+            }
+        }
+        let has_save = candidate.is_some();
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        self.notice = Some(match result {
+            Ok(_) if has_save => format!(
+                "提前召回：+{}🪙 · -{}💗 · +{}🍚（已保存）",
+                refund.coins, refund.happiness, refund.satiety
+            ),
+            Ok(_) => format!(
+                "提前召回：+{}🪙 · -{}💗 · +{}🍚（未找到可写入的存档）",
+                refund.coins, refund.happiness, refund.satiety
+            ),
+            Err(error) => format!("召回保存失败，可点重试：{error}"),
+        });
+        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        cx.notify();
+    }
+
     fn sell_souvenir(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let (coins, souvenirs, label, emoji, price) =
             match sell_souvenir_change(self.view.coins, &self.view.souvenir_list, index) {
@@ -2882,6 +2940,7 @@ impl PiggyPanel {
     fn render_travel(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
+            this.recall_confirm = false;
             this.route = Route::Home;
             window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
             cx.notify();
@@ -3018,36 +3077,87 @@ impl PiggyPanel {
 
         let active_banner: AnyElement = if let Some(activity) = self.view.activity.clone() {
             let left = activity.seconds_left(now_ms());
-            let status = if left == 0 {
-                "已到时间".to_string()
-            } else {
-                format!("{} 后回来", format_clock(left))
-            };
-            let mut row = div()
+            let refund = activity.recall_refund(now_ms());
+            let mut card = div()
                 .flex()
-                .items_center()
-                .justify_between()
+                .flex_col()
+                .gap(px(3.))
                 .mb(px(6.))
                 .px(px(9.))
-                .py(px(7.))
+                .py(px(6.))
                 .rounded(px(12.))
                 .border_2()
                 .border_color(rgb(theme::PRIMARY))
                 .bg(rgb(theme::PRIMARY_SOFT))
                 .text_size(px(10.))
                 .font_weight(FontWeight::BOLD)
-                .text_color(rgb(theme::TEXT))
-                .child(format!(
+                .text_color(rgb(theme::TEXT));
+            let title = if self.recall_confirm {
+                format!("召回「{}」？", activity.label)
+            } else {
+                let status = if left == 0 {
+                    "已到时间".to_string()
+                } else {
+                    format!("{} 后回来", format_clock(left))
+                };
+                format!(
                     "{} 旅途中 · {} · {}",
                     activity.emoji, activity.label, status
-                ));
-            if left == 0 {
-                row = row.child(
-                    mini_button("settle-travel", "结算", true)
-                        .on_click(cx.listener(|this, _, _, cx| this.settle_travel(cx))),
+                )
+            };
+            let mut top = div().flex().items_center().justify_between().child(title);
+            if self.recall_confirm {
+                top =
+                    top.child(
+                        div()
+                            .flex()
+                            .gap(px(4.))
+                            .child(mini_button("recall-cancel", "取消", false).on_click(
+                                cx.listener(|this, _, window, cx| {
+                                    this.recall_confirm = false;
+                                    window.resize(size(
+                                        px(theme::PANEL_WIDTH),
+                                        px(this.height_for()),
+                                    ));
+                                    cx.notify();
+                                }),
+                            ))
+                            .child(mini_button("recall-confirm", "确认召回", true).on_click(
+                                cx.listener(|this, _, window, cx| this.recall_travel(window, cx)),
+                            )),
+                    );
+            } else {
+                let mut actions = div().flex().gap(px(4.)).child(
+                    mini_button("recall-travel", "召回", false).on_click(cx.listener(
+                        |this, _, window, cx| {
+                            this.recall_confirm = true;
+                            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                            cx.notify();
+                        },
+                    )),
+                );
+                if left == 0 {
+                    actions = actions.child(
+                        mini_button("settle-travel", "结算", true)
+                            .on_click(cx.listener(|this, _, _, cx| this.settle_travel(cx))),
+                    );
+                }
+                top = top.child(actions);
+            }
+            card = card.child(top);
+            if self.recall_confirm {
+                card = card.child(
+                    div()
+                        .text_size(px(9.5))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::TEXT_2))
+                        .child(format!(
+                            "按剩余时间退：+{}🪙 · -{}💗 · +{}🍚",
+                            refund.coins, refund.happiness, refund.satiety
+                        )),
                 );
             }
-            row.into_any_element()
+            card.into_any_element()
         } else {
             div().into_any_element()
         };
@@ -5796,6 +5906,36 @@ mod tests {
         assert_eq!(panel.view.souvenir_list.as_array().unwrap().len(), 1);
         assert_eq!(panel.view.souvenirs, 1);
         assert_eq!(panel.view.dex["souvenirs"]["ginkgo"]["count"], 3);
+    }
+
+    #[test]
+    fn travel_recall_change_returns_stats_and_keeps_souvenirs() {
+        let activity = TripActivity::start(&TRIPS[0], 0, 100);
+        let refund = activity.recall_refund(50_000);
+        assert_eq!(refund.coins, 8);
+        assert_eq!(refund.happiness, 3);
+        assert_eq!(refund.satiety, 2);
+
+        let mut panel = PiggyPanel::new();
+        panel.view.coins = 1_000;
+        panel.view.happiness = 50;
+        panel.view.satiety = 50;
+        panel.view.activity = Some(activity);
+        panel.view.souvenir_list = serde_json::json!([{"key": "ginkgo"}]);
+        panel.view.souvenirs = 1;
+        panel.apply_change(PendingChange::Travel {
+            coins: 1_008,
+            happiness: 47,
+            satiety: 52,
+            souvenirs: panel.view.souvenir_list.clone(),
+            dex: serde_json::json!({}),
+            activity: None,
+        });
+        assert_eq!(panel.view.coins, 1_008);
+        assert_eq!(panel.view.happiness, 47);
+        assert_eq!(panel.view.satiety, 52);
+        assert!(panel.view.activity.is_none());
+        assert_eq!(panel.view.souvenirs, 1);
     }
 
     #[test]
