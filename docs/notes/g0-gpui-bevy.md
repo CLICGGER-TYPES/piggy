@@ -307,3 +307,12 @@ debug 构建约 11–12ms，不能作为性能结论。
 - VM 显示已切 60Hz，环境具备。
 - Bevy release 二进制同样是 Arch GLIBC 2.43，VM 跑不了。
 - 在 VM 里装 Rust 1.97.1 的 rustup 安装被网络/中断打断，未完成；下一步用 Ubuntu 24.04 CI 构建 Bevy spike 产物再拿进 VM 跑 60Hz，避免在 VM 里全量编译。
+
+### 222 VM 60Hz 尝试结果
+
+- 已把 `piggy-vm` 虚拟显示器设为 `1920x1080@60.000`（Mutter DisplayConfig）。
+- 用 Ubuntu 24.04 CI 构建的 Bevy spike 在 VM 里跑（llvmpipe Vulkan）：
+  - Wayland：p50=4.91ms p95=6.57ms p99=20.66ms
+  - XWayland：p50=6.16ms p95=10.20ms p99=15.26ms
+- 显示模式是 60Hz，但客户端帧间隔没有被节流到 16.7ms，说明 QEMU/VNC 虚拟显示没有真实 vblank，VM 不能用于 60Hz 帧间隔验收。
+- 结论：60Hz 仍需物理 60Hz 显示器或带真实 vblank 的合成器环境；VM 只用于 GNOME above 像素验证。
