@@ -1,5 +1,7 @@
 //! Travel destinations and souvenir catalogs, frozen from the old `data/travel.js`.
 
+use serde_json::{Value, json};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Souvenir {
     pub key: &'static str,
@@ -668,6 +670,116 @@ pub fn pick_souvenir(trip: &Trip, seed: u64) -> &'static Souvenir {
     candidates[((x >> 8) as usize) % candidates.len()]
 }
 
+pub fn trip_by_key(key: &str) -> Option<&'static Trip> {
+    TRIPS.iter().find(|trip| trip.key == key)
+}
+
+/// The trip currently in progress, as stored in `pig.activity`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TripActivity {
+    pub key: String,
+    pub label: String,
+    pub emoji: String,
+    pub minutes: u32,
+    pub cost: i64,
+    pub happiness: i64,
+    pub satiety: i64,
+    pub started_at: i64,
+    pub ends_at: i64,
+}
+
+impl TripActivity {
+    pub fn start(trip: &'static Trip, started_at: i64, duration_seconds: u64) -> Self {
+        let duration_seconds = duration_seconds.max(1);
+        let ends_at = started_at + (duration_seconds as i64) * 1000;
+        Self {
+            key: trip.key.to_string(),
+            label: trip.label.to_string(),
+            emoji: trip.emoji.to_string(),
+            minutes: trip.minutes,
+            cost: trip.cost,
+            happiness: trip.happiness,
+            satiety: trip.satiety,
+            started_at,
+            ends_at,
+        }
+    }
+
+    /// Read an old or new `pig.activity`. Returns `None` for idle or non-trip
+    /// activities, and tolerates saves that predate `endsAt`.
+    pub fn from_value(value: &Value) -> Option<Self> {
+        if value.get("kind").and_then(Value::as_str) != Some("trip") {
+            return None;
+        }
+        let key = value.get("key").and_then(Value::as_str)?;
+        let trip = trip_by_key(key)?;
+        let started_at = value.get("startedAt").and_then(Value::as_i64).unwrap_or(0);
+        let ends_at = value
+            .get("endsAt")
+            .and_then(Value::as_i64)
+            .unwrap_or_else(|| started_at + i64::from(trip.minutes) * 60_000);
+        if ends_at <= 0 {
+            return None;
+        }
+        Some(Self {
+            key: trip.key.to_string(),
+            label: value
+                .get("label")
+                .and_then(Value::as_str)
+                .unwrap_or(trip.label)
+                .to_string(),
+            emoji: value
+                .get("emoji")
+                .and_then(Value::as_str)
+                .unwrap_or(trip.emoji)
+                .to_string(),
+            minutes: value
+                .get("minutes")
+                .and_then(Value::as_u64)
+                .and_then(|minutes| u32::try_from(minutes).ok())
+                .unwrap_or(trip.minutes),
+            cost: value
+                .get("cost")
+                .and_then(Value::as_i64)
+                .unwrap_or(trip.cost),
+            happiness: value
+                .get("happiness")
+                .and_then(Value::as_i64)
+                .unwrap_or(trip.happiness),
+            satiety: value
+                .get("satiety")
+                .and_then(Value::as_i64)
+                .unwrap_or(trip.satiety),
+            started_at,
+            ends_at,
+        })
+    }
+
+    pub fn to_value(&self) -> Value {
+        json!({
+            "kind": "trip",
+            "key": self.key,
+            "label": self.label,
+            "emoji": self.emoji,
+            "minutes": self.minutes,
+            "cost": self.cost,
+            "happiness": self.happiness,
+            "satiety": self.satiety,
+            "startedAt": self.started_at,
+            "endsAt": self.ends_at,
+        })
+    }
+
+    pub fn seconds_left(&self, now_ms: i64) -> u64 {
+        let remaining = (self.ends_at - now_ms).max(0) as u64;
+        remaining.div_ceil(1000)
+    }
+
+    pub fn is_due(&self, now_ms: i64) -> bool {
+        now_ms >= self.ends_at
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -690,5 +802,29 @@ mod tests {
             let pick = pick_souvenir(&TRIPS[0], seed);
             assert!(TRIPS[0].souvenirs.iter().any(|entry| entry.key == pick.key));
         }
+    }
+
+    #[test]
+    fn trip_activity_round_trips_and_accepts_old_saves() {
+        let activity = TripActivity::start(&TRIPS[0], 1_000, 4);
+        assert_eq!(activity.ends_at, 5_000);
+        assert_eq!(activity.seconds_left(3_000), 2);
+        assert!(!activity.is_due(4_999));
+        assert!(activity.is_due(5_000));
+        assert_eq!(
+            TripActivity::from_value(&activity.to_value()),
+            Some(activity)
+        );
+
+        let legacy = json!({"kind": "trip", "key": "park", "startedAt": 0});
+        let parsed = TripActivity::from_value(&legacy).unwrap();
+        assert_eq!(parsed.label, "公园");
+        assert_eq!(parsed.ends_at, 15 * 60_000);
+        assert!(TripActivity::from_value(&json!({"kind": "work"})).is_none());
+        assert!(TripActivity::from_value(&json!({})).is_none());
+        assert!(
+            TripActivity::from_value(&json!({"kind": "trip", "key": "unknown", "endsAt": 1}))
+                .is_none()
+        );
     }
 }
