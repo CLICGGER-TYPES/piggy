@@ -53,7 +53,7 @@ pub fn mini_button(
         .flex()
         .items_center()
         .justify_center()
-        .px(px(8.))
+        .px(px(6.))
         .py(px(3.))
         .rounded(px(50.))
         .border_2()

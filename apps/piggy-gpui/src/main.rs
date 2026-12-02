@@ -833,7 +833,7 @@ impl PiggyPanel {
         };
         let field = edit.field;
         let input = edit.input.clone();
-        let mut row = div().flex().items_center().gap(px(5.)).mt(px(7.));
+        let mut row = div().flex().items_center().gap(px(4.)).mt(px(7.));
         if let Some(label) = label {
             row = row.child(
                 div()
@@ -997,7 +997,7 @@ impl PiggyPanel {
                     .child(self.view.stage_emoji),
             );
 
-        let mut who = div().flex().flex_col().gap(px(3.)).min_w_0();
+        let mut who = div().flex().flex_col().gap(px(3.)).min_w_0().flex_1();
         if editing == Some(CardField::Name) {
             who = who.child(self.render_card_editor(None, cx));
         } else {
