@@ -14,4 +14,5 @@ mod tests {
 }
 
 pub mod growth;
+pub mod profile;
 pub mod save;

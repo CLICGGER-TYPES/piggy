@@ -6,6 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 gpui = "0.2.2"
 piggy-core = { path = "../../crates/piggy-core" }
 piggy-ui = { path = "../../crates/piggy-ui" }

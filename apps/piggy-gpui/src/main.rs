@@ -4,11 +4,15 @@
 use std::borrow::Cow;
 use std::path::PathBuf;
 
+use chrono::{Datelike, Local};
 use gpui::{
-    App, Application, Bounds, Context, FontWeight, Render, Window, WindowBackgroundAppearance,
+    App, Application, Bounds, Context, Div, FontWeight, Render, Window, WindowBackgroundAppearance,
     WindowBounds, WindowDecorations, WindowOptions, div, point, prelude::*, px, rgb, size,
 };
 use piggy_core::growth::level_progress;
+use piggy_core::profile::{
+    Personality, Zodiac, personality_by_key, stage_label, valid_birthday, zodiac_for,
+};
 use piggy_core::save::{NativeSave, SaveStore};
 use piggy_ui::components::{
     MeterColor, NoticeKind, action_area, app_header, button, empty_state, key_value_row,
@@ -25,6 +29,8 @@ const APP_HEIGHT: f32 = 120.0;
 /// Status page content height (five meters, traits, weight, sign-in, actions).
 const STATUS_HEIGHT: f32 = 405.0;
 const NOTICE_HEIGHT: f32 = 39.0;
+/// Resident card height (header, 5 fields, footer).
+const CARD_HEIGHT: f32 = 380.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Route {
@@ -153,6 +159,17 @@ struct PanelView {
     weight_g: i32,
     sign_in_day: u8,
     sign_in_cycle: u8,
+    personality: Option<&'static Personality>,
+    birthday: Option<(u8, u8)>,
+    zodiac: Option<&'static Zodiac>,
+    catchphrase: String,
+    motto: String,
+    stage_label: &'static str,
+    stage_emoji: &'static str,
+    age_days: i64,
+    certificates: i64,
+    souvenirs: i64,
+    graduations: i64,
 }
 
 impl PanelView {
@@ -191,6 +208,71 @@ impl PanelView {
             .and_then(Value::as_i64)
             .unwrap_or(0)
             .max(0);
+        let personality = pig
+            .get("personality")
+            .and_then(Value::as_str)
+            .and_then(personality_by_key);
+        let birthday = pig
+            .get("birthday")
+            .and_then(|birthday| {
+                let month = u8::try_from(birthday.get("month")?.as_u64()?).ok()?;
+                let day = u8::try_from(birthday.get("day")?.as_u64()?).ok()?;
+                valid_birthday(month, day).then_some((month, day))
+            })
+            .or_else(|| birthday_from_born_at(number(pig, "bornAt")));
+        let zodiac = birthday.map(|(month, day)| zodiac_for(month, day));
+        let catchphrase = pig
+            .get("catchphrase")
+            .and_then(Value::as_str)
+            .filter(|text| !text.trim().is_empty())
+            .map(str::to_string)
+            .or_else(|| personality.map(|personality| personality.catchphrase.to_string()))
+            .unwrap_or_default();
+        let motto = pig
+            .get("motto")
+            .and_then(Value::as_str)
+            .filter(|text| !text.trim().is_empty())
+            .map(str::to_string)
+            .or_else(|| personality.map(|personality| personality.motto.to_string()))
+            .unwrap_or_default();
+        let (stage_label, stage_emoji) =
+            stage_label(pig.get("stage").and_then(Value::as_str).unwrap_or("piglet"));
+        let age_ms = pig.get("ageMs").and_then(Value::as_i64);
+        let age_days = match age_ms {
+            Some(age_ms) => (age_ms / 86_400_000).max(0),
+            None => born_at_age_days(number(pig, "bornAt")),
+        };
+        let certificates = owner
+            .get("interests")
+            .and_then(Value::as_object)
+            .map(|interests| {
+                interests
+                    .values()
+                    .filter(|value| value.as_i64().unwrap_or(0) >= 5)
+                    .count() as i64
+            })
+            .unwrap_or(0);
+        let souvenirs = owner
+            .get("souvenirs")
+            .and_then(Value::as_array)
+            .map(|souvenirs| souvenirs.len() as i64)
+            .unwrap_or(0);
+        let graduations = pig
+            .get("lessons")
+            .and_then(Value::as_object)
+            .map(|lessons| {
+                lessons
+                    .values()
+                    .map(|value| {
+                        let count = value.as_i64().unwrap_or(0);
+                        [9, 20, 40, 95]
+                            .iter()
+                            .filter(|threshold| count >= **threshold)
+                            .count() as i64
+                    })
+                    .sum()
+            })
+            .unwrap_or(0);
 
         Self {
             name: pig
@@ -212,6 +294,17 @@ impl PanelView {
             weight_g: number(pig, "weightG").clamp(0, i64::from(i32::MAX)) as i32,
             sign_in_day: (sign_in_index % 7 + 1) as u8,
             sign_in_cycle: 7,
+            personality,
+            birthday,
+            zodiac,
+            catchphrase,
+            motto,
+            stage_label,
+            stage_emoji,
+            age_days,
+            certificates,
+            souvenirs,
+            graduations,
         }
     }
 
@@ -232,6 +325,17 @@ impl PanelView {
             weight_g: 1200,
             sign_in_day: 1,
             sign_in_cycle: 7,
+            personality: personality_by_key("peppy"),
+            birthday: Some((9, 30)),
+            zodiac: Some(zodiac_for(9, 30)),
+            catchphrase: "嘿嘿".to_string(),
+            motto: "今天也要元气满满！".to_string(),
+            stage_label: "幼年猪",
+            stage_emoji: "🐖",
+            age_days: 0,
+            certificates: 0,
+            souvenirs: 0,
+            graduations: 0,
         }
     }
 }
@@ -264,6 +368,7 @@ impl PiggyPanel {
                         0.
                     }
             }
+            Route::App(AppKey::Card) => CARD_HEIGHT,
             Route::App(_) => APP_HEIGHT,
         }
     }
@@ -455,6 +560,135 @@ impl PiggyPanel {
             .child(actions)
     }
 
+    fn render_card(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let on_back = cx.listener(|this, _, window, cx| {
+            this.route = Route::Home;
+            this.notice = None;
+            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            cx.notify();
+        });
+
+        let progress = level_progress(self.view.xp);
+        let (title, title_emoji) = piggy_core::growth::title_for(progress.level);
+        let birthday = self
+            .view
+            .birthday
+            .map(|(month, day)| format!("{month} 月 {day} 日"))
+            .unwrap_or_else(|| "—".to_string());
+        let zodiac = self
+            .view
+            .zodiac
+            .map(|zodiac| format!("{} {}", zodiac.emoji, zodiac.label))
+            .unwrap_or_else(|| "—".to_string());
+        let personality = self
+            .view
+            .personality
+            .map(|personality| format!("{} {}", personality.emoji, personality.label))
+            .unwrap_or_else(|| "—".to_string());
+        let foot = format!(
+            "养了 {} 天 · 证书 {} · 纪念品 {} · 毕业 {}",
+            self.view.age_days, self.view.certificates, self.view.souvenirs, self.view.graduations
+        );
+
+        panel_content()
+            .child(app_header("🪪", "居民卡", None, on_back))
+            .child(
+                div()
+                    .relative()
+                    .rounded(px(20.))
+                    .border(px(1.5))
+                    .border_color(rgb(0xd4c4a8))
+                    .bg(rgb(0xf7f3df))
+                    .overflow_hidden()
+                    .child(card_dots())
+                    .child(
+                        div()
+                            .relative()
+                            .flex()
+                            .flex_col()
+                            .p(px(14.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(12.))
+                                    .mb(px(12.))
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_none()
+                                            .items_center()
+                                            .justify_center()
+                                            .size(px(72.))
+                                            .rounded(px(18.))
+                                            .bg(rgb(theme::BG_INPUT))
+                                            .border_2()
+                                            .border_color(rgb(0xd4c4a8))
+                                            .shadow(vec![theme::tile_shadow(3.)])
+                                            .child(
+                                                div()
+                                                    .text_size(px(40.))
+                                                    .line_height(px(42.))
+                                                    .child(self.view.stage_emoji),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_col()
+                                            .gap(px(3.))
+                                            .min_w_0()
+                                            .child(
+                                                div()
+                                                    .text_size(px(15.))
+                                                    .font_weight(FontWeight(800.))
+                                                    .line_height(px(20.))
+                                                    .text_color(rgb(theme::TEXT))
+                                                    .child(self.view.name.clone()),
+                                            )
+                                            .child(
+                                                div()
+                                                    .truncate()
+                                                    .text_size(px(10.5))
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(rgb(theme::TEXT_2))
+                                                    .child(format!(
+                                                        "Lv.{} {} {}",
+                                                        progress.level, title_emoji, title
+                                                    )),
+                                            )
+                                            .child(
+                                                div()
+                                                    .truncate()
+                                                    .text_size(px(10.5))
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(rgb(theme::TEXT_2))
+                                                    .child(self.view.stage_label),
+                                            ),
+                                    ),
+                            )
+                            .child(card_field("生日", birthday, false))
+                            .child(card_field("星座", zodiac, false))
+                            .child(card_field("性格", personality, false))
+                            .child(card_field("口头禅", self.view.catchphrase.clone(), false))
+                            .child(card_field("签名", format!("「{}」", self.view.motto), true))
+                            .child(
+                                div()
+                                    .mt(px(12.))
+                                    .pt(px(9.))
+                                    .border_t(px(1.5))
+                                    .border_color(rgb(0xd4c4a8))
+                                    .border_dashed()
+                                    .text_center()
+                                    .text_size(px(10.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::TEXT_2))
+                                    .child(foot),
+                            ),
+                    ),
+            )
+    }
+
     fn render_app(&mut self, app: AppKey, cx: &mut Context<Self>) -> impl IntoElement {
         let on_back = cx.listener(|this, _, window, cx| {
             this.route = Route::Home;
@@ -478,15 +712,101 @@ impl PiggyPanel {
     }
 }
 
+fn card_field(label: &'static str, value: String, bubble: bool) -> Div {
+    let mut pill = div()
+        .flex_1()
+        .min_w_0()
+        .px(px(11.))
+        .py(px(5.))
+        .bg(rgb(0xfaf8f2))
+        .text_size(px(11.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(theme::TEXT_BODY));
+
+    pill = if bubble {
+        pill.rounded(px(12.)).line_height(px(17.))
+    } else {
+        pill.rounded(px(50.)).truncate()
+    };
+
+    div()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .mt(px(7.))
+        .child(
+            div()
+                .w(px(44.))
+                .flex_none()
+                .text_size(px(10.5))
+                .font_weight(FontWeight::BOLD)
+                .text_color(rgb(theme::TEXT))
+                .child(label),
+        )
+        .child(pill.child(value))
+}
+
+/// Two-level warm dot pattern, approximated with a fixed layered grid because
+/// GPUI 0.2 has no CSS gradients.
+fn card_dots() -> Div {
+    let mut layer = div()
+        .absolute()
+        .inset(px(0.))
+        .flex()
+        .flex_wrap()
+        .overflow_hidden();
+    for _ in 0..140 {
+        layer = layer.child(
+            div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .w(px(26.6))
+                .h(px(28.))
+                .child(
+                    div()
+                        .size(px(1.5))
+                        .rounded(px(1.))
+                        .bg(gpui::rgba(0xc4b89e26)),
+                ),
+        );
+    }
+    layer
+}
+
 impl Render for PiggyPanel {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = match self.route {
             Route::Home => self.render_home(cx).into_any_element(),
             Route::App(AppKey::Status) => self.render_status(cx).into_any_element(),
+            Route::App(AppKey::Card) => self.render_card(cx).into_any_element(),
             Route::App(app) => self.render_app(app, cx).into_any_element(),
         };
         panel_shell().child(content)
     }
+}
+
+fn birthday_from_born_at(born_at_ms: i64) -> Option<(u8, u8)> {
+    if born_at_ms <= 0 {
+        return None;
+    }
+    let utc = chrono::DateTime::from_timestamp_millis(born_at_ms)?;
+    let local = utc.with_timezone(&Local);
+    Some((
+        u8::try_from(local.month()).ok()?,
+        u8::try_from(local.day()).ok()?,
+    ))
+}
+
+fn born_at_age_days(born_at_ms: i64) -> i64 {
+    if born_at_ms <= 0 {
+        return 0;
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as i64)
+        .unwrap_or(0);
+    (now - born_at_ms).max(0) / 86_400_000
 }
 
 /// Per-profile data directory. `PIGGY_SAVE_DIR` overrides it for probes.
@@ -572,7 +892,7 @@ mod tests {
     #[test]
     fn native_save_maps_to_panel_view() {
         let save = piggy_core::save::import_legacy(
-            r#"{"version":15,"name":"团子","coins":1234,"xp":5000,"satiety":50,"happiness":60,"cleanliness":70,"health":4,"traits":{"intel":3,"charm":2,"strong":1},"weightG":2400,"daily":{"signIn":{"index":3}}}"#
+            r#"{"version":15,"name":"团子","coins":1234,"xp":5000,"satiety":50,"happiness":60,"cleanliness":70,"health":4,"traits":{"intel":3,"charm":2,"strong":1},"weightG":2400,"personality":"peppy","birthday":{"month":9,"day":30},"catchphrase":"嘿嘿","motto":"今天也要元气满满！","ageMs":172800000,"lessons":{"chinese":20},"daily":{"signIn":{"index":3}}}"#
                 .as_bytes(),
         )
         .unwrap();
@@ -590,6 +910,17 @@ mod tests {
         assert_eq!(view.weight_g, 2400);
         assert_eq!(view.sign_in_day, 4);
         assert_eq!(view.sign_in_cycle, 7);
+        assert_eq!(
+            view.personality.map(|personality| personality.label),
+            Some("元气")
+        );
+        assert_eq!(view.birthday, Some((9, 30)));
+        assert_eq!(view.zodiac.map(|zodiac| zodiac.label), Some("天秤座"));
+        assert_eq!(view.catchphrase, "嘿嘿");
+        assert_eq!(view.motto, "今天也要元气满满！");
+        assert_eq!(view.stage_label, "幼年猪");
+        assert_eq!(view.age_days, 2);
+        assert_eq!(view.graduations, 2);
     }
 
     #[test]
