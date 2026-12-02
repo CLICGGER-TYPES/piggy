@@ -166,3 +166,21 @@ GNOME native Wayland: p50=11.46ms p95=15.84ms p99=18.92ms max=382.74ms min=7.84m
 - GNOME XWayland 定位通过，above 请求通过但像素未验。
 - 帧间隔只有 debug 数据，release 和高刷数据未完成。
 - G0 **尚未通过**；下一步优先补 GNOME 像素置顶和 release 帧间隔。
+
+### GNOME `_NET_CLIENT_LIST_STACKING` 证据
+
+系统没有 `wmctrl` / `xwininfo`；用 `xprop` + 一个临时 x11rb 探针读取堆叠顺序。
+
+场景：GPUI 窗口 `0x3e00001`（class `piggy`），背景窗口 `0x4400000`（class `piggy-bg`）。
+
+```text
+before: _NET_CLIENT_LIST_STACKING = [..., 0x3e00001, 0x4400000]
+after:  _NET_CLIENT_LIST_STACKING = [..., 0x4400000, 0x3e00001]
+```
+
+`_NET_CLIENT_LIST_STACKING` 按从底到顶排列，所以：
+
+- 发送 above 前：背景窗在 piggy 上面；
+- 发送 `_NET_WM_STATE_ABOVE` 后：piggy 移到最上面。
+
+这是 EWMH 层的堆叠证据，不是像素截图；真实视觉置顶仍需主人确认或可用截图工具。
