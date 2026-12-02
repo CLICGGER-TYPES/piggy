@@ -10,13 +10,15 @@ use gpui::{
     WindowBounds, WindowDecorations, WindowOptions, div, point, prelude::*, px, rgb, size,
 };
 use piggy_core::growth::level_progress;
+use piggy_core::items::{ItemKind, item_by_key};
 use piggy_core::profile::{
     Personality, Zodiac, personality_by_key, stage_label, valid_birthday, zodiac_for,
 };
 use piggy_core::save::{NativeSave, SaveStore};
 use piggy_ui::components::{
-    MeterColor, NoticeKind, action_area, app_header, button, empty_state, key_value_row,
-    labelled_bar, notice, panel_content, panel_shell, section_title, tile, tile_grid,
+    MeterColor, NoticeKind, action_area, app_header, button, empty_state, filter_chip,
+    key_value_row, labelled_bar, notice, panel_content, panel_shell, section_title, tile,
+    tile_grid,
 };
 use piggy_ui::theme::{self, TileColor};
 use serde_json::Value;
@@ -31,6 +33,56 @@ const STATUS_HEIGHT: f32 = 405.0;
 const NOTICE_HEIGHT: f32 = 39.0;
 /// Resident card height (header, 5 fields, footer).
 const CARD_HEIGHT: f32 = 372.0;
+/// Bag height: header, shelf chips, and a scrolling item grid.
+const BAG_HEIGHT: f32 = 360.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BagShelf {
+    Food,
+    Bath,
+    Toy,
+    Bait,
+}
+
+impl BagShelf {
+    const ALL: [Self; 4] = [Self::Food, Self::Bath, Self::Toy, Self::Bait];
+
+    fn kind(self) -> ItemKind {
+        match self {
+            Self::Food => ItemKind::Food,
+            Self::Bath => ItemKind::Bath,
+            Self::Toy => ItemKind::Toy,
+            Self::Bait => ItemKind::Bait,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Food => "食物",
+            Self::Bath => "洗浴",
+            Self::Toy => "玩具",
+            Self::Bait => "鱼饵",
+        }
+    }
+
+    fn emoji(self) -> &'static str {
+        match self {
+            Self::Food => "🍎",
+            Self::Bath => "🧼",
+            Self::Toy => "🪀",
+            Self::Bait => "🪱",
+        }
+    }
+
+    fn color(self) -> TileColor {
+        match self {
+            Self::Food => TileColor::Pink,
+            Self::Bath => TileColor::Teal,
+            Self::Toy => TileColor::Yellow,
+            Self::Bait => TileColor::Blue,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Route {
@@ -170,6 +222,7 @@ struct PanelView {
     certificates: i64,
     souvenirs: i64,
     graduations: i64,
+    inventory: Vec<(String, i64)>,
 }
 
 impl PanelView {
@@ -257,6 +310,19 @@ impl PanelView {
             .and_then(Value::as_array)
             .map(|souvenirs| souvenirs.len() as i64)
             .unwrap_or(0);
+        let inventory = owner
+            .get("inventory")
+            .and_then(Value::as_object)
+            .map(|inventory| {
+                inventory
+                    .iter()
+                    .filter_map(|(key, value)| {
+                        let count = value.as_i64().unwrap_or(0);
+                        (count > 0).then(|| (key.clone(), count))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         let graduations = pig
             .get("lessons")
             .and_then(Value::as_object)
@@ -305,6 +371,7 @@ impl PanelView {
             certificates,
             souvenirs,
             graduations,
+            inventory,
         }
     }
 
@@ -336,6 +403,13 @@ impl PanelView {
             certificates: 0,
             souvenirs: 0,
             graduations: 0,
+            inventory: vec![
+                ("apple".to_string(), 3),
+                ("bread".to_string(), 1),
+                ("soap".to_string(), 2),
+                ("ball".to_string(), 1),
+                ("bait_worm".to_string(), 5),
+            ],
         }
     }
 }
@@ -345,6 +419,8 @@ struct PiggyPanel {
     home_page: usize,
     view: PanelView,
     notice: Option<&'static str>,
+    bag_shelf: BagShelf,
+    bag_back: Route,
 }
 
 impl PiggyPanel {
@@ -354,6 +430,8 @@ impl PiggyPanel {
             home_page: 0,
             view: PanelView::load(),
             notice: None,
+            bag_shelf: BagShelf::Food,
+            bag_back: Route::Home,
         }
     }
 
@@ -369,6 +447,7 @@ impl PiggyPanel {
                     }
             }
             Route::App(AppKey::Card) => CARD_HEIGHT,
+            Route::App(AppKey::Bag) => BAG_HEIGHT,
             Route::App(_) => APP_HEIGHT,
         }
     }
@@ -392,6 +471,10 @@ impl PiggyPanel {
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.route = Route::App(app);
                         this.notice = None;
+                        if app == AppKey::Bag {
+                            this.bag_back = Route::Home;
+                            this.bag_shelf = BagShelf::Food;
+                        }
                         window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
                         cx.notify();
                     })),
@@ -484,12 +567,18 @@ impl PiggyPanel {
                     label,
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.notice = Some(match action {
-                        "feed" => "M1.2 先做布局：喂食会跳到背包食物货架。",
-                        "bathe" => "M1.2 先做布局：洗澡会跳到背包洗浴货架。",
-                        "play" => "M1.2 先做布局：玩耍会跳到背包玩具货架。",
-                        _ => "M1.2 先做布局：摸摸会在互动接好后生效。",
-                    });
+                    if action == "pet" {
+                        this.notice = Some("M1.5 先把背包接上：摸摸会在互动接好后生效。");
+                    } else {
+                        this.bag_shelf = match action {
+                            "feed" => BagShelf::Food,
+                            "bathe" => BagShelf::Bath,
+                            _ => BagShelf::Toy,
+                        };
+                        this.bag_back = Route::App(AppKey::Status);
+                        this.route = Route::App(AppKey::Bag);
+                        this.notice = None;
+                    }
                     window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
                     cx.notify();
                 })),
@@ -558,6 +647,74 @@ impl PiggyPanel {
                 ),
             ))
             .child(actions)
+    }
+
+    fn render_bag(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let shelf = self.bag_shelf;
+        let back_route = self.bag_back;
+        let on_back = cx.listener(move |this, _, window, cx| {
+            this.route = back_route;
+            this.notice = None;
+            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            cx.notify();
+        });
+
+        let mut chips = div().flex().gap(px(5.)).mb(px(8.));
+        for candidate in BagShelf::ALL {
+            let count = self
+                .view
+                .inventory
+                .iter()
+                .filter(|(key, _)| item_by_key(key).map(|item| item.kind) == Some(candidate.kind()))
+                .map(|(_, count)| *count)
+                .sum::<i64>();
+            let id = gpui::SharedString::from(format!("bag-shelf-{}", candidate.label()));
+            chips = chips.child(
+                filter_chip(
+                    id,
+                    candidate.emoji(),
+                    candidate.label(),
+                    Some(count),
+                    candidate == shelf,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.bag_shelf = candidate;
+                    cx.notify();
+                })),
+            );
+        }
+
+        let mut grid = div().grid().grid_cols(3).gap(px(8.)).pt(px(4.));
+        let mut count = 0;
+        for (key, quantity) in &self.view.inventory {
+            let Some(item) = item_by_key(key) else {
+                continue;
+            };
+            if item.kind != shelf.kind() {
+                continue;
+            }
+            count += 1;
+            grid = grid.child(bag_item_tile(
+                item.emoji,
+                item.label,
+                *quantity,
+                shelf.color(),
+            ));
+        }
+
+        panel_content()
+            .child(app_header(
+                shelf.emoji(),
+                shelf.label(),
+                Some("只读展示".into()),
+                on_back,
+            ))
+            .child(chips)
+            .child(if count == 0 {
+                empty_state("这个货架是空的。").into_any_element()
+            } else {
+                grid.into_any_element()
+            })
     }
 
     fn render_card(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -712,6 +869,51 @@ impl PiggyPanel {
     }
 }
 
+fn bag_item_tile(emoji: &'static str, label: &'static str, count: i64, color: TileColor) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(4.))
+        .min_w_0()
+        .child(
+            div()
+                .relative()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(56.))
+                .rounded(px(15.))
+                .bg(rgb(color.hex()))
+                .shadow(vec![theme::tile_shadow(3.)])
+                .child(div().text_size(px(26.)).line_height(px(28.)).child(emoji))
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(-5.))
+                        .right(px(-6.))
+                        .px(px(5.))
+                        .py(px(2.))
+                        .rounded(px(8.))
+                        .bg(rgb(theme::PRIMARY))
+                        .text_size(px(9.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(gpui::white())
+                        .child(format!("×{count}")),
+                ),
+        )
+        .child(
+            div()
+                .w_full()
+                .truncate()
+                .text_center()
+                .text_size(px(10.5))
+                .font_weight(FontWeight::BOLD)
+                .text_color(rgb(theme::TEXT))
+                .child(label),
+        )
+}
+
 fn card_field(label: &'static str, value: String, bubble: bool) -> Div {
     let mut pill = div()
         .flex_1()
@@ -780,6 +982,7 @@ impl Render for PiggyPanel {
             Route::Home => self.render_home(cx).into_any_element(),
             Route::App(AppKey::Status) => self.render_status(cx).into_any_element(),
             Route::App(AppKey::Card) => self.render_card(cx).into_any_element(),
+            Route::App(AppKey::Bag) => self.render_bag(cx).into_any_element(),
             Route::App(app) => self.render_app(app, cx).into_any_element(),
         };
         panel_shell().child(content)
@@ -892,7 +1095,7 @@ mod tests {
     #[test]
     fn native_save_maps_to_panel_view() {
         let save = piggy_core::save::import_legacy(
-            r#"{"version":15,"name":"团子","coins":1234,"xp":5000,"satiety":50,"happiness":60,"cleanliness":70,"health":4,"traits":{"intel":3,"charm":2,"strong":1},"weightG":2400,"personality":"peppy","birthday":{"month":9,"day":30},"catchphrase":"嘿嘿","motto":"今天也要元气满满！","ageMs":172800000,"lessons":{"chinese":20},"daily":{"signIn":{"index":3}}}"#
+            r#"{"version":15,"name":"团子","coins":1234,"xp":5000,"satiety":50,"happiness":60,"cleanliness":70,"health":4,"traits":{"intel":3,"charm":2,"strong":1},"weightG":2400,"inventory":{"apple":3,"soap":1,"unknown":2},"personality":"peppy","birthday":{"month":9,"day":30},"catchphrase":"嘿嘿","motto":"今天也要元气满满！","ageMs":172800000,"lessons":{"chinese":20},"daily":{"signIn":{"index":3}}}"#
                 .as_bytes(),
         )
         .unwrap();
@@ -921,6 +1124,19 @@ mod tests {
         assert_eq!(view.stage_label, "幼年猪");
         assert_eq!(view.age_days, 2);
         assert_eq!(view.graduations, 2);
+        assert!(view.inventory.contains(&("apple".to_string(), 3)));
+        assert!(view.inventory.contains(&("soap".to_string(), 1)));
+        assert!(view.inventory.contains(&("unknown".to_string(), 2)));
+    }
+
+    #[test]
+    fn bag_shelves_cover_the_four_catalog_kinds() {
+        let kinds: Vec<_> = BagShelf::ALL.iter().map(|shelf| shelf.kind()).collect();
+        assert_eq!(kinds.len(), 4);
+        assert!(kinds.contains(&ItemKind::Food));
+        assert!(kinds.contains(&ItemKind::Bath));
+        assert!(kinds.contains(&ItemKind::Toy));
+        assert!(kinds.contains(&ItemKind::Bait));
     }
 
     #[test]

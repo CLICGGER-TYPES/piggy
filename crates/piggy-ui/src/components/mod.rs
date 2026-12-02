@@ -2,6 +2,7 @@
 //! must use these instead of reimplementing base controls.
 
 mod button;
+mod chip;
 mod header;
 mod meter;
 mod notice;
@@ -10,6 +11,7 @@ mod section;
 mod tile;
 
 pub use button::{action_area, button};
+pub use chip::filter_chip;
 pub use header::app_header;
 pub use meter::{MeterColor, labelled_bar, meter};
 pub use notice::{NoticeKind, notice};
