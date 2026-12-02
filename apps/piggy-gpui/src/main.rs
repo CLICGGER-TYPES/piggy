@@ -1738,7 +1738,7 @@ impl PiggyPanel {
                             .child(if rarity.is_empty() {
                                 "".to_string()
                             } else {
-                                format!("· {rarity}")
+                                format!("· {}", rarity_label(&rarity))
                             }),
                     )
                     .child(
