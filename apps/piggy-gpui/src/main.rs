@@ -14,6 +14,7 @@ use gpui::{
     point, prelude::*, px, rgb, size,
 };
 use piggy_core::dex_catalog::{DexEntry, FISH, FORMS, SKINS};
+use piggy_core::extensions::EXTENSIONS;
 use piggy_core::fishing::{RODS, SPOTS};
 use piggy_core::growth::level_progress;
 use piggy_core::items::{ITEMS, ItemKind, item_by_key};
@@ -61,6 +62,8 @@ const TRAVEL_HEIGHT: f32 = 500.0;
 const SKINS_HEIGHT: f32 = 500.0;
 /// Fishing page height (spots + rods).
 const FISHING_HEIGHT: f32 = 500.0;
+/// Extensions page height (installed + not installed).
+const EXTENSIONS_HEIGHT: f32 = 360.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -500,6 +503,8 @@ struct PanelView {
     custom_skins: Vec<CustomSkin>,
     fishing_spot: String,
     fishing_rod: u8,
+    extensions: Value,
+    extensions_removed: Vec<String>,
 }
 
 impl PanelView {
@@ -603,6 +608,21 @@ impl PanelView {
             .get("lessons")
             .cloned()
             .unwrap_or_else(|| Value::Object(Default::default()));
+        let extensions = owner
+            .get("extensions")
+            .cloned()
+            .unwrap_or_else(|| Value::Object(Default::default()));
+        let extensions_removed = owner
+            .get("extensionsRemoved")
+            .and_then(Value::as_array)
+            .map(|entries| {
+                entries
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
         let fishing = pig.get("fishing");
         let fishing_spot = fishing
             .and_then(|fishing| fishing.get("spot"))
@@ -711,6 +731,8 @@ impl PanelView {
             custom_skins,
             fishing_spot,
             fishing_rod,
+            extensions,
+            extensions_removed,
         }
     }
 
@@ -757,6 +779,8 @@ impl PanelView {
             custom_skins: Vec::new(),
             fishing_spot: "river".to_string(),
             fishing_rod: 1,
+            extensions: Value::Object(Default::default()),
+            extensions_removed: Vec::new(),
         }
     }
 }
@@ -849,6 +873,14 @@ impl PiggyPanel {
             Route::App(AppKey::Card) => {
                 CARD_HEIGHT
                     + if self.card_edit.is_some() { 12. } else { 0. }
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
+            Route::App(AppKey::Extensions) => {
+                EXTENSIONS_HEIGHT
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -948,7 +980,6 @@ impl PiggyPanel {
                         0.
                     }
             }
-            Route::App(_) => APP_HEIGHT,
         }
     }
 
@@ -1787,6 +1818,91 @@ impl PiggyPanel {
         self.pomodoro.ends_at = None;
         self.pomodoro.generation = self.pomodoro.generation.wrapping_add(1);
         cx.notify();
+    }
+
+    fn render_extensions(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let on_back = cx.listener(|this, _, window, cx| {
+            this.notice = None;
+            this.route = Route::Home;
+            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            cx.notify();
+        });
+
+        let removed = &self.view.extensions_removed;
+        let installed: Vec<_> = EXTENSIONS
+            .iter()
+            .filter(|extension| !removed.iter().any(|key| key == extension.key))
+            .collect();
+        let missing: Vec<_> = EXTENSIONS
+            .iter()
+            .filter(|extension| removed.iter().any(|key| key == extension.key))
+            .collect();
+
+        let mut content = panel_content();
+        content = content
+            .child(app_header(
+                "🧩",
+                "扩展",
+                Some(format!("{} / {} · 只读", installed.len(), EXTENSIONS.len()).into()),
+                on_back,
+            ))
+            .child(
+                div()
+                    .mb(px(6.))
+                    .text_size(px(9.5))
+                    .line_height(px(14.))
+                    .text_color(rgb(theme::TEXT_2))
+                    .child("只读：安装、更新、开关与删除待接。"),
+            )
+            .child(section_title(
+                "已安装",
+                Some(format!("{} 个", installed.len()).into()),
+            ));
+
+        if installed.is_empty() {
+            content = content.child(empty_state("一个扩展都没装。"));
+        } else {
+            let enabled = |key: &str| {
+                self.view
+                    .extensions
+                    .get(key)
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true)
+            };
+            let mut list = div().flex().flex_col();
+            for extension in installed {
+                let status = if enabled(extension.key) { "开" } else { "关" };
+                list = list.child(extension_card(
+                    extension.emoji,
+                    extension.label,
+                    extension.description,
+                    status,
+                    true,
+                ));
+            }
+            content = content.child(list);
+        }
+
+        content = content.child(div().mt(px(10.)).child(section_title(
+            "未安装",
+            Some(format!("{} 个", missing.len()).into()),
+        )));
+        if missing.is_empty() {
+            content = content.child(empty_state("内置扩展都已安装。"));
+        } else {
+            let mut list = div().flex().flex_col();
+            for extension in missing {
+                list = list.child(extension_card(
+                    extension.emoji,
+                    extension.label,
+                    extension.description,
+                    "未安装",
+                    false,
+                ));
+            }
+            content = content.child(list);
+        }
+        content
     }
 
     fn render_fishing(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -3448,28 +3564,6 @@ impl PiggyPanel {
                     ),
             )
     }
-
-    fn render_app(&mut self, app: AppKey, cx: &mut Context<Self>) -> impl IntoElement {
-        let on_back = cx.listener(|this, _, window, cx| {
-            this.route = Route::Home;
-            this.notice = None;
-            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
-            cx.notify();
-        });
-
-        panel_content()
-            .child(app_header(
-                app.emoji(),
-                app.label(),
-                Some("M1 骨架".into()),
-                on_back,
-            ))
-            .child(section_title(app.label(), Some("迁移中".into())))
-            .child(empty_state(format!(
-                "「{}」面板将在 M1 后续提交里补齐。",
-                app.label()
-            )))
-    }
 }
 
 fn bag_item_tile(emoji: &'static str, label: &'static str, count: i64, color: TileColor) -> Div {
@@ -3611,6 +3705,103 @@ fn update_card_field(save: &mut NativeSave, field: CardField, text: &str) {
     if let Some(pig) = save.pig.as_object_mut() {
         pig.insert(field.key().to_string(), Value::String(text.to_string()));
     }
+}
+
+fn extension_card(
+    emoji: &'static str,
+    label: &'static str,
+    description: &'static str,
+    status: &'static str,
+    installed: bool,
+) -> Div {
+    let status_bg = if !installed {
+        rgb(theme::BG_DISABLED)
+    } else if status == "开" {
+        rgb(theme::PRIMARY)
+    } else {
+        rgb(theme::BG_CONTENT)
+    };
+    let status_fg = if !installed {
+        gpui::Hsla::from(rgb(theme::TEXT_DISABLED))
+    } else if status == "开" {
+        gpui::white()
+    } else {
+        gpui::Hsla::from(rgb(theme::TEXT_2))
+    };
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .py(px(7.))
+        .border_b(px(1.5))
+        .border_color(rgb(theme::BORDER_LIGHT))
+        .border_dashed()
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(px(34.))
+                .rounded(px(10.))
+                .bg(if installed {
+                    rgb(TileColor::Purple.hex())
+                } else {
+                    rgb(theme::BG_DISABLED)
+                })
+                .opacity(if installed { 1. } else { 0.5 })
+                .child(div().text_size(px(18.)).child(emoji)),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_1()
+                .min_w_0()
+                .flex_col()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(5.))
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(theme::TEXT))
+                                .child(label),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(9.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(theme::TEXT_2))
+                                .child("内置"),
+                        ),
+                )
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(px(9.5))
+                        .line_height(px(13.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::TEXT_2))
+                        .child(description),
+                ),
+        )
+        .child(
+            div()
+                .flex_none()
+                .px(px(7.))
+                .py(px(3.))
+                .rounded(px(50.))
+                .border_2()
+                .border_color(rgb(theme::BORDER_LIGHT))
+                .bg(status_bg)
+                .text_size(px(9.5))
+                .font_weight(FontWeight::BOLD)
+                .text_color(status_fg)
+                .child(status),
+        )
 }
 
 fn clock_text(seconds: u64) -> String {
@@ -3984,8 +4175,8 @@ impl Render for PiggyPanel {
             Route::App(AppKey::Travel) => self.render_travel(cx).into_any_element(),
             Route::App(AppKey::Skins) => self.render_skins(cx).into_any_element(),
             Route::App(AppKey::Fishing) => self.render_fishing(cx).into_any_element(),
+            Route::App(AppKey::Extensions) => self.render_extensions(cx).into_any_element(),
             Route::App(AppKey::Settings) => self.render_settings(cx).into_any_element(),
-            Route::App(app) => self.render_app(app, cx).into_any_element(),
         };
         panel_shell().child(content)
     }
