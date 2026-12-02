@@ -1764,7 +1764,7 @@ impl PiggyPanel {
                     );
 
             if !rarity.is_empty() {
-                info = info.child(key_value_row("稀有度", rarity));
+                info = info.child(key_value_row("稀有度", rarity_label(&rarity)));
             }
 
             let card = div()
@@ -2573,6 +2573,16 @@ fn update_offline_feed_field(save: &mut NativeSave, on: bool) {
 fn update_card_field(save: &mut NativeSave, field: CardField, text: &str) {
     if let Some(pig) = save.pig.as_object_mut() {
         pig.insert(field.key().to_string(), Value::String(text.to_string()));
+    }
+}
+
+fn rarity_label(rarity: &str) -> &'static str {
+    match rarity {
+        "common" => "普通",
+        "uncommon" => "少见",
+        "rare" => "稀有",
+        "legend" => "传说",
+        _ => "未知",
     }
 }
 
