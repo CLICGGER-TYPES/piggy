@@ -11,6 +11,10 @@ pub struct Trip {
     pub satiety: i64,
     pub souvenirs: u32,
     pub best_rarity: &'static str,
+    pub sample_key: &'static str,
+    pub sample_label: &'static str,
+    pub sample_emoji: &'static str,
+    pub sample_rarity: &'static str,
     pub requires: &'static str,
 }
 
@@ -25,6 +29,10 @@ pub const TRIPS: &[Trip] = &[
         satiety: -3,
         souvenirs: 3,
         best_rarity: "common",
+        sample_key: "ginkgo",
+        sample_label: "🍃",
+        sample_emoji: "银杏叶",
+        sample_rarity: "common",
         requires: "",
     },
     Trip {
@@ -37,6 +45,10 @@ pub const TRIPS: &[Trip] = &[
         satiety: -5,
         souvenirs: 3,
         best_rarity: "rare",
+        sample_key: "coasterphoto",
+        sample_label: "📸",
+        sample_emoji: "过山车照片",
+        sample_rarity: "rare",
         requires: "",
     },
     Trip {
@@ -49,6 +61,10 @@ pub const TRIPS: &[Trip] = &[
         satiety: -6,
         souvenirs: 3,
         best_rarity: "rare",
+        sample_key: "pandacard",
+        sample_label: "🐼",
+        sample_emoji: "熊猫明信片",
+        sample_rarity: "rare",
         requires: "",
     },
     Trip {
@@ -61,6 +77,10 @@ pub const TRIPS: &[Trip] = &[
         satiety: -8,
         souvenirs: 3,
         best_rarity: "rare",
+        sample_key: "wildflower",
+        sample_label: "🌼",
+        sample_emoji: "野花",
+        sample_rarity: "rare",
         requires: "",
     },
     Trip {
@@ -73,6 +93,10 @@ pub const TRIPS: &[Trip] = &[
         satiety: -12,
         souvenirs: 3,
         best_rarity: "rare",
+        sample_key: "dolphinsplash",
+        sample_label: "💦",
+        sample_emoji: "海豚的水花",
+        sample_rarity: "rare",
         requires: "",
     },
     Trip {
@@ -85,6 +109,10 @@ pub const TRIPS: &[Trip] = &[
         satiety: -14,
         souvenirs: 3,
         best_rarity: "rare",
+        sample_key: "bambootea",
+        sample_label: "🍵",
+        sample_emoji: "竹筒茶",
+        sample_rarity: "rare",
         requires: "",
     },
     Trip {
@@ -97,6 +125,10 @@ pub const TRIPS: &[Trip] = &[
         satiety: -20,
         souvenirs: 4,
         best_rarity: "legend",
+        sample_key: "echo",
+        sample_label: "🏔",
+        sample_emoji: "山谷回声",
+        sample_rarity: "legend",
         requires: "",
     },
     Trip {
@@ -109,6 +141,10 @@ pub const TRIPS: &[Trip] = &[
         satiety: -28,
         souvenirs: 3,
         best_rarity: "rare",
+        sample_key: "omamori",
+        sample_label: "🧿",
+        sample_emoji: "平安符",
+        sample_rarity: "rare",
         requires: "",
     },
     Trip {
@@ -121,6 +157,10 @@ pub const TRIPS: &[Trip] = &[
         satiety: -34,
         souvenirs: 4,
         best_rarity: "legend",
+        sample_key: "snowsunrise",
+        sample_label: "🌄",
+        sample_emoji: "雪山日出",
+        sample_rarity: "legend",
         requires: "",
     },
     Trip {
@@ -133,6 +173,10 @@ pub const TRIPS: &[Trip] = &[
         satiety: -42,
         souvenirs: 4,
         best_rarity: "legend",
+        sample_key: "driftbottle",
+        sample_label: "🍾",
+        sample_emoji: "漂流瓶",
+        sample_rarity: "legend",
         requires: "",
     },
     Trip {
@@ -145,6 +189,10 @@ pub const TRIPS: &[Trip] = &[
         satiety: -45,
         souvenirs: 4,
         best_rarity: "legend",
+        sample_key: "desertstars",
+        sample_label: "🌠",
+        sample_emoji: "沙漠星空",
+        sample_rarity: "legend",
         requires: "",
     },
     Trip {
@@ -157,6 +205,10 @@ pub const TRIPS: &[Trip] = &[
         satiety: -50,
         souvenirs: 3,
         best_rarity: "legend",
+        sample_key: "teapot",
+        sample_label: "🫖",
+        sample_emoji: "紫砂壶",
+        sample_rarity: "legend",
         requires: "",
     },
     Trip {
@@ -169,6 +221,10 @@ pub const TRIPS: &[Trip] = &[
         satiety: -80,
         souvenirs: 4,
         best_rarity: "legend",
+        sample_key: "snowglobe",
+        sample_label: "🔮",
+        sample_emoji: "水晶球",
+        sample_rarity: "legend",
         requires: "",
     },
     Trip {
@@ -181,6 +237,10 @@ pub const TRIPS: &[Trip] = &[
         satiety: -90,
         souvenirs: 4,
         best_rarity: "legend",
+        sample_key: "auroraphoto",
+        sample_label: "🌌",
+        sample_emoji: "极光照片",
+        sample_rarity: "legend",
         requires: "",
     },
     Trip {
@@ -193,6 +253,10 @@ pub const TRIPS: &[Trip] = &[
         satiety: -95,
         souvenirs: 4,
         best_rarity: "legend",
+        sample_key: "meteorite",
+        sample_label: "☄️",
+        sample_emoji: "一小块陨石",
+        sample_rarity: "legend",
         requires: "当过宇航员",
     },
 ];
@@ -206,7 +270,7 @@ mod tests {
         assert_eq!(TRIPS.len(), 15);
         assert_eq!(TRIPS[0].key, "park");
         assert_eq!(TRIPS[0].cost, 15);
-        assert_eq!(TRIPS[0].minutes, 15);
+        assert_eq!(TRIPS[0].sample_key, "ginkgo");
         assert_eq!(TRIPS.last().unwrap().key, "spacestation");
     }
 }

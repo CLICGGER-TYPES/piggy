@@ -191,6 +191,13 @@ enum PendingChange {
         satiety: u8,
         cleanliness: u8,
     },
+    Travel {
+        coins: i64,
+        happiness: u8,
+        satiety: u8,
+        souvenirs: Value,
+        dex: Value,
+    },
 }
 
 struct PendingSave {
@@ -541,6 +548,7 @@ struct PanelView {
     extensions: Value,
     extensions_removed: Vec<String>,
     interests: Value,
+    souvenir_list: Value,
 }
 
 impl PanelView {
@@ -644,6 +652,10 @@ impl PanelView {
             .get("lessons")
             .cloned()
             .unwrap_or_else(|| Value::Object(Default::default()));
+        let souvenir_list = owner
+            .get("souvenirs")
+            .cloned()
+            .unwrap_or_else(|| Value::Array(Vec::new()));
         let interests = owner
             .get("interests")
             .cloned()
@@ -774,6 +786,7 @@ impl PanelView {
             extensions,
             extensions_removed,
             interests,
+            souvenir_list,
         }
     }
 
@@ -840,6 +853,7 @@ impl PanelView {
             extensions: Value::Object(Default::default()),
             extensions_removed: Vec::new(),
             interests: Value::Object(Default::default()),
+            souvenir_list: Value::Array(Vec::new()),
         }
     }
 }
@@ -1184,6 +1198,25 @@ impl PiggyPanel {
                 self.view.coins = coins;
                 self.view.satiety = satiety;
                 self.view.cleanliness = cleanliness;
+            }
+            PendingChange::Travel {
+                coins,
+                happiness,
+                satiety,
+                souvenirs,
+                dex,
+            } => {
+                self.view.coins = coins;
+                self.view.happiness = happiness;
+                self.view.satiety = satiety;
+                self.view.souvenir_list = souvenirs;
+                self.view.souvenirs = self
+                    .view
+                    .souvenir_list
+                    .as_array()
+                    .map(|entries| entries.len() as i64)
+                    .unwrap_or(0);
+                self.view.dex = dex;
             }
         }
     }
@@ -2552,6 +2585,111 @@ impl PiggyPanel {
             .child(list)
     }
 
+    fn apply_travel(
+        &mut self,
+        trip: &'static piggy_core::travel::Trip,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let astronaut_unlocked = self.dex_acquired(DexSection::Skins, "astronaut").is_some();
+        if let Some(reason) = travel_block_reason(
+            trip,
+            self.view.coins,
+            self.view.satiety,
+            self.view.health,
+            astronaut_unlocked,
+        ) {
+            self.notice = Some(reason);
+            cx.notify();
+            return;
+        }
+        let coins = self.view.coins - trip.cost;
+        let happiness = (i64::from(self.view.happiness) + trip.happiness).clamp(0, 100) as u8;
+        let satiety = (i64::from(self.view.satiety) + trip.satiety).clamp(0, 100) as u8;
+        let mut souvenirs = self
+            .view
+            .souvenir_list
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let sample = serde_json::json!({
+            "key": trip.sample_key,
+            "emoji": trip.sample_emoji,
+            "label": trip.sample_label,
+            "rarity": trip.sample_rarity,
+            "story": "",
+        });
+        for _ in 0..trip.souvenirs {
+            souvenirs.push(sample.clone());
+        }
+        let souvenir_list = Value::Array(souvenirs);
+        let mut dex = self.view.dex.clone();
+        if !dex.is_object() {
+            dex = Value::Object(Default::default());
+        }
+        if let Some(root) = dex.as_object_mut() {
+            let mut sections = root
+                .get("souvenirs")
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default();
+            let mut record = sections
+                .get(trip.sample_key)
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default();
+            let count = record.get("count").and_then(Value::as_i64).unwrap_or(0)
+                + i64::from(trip.souvenirs);
+            record.insert("count".to_string(), Value::from(count));
+            record
+                .entry("firstAt".to_string())
+                .or_insert(Value::from(now_ms()));
+            sections.insert(trip.sample_key.to_string(), Value::Object(record));
+            root.insert("souvenirs".to_string(), Value::Object(sections));
+        }
+
+        let change = PendingChange::Travel {
+            coins,
+            happiness,
+            satiety,
+            souvenirs: souvenir_list.clone(),
+            dex: dex.clone(),
+        };
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            if let Some(owner) = save.owner.as_object_mut() {
+                owner.insert("coins".to_string(), Value::from(coins));
+                owner.insert("souvenirs".to_string(), souvenir_list);
+                owner.insert("dex".to_string(), dex);
+            }
+            if let Some(pig) = save.pig.as_object_mut() {
+                pig.insert("happiness".to_string(), Value::from(happiness));
+                pig.insert("satiety".to_string(), Value::from(satiety));
+            }
+        }
+        let has_save = candidate.is_some();
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        self.notice = Some(match result {
+            Ok(_) if has_save => format!(
+                "去了{}：-{}🪙 · 心情+{} · 饱食{} · 纪念品+{}（已保存）",
+                trip.label, trip.cost, trip.happiness, trip.satiety, trip.souvenirs
+            ),
+            Ok(_) => format!(
+                "去了{}：-{}🪙 · 心情+{} · 饱食{} · 纪念品+{}（未找到可写入的存档）",
+                trip.label, trip.cost, trip.happiness, trip.satiety, trip.souvenirs
+            ),
+            Err(error) => format!("出发保存失败，可点重试：{error}"),
+        });
+        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        cx.notify();
+    }
+
     fn render_travel(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
@@ -2570,8 +2708,10 @@ impl PiggyPanel {
             TileColor::Red,
             TileColor::Yellow,
         ];
+        let astronaut_unlocked = self.dex_acquired(DexSection::Skins, "astronaut").is_some();
         let mut list = div().flex().flex_col();
         for (index, trip) in TRIPS.iter().enumerate() {
+            let trip: &'static piggy_core::travel::Trip = trip;
             let color = colors[index % colors.len()];
             let rarity = match trip.best_rarity {
                 "legend" => "🟡传说",
@@ -2582,6 +2722,37 @@ impl PiggyPanel {
                 format!("纪念品 {} · 最高 {}", trip.souvenirs, rarity)
             } else {
                 format!("需 {}", trip.requires)
+            };
+            let control = if let Some(reason) = travel_block_reason(
+                trip,
+                self.view.coins,
+                self.view.satiety,
+                self.view.health,
+                astronaut_unlocked,
+            ) {
+                div()
+                    .flex_none()
+                    .max_w(px(76.))
+                    .truncate()
+                    .px(px(6.))
+                    .py(px(3.))
+                    .rounded(px(50.))
+                    .bg(rgb(theme::BG_DISABLED))
+                    .text_size(px(9.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(theme::TEXT_DISABLED))
+                    .child(reason)
+                    .into_any_element()
+            } else {
+                mini_button(
+                    gpui::SharedString::from(format!("travel-{}", trip.key)),
+                    "出发",
+                    true,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_travel(trip, window, cx);
+                }))
+                .into_any_element()
             };
             list = list.child(
                 div()
@@ -2650,24 +2821,55 @@ impl PiggyPanel {
                                     .text_color(rgb(theme::TEXT_2))
                                     .child(right_note),
                             ),
-                    ),
+                    )
+                    .child(control),
             );
         }
 
-        panel_content()
+        let souvenirs = self
+            .view
+            .souvenir_list
+            .as_array()
+            .map(|entries| entries.len())
+            .unwrap_or(0);
+        let mut content = panel_content();
+        if let Some(message) = self.notice.clone() {
+            content = content.child(self.notice_block(message, cx));
+        }
+        content
             .child(app_header(
                 "🧳",
                 "旅行",
-                Some(format!("{} 地点 · 只读", TRIPS.len()).into()),
+                Some(format!("{} 地点", TRIPS.len()).into()),
                 on_back,
             ))
+            .child(
+                div()
+                    .flex()
+                    .justify_between()
+                    .items_center()
+                    .mb(px(6.))
+                    .px(px(9.))
+                    .py(px(7.))
+                    .rounded(px(12.))
+                    .border_2()
+                    .border_color(rgb(theme::BORDER_LIGHT))
+                    .bg(rgb(theme::BG_CONTENT))
+                    .text_size(px(10.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(theme::TEXT))
+                    .child(format!("🪙 {}", self.view.coins))
+                    .child(format!("💗 {}", self.view.happiness))
+                    .child(format!("🍚 {}", self.view.satiety))
+                    .child(format!("🧳 {souvenirs}")),
+            )
             .child(
                 div()
                     .mb(px(4.))
                     .text_size(px(9.5))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(theme::TEXT_2))
-                    .child("只读：出发/旅行结算待接"),
+                    .child("出发会写回金币 / 心情 / 饱食 / 纪念品。"),
             )
             .child(list)
     }
@@ -4408,6 +4610,28 @@ fn extension_card(
         .child(control)
 }
 
+fn travel_block_reason(
+    trip: &piggy_core::travel::Trip,
+    coins: i64,
+    satiety: u8,
+    health: u8,
+    astronaut_unlocked: bool,
+) -> Option<String> {
+    if !trip.requires.is_empty() && trip.requires == "当过宇航员" && !astronaut_unlocked {
+        return Some("需 当过宇航员".to_string());
+    }
+    if health <= 1 {
+        return Some("健康太弱".to_string());
+    }
+    if satiety < 15 {
+        return Some("太饿了".to_string());
+    }
+    if coins < trip.cost {
+        return Some(format!("差{}🪙", trip.cost - coins));
+    }
+    None
+}
+
 fn work_block_reason(
     job: &Job,
     level: u32,
@@ -5081,6 +5305,47 @@ mod tests {
         let message = panel.buy_item("bread", 1);
         assert_eq!(panel.view.coins, 3);
         assert!(message.contains("金币不够"));
+    }
+
+    #[test]
+    fn travel_gates_check_coins_requirements_and_needs() {
+        let park = TRIPS.iter().find(|trip| trip.key == "park").unwrap();
+        assert_eq!(travel_block_reason(park, 100, 50, 4, false), None);
+        assert_eq!(
+            travel_block_reason(park, 10, 50, 4, false),
+            Some("差5🪙".to_string())
+        );
+        assert_eq!(
+            travel_block_reason(park, 100, 10, 4, false),
+            Some("太饿了".to_string())
+        );
+        let space = TRIPS
+            .iter()
+            .find(|trip| trip.key == "spacestation")
+            .unwrap();
+        assert_eq!(
+            travel_block_reason(space, 10000, 50, 4, false),
+            Some("需 当过宇航员".to_string())
+        );
+        assert_eq!(travel_block_reason(space, 10000, 50, 4, true), None);
+    }
+
+    #[test]
+    fn travel_change_updates_stats_and_souvenir_count() {
+        let mut panel = PiggyPanel::new();
+        panel.apply_change(PendingChange::Travel {
+            coins: 4286,
+            happiness: 71,
+            satiety: 46,
+            souvenirs: serde_json::json!([{"key": "ginkgo", "count": 1}]),
+            dex: serde_json::json!({"souvenirs": {"ginkgo": {"count": 3}}}),
+        });
+        assert_eq!(panel.view.coins, 4286);
+        assert_eq!(panel.view.happiness, 71);
+        assert_eq!(panel.view.satiety, 46);
+        assert_eq!(panel.view.souvenir_list.as_array().unwrap().len(), 1);
+        assert_eq!(panel.view.souvenirs, 1);
+        assert_eq!(panel.view.dex["souvenirs"]["ginkgo"]["count"], 3);
     }
 
     #[test]
