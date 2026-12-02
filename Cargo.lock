@@ -3807,6 +3807,7 @@ name = "piggy-ui"
 version = "0.1.0-alpha.0"
 dependencies = [
  "gpui",
+ "unicode-segmentation",
 ]
 
 [[package]]

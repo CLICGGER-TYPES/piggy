@@ -6,8 +6,9 @@ use std::path::PathBuf;
 
 use chrono::{Datelike, Local};
 use gpui::{
-    App, Application, Bounds, Context, Div, FontWeight, Render, Window, WindowBackgroundAppearance,
-    WindowBounds, WindowDecorations, WindowOptions, div, point, prelude::*, px, rgb, size,
+    App, Application, Bounds, Context, Div, Entity, Focusable, FontWeight, KeyBinding, Render,
+    Window, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions, div, point,
+    prelude::*, px, rgb, size,
 };
 use piggy_core::growth::level_progress;
 use piggy_core::items::{ItemKind, item_by_key};
@@ -15,10 +16,13 @@ use piggy_core::profile::{
     Personality, Zodiac, personality_by_key, stage_label, valid_birthday, zodiac_for,
 };
 use piggy_core::save::{NativeSave, SaveStore};
+use piggy_ui::components::text_field::{
+    Backspace, Copy, Cut, Delete, End, Home, Left, Paste, Right, SelectAll, SelectLeft, SelectRight,
+};
 use piggy_ui::components::{
-    MeterColor, NoticeKind, action_area, app_header, button, empty_state, filter_chip,
-    key_value_row, labelled_bar, notice, panel_content, panel_shell, section_title, tile,
-    tile_grid,
+    MeterColor, NoticeKind, TextField, action_area, app_header, button, empty_state, filter_chip,
+    key_value_row, labelled_bar, mini_button, notice, panel_content, panel_shell, section_title,
+    tile, tile_grid,
 };
 use piggy_ui::theme::{self, TileColor};
 use serde_json::Value;
@@ -83,6 +87,36 @@ impl BagShelf {
             Self::Bait => TileColor::Blue,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CardField {
+    Name,
+    Catchphrase,
+    Motto,
+}
+
+impl CardField {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Name => "名字",
+            Self::Catchphrase => "口头禅",
+            Self::Motto => "签名",
+        }
+    }
+
+    fn max_chars(self) -> usize {
+        match self {
+            Self::Name => 5,
+            Self::Catchphrase => 6,
+            Self::Motto => 24,
+        }
+    }
+}
+
+struct CardEdit {
+    field: CardField,
+    input: Entity<TextField>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -422,6 +456,7 @@ struct PiggyPanel {
     notice: Option<String>,
     bag_shelf: BagShelf,
     bag_back: Route,
+    card_edit: Option<CardEdit>,
 }
 
 impl PiggyPanel {
@@ -433,6 +468,7 @@ impl PiggyPanel {
             notice: None,
             bag_shelf: BagShelf::Food,
             bag_back: Route::Home,
+            card_edit: None,
         }
     }
 
@@ -447,7 +483,9 @@ impl PiggyPanel {
                         0.
                     }
             }
-            Route::App(AppKey::Card) => CARD_HEIGHT,
+            Route::App(AppKey::Card) => {
+                CARD_HEIGHT + if self.card_edit.is_some() { 12. } else { 0. }
+            }
             Route::App(AppKey::Bag) => {
                 self.bag_height()
                     + if self.notice.is_some() {
@@ -721,6 +759,111 @@ impl PiggyPanel {
             .child(actions)
     }
 
+    fn start_card_edit(&mut self, field: CardField, window: &mut Window, cx: &mut Context<Self>) {
+        let value = match field {
+            CardField::Name => self.view.name.clone(),
+            CardField::Catchphrase => self.view.catchphrase.clone(),
+            CardField::Motto => self.view.motto.clone(),
+        };
+        let input = cx.new(|cx| {
+            TextField::new(
+                value,
+                format!("输入{}", field.label()),
+                Some(field.max_chars()),
+                cx,
+            )
+        });
+        let focus = input.read(cx).focus_handle(cx);
+        self.card_edit = Some(CardEdit { field, input });
+        window.focus(&focus);
+        cx.notify();
+    }
+
+    fn commit_card_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(edit) = self.card_edit.take() else {
+            return;
+        };
+        let text = edit.input.read(cx).content().trim().to_string();
+        if text.is_empty() {
+            self.card_edit = Some(edit);
+            return;
+        }
+        match edit.field {
+            CardField::Name => self.view.name = text,
+            CardField::Catchphrase => self.view.catchphrase = text,
+            CardField::Motto => self.view.motto = text,
+        }
+        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        cx.notify();
+    }
+
+    fn cancel_card_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.card_edit = None;
+        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        cx.notify();
+    }
+
+    fn card_pencil(&self, field: CardField, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
+        div()
+            .id(gpui::SharedString::from(format!(
+                "card-edit-{}",
+                field.label()
+            )))
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(px(22.))
+            .rounded(px(11.))
+            .border_2()
+            .border_color(rgb(0xd4c4a8))
+            .bg(rgb(theme::BG_INPUT))
+            .text_size(px(11.))
+            .cursor_pointer()
+            .hover(|style| style.bg(rgb(theme::PRIMARY_SOFT)))
+            .child("✏️")
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.start_card_edit(field, window, cx);
+            }))
+    }
+
+    fn render_card_editor(&mut self, label: Option<&'static str>, cx: &mut Context<Self>) -> Div {
+        let Some(edit) = self.card_edit.as_ref() else {
+            return div();
+        };
+        let field = edit.field;
+        let input = edit.input.clone();
+        let mut row = div().flex().items_center().gap(px(5.)).mt(px(7.));
+        if let Some(label) = label {
+            row = row.child(
+                div()
+                    .w(px(44.))
+                    .flex_none()
+                    .text_size(px(10.5))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(theme::TEXT))
+                    .child(label),
+            );
+        }
+        row.child(div().flex_1().min_w_0().child(input))
+            .child(
+                mini_button(
+                    gpui::SharedString::from(format!("card-save-{}", field.label())),
+                    "好",
+                    true,
+                )
+                .on_click(cx.listener(|this, _, window, cx| this.commit_card_edit(window, cx))),
+            )
+            .child(
+                mini_button(
+                    gpui::SharedString::from(format!("card-cancel-{}", field.label())),
+                    "算了",
+                    false,
+                )
+                .on_click(cx.listener(|this, _, window, cx| this.cancel_card_edit(window, cx))),
+            )
+    }
+
     fn render_bag(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let shelf = self.bag_shelf;
         let back_route = self.bag_back;
@@ -806,6 +949,7 @@ impl PiggyPanel {
 
     fn render_card(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let on_back = cx.listener(|this, _, window, cx| {
+            this.card_edit = None;
             this.route = Route::Home;
             this.notice = None;
             window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
@@ -833,6 +977,100 @@ impl PiggyPanel {
             "养了 {} 天 · 证书 {} · 纪念品 {} · 毕业 {}",
             self.view.age_days, self.view.certificates, self.view.souvenirs, self.view.graduations
         );
+        let editing = self.card_edit.as_ref().map(|edit| edit.field);
+
+        let avatar = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(px(72.))
+            .rounded(px(18.))
+            .bg(rgb(theme::BG_INPUT))
+            .border_2()
+            .border_color(rgb(0xd4c4a8))
+            .shadow(vec![theme::tile_shadow(3.)])
+            .child(
+                div()
+                    .text_size(px(40.))
+                    .line_height(px(42.))
+                    .child(self.view.stage_emoji),
+            );
+
+        let mut who = div().flex().flex_col().gap(px(3.)).min_w_0();
+        if editing == Some(CardField::Name) {
+            who = who.child(self.render_card_editor(None, cx));
+        } else {
+            who = who.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .min_w_0()
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(15.))
+                            .font_weight(FontWeight(800.))
+                            .line_height(px(20.))
+                            .text_color(rgb(theme::TEXT))
+                            .child(self.view.name.clone()),
+                    )
+                    .child(self.card_pencil(CardField::Name, cx)),
+            );
+        }
+        who = who
+            .child(
+                div()
+                    .truncate()
+                    .text_size(px(10.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::TEXT_2))
+                    .child(format!("Lv.{} {} {}", progress.level, title_emoji, title)),
+            )
+            .child(
+                div()
+                    .truncate()
+                    .text_size(px(10.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::TEXT_2))
+                    .child(self.view.stage_label),
+            );
+
+        let mut details = div().flex().flex_col();
+        details = details
+            .child(card_field("生日", birthday, false))
+            .child(card_field("星座", zodiac, false))
+            .child(card_field("性格", personality, false));
+        if editing == Some(CardField::Catchphrase) {
+            details = details.child(self.render_card_editor(Some("口头禅"), cx));
+        } else {
+            details = details.child(
+                card_field("口头禅", self.view.catchphrase.clone(), false)
+                    .child(self.card_pencil(CardField::Catchphrase, cx)),
+            );
+        }
+        if editing == Some(CardField::Motto) {
+            details = details.child(self.render_card_editor(Some("签名"), cx));
+        } else {
+            details = details.child(
+                card_field("签名", format!("「{}」", self.view.motto), true)
+                    .child(self.card_pencil(CardField::Motto, cx)),
+            );
+        }
+        details = details.child(
+            div()
+                .mt(px(12.))
+                .pt(px(9.))
+                .border_t(px(1.5))
+                .border_color(rgb(0xd4c4a8))
+                .border_dashed()
+                .text_center()
+                .text_size(px(10.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(theme::TEXT_2))
+                .child(foot),
+        );
 
         panel_content()
             .child(app_header("🪪", "居民卡", None, on_back))
@@ -857,78 +1095,10 @@ impl PiggyPanel {
                                     .items_center()
                                     .gap(px(12.))
                                     .mb(px(12.))
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .flex_none()
-                                            .items_center()
-                                            .justify_center()
-                                            .size(px(72.))
-                                            .rounded(px(18.))
-                                            .bg(rgb(theme::BG_INPUT))
-                                            .border_2()
-                                            .border_color(rgb(0xd4c4a8))
-                                            .shadow(vec![theme::tile_shadow(3.)])
-                                            .child(
-                                                div()
-                                                    .text_size(px(40.))
-                                                    .line_height(px(42.))
-                                                    .child(self.view.stage_emoji),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .flex_col()
-                                            .gap(px(3.))
-                                            .min_w_0()
-                                            .child(
-                                                div()
-                                                    .text_size(px(15.))
-                                                    .font_weight(FontWeight(800.))
-                                                    .line_height(px(20.))
-                                                    .text_color(rgb(theme::TEXT))
-                                                    .child(self.view.name.clone()),
-                                            )
-                                            .child(
-                                                div()
-                                                    .truncate()
-                                                    .text_size(px(10.5))
-                                                    .font_weight(FontWeight::SEMIBOLD)
-                                                    .text_color(rgb(theme::TEXT_2))
-                                                    .child(format!(
-                                                        "Lv.{} {} {}",
-                                                        progress.level, title_emoji, title
-                                                    )),
-                                            )
-                                            .child(
-                                                div()
-                                                    .truncate()
-                                                    .text_size(px(10.5))
-                                                    .font_weight(FontWeight::SEMIBOLD)
-                                                    .text_color(rgb(theme::TEXT_2))
-                                                    .child(self.view.stage_label),
-                                            ),
-                                    ),
+                                    .child(avatar)
+                                    .child(who),
                             )
-                            .child(card_field("生日", birthday, false))
-                            .child(card_field("星座", zodiac, false))
-                            .child(card_field("性格", personality, false))
-                            .child(card_field("口头禅", self.view.catchphrase.clone(), false))
-                            .child(card_field("签名", format!("「{}」", self.view.motto), true))
-                            .child(
-                                div()
-                                    .mt(px(12.))
-                                    .pt(px(9.))
-                                    .border_t(px(1.5))
-                                    .border_color(rgb(0xd4c4a8))
-                                    .border_dashed()
-                                    .text_center()
-                                    .text_size(px(10.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT_2))
-                                    .child(foot),
-                            ),
+                            .child(details),
                     ),
             )
     }
@@ -1121,6 +1291,20 @@ fn main() {
         .unwrap_or(100.0);
 
     Application::new().run(move |cx: &mut App| {
+        cx.bind_keys([
+            KeyBinding::new("backspace", Backspace, None),
+            KeyBinding::new("delete", Delete, None),
+            KeyBinding::new("left", Left, None),
+            KeyBinding::new("right", Right, None),
+            KeyBinding::new("shift-left", SelectLeft, None),
+            KeyBinding::new("shift-right", SelectRight, None),
+            KeyBinding::new("ctrl-a", SelectAll, None),
+            KeyBinding::new("ctrl-v", Paste, None),
+            KeyBinding::new("ctrl-c", Copy, None),
+            KeyBinding::new("ctrl-x", Cut, None),
+            KeyBinding::new("home", Home, None),
+            KeyBinding::new("end", End, None),
+        ]);
         // Emoji are the icon set; bundle the font so a clean Linux box and
         // the AppImage do not depend on Noto Color Emoji being installed.
         if let Err(error) = cx
@@ -1214,6 +1398,13 @@ mod tests {
         assert!(view.inventory.contains(&("apple".to_string(), 3)));
         assert!(view.inventory.contains(&("soap".to_string(), 1)));
         assert!(view.inventory.contains(&("unknown".to_string(), 2)));
+    }
+
+    #[test]
+    fn card_field_limits_match_the_old_profile() {
+        assert_eq!(CardField::Name.max_chars(), 5);
+        assert_eq!(CardField::Catchphrase.max_chars(), 6);
+        assert_eq!(CardField::Motto.max_chars(), 24);
     }
 
     #[test]
