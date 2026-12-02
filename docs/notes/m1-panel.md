@@ -1,7 +1,7 @@
 # M1.1 面板外壳与主屏骨架
 
 日期：2026-12-02  
-状态：M1.1 外壳与主屏、M1.2 状态页、M1.3 存档只读接入、M1.4 居民卡只读、M1.5 背包货架只读、M1.6 物品使用/照顾闭环（内存态）均已在 VM 验收
+状态：M1.1 外壳与主屏、M1.2 状态页、M1.3 存档只读接入、M1.4 居民卡只读、M1.5 背包货架只读、M1.6 物品使用/照顾闭环（内存态）、M1.7 共享 TextField/居民卡编辑均已在 VM 验收
 
 ## 范围
 
@@ -52,7 +52,7 @@
 
 ## 下一步
 
-M1.7：先做共享 `TextField`（IME/选区/剪贴板），再接居民卡铅笔编辑；之后设置/商店等其余面板。
+M1.8：把居民卡编辑写回 native 存档（原子写 + 备份），再接设置页；之后商店等其余面板。
 
 ## M1.2 状态页
 
@@ -107,3 +107,12 @@ M1.7：先做共享 `TextField`（IME/选区/剪贴板），再接居民卡铅�
 - 全部只改内存，不写 `piggy.save.json`；重开回到存档值。冷却、饱食上限之外的反作用、体重变化、使用动画都未接。
 - 截图：`m1-panel-bag-use.png`、`m1-panel-pet.png`。
 - **居民卡铅笔编辑未做**：需要先做一个支持 IME/选区/剪贴板的 `TextField`，当前 GPUI 0.2 没有内置输入框；留到 M1.7，不能只用 key_down 拼英文。
+
+## M1.7 共享 TextField 与居民卡编辑
+
+- `piggy-ui::TextField`：单行输入，grapheme 级左右移动、Shift 选区、Ctrl+A/C/X/V、Home/End、鼠标拖动选区、IME 组合文本（marked range 下划线）、max_chars。
+- 键盘绑定在应用启动时注册：backspace/delete/left/right/shift-left/shift-right/ctrl-a/ctrl-v/ctrl-c/ctrl-x/home/end。
+- 居民卡名字、口头禅、签名旁加铅笔按钮；编辑时显示输入框 + 好/算了，提交只改内存，取消回退。
+- 输入长度沿用旧上限：名字 5、口头禅 6、签名 24（字符数，不是 UTF-16 单元）。
+- VM 实测：名字“团子”清空后输入“momo”提交成功；口头禅“嘿嘿”→“yay”提交成功；取消按钮能把“momo”回退为“团子”。截图：`m1-panel-textfield.png`、`m1-panel-card-edit.png`、`m1-panel-catchphrase-edit.png`。
+- 仍缺：撤销/重做、双击选词、Enter 提交、输入法候选窗位置细调；居民卡编辑还没有写回存档。
