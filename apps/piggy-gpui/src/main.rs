@@ -527,24 +527,38 @@ impl PiggyPanel {
         }
     }
 
+    fn notice_height(&self) -> f32 {
+        if self.retry_save.is_some() {
+            70.
+        } else {
+            NOTICE_HEIGHT
+        }
+    }
+
     fn height_for(&self) -> f32 {
         match self.route {
             Route::Home => HOME_HEIGHT,
             Route::App(AppKey::Status) => {
                 STATUS_HEIGHT
                     + if self.notice.is_some() {
-                        NOTICE_HEIGHT
+                        self.notice_height()
                     } else {
                         0.
                     }
             }
             Route::App(AppKey::Card) => {
-                CARD_HEIGHT + if self.card_edit.is_some() { 12. } else { 0. }
+                CARD_HEIGHT
+                    + if self.card_edit.is_some() { 12. } else { 0. }
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
             }
             Route::App(AppKey::Settings) => {
                 SETTINGS_HEIGHT
                     + if self.notice.is_some() {
-                        NOTICE_HEIGHT
+                        self.notice_height()
                     } else {
                         0.
                     }
@@ -552,7 +566,7 @@ impl PiggyPanel {
             Route::App(AppKey::Bag) => {
                 self.bag_height()
                     + if self.notice.is_some() {
-                        NOTICE_HEIGHT
+                        self.notice_height()
                     } else {
                         0.
                     }
