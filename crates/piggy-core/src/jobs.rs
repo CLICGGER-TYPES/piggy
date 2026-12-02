@@ -11,6 +11,11 @@ pub struct Job {
     pub satiety: i64,
     pub cleanliness: i64,
     pub requirements: &'static str,
+    pub level: u32,
+    pub lessons: &'static [(&'static str, u32)],
+    pub every: Option<u32>,
+    pub any_of: Option<(u32, u32)>,
+    pub certificate: Option<&'static str>,
 }
 
 pub const JOBS: &[Job] = &[
@@ -24,6 +29,11 @@ pub const JOBS: &[Job] = &[
         satiety: -6,
         cleanliness: -4,
         requirements: "Lv.1",
+        level: 1,
+        lessons: &[],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "flyers",
@@ -35,6 +45,11 @@ pub const JOBS: &[Job] = &[
         satiety: -6,
         cleanliness: -4,
         requirements: "Lv.1",
+        level: 1,
+        lessons: &[],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "dishes",
@@ -46,6 +61,11 @@ pub const JOBS: &[Job] = &[
         satiety: -6,
         cleanliness: -4,
         requirements: "Lv.3",
+        level: 3,
+        lessons: &[],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "delivery",
@@ -57,6 +77,11 @@ pub const JOBS: &[Job] = &[
         satiety: -8,
         cleanliness: -6,
         requirements: "Lv.5 · 体育 3 节",
+        level: 5,
+        lessons: &[("pe", 3)],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "mason",
@@ -68,6 +93,11 @@ pub const JOBS: &[Job] = &[
         satiety: -15,
         cleanliness: -12,
         requirements: "Lv.3 · 劳技 9 节",
+        level: 3,
+        lessons: &[("labour", 9)],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "cashier",
@@ -79,6 +109,11 @@ pub const JOBS: &[Job] = &[
         satiety: -15,
         cleanliness: -12,
         requirements: "Lv.5 · 数学 9 节",
+        level: 5,
+        lessons: &[("mathematics", 9)],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "florist",
@@ -90,6 +125,11 @@ pub const JOBS: &[Job] = &[
         satiety: -15,
         cleanliness: -12,
         requirements: "Lv.6 · 礼仪 9 节",
+        level: 6,
+        lessons: &[("manners", 9)],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "carpenter",
@@ -101,6 +141,11 @@ pub const JOBS: &[Job] = &[
         satiety: -15,
         cleanliness: -12,
         requirements: "Lv.6 · 劳技 9 节",
+        level: 6,
+        lessons: &[("labour", 9)],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "courier",
@@ -112,6 +157,11 @@ pub const JOBS: &[Job] = &[
         satiety: -15,
         cleanliness: -12,
         requirements: "Lv.8 · 体育 9 节 · 武术 9 节",
+        level: 8,
+        lessons: &[("pe", 9), ("wushu", 9)],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "gardener",
@@ -123,6 +173,11 @@ pub const JOBS: &[Job] = &[
         satiety: -15,
         cleanliness: -12,
         requirements: "Lv.9 · 语文 9 节 · 艺术 9 节",
+        level: 9,
+        lessons: &[("chinese", 9), ("art", 9)],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "guard",
@@ -134,6 +189,11 @@ pub const JOBS: &[Job] = &[
         satiety: -15,
         cleanliness: -12,
         requirements: "Lv.9 · 政治 9 节 · 武术 9 节",
+        level: 9,
+        lessons: &[("politics", 9), ("wushu", 9)],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "actor",
@@ -145,6 +205,11 @@ pub const JOBS: &[Job] = &[
         satiety: -15,
         cleanliness: -12,
         requirements: "Lv.9 · 礼仪 9 节 · 劳技 9 节",
+        level: 9,
+        lessons: &[("manners", 9), ("labour", 9)],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "chef",
@@ -156,6 +221,11 @@ pub const JOBS: &[Job] = &[
         satiety: -18,
         cleanliness: -10,
         requirements: "Lv.12 · 劳技 20 节 · 礼仪 9 节",
+        level: 12,
+        lessons: &[("labour", 20), ("manners", 9)],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "singer",
@@ -167,6 +237,11 @@ pub const JOBS: &[Job] = &[
         satiety: -18,
         cleanliness: -10,
         requirements: "Lv.12 · 音乐 20 节",
+        level: 12,
+        lessons: &[("music", 20)],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "lawyer",
@@ -178,6 +253,11 @@ pub const JOBS: &[Job] = &[
         satiety: -18,
         cleanliness: -10,
         requirements: "Lv.12 · 政治 20 节",
+        level: 12,
+        lessons: &[("politics", 20)],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "nurse",
@@ -189,6 +269,11 @@ pub const JOBS: &[Job] = &[
         satiety: -18,
         cleanliness: -10,
         requirements: "Lv.14 · 语文 20 节 · 礼仪 20 节",
+        level: 14,
+        lessons: &[("chinese", 20), ("manners", 20)],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "athlete",
@@ -200,6 +285,11 @@ pub const JOBS: &[Job] = &[
         satiety: -18,
         cleanliness: -10,
         requirements: "Lv.14 · 体育 20 节 · 武术 20 节",
+        level: 14,
+        lessons: &[("pe", 20), ("wushu", 20)],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "cartoonist",
@@ -211,6 +301,11 @@ pub const JOBS: &[Job] = &[
         satiety: -18,
         cleanliness: -10,
         requirements: "Lv.15 · 艺术 20 节 · 劳技 20 节",
+        level: 15,
+        lessons: &[("art", 20), ("labour", 20)],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "police",
@@ -222,6 +317,11 @@ pub const JOBS: &[Job] = &[
         satiety: -18,
         cleanliness: -10,
         requirements: "Lv.15 · 政治 20 节 · 武术 20 节",
+        level: 15,
+        lessons: &[("politics", 20), ("wushu", 20)],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "songwriter",
@@ -233,6 +333,11 @@ pub const JOBS: &[Job] = &[
         satiety: -18,
         cleanliness: -10,
         requirements: "Lv.15 · 语文 20 节 · 音乐 20 节",
+        level: 15,
+        lessons: &[("chinese", 20), ("music", 20)],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "editor",
@@ -244,6 +349,11 @@ pub const JOBS: &[Job] = &[
         satiety: -34,
         cleanliness: -26,
         requirements: "Lv.18 · 语文 40 节",
+        level: 18,
+        lessons: &[("chinese", 40)],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "photographer",
@@ -255,6 +365,11 @@ pub const JOBS: &[Job] = &[
         satiety: -34,
         cleanliness: -26,
         requirements: "Lv.18 · 艺术 40 节 · 证书：摄影",
+        level: 18,
+        lessons: &[("art", 40)],
+        every: None,
+        any_of: None,
+        certificate: Some("photography"),
     },
     Job {
         key: "coach",
@@ -266,6 +381,11 @@ pub const JOBS: &[Job] = &[
         satiety: -34,
         cleanliness: -26,
         requirements: "Lv.20 · 体育 40 节 · 证书：健身",
+        level: 20,
+        lessons: &[("pe", 40)],
+        every: None,
+        any_of: None,
+        certificate: Some("fitness"),
     },
     Job {
         key: "programmer",
@@ -277,6 +397,11 @@ pub const JOBS: &[Job] = &[
         satiety: -34,
         cleanliness: -26,
         requirements: "Lv.22 · 数学 40 节 · 证书：编程",
+        level: 22,
+        lessons: &[("mathematics", 40)],
+        every: None,
+        any_of: None,
+        certificate: Some("coding"),
     },
     Job {
         key: "dancer",
@@ -288,6 +413,11 @@ pub const JOBS: &[Job] = &[
         satiety: -34,
         cleanliness: -26,
         requirements: "Lv.22 · 音乐 40 节 · 体育 40 节 · 证书：舞蹈",
+        level: 22,
+        lessons: &[("music", 40), ("pe", 40)],
+        every: None,
+        any_of: None,
+        certificate: Some("dancing"),
     },
     Job {
         key: "architect",
@@ -299,6 +429,11 @@ pub const JOBS: &[Job] = &[
         satiety: -34,
         cleanliness: -26,
         requirements: "Lv.24 · 艺术 40 节 · 数学 40 节",
+        level: 24,
+        lessons: &[("art", 40), ("mathematics", 40)],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "doctor",
@@ -310,6 +445,11 @@ pub const JOBS: &[Job] = &[
         satiety: -34,
         cleanliness: -26,
         requirements: "Lv.26 · 语文 40 节 · 数学 40 节 · 政治 20 节",
+        level: 26,
+        lessons: &[("chinese", 40), ("mathematics", 40), ("politics", 20)],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "scientist",
@@ -321,6 +461,16 @@ pub const JOBS: &[Job] = &[
         satiety: -60,
         cleanliness: -40,
         requirements: "Lv.30 · 语文 40 节 · 数学 40 节 · 艺术 40 节 · 体育 40 节",
+        level: 30,
+        lessons: &[
+            ("chinese", 40),
+            ("mathematics", 40),
+            ("art", 40),
+            ("pe", 40),
+        ],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "official",
@@ -332,6 +482,11 @@ pub const JOBS: &[Job] = &[
         satiety: -60,
         cleanliness: -40,
         requirements: "Lv.35 · 九门各 40 节",
+        level: 35,
+        lessons: &[],
+        every: Some(40),
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "professor",
@@ -343,6 +498,11 @@ pub const JOBS: &[Job] = &[
         satiety: -60,
         cleanliness: -40,
         requirements: "Lv.40 · 任意 3 门各 95 节",
+        level: 40,
+        lessons: &[],
+        every: None,
+        any_of: Some((3, 95)),
+        certificate: None,
     },
     Job {
         key: "star",
@@ -354,6 +514,11 @@ pub const JOBS: &[Job] = &[
         satiety: -60,
         cleanliness: -40,
         requirements: "Lv.40 · 音乐 95 节 · 礼仪 95 节 · 艺术 40 节",
+        level: 40,
+        lessons: &[("music", 95), ("manners", 95), ("art", 40)],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "astronaut",
@@ -365,6 +530,11 @@ pub const JOBS: &[Job] = &[
         satiety: -60,
         cleanliness: -40,
         requirements: "Lv.45 · 数学 95 节 · 体育 95 节 · 武术 40 节",
+        level: 45,
+        lessons: &[("mathematics", 95), ("pe", 95), ("wushu", 40)],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
     Job {
         key: "ceo",
@@ -376,6 +546,16 @@ pub const JOBS: &[Job] = &[
         satiety: -60,
         cleanliness: -40,
         requirements: "Lv.50 · 数学 95 节 · 语文 95 节 · 礼仪 95 节 · 政治 40 节",
+        level: 50,
+        lessons: &[
+            ("mathematics", 95),
+            ("chinese", 95),
+            ("manners", 95),
+            ("politics", 40),
+        ],
+        every: None,
+        any_of: None,
+        certificate: None,
     },
 ];
 
@@ -397,7 +577,16 @@ mod tests {
         assert_eq!(JOBS.len(), 33);
         assert_eq!(JOBS[0].key, "bricks");
         assert_eq!(JOBS[0].coins, 40);
-        assert_eq!(JOBS[0].requirements, "Lv.1");
+        assert_eq!(JOBS[0].level, 1);
         assert!(JOBS.iter().any(|job| job.trait_key == "intel"));
+        let chef = JOBS.iter().find(|job| job.key == "chef").unwrap();
+        assert_eq!(chef.lessons, &[("labour", 20), ("manners", 9)]);
+        assert_eq!(
+            JOBS.iter()
+                .find(|job| job.key == "editor")
+                .unwrap()
+                .certificate,
+            None
+        );
     }
 }

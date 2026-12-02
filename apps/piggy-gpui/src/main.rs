@@ -18,7 +18,7 @@ use piggy_core::extensions::EXTENSIONS;
 use piggy_core::fishing::{RODS, SPOTS};
 use piggy_core::growth::level_progress;
 use piggy_core::items::{ITEMS, ItemKind, item_by_key};
-use piggy_core::jobs::{JOBS, trait_label as job_trait_label};
+use piggy_core::jobs::{JOBS, Job, trait_label as job_trait_label};
 use piggy_core::profile::{
     Personality, Zodiac, personality_by_key, stage_label, valid_birthday, zodiac_for,
 };
@@ -185,6 +185,11 @@ enum PendingChange {
         intel: i32,
         charm: i32,
         strong: i32,
+    },
+    Work {
+        coins: i64,
+        satiety: u8,
+        cleanliness: u8,
     },
 }
 
@@ -535,6 +540,7 @@ struct PanelView {
     fishing_rod: u8,
     extensions: Value,
     extensions_removed: Vec<String>,
+    interests: Value,
 }
 
 impl PanelView {
@@ -636,6 +642,10 @@ impl PanelView {
             .unwrap_or_else(|| Value::Object(Default::default()));
         let lessons = pig
             .get("lessons")
+            .cloned()
+            .unwrap_or_else(|| Value::Object(Default::default()));
+        let interests = owner
+            .get("interests")
             .cloned()
             .unwrap_or_else(|| Value::Object(Default::default()));
         let extensions = owner
@@ -763,6 +773,7 @@ impl PanelView {
             fishing_rod,
             extensions,
             extensions_removed,
+            interests,
         }
     }
 
@@ -828,6 +839,7 @@ impl PanelView {
             fishing_rod: 1,
             extensions: Value::Object(Default::default()),
             extensions_removed: Vec::new(),
+            interests: Value::Object(Default::default()),
         }
     }
 }
@@ -1163,6 +1175,15 @@ impl PiggyPanel {
                 self.view.intel = intel;
                 self.view.charm = charm;
                 self.view.strong = strong;
+            }
+            PendingChange::Work {
+                coins,
+                satiety,
+                cleanliness,
+            } => {
+                self.view.coins = coins;
+                self.view.satiety = satiety;
+                self.view.cleanliness = cleanliness;
             }
         }
     }
@@ -2768,6 +2789,61 @@ impl PiggyPanel {
             )
     }
 
+    fn apply_work_job(&mut self, job: &'static Job, window: &mut Window, cx: &mut Context<Self>) {
+        let level = piggy_core::growth::level_for(self.view.xp);
+        if let Some(reason) = work_block_reason(
+            job,
+            level,
+            &self.view.lessons,
+            &self.view.interests,
+            self.view.satiety,
+            self.view.health,
+        ) {
+            self.notice = Some(reason);
+            cx.notify();
+            return;
+        }
+        let coins = self.view.coins + job.coins;
+        let satiety = (i64::from(self.view.satiety) + job.satiety).clamp(0, 100) as u8;
+        let cleanliness = (i64::from(self.view.cleanliness) + job.cleanliness).clamp(0, 100) as u8;
+        let change = PendingChange::Work {
+            coins,
+            satiety,
+            cleanliness,
+        };
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            if let Some(owner) = save.owner.as_object_mut() {
+                owner.insert("coins".to_string(), Value::from(coins));
+            }
+            if let Some(pig) = save.pig.as_object_mut() {
+                pig.insert("satiety".to_string(), Value::from(satiety));
+                pig.insert("cleanliness".to_string(), Value::from(cleanliness));
+            }
+        }
+        let has_save = candidate.is_some();
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        self.notice = Some(match result {
+            Ok(_) if has_save => format!(
+                "上工{}：+{}🪙 · 饱食{} · 清洁{}（已保存）",
+                job.label, job.coins, job.satiety, job.cleanliness
+            ),
+            Ok(_) => format!(
+                "上工{}：+{}🪙 · 饱食{} · 清洁{}（未找到可写入的存档）",
+                job.label, job.coins, job.satiety, job.cleanliness
+            ),
+            Err(error) => format!("上工保存失败，可点重试：{error}"),
+        });
+        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        cx.notify();
+    }
+
     fn render_work(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
@@ -2810,11 +2886,45 @@ impl PiggyPanel {
         }
 
         let mut list = div().flex().flex_col();
+        let level = piggy_core::growth::level_for(self.view.xp);
         for job in filtered.iter() {
+            let job = *job;
             let color = match job.trait_key {
                 "intel" => TileColor::Blue,
                 "charm" => TileColor::Pink,
                 _ => TileColor::Orange,
+            };
+            let control = if let Some(reason) = work_block_reason(
+                job,
+                level,
+                &self.view.lessons,
+                &self.view.interests,
+                self.view.satiety,
+                self.view.health,
+            ) {
+                div()
+                    .flex_none()
+                    .max_w(px(76.))
+                    .truncate()
+                    .px(px(6.))
+                    .py(px(3.))
+                    .rounded(px(50.))
+                    .bg(rgb(theme::BG_DISABLED))
+                    .text_size(px(9.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(theme::TEXT_DISABLED))
+                    .child(reason)
+                    .into_any_element()
+            } else {
+                mini_button(
+                    gpui::SharedString::from(format!("work-{}", job.key)),
+                    "上工",
+                    true,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_work_job(job, window, cx);
+                }))
+                .into_any_element()
             };
             list = list.child(
                 div()
@@ -2890,15 +3000,20 @@ impl PiggyPanel {
                                     .text_color(rgb(theme::TEXT_2))
                                     .child(format!("🍚{} · 🫧{}", job.satiety, job.cleanliness)),
                             ),
-                    ),
+                    )
+                    .child(control),
             );
         }
 
-        panel_content()
+        let mut content = panel_content();
+        if let Some(message) = self.notice.clone() {
+            content = content.child(self.notice_block(message, cx));
+        }
+        content
             .child(app_header(
                 "💼",
                 "打工",
-                Some(format!("{} / {} · 只读", filtered.len(), JOBS.len()).into()),
+                Some(format!("{} 职业 · {}🪙", JOBS.len(), self.view.coins).into()),
                 on_back,
             ))
             .child(chips)
@@ -2908,7 +3023,7 @@ impl PiggyPanel {
                     .text_size(px(9.5))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(theme::TEXT_2))
-                    .child("只读：班次消耗为饱食 / 清洁"),
+                    .child("上工会写回金币 / 饱食 / 清洁。"),
             )
             .child(list)
     }
@@ -4293,6 +4408,79 @@ fn extension_card(
         .child(control)
 }
 
+fn work_block_reason(
+    job: &Job,
+    level: u32,
+    lessons: &Value,
+    interests: &Value,
+    satiety: u8,
+    health: u8,
+) -> Option<String> {
+    if health <= 1 {
+        return Some("健康太弱".to_string());
+    }
+    if satiety < 15 {
+        return Some("太饿了".to_string());
+    }
+    if level < job.level {
+        return Some(format!("需 Lv.{}", job.level));
+    }
+    for (subject_key, need) in job.lessons {
+        let have = lessons
+            .get(*subject_key)
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        if have < u64::from(*need) {
+            let label = SUBJECTS
+                .iter()
+                .find(|subject| subject.key == *subject_key)
+                .map(|subject| subject.label)
+                .unwrap_or(subject_key);
+            return Some(format!("{label} {need} 节"));
+        }
+    }
+    if let Some(every) = job.every {
+        let reached = SUBJECTS
+            .iter()
+            .filter(|subject| {
+                lessons
+                    .get(subject.key)
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0)
+                    >= u64::from(every)
+            })
+            .count();
+        if reached < SUBJECTS.len() {
+            return Some(format!("九门各 {every} 节"));
+        }
+    }
+    if let Some((count, need)) = job.any_of {
+        let reached = SUBJECTS
+            .iter()
+            .filter(|subject| {
+                lessons
+                    .get(subject.key)
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0)
+                    >= u64::from(need)
+            })
+            .count();
+        if reached < count as usize {
+            return Some(format!("任意 {count} 门各 {need} 节"));
+        }
+    }
+    if let Some(certificate) = job.certificate {
+        let have = interests
+            .get(certificate)
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        if have < 5 {
+            return Some(format!("证书 {certificate}"));
+        }
+    }
+    None
+}
+
 fn study_block_reason(
     coins: i64,
     tuition: i64,
@@ -4893,6 +5081,70 @@ mod tests {
         let message = panel.buy_item("bread", 1);
         assert_eq!(panel.view.coins, 3);
         assert!(message.contains("金币不够"));
+    }
+
+    #[test]
+    fn work_gates_check_level_lessons_and_satiety() {
+        let bricks = JOBS.iter().find(|job| job.key == "bricks").unwrap();
+        assert_eq!(
+            work_block_reason(
+                bricks,
+                1,
+                &serde_json::json!({}),
+                &serde_json::json!({}),
+                50,
+                4
+            ),
+            None
+        );
+        assert_eq!(
+            work_block_reason(
+                bricks,
+                1,
+                &serde_json::json!({}),
+                &serde_json::json!({}),
+                50,
+                1
+            ),
+            Some("健康太弱".to_string())
+        );
+        let chef = JOBS.iter().find(|job| job.key == "chef").unwrap();
+        assert!(
+            work_block_reason(
+                chef,
+                6,
+                &serde_json::json!({}),
+                &serde_json::json!({}),
+                50,
+                4
+            )
+            .unwrap()
+            .contains("Lv.12")
+        );
+        assert_eq!(
+            work_block_reason(
+                chef,
+                12,
+                &serde_json::json!({}),
+                &serde_json::json!({}),
+                10,
+                4
+            ),
+            Some("太饿了".to_string())
+        );
+    }
+
+    #[test]
+    fn work_change_updates_coins_satiety_and_cleanliness() {
+        let mut panel = PiggyPanel::new();
+        panel.apply_change(PendingChange::Work {
+            coins: 4301,
+            satiety: 49,
+            cleanliness: 73,
+        });
+        assert_eq!(panel.view.coins, 4301);
+        assert_eq!(panel.view.satiety, 49);
+        assert_eq!(panel.view.cleanliness, 73);
     }
 
     #[test]
