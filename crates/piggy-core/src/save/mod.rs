@@ -177,6 +177,94 @@ const PIG_KEYS: &[&str] = &[
     "realWorkGrowth",
 ];
 
+const V11_SUBJECT_OF: &[(&str, &str)] = &[
+    ("literacy", "chinese"),
+    ("chinese", "chinese"),
+    ("english", "chinese"),
+    ("history", "chinese"),
+    ("philosophy", "chinese"),
+    ("mathematics", "mathematics"),
+    ("science", "mathematics"),
+    ("physics", "mathematics"),
+    ("chemistry", "mathematics"),
+    ("biology", "mathematics"),
+    ("it", "mathematics"),
+    ("economics", "mathematics"),
+    ("go", "mathematics"),
+    ("politics", "politics"),
+    ("geography", "politics"),
+    ("sing", "music"),
+    ("piano", "music"),
+    ("doodle", "art"),
+    ("painting", "art"),
+    ("art", "art"),
+    ("pe", "pe"),
+    ("football", "pe"),
+    ("engineering", "labour"),
+];
+const V11_OLD_JOB_PAY: &[(&str, i64)] = &[
+    ("odd", 30),
+    ("dish", 70),
+    ("site", 260),
+    ("foreman", 700),
+    ("street", 200),
+    ("tutor", 480),
+    ("office", 900),
+    ("manager", 2200),
+    ("researcher", 4000),
+];
+const V10_REFUND: &[(&str, i64)] = &[("med1", 30), ("med2", 70), ("med3", 140), ("med4", 260)];
+
+fn v8_level_floor(level: i64) -> i64 {
+    if level <= 1 {
+        0
+    } else {
+        20 * level * (level - 1)
+    }
+}
+
+fn v9_level_floor(level: i64) -> i64 {
+    if level <= 1 { 0 } else { 122 * level * level }
+}
+
+fn level_on_curve(xp: i64, floor: fn(i64) -> i64, cap: i64) -> i64 {
+    let mut level = 1;
+    while level < cap && xp >= floor(level + 1) {
+        level += 1;
+    }
+    level
+}
+
+/// Carry an old v8 xp total onto the v9 growth curve: same level, same
+/// fraction of the way to the next level.
+fn growth_from_v8_xp(xp: f64) -> i64 {
+    let value = if xp.is_finite() && xp > 0.0 { xp } else { 0.0 };
+    let level = level_on_curve(value as i64, v8_level_floor, 999);
+    if level >= 60 {
+        return v9_level_floor(60);
+    }
+    let floor = v8_level_floor(level);
+    let fraction =
+        ((value - floor as f64) / (v8_level_floor(level + 1) - floor).max(1) as f64).min(1.0);
+    let next_floor = v9_level_floor(level + 1);
+    (v9_level_floor(level) as f64 + fraction * (next_floor - v9_level_floor(level)) as f64).round()
+        as i64
+}
+
+fn subject_of(old: &str) -> Option<&'static str> {
+    V11_SUBJECT_OF
+        .iter()
+        .find(|(key, _)| *key == old)
+        .map(|(_, subject)| *subject)
+}
+
+fn old_job_pay(key: &str) -> Option<i64> {
+    V11_OLD_JOB_PAY
+        .iter()
+        .find(|(job, _)| *job == key)
+        .map(|(_, pay)| *pay)
+}
+
 /// Import a legacy v15 flat save into the native envelope. Unknown data is
 /// preserved under `legacy_opaque`; `pending` is intentionally not persisted.
 pub fn import_legacy(bytes: &[u8]) -> Result<NativeSave, SaveError> {
@@ -218,10 +306,28 @@ pub fn migrate_legacy(bytes: &[u8], _now_ms: i64) -> Result<NativeSave, SaveErro
         version = 8;
     }
 
-    // v9: elder was retired; growth now uses xp, but the legacy xp value is
-    // preserved for the later domain migration.
+    // v9: xp moves onto the v9 growth curve (same level and progress), stage
+    // is derived from growth, and the retired elder stage becomes middle.
     if version < 9 {
-        if object.get("stage").and_then(Value::as_str) == Some("elder") {
+        let xp = object.get("xp").and_then(Value::as_f64).unwrap_or(0.0);
+        let growth = growth_from_v8_xp(xp);
+        object.insert("xp".to_string(), Value::from(growth));
+        let hatched = object
+            .get("hatched")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let dead = object.get("dead").and_then(Value::as_bool).unwrap_or(false);
+        if hatched && !dead {
+            let level = level_on_curve(growth, v9_level_floor, 60);
+            let stage = if level >= 40 {
+                "middle"
+            } else if level >= 10 {
+                "young"
+            } else {
+                "piglet"
+            };
+            object.insert("stage".to_string(), Value::from(stage));
+        } else if object.get("stage").and_then(Value::as_str) == Some("elder") {
             object.insert("stage".to_string(), Value::from("middle"));
         }
         object.remove("sex");
@@ -229,17 +335,90 @@ pub fn migrate_legacy(bytes: &[u8], _now_ms: i64) -> Result<NativeSave, SaveErro
         version = 9;
     }
 
-    // v10: riskMinutes was replaced by outingStreak/restMinutes. We do not
-    // invent counts; removing the retired field matches the old migration.
+    // v10: refund the four retired generic medicines, drop riskMinutes, and
+    // seed the new outing/rest counters.
     if version < 10 {
+        let mut refund = 0;
+        if let Some(inventory) = object.get_mut("inventory").and_then(Value::as_object_mut) {
+            for &(key, price) in V10_REFUND {
+                if let Some(value) = inventory.get(key).and_then(Value::as_f64) {
+                    let count = value.max(0.0).floor() as i64;
+                    refund += count * price;
+                    inventory.remove(key);
+                }
+            }
+        }
+        if refund > 0 {
+            let coins = object.get("coins").and_then(Value::as_i64).unwrap_or(0);
+            object.insert("coins".to_string(), Value::from(coins + refund));
+        }
         object.remove("riskMinutes");
+        object
+            .entry("outingStreak".to_string())
+            .or_insert(Value::from(0));
+        object
+            .entry("restMinutes".to_string())
+            .or_insert(Value::from(0));
         steps.push("v9->v10".to_string());
         version = 10;
     }
 
-    // v11: courses were folded into lessons; unknown legacy fields stay in
-    // legacy_opaque for the domain migration instead of being invented here.
+    // v11: fold the old 23 courses into the nine QQ Pet subjects; remap a
+    // study activity and freeze old job pay for a shift still in progress.
     if version < 11 {
+        let mut lessons = object
+            .remove("lessons")
+            .and_then(|value| value.as_object().cloned())
+            .unwrap_or_default();
+        if let Some(courses) = object
+            .remove("courses")
+            .and_then(|value| value.as_object().cloned())
+        {
+            for (old, count) in courses {
+                let Some(into) = subject_of(&old) else {
+                    continue;
+                };
+                let count = count.as_f64().unwrap_or(0.0).max(0.0).floor() as i64;
+                if count <= 0 {
+                    continue;
+                }
+                let current = lessons.get(into).and_then(Value::as_i64).unwrap_or(0);
+                lessons.insert(into.to_string(), Value::from(current + count));
+            }
+        }
+        object.insert("lessons".to_string(), Value::Object(lessons));
+        object.remove("coursesByStage");
+        object.remove("lessonsByStage");
+        if let Some(activity) = object.get_mut("activity").and_then(Value::as_object_mut) {
+            match activity.get("kind").and_then(Value::as_str) {
+                Some("study") => {
+                    if let Some(key) = activity.get("key").and_then(Value::as_str)
+                        && let Some(into) = subject_of(key)
+                    {
+                        activity.insert("key".to_string(), Value::from(into));
+                    }
+                    activity.remove("stage");
+                }
+                Some("work") => {
+                    if let Some(key) = activity.get("key").and_then(Value::as_str)
+                        && let Some(pay) = old_job_pay(key)
+                    {
+                        let started = activity
+                            .get("startedAt")
+                            .and_then(Value::as_f64)
+                            .unwrap_or(0.0);
+                        let ends = activity
+                            .get("endsAt")
+                            .and_then(Value::as_f64)
+                            .unwrap_or(0.0);
+                        let minutes = ((ends - started) / 60_000.0).round().max(0.0) as i64;
+                        activity.insert("legacyCoins".to_string(), Value::from(pay));
+                        activity.insert("minutes".to_string(), Value::from(minutes));
+                    }
+                }
+                _ => {}
+            }
+        }
         steps.push("v10->v11".to_string());
         version = 11;
     }
@@ -276,12 +455,24 @@ pub fn migrate_legacy(bytes: &[u8], _now_ms: i64) -> Result<NativeSave, SaveErro
         if let Some(dialogue) = object.get_mut("dialogue").and_then(Value::as_object_mut)
             && let Some(open) = dialogue.get_mut("open").and_then(Value::as_object_mut)
         {
-            open.entry("scene".to_string()).or_insert(Value::Null);
-            open.entry("index".to_string()).or_insert(Value::Null);
+            let scene = open
+                .get("scene")
+                .and_then(Value::as_str)
+                .map(|value| Value::from(value.to_string()))
+                .unwrap_or(Value::Null);
+            let index = open
+                .get("index")
+                .and_then(Value::as_i64)
+                .filter(|value| *value >= 0)
+                .map(Value::from)
+                .unwrap_or(Value::Null);
+            open.insert("scene".to_string(), scene);
+            open.insert("index".to_string(), index);
         }
         steps.push("v14->v15".to_string());
         version = 15;
     }
+
     let _ = version;
     object.insert("version".to_string(), Value::from(15));
     Ok(import_v15_object(&object, original as u16, steps))
@@ -510,7 +701,7 @@ mod tests {
         assert_eq!(save.provenance.legacy_version, Some(4));
         assert_eq!(save.owner["coins"], 500);
         assert_eq!(save.pig["hatched"], true);
-        assert_eq!(save.pig["stage"], "middle");
+        assert_eq!(save.pig["stage"], "piglet");
         assert_eq!(save.pig["form"], "crown");
         assert_eq!(save.pig["isOfflineFeedEnabled"], true);
         assert_eq!(save.pig["criticalDoctorVisits"], 0);
@@ -536,6 +727,41 @@ mod tests {
         ));
         let save = import_legacy(br#"{"name":"pig"}"#).unwrap();
         assert_eq!(save.provenance.legacy_version, Some(7));
+    }
+
+    #[test]
+    fn v9_converts_xp_and_derives_stage() {
+        let save = import_legacy(br#"{"version":8,"hatched":true,"xp":100}"#).unwrap();
+        assert_eq!(save.pig["xp"], 946);
+        assert_eq!(save.pig["stage"], "piglet");
+    }
+
+    #[test]
+    fn v10_refunds_retired_medicine_and_seeds_counters() {
+        let save = import_legacy(
+            br#"{"version":9,"coins":100,"inventory":{"med1":2,"med4":1,"apple":3}}"#,
+        )
+        .unwrap();
+        assert_eq!(save.owner["coins"], 420);
+        assert_eq!(save.owner["inventory"]["apple"], 3);
+        assert!(save.owner["inventory"].get("med1").is_none());
+        assert!(save.owner["inventory"].get("med4").is_none());
+        assert_eq!(save.pig["outingStreak"], 0);
+        assert_eq!(save.pig["restMinutes"], 0);
+    }
+
+    #[test]
+    fn v11_folds_courses_into_lessons_and_remaps_study() {
+        let save = import_legacy(
+            br#"{"version":10,"lessons":{"chinese":1},"courses":{"literacy":2,"mathematics":3,"unknown":4},"activity":{"kind":"study","key":"mathematics","stage":"old"}}"#,
+        )
+        .unwrap();
+        assert_eq!(save.pig["lessons"]["chinese"], 3);
+        assert_eq!(save.pig["lessons"]["mathematics"], 3);
+        assert!(save.pig.get("courses").is_none());
+        assert!(save.legacy_opaque.get("courses").is_none());
+        assert_eq!(save.pig["activity"]["key"], "mathematics");
+        assert!(save.pig["activity"].get("stage").is_none());
     }
 
     #[test]
