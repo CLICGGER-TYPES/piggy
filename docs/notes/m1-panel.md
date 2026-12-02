@@ -1,0 +1,55 @@
+# M1.1 面板外壳与主屏骨架
+
+日期：2026-12-02  
+状态：可运行检查点；M1.2 状态页未开始
+
+## 范围
+
+- 新 crate `crates/piggy-ui`：冻结旧面板的令牌，提供可复用组件。
+- `apps/piggy-gpui`：292px 透明无边框窗口、主屏、页面路由。
+- 所有 13 个旧 App 都保留入口；9 个在首页，4 个在第二页。
+- 除主屏外，各 App 先显示统一占位页（返回键可用）。
+
+## 组件
+
+| 组件 | 旧实现 | 当前 |
+|---|---|---|
+| ThemeTokens | `css-base.js` / `css-tiles.js` | `piggy_ui::theme`：颜色、圆角、间距、tile 调色板、阴影 |
+| PanelShell | `.dp-card` | `panel_shell()`：292px、20px 圆角、2px 浅边框、`0 8px 24px` 阴影 |
+| ScrollArea | `.dp-content` | `panel_content()`：12/13px 内边距、纵向滚动、稳定 id |
+| AppHeader | `.dp-drill` | `app_header()`：26px 圆形返回键、emoji 标题、右侧 info |
+| TileGrid/Tile | `.dp-tiles` / `.dp-tile` | `tile_grid()` / `tile()`：3 列、10/8px gap、50px 方块、悬停加深阴影 |
+| SectionTitle | `.dp-title` | `section_title()`：11px 粗标题 + 10.5px 右值 |
+| KeyValueRow | `.dp-row` | `key_value_row()`：11px 左标签 + 粗体右值 |
+| EmptyState | `.dp-empty` | `empty_state()`：一行 10.5px 灰字 |
+| Meter | `.dp-meter` | `meter()` / `labelled_bar()`：9px 药丸轨道，四种填充色 |
+| Button/ActionArea | `.dp-btn` / `.dp-actions` | `button()` / `action_area()`：11px/700 药丸按钮，2 列 8px gap |
+
+## 窗口行为
+
+- 透明背景，`WindowDecorations::Client`，X11 服务端标题栏已去掉。
+- 高度随内容收缩：主屏 337px，占位页 120px（旧面板最小高度）。
+- 主屏 13 个入口：状态、居民卡、图鉴、换肤、学习、打工、商店、旅行、背包、番茄钟、钓鱼、扩展、设置。
+- 第二页通过底部 9px 圆点切换；页数固定为 2。
+- 内置 Noto Color Emoji（OFL），不依赖系统 emoji 字体。
+
+## 验证
+
+- `cargo fmt --all --check`
+- `cargo clippy --workspace --all-targets -- -D warnings`
+- `cargo test --workspace`：`piggy-core` 18 lib + 2 integration，`piggy-ui` 2，`piggy-gpui` 2。
+- Ubuntu 24.04 CI 产物 `piggy-panel-linux-x86_64`，在 `piggy-vm` 的 GNOME/XWayland 实跑。
+- 用 XTest 点击第一个 tile（256,160）进入状态占位页，再点返回（226,125）回主屏；截图见 `m1-panel-home.png`、`m1-panel-app.png`。
+- 验证前已把 VM 的 `~/.fonts/NotoColorEmoji.ttf` 移走并 `fc-cache`，确认 emoji 来自内置字体。
+
+## 已知缺口
+
+- **窗口定位**：GNOME 忽略 GPUI 启动时的 X/Y 请求；本次截图用 `wmctrl` 移到 (200,100)。正式双窗口外壳需要在应用内做 X11 ConfigureWindow / `_NET_WM_STATE_ABOVE`（M1.x）。
+- **阴影裁切**：窗口与卡片同宽高，`0 8px 24px` 的阴影在窗口边缘被裁掉。若要保持 1:1，需要在窗口内给卡片留透明外边距，并同步修正定位偏移。
+- **数据是演示值**：`PanelView::demo()`（猪猪 Lv.1、500 金币），尚未接 `SaveStore`。
+- **App 页面是占位**：除主屏外只验证路由/返回/高度，内容迁移从 M1.2 状态页开始。
+- 60Hz 仍按合同延期到 alpha 最终验收前。
+
+## 下一步
+
+M1.2：按旧 `status.js` 做状态页：等级条、饱食/心情/清洁/健康四条、三维、体重、签到、四个照顾按钮；先接演示数据，不接玩法写入。
