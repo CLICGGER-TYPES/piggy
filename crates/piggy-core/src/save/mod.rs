@@ -3,6 +3,8 @@
 //! M0.3 starts with the envelope and safe inspection. Full v4..v15 migration
 //! and domain mapping land in follow-up commits.
 
+pub mod store;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
@@ -98,6 +100,8 @@ pub struct LegacyInspection {
 pub enum SaveError {
     #[error("save is not valid JSON: {0}")]
     InvalidJson(#[from] serde_json::Error),
+    #[error("save I/O failed: {0}")]
+    Io(#[from] std::io::Error),
     #[error("save root must be a JSON object")]
     NotObject,
     #[error("legacy save version {0} is newer than supported ({LEGACY_MAX_VERSION})")]
@@ -176,21 +180,118 @@ const PIG_KEYS: &[&str] = &[
 /// Import a legacy v15 flat save into the native envelope. Unknown data is
 /// preserved under `legacy_opaque`; `pending` is intentionally not persisted.
 pub fn import_legacy(bytes: &[u8]) -> Result<NativeSave, SaveError> {
-    let value: Value = serde_json::from_slice(bytes)?;
-    let object = value.as_object().ok_or(SaveError::NotObject)?;
-    let version = object.get("version").and_then(Value::as_u64);
-    let version = match version {
-        Some(15) => 15,
-        Some(raw) if raw > u64::from(LEGACY_MAX_VERSION) => {
-            return Err(SaveError::LegacyTooNew(raw));
-        }
-        _ => {
-            return Err(SaveError::UnsupportedLegacyVersion(
-                version.map(|v| v as u16),
-            ));
-        }
-    };
+    migrate_legacy(bytes, 0)
+}
 
+/// Apply the legacy v4..v15 structural migration steps, then split the
+/// normalized v15 shape into the native envelope.
+pub fn migrate_legacy(bytes: &[u8], _now_ms: i64) -> Result<NativeSave, SaveError> {
+    let value: Value = serde_json::from_slice(bytes)?;
+    let mut object = value.as_object().cloned().ok_or(SaveError::NotObject)?;
+    let original = object.get("version").and_then(Value::as_u64).unwrap_or(7);
+    if original > u64::from(LEGACY_MAX_VERSION) {
+        return Err(SaveError::LegacyTooNew(original));
+    }
+    if original < 4 {
+        return Err(SaveError::UnsupportedLegacyVersion(Some(original as u16)));
+    }
+    let mut version = original;
+    let mut steps = Vec::new();
+
+    // v5: initial coins moved from 60 to 500.
+    if version < 5 {
+        let coins = object.get("coins").and_then(Value::as_i64).unwrap_or(0);
+        if coins < 500 {
+            object.insert("coins".to_string(), Value::from(500));
+        }
+        steps.push("v4->v5".to_string());
+        version = 5;
+    }
+
+    // v8: hatched became explicit; old saves inferred it from xp.
+    if version < 8 {
+        if !object.contains_key("hatched") {
+            let xp = object.get("xp").and_then(Value::as_f64).unwrap_or(0.0);
+            object.insert("hatched".to_string(), Value::Bool(xp > 0.0));
+        }
+        steps.push("v7->v8".to_string());
+        version = 8;
+    }
+
+    // v9: elder was retired; growth now uses xp, but the legacy xp value is
+    // preserved for the later domain migration.
+    if version < 9 {
+        if object.get("stage").and_then(Value::as_str) == Some("elder") {
+            object.insert("stage".to_string(), Value::from("middle"));
+        }
+        object.remove("sex");
+        steps.push("v8->v9".to_string());
+        version = 9;
+    }
+
+    // v10: riskMinutes was replaced by outingStreak/restMinutes. We do not
+    // invent counts; removing the retired field matches the old migration.
+    if version < 10 {
+        object.remove("riskMinutes");
+        steps.push("v9->v10".to_string());
+        version = 10;
+    }
+
+    // v11: courses were folded into lessons; unknown legacy fields stay in
+    // legacy_opaque for the domain migration instead of being invented here.
+    if version < 11 {
+        steps.push("v10->v11".to_string());
+        version = 11;
+    }
+
+    // v12: finalForm was renamed to form.
+    if version < 12 {
+        if let Some(form) = object.remove("finalForm") {
+            object.entry("form".to_string()).or_insert(form);
+        }
+        steps.push("v11->v12".to_string());
+        version = 12;
+    }
+
+    // v13: offline feeding became explicit and defaulted on.
+    if version < 13 {
+        object
+            .entry("isOfflineFeedEnabled".to_string())
+            .or_insert(Value::Bool(true));
+        steps.push("v12->v13".to_string());
+        version = 13;
+    }
+
+    // v14: critical doctor visits moved onto the pig.
+    if version < 14 {
+        object
+            .entry("criticalDoctorVisits".to_string())
+            .or_insert(Value::from(0));
+        steps.push("v13->v14".to_string());
+        version = 14;
+    }
+
+    // v15: dialogue.open gained optional scene/index; old saves get null.
+    if version < 15 {
+        if let Some(dialogue) = object.get_mut("dialogue").and_then(Value::as_object_mut)
+            && let Some(open) = dialogue.get_mut("open").and_then(Value::as_object_mut)
+        {
+            open.entry("scene".to_string()).or_insert(Value::Null);
+            open.entry("index".to_string()).or_insert(Value::Null);
+        }
+        steps.push("v14->v15".to_string());
+        version = 15;
+    }
+    let _ = version;
+    object.insert("version".to_string(), Value::from(15));
+    Ok(import_v15_object(&object, original as u16, steps))
+}
+
+fn import_v15_object(
+    object: &serde_json::Map<String, Value>,
+    legacy_version: u16,
+    mut steps: Vec<String>,
+) -> NativeSave {
     let mut owner = serde_json::Map::new();
     let mut pig = serde_json::Map::new();
     let mut opaque = serde_json::Map::new();
@@ -212,15 +313,13 @@ pub fn import_legacy(bytes: &[u8]) -> Result<NativeSave, SaveError> {
     }
 
     let mut save = NativeSave::empty();
-    save.provenance.legacy_version = Some(version);
-    save.provenance
-        .migration_chain
-        .push("v15->native-v1".to_string());
+    save.provenance.legacy_version = Some(legacy_version);
+    steps.push("v15->native-v1".to_string());
+    save.provenance.migration_chain = steps;
     save.owner = Value::Object(owner);
     save.pig = Value::Object(pig);
     save.legacy_opaque = Value::Object(opaque);
-    save.validate()?;
-    Ok(save)
+    save
 }
 
 fn split_economy(
@@ -403,15 +502,40 @@ mod tests {
     }
 
     #[test]
-    fn rejects_non_v15_for_now() {
+    fn imports_v4_structural_chain() {
+        let save = import_legacy(
+            br#"{"version":4,"name":"pig","coins":60,"xp":10,"stage":"elder","finalForm":"crown","riskMinutes":3,"dialogue":{"open":{}}}"#,
+        )
+        .unwrap();
+        assert_eq!(save.provenance.legacy_version, Some(4));
+        assert_eq!(save.owner["coins"], 500);
+        assert_eq!(save.pig["hatched"], true);
+        assert_eq!(save.pig["stage"], "middle");
+        assert_eq!(save.pig["form"], "crown");
+        assert_eq!(save.pig["isOfflineFeedEnabled"], true);
+        assert_eq!(save.pig["criticalDoctorVisits"], 0);
+        assert_eq!(save.pig["dialogue"]["open"]["scene"], Value::Null);
+        assert!(save.legacy_opaque.get("riskMinutes").is_none());
+        assert!(
+            save.provenance
+                .migration_chain
+                .contains(&"v4->v5".to_string())
+        );
+        assert!(
+            save.provenance
+                .migration_chain
+                .contains(&"v15->native-v1".to_string())
+        );
+    }
+
+    #[test]
+    fn rejects_pre_v4_and_defaults_missing_version_to_v7() {
         assert!(matches!(
-            import_legacy(br#"{"version":14}"#),
-            Err(SaveError::UnsupportedLegacyVersion(Some(14)))
+            import_legacy(br#"{"version":3}"#),
+            Err(SaveError::UnsupportedLegacyVersion(Some(3)))
         ));
-        assert!(matches!(
-            import_legacy(br#"{"name":"pig"}"#),
-            Err(SaveError::UnsupportedLegacyVersion(None))
-        ));
+        let save = import_legacy(br#"{"name":"pig"}"#).unwrap();
+        assert_eq!(save.provenance.legacy_version, Some(7));
     }
 
     #[test]
