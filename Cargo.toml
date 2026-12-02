@@ -1,5 +1,6 @@
 [workspace]
 resolver = "2"
+exclude = ["spikes/bevy-spike"]
 members = [
   "apps/piggy-gpui",
   "crates/piggy-core",
