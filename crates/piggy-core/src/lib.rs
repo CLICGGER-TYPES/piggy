@@ -20,3 +20,4 @@ pub mod jobs;
 pub mod profile;
 pub mod save;
 pub mod school;
+pub mod travel;

@@ -22,6 +22,7 @@ use piggy_core::profile::{
 };
 use piggy_core::save::{NativeSave, SaveStore};
 use piggy_core::school::{SUBJECTS, stage_for_next_lesson, trait_label};
+use piggy_core::travel::TRIPS;
 use piggy_ui::components::text_field::{
     Backspace, Copy, Cut, Delete, End, Home, Left, Paste, Right, SelectAll, SelectLeft, SelectRight,
 };
@@ -53,6 +54,8 @@ const STUDY_HEIGHT: f32 = 470.0;
 const WORK_HEIGHT: f32 = 500.0;
 /// Pomodoro page height (hero, options, stats).
 const POMODORO_HEIGHT: f32 = 360.0;
+/// Travel page height with a scrolling destination list.
+const TRAVEL_HEIGHT: f32 = 500.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -769,6 +772,14 @@ impl PiggyPanel {
             Route::App(AppKey::Card) => {
                 CARD_HEIGHT
                     + if self.card_edit.is_some() { 12. } else { 0. }
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
+            Route::App(AppKey::Travel) => {
+                TRAVEL_HEIGHT
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -1683,6 +1694,126 @@ impl PiggyPanel {
         self.pomodoro.ends_at = None;
         self.pomodoro.generation = self.pomodoro.generation.wrapping_add(1);
         cx.notify();
+    }
+
+    fn render_travel(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let on_back = cx.listener(|this, _, window, cx| {
+            this.notice = None;
+            this.route = Route::Home;
+            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            cx.notify();
+        });
+        let colors = [
+            TileColor::Green,
+            TileColor::Pink,
+            TileColor::Orange,
+            TileColor::Lime,
+            TileColor::Blue,
+            TileColor::Teal,
+            TileColor::Brown,
+            TileColor::Red,
+            TileColor::Yellow,
+        ];
+        let mut list = div().flex().flex_col();
+        for (index, trip) in TRIPS.iter().enumerate() {
+            let color = colors[index % colors.len()];
+            let rarity = match trip.best_rarity {
+                "legend" => "🟡传说",
+                "rare" => "🔵稀有",
+                _ => "⚪普通",
+            };
+            let right_note = if trip.requires.is_empty() {
+                format!("纪念品 {} · 最高 {}", trip.souvenirs, rarity)
+            } else {
+                format!("需 {}", trip.requires)
+            };
+            list = list.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .py(px(5.))
+                    .border_b(px(1.5))
+                    .border_color(rgb(theme::BORDER_LIGHT))
+                    .border_dashed()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(34.))
+                            .rounded(px(10.))
+                            .bg(rgb(color.hex()))
+                            .shadow(vec![theme::tile_shadow(2.)])
+                            .child(div().text_size(px(18.)).child(trip.emoji)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_1()
+                            .min_w_0()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(theme::TEXT))
+                                    .child(trip.label),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(9.5))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::TEXT_2))
+                                    .child(format!(
+                                        "{} 分钟 · {}🪙 · 心情+{}",
+                                        trip.minutes, trip.cost, trip.happiness
+                                    )),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .flex_col()
+                            .items_end()
+                            .child(
+                                div()
+                                    .text_size(px(10.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(theme::TEXT))
+                                    .child(format!("🍚{}", trip.satiety)),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(9.5))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::TEXT_2))
+                                    .child(right_note),
+                            ),
+                    ),
+            );
+        }
+
+        panel_content()
+            .child(app_header(
+                "🧳",
+                "旅行",
+                Some(format!("{} 地点 · 只读", TRIPS.len()).into()),
+                on_back,
+            ))
+            .child(
+                div()
+                    .mb(px(4.))
+                    .text_size(px(9.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::TEXT_2))
+                    .child("只读：出发/旅行结算待接"),
+            )
+            .child(list)
     }
 
     fn render_pomodoro(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -3432,6 +3563,7 @@ impl Render for PiggyPanel {
             Route::App(AppKey::Study) => self.render_study(cx).into_any_element(),
             Route::App(AppKey::Work) => self.render_work(cx).into_any_element(),
             Route::App(AppKey::Pomodoro) => self.render_pomodoro(cx).into_any_element(),
+            Route::App(AppKey::Travel) => self.render_travel(cx).into_any_element(),
             Route::App(AppKey::Settings) => self.render_settings(cx).into_any_element(),
             Route::App(app) => self.render_app(app, cx).into_any_element(),
         };
