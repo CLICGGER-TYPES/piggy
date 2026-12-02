@@ -178,6 +178,7 @@ enum PendingChange {
         coins: i64,
         happiness: u8,
     },
+    Skin(String),
 }
 
 struct PendingSave {
@@ -758,6 +759,23 @@ impl PanelView {
         }
     }
 
+    fn skin_emoji(&self) -> String {
+        if self.current_skin == "default" {
+            return self.stage_emoji.to_string();
+        }
+        if let Some(skin) = SKINS.iter().find(|skin| skin.key == self.current_skin) {
+            return skin.emoji.to_string();
+        }
+        if let Some(skin) = self
+            .custom_skins
+            .iter()
+            .find(|skin| skin.key == self.current_skin)
+        {
+            return skin.emoji.clone();
+        }
+        self.stage_emoji.to_string()
+    }
+
     /// Temporary demo values when no native save exists yet.
     fn demo() -> Self {
         Self {
@@ -1125,6 +1143,7 @@ impl PiggyPanel {
                 self.view.coins = coins;
                 self.view.happiness = happiness;
             }
+            PendingChange::Skin(key) => self.view.current_skin = key,
         }
     }
 
@@ -2262,6 +2281,62 @@ impl PiggyPanel {
             )
     }
 
+    fn skin_unlocked(&self, key: &str) -> bool {
+        if key == "default" {
+            return true;
+        }
+        if let Some(skin) = SKINS.iter().find(|skin| skin.key == key) {
+            return skin.source != "职业解锁"
+                || self.dex_acquired(DexSection::Skins, key).is_some();
+        }
+        self.view.custom_skins.iter().any(|skin| skin.key == key)
+    }
+
+    fn apply_skin_change(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.skin_unlocked(key) {
+            self.notice = Some("这款皮肤还没解锁。".to_string());
+            cx.notify();
+            return;
+        }
+        if self.view.current_skin == key {
+            self.notice = Some("已经在用这款皮肤。".to_string());
+            cx.notify();
+            return;
+        }
+        let label = if key == "default" {
+            "默认小猪".to_string()
+        } else if let Some(skin) = SKINS.iter().find(|skin| skin.key == key) {
+            skin.label.to_string()
+        } else {
+            self.view
+                .custom_skins
+                .iter()
+                .find(|skin| skin.key == key)
+                .map(|skin| skin.label.clone())
+                .unwrap_or_else(|| key.to_string())
+        };
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            set_skin_in_save(save, key);
+        }
+        let change = PendingChange::Skin(key.to_string());
+        let has_save = candidate.is_some();
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        self.notice = Some(match result {
+            Ok(_) if has_save => format!("已换上 {label}（已保存）"),
+            Ok(_) => format!("已换上 {label}（未找到可写入的存档）"),
+            Err(error) => format!("换肤保存失败，可点重试：{error}"),
+        });
+        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        cx.notify();
+    }
+
     fn render_skins(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
@@ -2308,26 +2383,45 @@ impl PiggyPanel {
         let mut list = div().flex().flex_col();
         for (key, label, emoji, description, source, unlocked) in entries {
             let current = self.view.current_skin == key;
-            let status = if current {
-                "使用中"
+            let control = if current {
+                div()
+                    .flex_none()
+                    .px(px(7.))
+                    .py(px(3.))
+                    .rounded(px(50.))
+                    .border_2()
+                    .border_color(rgb(theme::BORDER_LIGHT))
+                    .bg(rgb(theme::PRIMARY))
+                    .text_size(px(9.5))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(gpui::white())
+                    .child("使用中")
+                    .into_any_element()
             } else if !unlocked {
-                "🔒 职业解锁"
+                div()
+                    .flex_none()
+                    .px(px(7.))
+                    .py(px(3.))
+                    .rounded(px(50.))
+                    .border_2()
+                    .border_color(rgb(theme::BORDER_LIGHT))
+                    .bg(rgb(theme::BG_DISABLED))
+                    .text_size(px(9.5))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(theme::TEXT_DISABLED))
+                    .child("🔒 职业解锁")
+                    .into_any_element()
             } else {
-                "可用"
-            };
-            let status_bg = if current {
-                rgb(theme::PRIMARY)
-            } else if !unlocked {
-                rgb(theme::BG_DISABLED)
-            } else {
-                rgb(theme::BG_CONTENT)
-            };
-            let status_fg = if current {
-                gpui::white()
-            } else if !unlocked {
-                gpui::Hsla::from(rgb(theme::TEXT_DISABLED))
-            } else {
-                gpui::Hsla::from(rgb(theme::TEXT_2))
+                let key = key.clone();
+                mini_button(
+                    gpui::SharedString::from(format!("skin-use-{key}")),
+                    "使用",
+                    true,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_skin_change(&key, window, cx);
+                }))
+                .into_any_element()
             };
             list = list.child(
                 div()
@@ -2384,30 +2478,22 @@ impl PiggyPanel {
                                     }),
                             ),
                     )
-                    .child(
-                        div()
-                            .flex_none()
-                            .px(px(7.))
-                            .py(px(3.))
-                            .rounded(px(50.))
-                            .border_2()
-                            .border_color(rgb(theme::BORDER_LIGHT))
-                            .bg(status_bg)
-                            .text_size(px(9.5))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(status_fg)
-                            .child(status),
-                    ),
+                    .child(control),
             );
         }
 
-        panel_content()
+        let mut content = panel_content();
+        if let Some(message) = self.notice.clone() {
+            content = content.child(self.notice_block(message, cx));
+        }
+        content
             .child(app_header(
                 "🎨",
                 "换肤",
                 Some(
                     format!(
-                        "{unlocked_count}/{} · 只读",
+                        "{} / {}",
+                        unlocked_count,
                         self.view.custom_skins.len() + SKINS.len() + 1
                     )
                     .into(),
@@ -2420,7 +2506,7 @@ impl PiggyPanel {
                     .text_size(px(9.5))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(theme::TEXT_2))
-                    .child("只读：换肤动作待接；形态优先显示。"),
+                    .child("换肤会写回 piggy.save.json；形态优先显示。"),
             )
             .child(list)
     }
@@ -3650,7 +3736,7 @@ impl PiggyPanel {
                 div()
                     .text_size(px(40.))
                     .line_height(px(42.))
-                    .child(self.view.stage_emoji),
+                    .child(self.view.skin_emoji()),
             );
 
         let mut who = div().flex().flex_col().gap(px(3.)).min_w_0().flex_1();
@@ -3885,6 +3971,12 @@ fn now_ms() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|duration| duration.as_millis() as i64)
         .unwrap_or(0)
+}
+
+fn set_skin_in_save(save: &mut NativeSave, key: &str) {
+    if let Some(pig) = save.pig.as_object_mut() {
+        pig.insert("skin".to_string(), Value::String(key.to_string()));
+    }
 }
 
 fn set_extension_enabled_in_save(save: &mut NativeSave, key: &str, on: bool) {
@@ -4602,6 +4694,68 @@ mod tests {
         let message = panel.buy_item("bread", 1);
         assert_eq!(panel.view.coins, 3);
         assert!(message.contains("金币不够"));
+    }
+
+    #[test]
+    fn skin_selection_writes_the_native_skin() {
+        let mut save = piggy_core::save::import_legacy(
+            r#"{"version":15,"name":"团子","skin":"mint"}"#.as_bytes(),
+        )
+        .unwrap();
+        set_skin_in_save(&mut save, "chef");
+        assert_eq!(save.pig["skin"], "chef");
+
+        let mut panel = PiggyPanel::new();
+        panel.apply_change(PendingChange::Skin("default".to_string()));
+        assert_eq!(panel.view.current_skin, "default");
+        assert_eq!(panel.view.skin_emoji(), "🐖");
+    }
+
+    #[test]
+    fn skin_unlock_uses_dex_and_custom_entries() {
+        let mut panel = PiggyPanel::new();
+        panel.view.dex = serde_json::json!({"skins": {}});
+        assert!(panel.skin_unlocked("default"));
+        assert!(panel.skin_unlocked("mint"));
+        assert!(!panel.skin_unlocked("astronaut"));
+        panel.view.dex = serde_json::json!({"skins": {"astronaut": {"count": 1}}});
+        assert!(panel.skin_unlocked("astronaut"));
+        panel.view.custom_skins.push(CustomSkin {
+            key: "custom-test".to_string(),
+            label: "测试".to_string(),
+            emoji: "🧪".to_string(),
+            description: String::new(),
+            author: "测试".to_string(),
+        });
+        assert!(panel.skin_unlocked("custom-test"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn skin_write_failure_keeps_a_retry_candidate() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = std::env::temp_dir().join(format!("piggy-skin-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let store = SaveStore::new(&root);
+        let mut original = NativeSave::empty();
+        original.pig = serde_json::json!({"skin": "mint"});
+        store.write_native(&original).unwrap();
+
+        let mut panel = PiggyPanel::new();
+        panel.save = Some(original.clone());
+        panel.store = Some(store);
+        panel.view.current_skin = "mint".to_string();
+        std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let mut candidate = original;
+        set_skin_in_save(&mut candidate, "default");
+        let result = panel.save_change(candidate, PendingChange::Skin("default".to_string()));
+        std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert!(result.is_err());
+        assert!(panel.retry_save.is_some());
+        assert_eq!(panel.view.current_skin, "mint");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
