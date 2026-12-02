@@ -1695,7 +1695,7 @@ impl PiggyPanel {
                 "尚未解锁，继续玩就能收录。".to_string()
             };
 
-            let mut info =
+            let info =
                 div()
                     .flex()
                     .flex_col()
