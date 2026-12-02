@@ -24,7 +24,7 @@ use piggy_core::profile::{
 };
 use piggy_core::save::{NativeSave, SaveStore};
 use piggy_core::school::{SUBJECTS, Subject, stage_for_next_lesson, trait_label};
-use piggy_core::travel::TRIPS;
+use piggy_core::travel::{TRIPS, best_rarity, pick_souvenir, souvenir_by_key};
 use piggy_ui::components::text_field::{
     Backspace, Copy, Cut, Delete, End, Home, Left, Paste, Right, SelectAll, SelectLeft, SelectRight,
 };
@@ -197,6 +197,10 @@ enum PendingChange {
         satiety: u8,
         souvenirs: Value,
         dex: Value,
+    },
+    SellSouvenir {
+        coins: i64,
+        souvenirs: Value,
     },
 }
 
@@ -1217,6 +1221,16 @@ impl PiggyPanel {
                     .map(|entries| entries.len() as i64)
                     .unwrap_or(0);
                 self.view.dex = dex;
+            }
+            PendingChange::SellSouvenir { coins, souvenirs } => {
+                self.view.coins = coins;
+                self.view.souvenir_list = souvenirs;
+                self.view.souvenirs = self
+                    .view
+                    .souvenir_list
+                    .as_array()
+                    .map(|entries| entries.len() as i64)
+                    .unwrap_or(0);
             }
         }
     }
@@ -2612,16 +2626,18 @@ impl PiggyPanel {
             .as_array()
             .cloned()
             .unwrap_or_default();
-        let sample = serde_json::json!({
-            "key": trip.sample_key,
-            "emoji": trip.sample_emoji,
-            "label": trip.sample_label,
-            "rarity": trip.sample_rarity,
-            "story": "",
-        });
-        for _ in 0..trip.souvenirs {
-            souvenirs.push(sample.clone());
-        }
+        let pick = pick_souvenir(trip, now_ms() as u64);
+        let got_at = now_ms();
+        souvenirs.push(serde_json::json!({
+            "key": pick.key,
+            "emoji": pick.emoji,
+            "label": pick.label,
+            "rarity": pick.rarity,
+            "story": pick.story,
+            "from": trip.key,
+            "fromLabel": trip.label,
+            "gotAt": got_at,
+        }));
         let souvenir_list = Value::Array(souvenirs);
         let mut dex = self.view.dex.clone();
         if !dex.is_object() {
@@ -2634,17 +2650,16 @@ impl PiggyPanel {
                 .cloned()
                 .unwrap_or_default();
             let mut record = sections
-                .get(trip.sample_key)
+                .get(pick.key)
                 .and_then(Value::as_object)
                 .cloned()
                 .unwrap_or_default();
-            let count = record.get("count").and_then(Value::as_i64).unwrap_or(0)
-                + i64::from(trip.souvenirs);
+            let count = record.get("count").and_then(Value::as_i64).unwrap_or(0) + 1;
             record.insert("count".to_string(), Value::from(count));
             record
                 .entry("firstAt".to_string())
-                .or_insert(Value::from(now_ms()));
-            sections.insert(trip.sample_key.to_string(), Value::Object(record));
+                .or_insert(Value::from(got_at));
+            sections.insert(pick.key.to_string(), Value::Object(record));
             root.insert("souvenirs".to_string(), Value::Object(sections));
         }
 
@@ -2677,14 +2692,73 @@ impl PiggyPanel {
         };
         self.notice = Some(match result {
             Ok(_) if has_save => format!(
-                "去了{}：-{}🪙 · 心情+{} · 饱食{} · 纪念品+{}（已保存）",
-                trip.label, trip.cost, trip.happiness, trip.satiety, trip.souvenirs
+                "去了{}：-{}🪙 · 心情+{} · 饱食{} · 带回「{}」{}（已保存）",
+                trip.label,
+                trip.cost,
+                trip.happiness,
+                trip.satiety,
+                pick.label,
+                rarity_label(pick.rarity)
             ),
             Ok(_) => format!(
-                "去了{}：-{}🪙 · 心情+{} · 饱食{} · 纪念品+{}（未找到可写入的存档）",
-                trip.label, trip.cost, trip.happiness, trip.satiety, trip.souvenirs
+                "去了{}：-{}🪙 · 心情+{} · 饱食{} · 带回「{}」{}（未找到可写入的存档）",
+                trip.label,
+                trip.cost,
+                trip.happiness,
+                trip.satiety,
+                pick.label,
+                rarity_label(pick.rarity)
             ),
             Err(error) => format!("出发保存失败，可点重试：{error}"),
+        });
+        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        cx.notify();
+    }
+
+    fn sell_souvenir(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let (coins, souvenirs, label, emoji, price) =
+            match sell_souvenir_change(self.view.coins, &self.view.souvenir_list, index) {
+                Ok(result) => result,
+                Err(reason) => {
+                    self.notice = Some(reason);
+                    cx.notify();
+                    return;
+                }
+            };
+        let change = PendingChange::SellSouvenir {
+            coins,
+            souvenirs: souvenirs.clone(),
+        };
+        let mut candidate = self.save.clone();
+        if let Some(owner) = candidate
+            .as_mut()
+            .and_then(|save| save.owner.as_object_mut())
+        {
+            owner.insert("coins".to_string(), Value::from(coins));
+            owner.insert("souvenirs".to_string(), souvenirs);
+            let mut stats = owner
+                .get("stats")
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default();
+            let sales = stats.get("sales").and_then(Value::as_i64).unwrap_or(0) + 1;
+            stats.insert("sales".to_string(), Value::from(sales));
+            owner.insert("stats".to_string(), Value::Object(stats));
+        }
+        let has_save = candidate.is_some();
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                crate::PiggyPanel::apply_change(self, change);
+                Ok(false)
+            }
+        };
+        self.notice = Some(match result {
+            Ok(_) if has_save => {
+                format!("卖掉「{emoji} {label}」：+{price}🪙（已保存）")
+            }
+            Ok(_) => format!("卖掉「{emoji} {label}」：+{price}🪙（未找到可写入的存档）"),
+            Err(error) => format!("出售保存失败，可点重试：{error}"),
         });
         window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
         cx.notify();
@@ -2713,13 +2787,13 @@ impl PiggyPanel {
         for (index, trip) in TRIPS.iter().enumerate() {
             let trip: &'static piggy_core::travel::Trip = trip;
             let color = colors[index % colors.len()];
-            let rarity = match trip.best_rarity {
+            let rarity = match best_rarity(trip) {
                 "legend" => "🟡传说",
                 "rare" => "🔵稀有",
                 _ => "⚪普通",
             };
             let right_note = if trip.requires.is_empty() {
-                format!("纪念品 {} · 最高 {}", trip.souvenirs, rarity)
+                format!("纪念品 {} · 最高 {}", trip.souvenirs.len(), rarity)
             } else {
                 format!("需 {}", trip.requires)
             };
@@ -2826,12 +2900,95 @@ impl PiggyPanel {
             );
         }
 
-        let souvenirs = self
+        let owned = self
             .view
             .souvenir_list
             .as_array()
-            .map(|entries| entries.len())
-            .unwrap_or(0);
+            .cloned()
+            .unwrap_or_default();
+        let souvenirs = owned.len();
+        let mut souvenir_rows = div().flex().flex_col();
+        if owned.is_empty() {
+            souvenir_rows = souvenir_rows.child(
+                div()
+                    .py(px(3.))
+                    .text_size(px(9.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::TEXT_2))
+                    .child("还没有纪念品，先去旅行。"),
+            );
+        } else {
+            for (index, entry) in owned.iter().enumerate() {
+                let key = entry.get("key").and_then(Value::as_str).unwrap_or_default();
+                let emoji = entry
+                    .get("emoji")
+                    .and_then(Value::as_str)
+                    .unwrap_or("🧳")
+                    .to_string();
+                let label = entry
+                    .get("label")
+                    .and_then(Value::as_str)
+                    .unwrap_or(key)
+                    .to_string();
+                let rarity = entry
+                    .get("rarity")
+                    .and_then(Value::as_str)
+                    .unwrap_or("common");
+                let price = souvenir_by_key(key)
+                    .map(|(_, souvenir)| souvenir.price)
+                    .unwrap_or(0);
+                souvenir_rows = souvenir_rows.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(7.))
+                        .py(px(3.))
+                        .border_b(px(1.))
+                        .border_color(rgb(theme::BORDER_LIGHT))
+                        .border_dashed()
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_size(px(14.))
+                                .child(gpui::SharedString::from(emoji)),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_1()
+                                .min_w_0()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(10.))
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(rgb(theme::TEXT))
+                                        .child(gpui::SharedString::from(label)),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(9.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(theme::TEXT_2))
+                                        .child(rarity_label(rarity)),
+                                ),
+                        )
+                        .child(
+                            mini_button(
+                                gpui::SharedString::from(format!("sell-souvenir-{index}")),
+                                format!("卖掉 +{price}🪙"),
+                                true,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, window, cx| {
+                                    this.sell_souvenir(index, window, cx);
+                                },
+                            )),
+                        ),
+                );
+            }
+        }
         let mut content = panel_content();
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
@@ -2869,8 +3026,11 @@ impl PiggyPanel {
                     .text_size(px(9.5))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(theme::TEXT_2))
-                    .child("出发会写回金币 / 心情 / 饱食 / 纪念品。"),
+                    .child("出发会写回金币 / 心情 / 饱食 / 纪念品；纪念品可卖掉换金币。"),
             )
+            .child(section_title("纪念品", None))
+            .child(souvenir_rows)
+            .child(div().mt(px(6.)).child(section_title("目的地", None)))
             .child(list)
     }
 
@@ -4610,6 +4770,33 @@ fn extension_card(
         .child(control)
 }
 
+fn sell_souvenir_change(
+    coins: i64,
+    souvenirs: &Value,
+    index: usize,
+) -> Result<(i64, Value, &'static str, &'static str, i64), String> {
+    let list = souvenirs
+        .as_array()
+        .ok_or_else(|| "没有可卖的纪念品".to_string())?;
+    let entry = list
+        .get(index)
+        .ok_or_else(|| "没有这件纪念品".to_string())?;
+    let key = entry
+        .get("key")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "纪念品没有 key".to_string())?;
+    let (_, catalog) = souvenir_by_key(key).ok_or_else(|| "纪念品不在目录中".to_string())?;
+    let mut next = list.clone();
+    next.remove(index);
+    Ok((
+        coins + catalog.price,
+        Value::Array(next),
+        catalog.label,
+        catalog.emoji,
+        catalog.price,
+    ))
+}
+
 fn travel_block_reason(
     trip: &piggy_core::travel::Trip,
     coins: i64,
@@ -5305,6 +5492,83 @@ mod tests {
         let message = panel.buy_item("bread", 1);
         assert_eq!(panel.view.coins, 3);
         assert!(message.contains("金币不够"));
+    }
+
+    #[test]
+    fn souvenir_sale_pays_price_and_removes_one_entry() {
+        let list = serde_json::json!([
+            {"key": "ginkgo", "emoji": "🍃", "label": "银杏叶", "rarity": "common"},
+            {"key": "shell", "emoji": "🐚", "label": "贝壳", "rarity": "common"}
+        ]);
+        let (coins, next, label, _, price) = sell_souvenir_change(4286, &list, 0).unwrap();
+        assert_eq!(label, "银杏叶");
+        assert_eq!(price, 30);
+        assert_eq!(coins, 4316);
+        assert_eq!(next.as_array().unwrap().len(), 1);
+
+        let mut panel = PiggyPanel::new();
+        panel.view.coins = 4286;
+        panel.view.souvenir_list = next.clone();
+        panel.view.souvenirs = 2;
+        panel.view.dex = serde_json::json!({"souvenirs": {"ginkgo": {"count": 3}}});
+        panel.apply_change(PendingChange::SellSouvenir {
+            coins,
+            souvenirs: next,
+        });
+        assert_eq!(panel.view.coins, 4316);
+        assert_eq!(panel.view.souvenirs, 1);
+        assert_eq!(panel.view.dex["souvenirs"]["ginkgo"]["count"], 3);
+    }
+
+    #[test]
+    fn souvenir_sale_rejects_missing_entry() {
+        assert!(sell_souvenir_change(100, &serde_json::json!([]), 0).is_err());
+        assert!(sell_souvenir_change(100, &serde_json::json!([{"key": "ginkgo"}]), 3).is_err());
+        assert!(
+            sell_souvenir_change(100, &serde_json::json!([{"key": "not-in-catalog"}]), 0).is_err()
+        );
+    }
+
+    #[test]
+    fn souvenir_sale_write_failure_keeps_a_retry_candidate() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = std::env::temp_dir().join(format!("piggy-sale-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let store = SaveStore::new(&root);
+        let mut original = NativeSave::empty();
+        original.owner = serde_json::json!({
+            "coins": 4286,
+            "souvenirs": [{"key": "ginkgo", "emoji": "🍃", "label": "银杏叶", "rarity": "common"}],
+            "stats": {"sales": 0}
+        });
+        store.write_native(&original).unwrap();
+
+        let mut panel = PiggyPanel::new();
+        panel.save = Some(original.clone());
+        panel.store = Some(store);
+        panel.view.coins = 4286;
+        panel.view.souvenir_list = original.owner["souvenirs"].clone();
+        panel.view.souvenirs = 1;
+        std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let mut candidate = original;
+        candidate.owner["coins"] = serde_json::json!(4316);
+        candidate.owner["souvenirs"] = serde_json::json!([]);
+        candidate.owner["stats"]["sales"] = serde_json::json!(1);
+        let result = panel.save_change(
+            candidate,
+            PendingChange::SellSouvenir {
+                coins: 4316,
+                souvenirs: serde_json::json!([]),
+            },
+        );
+        std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert!(result.is_err());
+        assert!(panel.retry_save.is_some());
+        assert_eq!(panel.view.coins, 4286);
+        assert_eq!(panel.view.souvenir_list.as_array().unwrap().len(), 1);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
