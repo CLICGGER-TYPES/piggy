@@ -2919,24 +2919,26 @@ impl PiggyPanel {
             );
         } else {
             for (index, entry) in owned.iter().enumerate() {
-                let key = entry.get("key").and_then(Value::as_str).unwrap_or_default();
-                let emoji = entry
-                    .get("emoji")
-                    .and_then(Value::as_str)
+                let key = entry
+                    .as_str()
+                    .or_else(|| entry.get("key").and_then(Value::as_str))
+                    .unwrap_or_default();
+                let catalog = souvenir_by_key(key);
+                let emoji = catalog
+                    .map(|(_, souvenir)| souvenir.emoji)
+                    .or_else(|| entry.get("emoji").and_then(Value::as_str))
                     .unwrap_or("🧳")
                     .to_string();
-                let label = entry
-                    .get("label")
-                    .and_then(Value::as_str)
+                let label = catalog
+                    .map(|(_, souvenir)| souvenir.label)
+                    .or_else(|| entry.get("label").and_then(Value::as_str))
                     .unwrap_or(key)
                     .to_string();
-                let rarity = entry
-                    .get("rarity")
-                    .and_then(Value::as_str)
+                let rarity = catalog
+                    .map(|(_, souvenir)| souvenir.rarity)
+                    .or_else(|| entry.get("rarity").and_then(Value::as_str))
                     .unwrap_or("common");
-                let price = souvenir_by_key(key)
-                    .map(|(_, souvenir)| souvenir.price)
-                    .unwrap_or(0);
+                let price = catalog.map(|(_, souvenir)| souvenir.price).unwrap_or(0);
                 souvenir_rows = souvenir_rows.child(
                     div()
                         .flex()
@@ -4782,8 +4784,8 @@ fn sell_souvenir_change(
         .get(index)
         .ok_or_else(|| "没有这件纪念品".to_string())?;
     let key = entry
-        .get("key")
-        .and_then(Value::as_str)
+        .as_str()
+        .or_else(|| entry.get("key").and_then(Value::as_str))
         .ok_or_else(|| "纪念品没有 key".to_string())?;
     let (_, catalog) = souvenir_by_key(key).ok_or_else(|| "纪念品不在目录中".to_string())?;
     let mut next = list.clone();
@@ -5518,6 +5520,16 @@ mod tests {
         assert_eq!(panel.view.coins, 4316);
         assert_eq!(panel.view.souvenirs, 1);
         assert_eq!(panel.view.dex["souvenirs"]["ginkgo"]["count"], 3);
+    }
+
+    #[test]
+    fn souvenir_sale_accepts_legacy_string_entries() {
+        let list = serde_json::json!(["shell", {"key": "ginkgo"}]);
+        let (coins, next, label, _, price) = sell_souvenir_change(100, &list, 0).unwrap();
+        assert_eq!(label, "一枚海螺");
+        assert_eq!(price, 320);
+        assert_eq!(coins, 420);
+        assert_eq!(next.as_array().unwrap().len(), 1);
     }
 
     #[test]
