@@ -19,6 +19,7 @@ use piggy_core::profile::{
     Personality, Zodiac, personality_by_key, stage_label, valid_birthday, zodiac_for,
 };
 use piggy_core::save::{NativeSave, SaveStore};
+use piggy_core::school::{SUBJECTS, stage_for_next_lesson, trait_label};
 use piggy_ui::components::text_field::{
     Backspace, Copy, Cut, Delete, End, Home, Left, Paste, Right, SelectAll, SelectLeft, SelectRight,
 };
@@ -44,6 +45,8 @@ const CARD_HEIGHT: f32 = 372.0;
 const BAG_BASE_HEIGHT: f32 = 168.0;
 /// Settings page height (three setting blocks).
 const SETTINGS_HEIGHT: f32 = 360.0;
+/// Study page height for nine subject rows.
+const STUDY_HEIGHT: f32 = 470.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -449,6 +452,7 @@ struct PanelView {
     time_scale: u8,
     offline_feed: bool,
     dex: Value,
+    lessons: Value,
 }
 
 impl PanelView {
@@ -548,6 +552,10 @@ impl PanelView {
             .get("dex")
             .cloned()
             .unwrap_or_else(|| Value::Object(Default::default()));
+        let lessons = pig
+            .get("lessons")
+            .cloned()
+            .unwrap_or_else(|| Value::Object(Default::default()));
         let graduations = pig
             .get("lessons")
             .and_then(Value::as_object)
@@ -600,6 +608,7 @@ impl PanelView {
             time_scale,
             offline_feed,
             dex,
+            lessons,
         }
     }
 
@@ -641,6 +650,7 @@ impl PanelView {
             time_scale: 1,
             offline_feed: true,
             dex: Value::Object(Default::default()),
+            lessons: Value::Object(Default::default()),
         }
     }
 }
@@ -729,6 +739,14 @@ impl PiggyPanel {
             Route::App(AppKey::Card) => {
                 CARD_HEIGHT
                     + if self.card_edit.is_some() { 12. } else { 0. }
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
+            Route::App(AppKey::Study) => {
+                STUDY_HEIGHT
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -1571,6 +1589,123 @@ impl PiggyPanel {
                 .map(|map| map.len())
                 .unwrap_or(0),
         }
+    }
+
+    fn render_study(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let on_back = cx.listener(|this, _, window, cx| {
+            this.notice = None;
+            this.route = Route::Home;
+            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            cx.notify();
+        });
+        let lessons = self.view.lessons.as_object();
+        let total: u64 = SUBJECTS
+            .iter()
+            .map(|subject| {
+                lessons
+                    .and_then(|map| map.get(subject.key))
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0)
+            })
+            .sum();
+
+        let mut list = div().flex().flex_col();
+        for subject in SUBJECTS {
+            let count = lessons
+                .and_then(|map| map.get(subject.key))
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            let stage = stage_for_next_lesson(count.min(u64::from(u32::MAX)) as u32);
+            let color = match subject.primary_trait {
+                "intel" => TileColor::Blue,
+                "charm" => TileColor::Pink,
+                _ => TileColor::Orange,
+            };
+            let gain = format!("+{} {}", stage.gain, trait_label(subject.primary_trait));
+            let secondary = subject
+                .secondary_trait
+                .filter(|_| stage.secondary_gain > 0)
+                .map(|trait_key| format!(" / +{} {}", stage.secondary_gain, trait_label(trait_key)))
+                .unwrap_or_default();
+
+            list = list.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .py(px(5.))
+                    .border_b(px(1.5))
+                    .border_color(rgb(theme::BORDER_LIGHT))
+                    .border_dashed()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(34.))
+                            .rounded(px(10.))
+                            .bg(rgb(color.hex()))
+                            .shadow(vec![theme::tile_shadow(2.)])
+                            .child(div().text_size(px(18.)).child(subject.emoji)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_1()
+                            .min_w_0()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(theme::TEXT))
+                                    .child(subject.label),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(9.5))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::TEXT_2))
+                                    .child(format!(
+                                        "{}{} · {} 分钟 · {}🪙",
+                                        stage.emoji, stage.label, stage.minutes, stage.tuition
+                                    )),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .flex_col()
+                            .items_end()
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(theme::TEXT))
+                                    .child(format!("{count} 节")),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(9.5))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::TEXT_2))
+                                    .child(format!("{gain}{secondary}")),
+                            ),
+                    ),
+            );
+        }
+
+        panel_content()
+            .child(app_header(
+                "📚",
+                "学习",
+                Some(format!("{total} 节 · 只读").into()),
+                on_back,
+            ))
+            .child(list)
     }
 
     fn render_dex(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -2898,6 +3033,7 @@ impl Render for PiggyPanel {
             Route::App(AppKey::Bag) => self.render_bag(cx).into_any_element(),
             Route::App(AppKey::Shop) => self.render_shop(cx).into_any_element(),
             Route::App(AppKey::Dex) => self.render_dex(cx).into_any_element(),
+            Route::App(AppKey::Study) => self.render_study(cx).into_any_element(),
             Route::App(AppKey::Settings) => self.render_settings(cx).into_any_element(),
             Route::App(app) => self.render_app(app, cx).into_any_element(),
         };
@@ -3057,6 +3193,7 @@ mod tests {
         assert!(view.inventory.contains(&("apple".to_string(), 3)));
         assert!(view.inventory.contains(&("soap".to_string(), 1)));
         assert!(view.inventory.contains(&("unknown".to_string(), 2)));
+        assert_eq!(view.lessons["chinese"], 20);
     }
 
     #[test]

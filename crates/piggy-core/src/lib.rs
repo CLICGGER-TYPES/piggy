@@ -18,3 +18,4 @@ pub mod growth;
 pub mod items;
 pub mod profile;
 pub mod save;
+pub mod school;
