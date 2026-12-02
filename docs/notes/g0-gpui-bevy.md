@@ -276,3 +276,34 @@ debug 构建约 11–12ms，不能作为性能结论。
 - 场景蓝色焦点环在内容外 4px（x=407、y=96 起），不算内容尺寸误差
 
 旧截图作废原因：上一版两窗都在 [100,100]，画面重叠，且带 niri Hotkeys 浮层；已用本版覆盖。
+
+## 222 piggy-vm：GNOME 60Hz + above 像素代理验证（2026-12-02）
+
+用 `piggy-vm` 而不是主人本机做这两项：
+
+- 通过 Mutter DisplayConfig `ApplyMonitorsConfig` 把 VM 虚拟显示器设为 `1920x1080@60.000`（仅测试 VM，不动主人本机）。
+- SSH 会话设置 `XDG_RUNTIME_DIR=/run/user/1000`、`WAYLAND_DISPLAY=wayland-0`、`DISPLAY=:0`、`XAUTHORITY=...` 后，`gnome-screenshot -f` 可用。
+
+### GNOME above 像素代理
+
+用 GTK3 + X11 建两个窗口：
+
+- 红色背景窗 800×600 @ (100,100)
+- 米色前景窗 400×300 @ (200,200)，`set_keep_above(true)`
+
+`gnome-screenshot` 像素读取：
+
+```text
+(250,250) = #F5F0E3  （前景米色，前景在红窗上面）
+(500,500) = #B30000  （背景红色）
+```
+
+截图：`docs/notes/g0-gnome-above-test.png`。
+
+说明：这是 **GTK/X11 代理**，不是 GPUI 窗口本身。GPUI 在 GNOME 下也走 XWayland/X11；机制相同，但严格说“GPUI 像素置顶”还差一个能在 VM 里跑的 GPUI 二进制（Arch 构建的 GPUI 需要 GLIBC 2.43，VM 是 2.39，跑不了）。
+
+### 60Hz 状态
+
+- VM 显示已切 60Hz，环境具备。
+- Bevy release 二进制同样是 Arch GLIBC 2.43，VM 跑不了。
+- 在 VM 里装 Rust 1.97.1 的 rustup 安装被网络/中断打断，未完成；下一步用 Ubuntu 24.04 CI 构建 Bevy spike 产物再拿进 VM 跑 60Hz，避免在 VM 里全量编译。
