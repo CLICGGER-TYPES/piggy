@@ -16,6 +16,13 @@ jobs:
         with:
           toolchain: "1.97.1"
           components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Linux GUI dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libfontconfig1-dev libfreetype6-dev
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy
