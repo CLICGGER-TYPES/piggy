@@ -316,3 +316,30 @@ debug 构建约 11–12ms，不能作为性能结论。
   - XWayland：p50=6.16ms p95=10.20ms p99=15.26ms
 - 显示模式是 60Hz，但客户端帧间隔没有被节流到 16.7ms，说明 QEMU/VNC 虚拟显示没有真实 vblank，VM 不能用于 60Hz 帧间隔验收。
 - 结论：60Hz 仍需物理 60Hz 显示器或带真实 vblank 的合成器环境；VM 只用于 GNOME above 像素验证。
+
+### VM 上 GPUI 像素置顶（实际，非代理）
+
+- 用 Ubuntu 24.04 CI 构建的 `piggy-gpui` release（`piggy-gpui-linux-x86_64`），scp 到 `piggy-vm`。
+- VM 用 XWayland 跑 GPUI；另起一个全屏红色 GTK/X11 背景窗。
+- `wmctrl -i -r 0x00a00001 -b add,above` 后，`xprop _NET_WM_STATE` 为 `_NET_WM_STATE_ABOVE, _NET_WM_STATE_FOCUSED`。
+- `gnome-screenshot` 截图 `docs/notes/g0-gnome-gpui-above.png`：
+  - (200,300) = `#F6EFE2`（GPUI 米色内容）
+  - (1000,500) = `#FF0000`（红色背景）
+- 结论：**GNOME 下 GPUI 窗口的真实像素置顶已验证**，不需要 portal 或主人肉眼确认。
+- 之前的 GTK/X11 代理截图保留为辅助证据，但不再作为唯一依据。
+
+### 60Hz 最终结论
+
+- VM 显示模式已设 `1920x1080@60.000`，但 Bevy 在 VM（llvmpipe）里 p50=4.91ms（Wayland）/6.16ms（XWayland），没有被节流到 16.7ms。
+- 说明 QEMU/VNC 虚拟显示没有真实 vblank，VM 不能作为 60Hz 帧间隔验收环境。
+- 60Hz 仍需物理 60Hz 显示器或带真实 vblank 的合成器；这是当前 G0 唯一还不满足的硬指标。
+
+### 更新后的 G0 状态（2026-12-02 17:33）
+
+- niri 并排、定位、尺寸、焦点：通过
+- GNOME XWayland 定位：通过
+- GNOME 像素置顶：**通过**（VM 实际 GPUI 截图）
+- 144/240 帧间隔：通过
+- 60Hz 帧间隔：未通过（VM 虚拟显示无 vblank）
+- 两窗自然焦点/输入、长时间稳定性：未验
+- **G0 仍未签字**，但只剩 60Hz 环境和少量交互验证。
