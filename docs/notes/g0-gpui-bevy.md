@@ -60,3 +60,72 @@ GNOME Wayland 没有 niri IPC，普通 toplevel 不能自己绝对定位；旧 E
 - niri：路径 A（双窗口 + niri IPC adapter）。
 - GNOME：路径 A 的 XWayland 变体，或退到路径 B（Bevy 离屏回读进 GPUI 单窗口）。
 - 纯 Wayland 通用双窗口合成不成立。
+
+## 原始探针数据（2026-12-02，已脱敏）
+
+### niri 单窗口
+
+命令：
+
+```bash
+niri -c /tmp/niri-min.kdl
+WAYLAND_DISPLAY=wayland-1 ./target/debug/piggy-gpui
+niri msg -j windows
+niri msg action move-window-to-floating
+niri msg action move-floating-window -x 100 -y 50
+```
+
+关键字段：
+
+```text
+before: app_id=piggy is_floating=false window_size=[616,768] tile_pos_in_workspace_view=null
+after floating: is_floating=true tile_pos_in_workspace_view=[66,32]
+after move: is_floating=true tile_pos_in_workspace_view=[100,50]
+```
+
+### niri 双窗口
+
+命令：`.tmp/niri-two-window.sh`（一次性脚本，退出时 kill niri / GPUI / Bevy）。
+
+关键字段：
+
+```text
+before:
+{"app_id":"piggy","is_floating":false,"size":[616,768]}
+{"app_id":"piggy-bevy","is_floating":false,"size":[616,768]}
+
+after:
+{"app_id":"piggy","is_floating":true,"pos":[100,100],"size":[292,520]}
+{"app_id":"piggy-bevy","is_floating":true,"pos":[100,100],"size":[512,512]}
+
+focus gpui: {"id":2,"app_id":"piggy","is_focused":true,"pos":[100,100]}
+focus bevy: {"id":3,"app_id":"piggy-bevy","is_focused":true,"pos":[100,100]}
+```
+
+结论：niri 下两个窗口可以绝对对齐、设尺寸、切焦点。尚未验证点击穿透和输入转发。
+
+### GNOME XWayland（x11-probe）
+
+命令：
+
+```bash
+DISPLAY=:0 WAYLAND_DISPLAY= ./target/debug/piggy-gpui
+DISPLAY=:0 .tmp/x11-probe/target/debug/x11-probe
+```
+
+关键字段（只保留 piggy 窗口）：
+
+```text
+before: class=piggy pos=(3940,240) size=584x1040 _NET_WM_STATE=[]
+after ConfigureWindow x=120 y=80: pos=(120,162) size=584x1040
+after _NET_WM_STATE_ABOVE: _NET_WM_STATE=[346]
+```
+
+结论：XWayland 下 X11 移动请求被接受（y 偏移来自窗口装饰）；EWMH `_NET_WM_STATE_ABOVE` 被接受（窗口状态出现 above atom）。GNOME 下路径 A 的 XWayland 变体可行，但仍需真实视觉/点击穿透验证。
+
+### 尚未验证
+
+- 点击穿透（input shape / layer-shell）
+- 输入从 GPUI UI 窗转发到 Bevy 场景窗
+- 60/120/144/240Hz 帧间隔与 CPU/GPU 开销
+- GNOME 下 above 是否真的盖住最大化窗口
