@@ -96,7 +96,7 @@ before:
 
 after:
 {"app_id":"piggy","is_floating":true,"pos":[100,100],"size":[292,520]}
-{"app_id":"piggy-bevy","is_floating":true,"pos":[100,100],"size":[512,512]}
+{"app_id":"piggy-bevy","is_floating":true,"pos":[408,100],"size":[512,512]}
 
 focus gpui: {"id":2,"app_id":"piggy","is_focused":true,"pos":[100,100]}
 focus bevy: {"id":3,"app_id":"piggy-bevy","is_focused":true,"pos":[100,100]}
@@ -217,7 +217,7 @@ debug 构建约 11–12ms，不能作为性能结论。
 ### 已验证
 
 - niri 26.04 嵌套：GPUI 292×520 + Bevy 512×512 可浮动、并排定位、设尺寸、切换焦点。
-- niri 像素证据：`docs/notes/g0-niri-two-window.png`（截图里有 niri 自己的 Hotkeys 浮层；两个应用窗口和猪都真实渲染）。
+- niri 像素证据：`docs/notes/g0-niri-two-window.png`（干净版：无 Hotkeys 浮层；GPUI 面板 [100,100] 292×520，Bevy 场景 [408,100] 512×512，间距 16px）。
 - GNOME XWayland：`ConfigureWindow` 可定位；`_NET_WM_STATE_ABOVE` 后 `_NET_CLIENT_LIST_STACKING` 中 piggy 从 bg 下面移到最上面。
 - release 帧间隔：
   - HDMI 144Hz：p50 6.95ms / p95 8.03ms / p99 11.73ms
@@ -257,3 +257,22 @@ debug 构建约 11–12ms，不能作为性能结论。
 2. 60Hz 怎么验：允许临时把 HDMI 切到 60Hz 测完恢复，还是用另一台 60Hz 机器。
 
 这两条不解决，G0 不签字，不进入全量面板迁移。
+
+### niri 并排像素量化（2026-12-02 16:05）
+
+目标布局：
+
+- GPUI 面板：x=100, y=100, w=292, h=520
+- Bevy 场景：x=408, y=100, w=512, h=512
+- 间距：16px（面板右边缘 392，场景左边缘 408）
+
+从 `g0-niri-two-window.png` 逐像素读取：
+
+- 面板内容：x=100..391（292px），y=100..619（520px）
+- 场景内容：x=408..919（512px），y=100..611（512px）
+- 顶边像素差：0px（两窗 y 都是 100）
+- 指定 x 与实测 x 差：面板 0px，场景 0px
+- 间距实测：392..407 为背景色，16px
+- 场景蓝色焦点环在内容外 4px（x=407、y=96 起），不算内容尺寸误差
+
+旧截图作废原因：上一版两窗都在 [100,100]，画面重叠，且带 niri Hotkeys 浮层；已用本版覆盖。
