@@ -129,3 +129,40 @@ after _NET_WM_STATE_ABOVE: _NET_WM_STATE=[346]
 - 输入从 GPUI UI 窗转发到 Bevy 场景窗
 - 60/120/144/240Hz 帧间隔与 CPU/GPU 开销
 - GNOME 下 above 是否真的盖住最大化窗口
+
+## 帧间隔与置顶补充（2026-12-02 下午）
+
+### Bevy debug 帧间隔
+
+测试窗口：512×512，RTX 4060，Vulkan；`WinitSettings::continuous()`，`PresentMode::Immediate`，300 帧。
+
+```text
+GNOME XWayland: p50=11.17ms p95=16.50ms p99=21.93ms max=387.62ms min=8.54ms
+GNOME native Wayland: p50=11.46ms p95=15.84ms p99=18.92ms max=382.74ms min=7.84ms
+```
+
+这是 debug 构建，不能当 release 性能结论。p50 约 11–12ms，说明当前会话/组合下没有稳定跑到 144Hz；需要 release 构建和更细的帧计时再确认。release 构建因占满主人 CPU 已被停止，后续按 `nice -n 10 cargo build -j 8` 单独跑。
+
+### GNOME above
+
+- X11 `ConfigureWindow` 被接受：piggy 窗口从 (3940,240) 移到 (120,162)。
+- `_NET_WM_STATE_ABOVE` 被接受：`_NET_WM_STATE` 从 `[364]` 变为 `[346, 364]`（346 为 above）。
+- 实际像素截图未拿到：`org.gnome.Shell.Screenshot` 返回 AccessDenied；Flameshot 返回“取消截图”；ImageMagick import 失败；X11 root grab 只能拿到黑屏（GNOME 合成层不在 X root 里）。
+- 结论：**EWMH 置顶请求被接受，但“屏幕上看不看得住”尚未有像素证据**，G0 不把这个当通过。
+
+### niri vs GNOME 当前差异
+
+| 能力 | niri | GNOME |
+|---|---|---|
+| 绝对定位 | IPC `move-floating-window` 实测可用 | XWayland ConfigureWindow 实测可用 |
+| 尺寸 | IPC `set-window-width/height` 实测可用 | X11 窗口尺寸由 GPUI/Bevy 设定 |
+| 焦点 | IPC `focus-window` 实测可用 | 未测 |
+| 置顶 | 未测像素 | EWMH above 被接受，像素未验 |
+| 双击/输入转发 | 并排方案不需要 | 并排方案不需要 |
+
+### 当前 G0 状态
+
+- 路径 A 的定位/尺寸/焦点在 niri 通过。
+- GNOME XWayland 定位通过，above 请求通过但像素未验。
+- 帧间隔只有 debug 数据，release 和高刷数据未完成。
+- G0 **尚未通过**；下一步优先补 GNOME 像素置顶和 release 帧间隔。
