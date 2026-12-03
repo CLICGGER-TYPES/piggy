@@ -58,7 +58,7 @@ const NOTICE_HEIGHT: f32 = 39.0;
 const CARD_HEIGHT: f32 = 372.0;
 /// Bag base height for one row of items (header, chips, grid row).
 const BAG_BASE_HEIGHT: f32 = 168.0;
-/// Settings page height (three setting blocks).
+/// Settings page height (all desktop setting blocks).
 const SETTINGS_HEIGHT: f32 = 700.0;
 /// Study page height for nine subject rows.
 const STUDY_HEIGHT: f32 = 470.0;
