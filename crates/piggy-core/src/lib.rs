@@ -19,6 +19,7 @@ pub mod fishing;
 pub mod growth;
 pub mod items;
 pub mod jobs;
+pub mod offline;
 pub mod profile;
 pub mod save;
 pub mod school;

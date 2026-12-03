@@ -1,0 +1,269 @@
+//! Offline settlement: a trip that ended while the panel was closed, plus the
+//! slow decay of satiety and happiness while the app was away.
+
+use serde_json::{Value, json};
+
+use crate::save::NativeSave;
+use crate::travel::{TripActivity, pick_souvenir, trip_by_key};
+
+const SATIETY_DECAY_PER_MINUTE: f64 = 0.08;
+const HAPPINESS_DECAY_PER_MINUTE: f64 = 0.04;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OfflineTrip {
+    pub trip_label: String,
+    pub souvenir_label: String,
+    pub souvenir_emoji: String,
+    pub rarity: &'static str,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OfflineReport {
+    pub elapsed_ms: i64,
+    pub time_scale: i64,
+    pub satiety_lost: i64,
+    pub happiness_lost: i64,
+    pub trip: Option<OfflineTrip>,
+    pub changed: bool,
+}
+
+impl OfflineReport {
+    pub fn elapsed_minutes(&self) -> i64 {
+        self.elapsed_ms / 60_000
+    }
+}
+
+fn pig_i64(save: &NativeSave, key: &str) -> Option<i64> {
+    save.pig.get(key).and_then(Value::as_i64)
+}
+
+fn award_souvenir(
+    save: &mut NativeSave,
+    trip_label: &'static str,
+    key: &str,
+    now_ms: i64,
+) -> OfflineTrip {
+    let trip = trip_by_key(key).expect("trip was checked before awarding");
+    let pick = pick_souvenir(trip, now_ms as u64);
+    let entry = json!({
+        "key": pick.key,
+        "emoji": pick.emoji,
+        "label": pick.label,
+        "rarity": pick.rarity,
+        "story": pick.story,
+        "from": trip.key,
+        "fromLabel": trip.label,
+        "gotAt": now_ms,
+    });
+
+    if let Some(owner) = save.owner.as_object_mut() {
+        let mut list = owner
+            .get("souvenirs")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        list.push(entry);
+        owner.insert("souvenirs".to_string(), Value::Array(list));
+
+        let mut dex = owner
+            .get("dex")
+            .cloned()
+            .filter(Value::is_object)
+            .unwrap_or_else(|| json!({}));
+        if let Some(root) = dex.as_object_mut() {
+            let mut sections = root
+                .get("souvenirs")
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default();
+            let mut record = sections
+                .get(pick.key)
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default();
+            let count = record.get("count").and_then(Value::as_i64).unwrap_or(0) + 1;
+            record.insert("count".to_string(), Value::from(count));
+            record
+                .entry("firstAt".to_string())
+                .or_insert(Value::from(now_ms));
+            sections.insert(pick.key.to_string(), Value::Object(record));
+            root.insert("souvenirs".to_string(), Value::Object(sections));
+        }
+        owner.insert("dex".to_string(), dex);
+    }
+
+    OfflineTrip {
+        trip_label: trip_label.to_string(),
+        souvenir_label: pick.label.to_string(),
+        souvenir_emoji: pick.emoji.to_string(),
+        rarity: pick.rarity,
+    }
+}
+
+/// Settle everything that happened while the panel was closed.
+///
+/// Trips are settled only once their `endsAt` has passed. Stat decay follows
+/// `pig.lastSeenAt` (falling back to `lastActiveAt` for old saves), is scaled
+/// by `pig.timeScale`, and is skipped when `pig.isOfflineFeedEnabled` is off.
+pub fn settle_offline(save: &mut NativeSave, now_ms: i64) -> OfflineReport {
+    let mut report = OfflineReport::default();
+    let mut cleared_activity = false;
+
+    if let Some(activity) = save.pig.get("activity").and_then(TripActivity::from_value)
+        && activity.is_due(now_ms)
+    {
+        if let Some(trip) = trip_by_key(&activity.key) {
+            report.trip = Some(award_souvenir(save, trip.label, &activity.key, now_ms));
+        }
+        if let Some(pig) = save.pig.as_object_mut() {
+            pig.insert("activity".to_string(), Value::Null);
+        }
+        cleared_activity = true;
+    }
+
+    let last_seen = save
+        .pig
+        .get("lastSeenAt")
+        .and_then(Value::as_i64)
+        .or_else(|| save.pig.get("lastActiveAt").and_then(Value::as_i64));
+    if let Some(last_seen) = last_seen.filter(|last_seen| *last_seen > 0)
+        && now_ms > last_seen
+    {
+        report.elapsed_ms = now_ms - last_seen;
+    }
+
+    let scale = pig_i64(save, "timeScale")
+        .filter(|scale| *scale > 0)
+        .unwrap_or(1);
+    report.time_scale = scale;
+    let feed_enabled = save
+        .pig
+        .get("isOfflineFeedEnabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+
+    if feed_enabled && report.elapsed_ms > 0 {
+        let minutes = report.elapsed_ms as f64 / 60_000.0 * scale as f64;
+        let satiety_lost = (minutes * SATIETY_DECAY_PER_MINUTE).round() as i64;
+        let happiness_lost = (minutes * HAPPINESS_DECAY_PER_MINUTE).round() as i64;
+        if satiety_lost > 0 || happiness_lost > 0 {
+            if let Some(pig) = save.pig.as_object_mut() {
+                let satiety = pig.get("satiety").and_then(Value::as_i64).unwrap_or(0);
+                let happiness = pig.get("happiness").and_then(Value::as_i64).unwrap_or(0);
+                pig.insert(
+                    "satiety".to_string(),
+                    Value::from((satiety - satiety_lost).clamp(0, 100)),
+                );
+                pig.insert(
+                    "happiness".to_string(),
+                    Value::from((happiness - happiness_lost).clamp(0, 100)),
+                );
+            }
+            report.satiety_lost = satiety_lost;
+            report.happiness_lost = happiness_lost;
+        }
+    }
+
+    report.changed = cleared_activity || report.satiety_lost > 0 || report.happiness_lost > 0;
+    if report.changed
+        && let Some(pig) = save.pig.as_object_mut()
+    {
+        pig.insert("lastSeenAt".to_string(), Value::from(now_ms));
+    }
+    report
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn save_with(
+        activity: Value,
+        last_seen: Option<i64>,
+        feed_enabled: bool,
+        scale: i64,
+        satiety: i64,
+        happiness: i64,
+    ) -> NativeSave {
+        let mut save = NativeSave::empty();
+        save.pig = json!({
+            "satiety": satiety,
+            "happiness": happiness,
+            "timeScale": scale,
+            "isOfflineFeedEnabled": feed_enabled,
+            "activity": activity,
+        });
+        if let Some(last_seen) = last_seen {
+            save.pig["lastSeenAt"] = json!(last_seen);
+        }
+        save.owner = json!({"souvenirs": [], "dex": {}});
+        save
+    }
+
+    #[test]
+    fn offline_leaves_a_future_trip_alone() {
+        let now = 1_000_000;
+        let activity = TripActivity::start(&crate::travel::TRIPS[0], now, 60);
+        let mut save = save_with(activity.to_value(), None, false, 1, 50, 50);
+        let report = settle_offline(&mut save, now + 1_000);
+        assert!(report.trip.is_none());
+        assert!(!report.changed);
+        assert!(
+            save.pig
+                .get("activity")
+                .is_some_and(|value| !value.is_null())
+        );
+        assert_eq!(save.owner["souvenirs"].as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn offline_awards_the_due_trip_souvenir() {
+        let now = 1_000_000;
+        let activity = TripActivity::start(&crate::travel::TRIPS[0], now, 1);
+        let mut save = save_with(activity.to_value(), None, false, 1, 50, 50);
+        let report = settle_offline(&mut save, now + 2_000);
+        assert!(report.changed);
+        let trip = report.trip.unwrap();
+        assert_eq!(trip.trip_label, "公园");
+        assert_eq!(save.pig["activity"], Value::Null);
+        assert_eq!(save.owner["souvenirs"].as_array().unwrap().len(), 1);
+        let key = save.owner["souvenirs"][0]["key"].as_str().unwrap();
+        assert_eq!(save.owner["dex"]["souvenirs"][key]["count"], 1);
+    }
+
+    #[test]
+    fn offline_feed_switch_off_skips_decay() {
+        let now = 10_000_000;
+        let mut save = save_with(Value::Null, Some(now - 3_600_000), false, 1, 50, 50);
+        let report = settle_offline(&mut save, now);
+        assert_eq!(report.satiety_lost, 0);
+        assert_eq!(report.happiness_lost, 0);
+        assert!(!report.changed);
+        assert_eq!(save.pig["satiety"], 50);
+        assert_eq!(save.pig["happiness"], 50);
+    }
+
+    #[test]
+    fn offline_decay_uses_the_time_scale() {
+        let now = 10_000_000;
+        let mut save = save_with(Value::Null, Some(now - 600_000), true, 10, 100, 100);
+        let report = settle_offline(&mut save, now);
+        assert_eq!(report.satiety_lost, 8);
+        assert_eq!(report.happiness_lost, 4);
+        assert_eq!(save.pig["satiety"], 92);
+        assert_eq!(save.pig["happiness"], 96);
+        assert_eq!(save.pig["lastSeenAt"], now);
+    }
+
+    #[test]
+    fn offline_clock_rollback_is_safe() {
+        let now = 10_000_000;
+        let mut save = save_with(Value::Null, Some(now + 60_000), true, 1, 50, 50);
+        let report = settle_offline(&mut save, now);
+        assert_eq!(report.elapsed_ms, 0);
+        assert_eq!(report.satiety_lost, 0);
+        assert_eq!(report.happiness_lost, 0);
+        assert_eq!(save.pig["satiety"], 50);
+        assert_eq!(save.pig["happiness"], 50);
+    }
+}
