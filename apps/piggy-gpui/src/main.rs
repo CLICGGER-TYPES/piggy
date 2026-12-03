@@ -17,8 +17,9 @@ use piggy_core::dex_catalog::{DexEntry, FISH, FORMS, SKINS};
 use piggy_core::extensions::EXTENSIONS;
 use piggy_core::fishing::{
     RODS, SPOTS, award_manual_fish, bait_boost, buy_bait, buy_rod, buy_spot, catch_auto_fish,
-    feed_fish, fish_entry_measure, fish_feed_gain, fish_fight_params, owned_rods, owned_spots,
-    pick_fish_with_boost, select_bait, sell_fish, switch_rod, switch_spot,
+    feed_fish, fish_entry_measure, fish_escape_chance, fish_feed_gain, fish_fight_params,
+    fishing_roll, owned_rods, owned_spots, pick_fish_with_boost, select_bait, sell_fish,
+    switch_rod, switch_spot,
 };
 use piggy_core::growth::level_progress;
 use piggy_core::interests::{CERTIFICATE_AFTER, INTERESTS, Interest, InterestActivity};
@@ -1046,6 +1047,7 @@ enum FishingPhase {
         progress: u8,
         gain: u8,
         decay: u8,
+        pulls: u32,
         ends_at: Instant,
     },
     Caught(FishingPreview),
@@ -1075,6 +1077,7 @@ struct PiggyPanel {
     auto_fish_generation: u64,
     fishing_phase: FishingPhase,
     fishing_fight_generation: u64,
+    fishing_seed: u64,
     recall_confirm: bool,
     startup_settled: bool,
 }
@@ -1120,6 +1123,10 @@ impl PiggyPanel {
             auto_fish_generation: 0,
             fishing_phase: FishingPhase::Idle,
             fishing_fight_generation: 0,
+            fishing_seed: std::env::var("PIGGY_FISH_SEED")
+                .ok()
+                .and_then(|value| value.parse::<u64>().ok())
+                .unwrap_or_else(|| now_ms() as u64),
             recall_confirm: false,
             startup_settled: false,
         }
@@ -3207,6 +3214,7 @@ impl PiggyPanel {
             progress: 20,
             gain,
             decay,
+            pulls: 0,
             ends_at: Instant::now() + Duration::from_secs(seconds),
         };
         self.notice = Some("上钩了！快速连点「拉！」，别让它跑掉。".to_string());
@@ -3231,6 +3239,7 @@ impl PiggyPanel {
                             progress,
                             gain,
                             decay,
+                            pulls,
                             ends_at,
                         } = state.fishing_phase.clone()
                         else {
@@ -3254,6 +3263,7 @@ impl PiggyPanel {
                                 progress,
                                 gain,
                                 decay,
+                                pulls,
                                 ends_at,
                             };
                             cx.notify();
@@ -3275,6 +3285,7 @@ impl PiggyPanel {
             progress,
             gain,
             decay,
+            pulls,
             ends_at,
         } = self.fishing_phase.clone()
         else {
@@ -3283,6 +3294,20 @@ impl PiggyPanel {
         if Instant::now() >= ends_at {
             self.fishing_phase = FishingPhase::Idle;
             self.notice = Some("鱼脱钩了…再抛一竿试试。".to_string());
+            cx.notify();
+            return;
+        }
+        let rod = RODS
+            .iter()
+            .find(|rod| u32::from(rod.level) == u32::from(self.view.fishing_rod))
+            .unwrap_or(&RODS[0]);
+        let chance = fish_escape_chance(&fish.key, rod, &self.view.fishing_bait, pulls);
+        let (seed, roll) = fishing_roll(self.fishing_seed);
+        self.fishing_seed = seed;
+        if roll < chance {
+            self.fishing_phase = FishingPhase::Idle;
+            self.fishing_fight_generation = self.fishing_fight_generation.wrapping_add(1);
+            self.notice = Some(format!("鱼挣脱了！逃脱风险 {:.0}%", chance * 100.));
             cx.notify();
             return;
         }
@@ -3297,6 +3322,7 @@ impl PiggyPanel {
                 progress: next,
                 gain,
                 decay,
+                pulls: pulls.saturating_add(1),
                 ends_at,
             };
             cx.notify();
@@ -3558,10 +3584,17 @@ impl PiggyPanel {
             FishingPhase::Fight {
                 fish,
                 progress,
+                pulls,
                 ends_at,
                 ..
             } => {
                 let left = ends_at.saturating_duration_since(Instant::now()).as_secs();
+                let rod = RODS
+                    .iter()
+                    .find(|rod| u32::from(rod.level) == u32::from(self.view.fishing_rod))
+                    .unwrap_or(&RODS[0]);
+                let escape =
+                    fish_escape_chance(&fish.key, rod, &self.view.fishing_bait, pulls) * 100.;
                 div()
                     .flex()
                     .flex_col()
@@ -3580,7 +3613,10 @@ impl PiggyPanel {
                                     .text_size(px(11.))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(rgb(theme::TEXT))
-                                    .child(format!("🎣 {} 上钩了 · 剩 {left}s", fish.label)),
+                                    .child(format!(
+                                        "🎣 {} · 剩 {left}s · 逃脱 {escape:.0}%",
+                                        fish.label
+                                    )),
                             )
                             .child(mini_button("fish-pull", "拉！", true).on_click(cx.listener(
                                 |this, _, window, cx| {
