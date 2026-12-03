@@ -1,0 +1,7 @@
+M1.86 VM m186
+- apple ×5, food total 6
+- press-and-hold + for 1.2s -> quantity ×5 (immediate +1, then repeat after 400ms every 120ms)
+- preview 饱食+110 · 心情+15
+- confirm -> apple removed, satiety 82->100, happiness 54->69, food 6->1
+- notice: 苹果 ×5：饱食+110 · 心情+15（已保存）
+- unit test: +100/-100 clamp to 1..=available; no confirm -> no change
