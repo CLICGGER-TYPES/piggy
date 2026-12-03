@@ -32,3 +32,17 @@ jobs:
         run: cargo test --workspace
       - name: Build
         run: cargo build --workspace
+
+  windows-core:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.97.1"
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Test core (Windows lock)
+        run: cargo test -p piggy-core
+      - name: Clippy core (Windows lock)
+        run: cargo clippy -p piggy-core --all-targets -- -D warnings

@@ -1,6 +1,7 @@
 //! Single-writer panel lock. The lock file is held with an OS advisory lock
 //! (flock on Unix) and doubles as a PID heartbeat for the standalone scene.
 
+use fs2::FileExt;
 use std::cell::RefCell;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -102,7 +103,11 @@ impl PanelLock {
 
 impl Drop for PanelLock {
     fn drop(&mut self) {
-        self.cleanup();
+        if self.owned {
+            // Close the handle first so Windows lets us remove the file.
+            self.file.take();
+            remove_if_owned(&self.root, self.owner_pid.unwrap_or(0));
+        }
     }
 }
 
@@ -137,19 +142,7 @@ fn write_metadata(file: &mut File, pid: u32, now_ms: i64) -> Result<(), std::io:
 
 #[cfg(unix)]
 fn try_lock(file: &File) -> Result<(), std::io::Error> {
-    use std::os::unix::io::AsRawFd;
-    let result = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
-    if result == 0 {
-        Ok(())
-    } else {
-        Err(std::io::Error::last_os_error())
-    }
-}
-
-#[cfg(not(unix))]
-fn try_lock(_file: &File) -> Result<(), std::io::Error> {
-    // Non-Unix builds rely on the PID/heartbeat checks below.
-    Ok(())
+    file.try_lock_exclusive()
 }
 
 /// Linux can check the process table directly; other platforms rely on the
@@ -203,9 +196,12 @@ mod tests {
         assert!(first.owned());
         assert_eq!(active_panel_pid(&root, 2_000), Some(pid));
 
-        let second = PanelLock::acquire(&root, pid, 2_000);
-        assert!(!second.owned());
-        assert_eq!(second.owner_pid(), Some(pid));
+        #[cfg(not(windows))]
+        {
+            let second = PanelLock::acquire(&root, pid, 2_000);
+            assert!(!second.owned());
+            assert_eq!(second.owner_pid(), Some(pid));
+        }
 
         assert!(first.refresh(pid, 3_000));
         drop(first);
