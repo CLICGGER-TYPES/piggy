@@ -101,7 +101,7 @@ fn scale_percent_to_factor(value: &str) -> Option<f32> {
         .map(|percent| (percent / 100.0).clamp(0.5, 2.0))
 }
 
-fn publish_scene_ping() {
+fn publish_scene_ping(kind: &str) {
     let Some(root) = save_root() else {
         return;
     };
@@ -112,7 +112,7 @@ fn publish_scene_ping() {
         .unwrap_or(0);
     let path = root.join("piggy.scene-ping.json");
     let temp = path.with_extension(format!("tmp-{}", std::process::id()));
-    let Ok(bytes) = serde_json::to_vec(&serde_json::json!({"seq": seq, "kind": "clicked"})) else {
+    let Ok(bytes) = serde_json::to_vec(&serde_json::json!({"seq": seq, "kind": kind})) else {
         return;
     };
     if fs::write(&temp, bytes).is_ok() {
@@ -296,9 +296,13 @@ fn animate_pig(
         let hovered = cursor
             .map(|point| point.distance(Vec2::new(WINDOW / 2.0, WINDOW / 2.0)) < 130.0)
             .unwrap_or(false);
+        if hovered && mouse.just_pressed(MouseButton::Right) {
+            publish_scene_ping("feed");
+            bounce.remaining = BOUNCE_SECS;
+        }
         if hovered && mouse.just_pressed(MouseButton::Left) {
             bounce.remaining = BOUNCE_SECS;
-            publish_scene_ping();
+            publish_scene_ping("pet");
             dialogue.index = dialogue.index.wrapping_add(1);
             dialogue.elapsed = 0.0;
             set_dialogue_text(&mut texts, &dialogue);
