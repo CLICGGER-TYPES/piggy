@@ -1,0 +1,4 @@
+M1.71 VM m171 (panel only, PIGGY_PANEL_ACTION_COOLDOWN_MS=2000)
+- 4 forged pet pings over ~1s -> happiness 50 -> 60, backups 1
+- wait 2.3s, 1 forged pet ping -> happiness 60 -> 70, backups 2
+- ignored pings still advance the seen seq but do not write save
