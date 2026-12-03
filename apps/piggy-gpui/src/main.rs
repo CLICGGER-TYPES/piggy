@@ -2742,9 +2742,11 @@ impl PiggyPanel {
         let mut last = read_scene_ping()
             .map(|(seq, _)| seq)
             .unwrap_or(self.scene_ping_seq);
+        let cooldown_ms = panel_action_cooldown_ms();
+        let mut last_action_ms = 0i64;
         cx.spawn(async move |this, cx| {
             loop {
-                Timer::after(Duration::from_secs(1)).await;
+                Timer::after(Duration::from_millis(250)).await;
                 if !this
                     .update(cx, |state, _| {
                         state.panel_lock.refresh(std::process::id(), now_ms())
@@ -2760,8 +2762,18 @@ impl PiggyPanel {
                     continue;
                 }
                 last = seq;
+                let actionable = matches!(kind.as_str(), "pet" | "feed" | "clicked");
+                let now = now_ms();
+                let allowed = !actionable || action_allowed(last_action_ms, now, cooldown_ms);
+                if actionable && allowed {
+                    last_action_ms = now;
+                }
                 let _ = this.update(cx, |state, cx| {
                     state.scene_ping_seq = seq;
+                    if !allowed {
+                        cx.notify();
+                        return;
+                    }
                     state.dialogue_reply = Some(match kind.as_str() {
                         "feed" => {
                             let food_key = state
@@ -8689,6 +8701,23 @@ fn download_update(manifest: &piggy_core::update::UpdateManifest) -> Result<Path
     Ok(path)
 }
 
+fn panel_action_cooldown_ms() -> i64 {
+    std::env::var("PIGGY_PANEL_ACTION_COOLDOWN_MS")
+        .ok()
+        .and_then(|value| value.parse::<i64>().ok())
+        .or_else(|| {
+            std::env::var("PIGGY_ACTION_COOLDOWN_MS")
+                .ok()
+                .and_then(|value| value.parse::<i64>().ok())
+        })
+        .unwrap_or(800)
+        .max(0)
+}
+
+fn action_allowed(last_ms: i64, now_ms: i64, cooldown_ms: i64) -> bool {
+    last_ms == 0 || now_ms.saturating_sub(last_ms) >= cooldown_ms
+}
+
 fn read_ping_from(path: &Path) -> Option<(i64, String)> {
     let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
     let seq = value.get("seq")?.as_i64()?;
@@ -9755,6 +9784,16 @@ mod tests {
             scene_event_kind(&PendingChange::Skin("sakura".to_string()), &panel.view),
             Some("dressed")
         );
+    }
+
+    #[test]
+    fn panel_action_cooldown_blocks_rapid_pings() {
+        assert!(action_allowed(0, 1_000, 800));
+        assert!(!action_allowed(1_000, 1_500, 800));
+        assert!(!action_allowed(1_000, 1_799, 800));
+        assert!(action_allowed(1_000, 1_800, 800));
+        assert!(!action_allowed(1_000, 900, 800));
+        assert!(action_allowed(1_000, 1_100, 0));
     }
 
     #[test]
