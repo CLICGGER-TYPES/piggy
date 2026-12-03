@@ -79,6 +79,7 @@ const FISHING_HEIGHT: f32 = 830.0;
 const EXTENSIONS_HEIGHT: f32 = 360.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
 const BAG_CONFIRM_HEIGHT: f32 = 124.0;
+const STATUS_HISTORY_HEIGHT: f32 = 112.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum BagShelf {
@@ -1303,6 +1304,11 @@ impl PiggyPanel {
                     } else {
                         0.
                     }
+                    + if status_history_hourly(&self.save, now_ms()).is_some() {
+                        STATUS_HISTORY_HEIGHT
+                    } else {
+                        0.
+                    }
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -1849,6 +1855,7 @@ impl PiggyPanel {
     ) -> Result<bool, String> {
         stamp_last_seen(&mut candidate);
         record_coin_stats(&mut candidate, &self.save, self.view.coins, now_ms());
+        record_status_sample(&mut candidate, now_ms());
         let event = scene_event_kind(&change, &self.view);
         match self.write_candidate(&candidate) {
             Ok(backed_up) => {
@@ -2521,6 +2528,47 @@ impl PiggyPanel {
             } else {
                 div().into_any_element()
             })
+            .child(
+                if let Some(history) = status_history_hourly(&self.save, now_ms()) {
+                    let rows = [
+                        ("饱食", 0usize, TileColor::Yellow, self.view.satiety),
+                        ("心情", 1usize, TileColor::Pink, self.view.happiness),
+                        ("清洁", 2usize, TileColor::Teal, self.view.cleanliness),
+                    ];
+                    let mut block = div()
+                        .mt(px(4.))
+                        .child(section_title("24 小时走势", Some("最新值".into())));
+                    for (label, index, color, current) in rows {
+                        block = block.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(4.))
+                                .child(
+                                    div()
+                                        .w(px(38.))
+                                        .text_size(px(9.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(theme::TEXT_2))
+                                        .child(label),
+                                )
+                                .child(status_sparkline(&history, index, color))
+                                .child(
+                                    div()
+                                        .w(px(30.))
+                                        .text_right()
+                                        .text_size(px(9.))
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(rgb(theme::TEXT))
+                                        .child(format!("{current}%")),
+                                ),
+                        );
+                    }
+                    block.into_any_element()
+                } else {
+                    div().into_any_element()
+                },
+            )
             .child(
                 div()
                     .flex()
@@ -8325,6 +8373,21 @@ fn stamp_last_seen(save: &mut NativeSave) {
     }
 }
 
+fn status_sparkline(history: &[[u8; 3]], index: usize, color: TileColor) -> Div {
+    let mut bars = div().flex().items_end().gap(px(1.)).h(px(26.));
+    for values in history {
+        let height = (f32::from(values[index]) * 24. / 100.).max(1.);
+        bars = bars.child(
+            div()
+                .w(px(4.))
+                .h(px(height))
+                .rounded(px(1.))
+                .bg(rgb(color.hex())),
+        );
+    }
+    bars
+}
+
 fn offline_decay_text(report: &OfflineReport) -> Option<String> {
     let minutes = report.elapsed_minutes();
     if minutes <= 0 {
@@ -9392,6 +9455,112 @@ fn stats_size_chart(buckets: [i64; 6]) -> Div {
         );
     }
     chart
+}
+
+fn record_status_sample(save: &mut NativeSave, now: i64) {
+    let Some(pig) = save.pig.as_object() else {
+        return;
+    };
+    let satiety = pig.get("satiety").and_then(Value::as_u64).unwrap_or(0) as u8;
+    let happiness = pig.get("happiness").and_then(Value::as_u64).unwrap_or(0) as u8;
+    let cleanliness = pig.get("cleanliness").and_then(Value::as_u64).unwrap_or(0) as u8;
+    let Some(owner) = save.owner.as_object_mut() else {
+        return;
+    };
+    let mut stats = owner
+        .get("stats")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let mut history = stats
+        .get("statusHistory")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let last = history.last();
+    let last_at = last
+        .and_then(|entry| entry.get("at"))
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    let last_values = last.map(|entry| {
+        (
+            entry.get("satiety").and_then(Value::as_u64).unwrap_or(0) as u8,
+            entry.get("happiness").and_then(Value::as_u64).unwrap_or(0) as u8,
+            entry
+                .get("cleanliness")
+                .and_then(Value::as_u64)
+                .unwrap_or(0) as u8,
+        )
+    });
+    if last_values == Some((satiety, happiness, cleanliness))
+        && now.saturating_sub(last_at) < 5 * 60_000
+    {
+        return;
+    }
+    history.push(serde_json::json!({
+        "at": now,
+        "satiety": satiety,
+        "happiness": happiness,
+        "cleanliness": cleanliness,
+    }));
+    if history.len() > 500 {
+        let keep = history.split_off(history.len() - 500);
+        history = keep;
+    }
+    stats.insert("statusHistory".to_string(), Value::Array(history));
+    owner.insert("stats".to_string(), Value::Object(stats));
+}
+
+fn status_history_hourly(save: &Option<NativeSave>, now: i64) -> Option<Vec<[u8; 3]>> {
+    let save = save.as_ref()?;
+    let history = save
+        .owner
+        .get("stats")
+        .and_then(|stats| stats.get("statusHistory"))
+        .and_then(Value::as_array)?;
+    let mut samples = Vec::new();
+    for entry in history {
+        let Some(at) = entry.get("at").and_then(Value::as_i64) else {
+            continue;
+        };
+        if at > now || now.saturating_sub(at) > 24 * 3_600_000 {
+            continue;
+        }
+        samples.push((
+            at,
+            [
+                entry.get("satiety").and_then(Value::as_u64).unwrap_or(0) as u8,
+                entry.get("happiness").and_then(Value::as_u64).unwrap_or(0) as u8,
+                entry
+                    .get("cleanliness")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0) as u8,
+            ],
+        ));
+    }
+    if samples.is_empty() {
+        return None;
+    }
+    samples.sort_by_key(|(at, _)| *at);
+    let now_hour = now.div_euclid(3_600_000);
+    let start_hour = now_hour - 23;
+    let mut slots: [Option<[u8; 3]>; 24] = [None; 24];
+    for (at, values) in samples {
+        let hour = at.div_euclid(3_600_000);
+        if hour >= start_hour && hour <= now_hour {
+            slots[(hour - start_hour) as usize] = Some(values);
+        }
+    }
+    let first = slots.iter().flatten().next().copied();
+    let mut out = Vec::with_capacity(24);
+    let mut last = first;
+    for slot in slots {
+        if let Some(values) = slot {
+            last = Some(values);
+        }
+        out.push(last.unwrap_or([0, 0, 0]));
+    }
+    Some(out)
 }
 
 /// Track every coin delta that goes through the single save path.
@@ -10946,6 +11115,33 @@ mod tests {
         panel.view.satiety = 80;
         panel.view.happiness = 80;
         assert!(panel.status_hints().is_empty());
+    }
+
+    #[test]
+    fn status_history_samples_are_throttled_and_bucketed() {
+        let mut save = piggy_core::save::NativeSave::empty();
+        save.pig = serde_json::json!({"satiety": 60, "happiness": 70, "cleanliness": 80});
+        record_status_sample(&mut save, 1_000_000);
+        record_status_sample(&mut save, 1_000_000 + 60_000);
+        assert_eq!(
+            save.owner["stats"]["statusHistory"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        save.pig["satiety"] = serde_json::json!(40);
+        record_status_sample(&mut save, 1_000_000 + 2 * 60_000);
+        assert_eq!(
+            save.owner["stats"]["statusHistory"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        let history = status_history_hourly(&Some(save), 1_000_000 + 2 * 60_000).unwrap();
+        assert_eq!(history.len(), 24);
+        assert_eq!(history[23], [40, 70, 80]);
     }
 
     #[test]
