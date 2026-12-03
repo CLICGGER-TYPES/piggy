@@ -147,6 +147,51 @@ pub fn fish_feed_gain(rarity: &str) -> (i64, i64) {
     ((price / 2).min(60), (price / 10).min(30))
 }
 
+/// Deterministic size and price for a catch. Bigger fish are worth more.
+pub fn fish_measure(rarity: &str, seed: u64) -> (i64, i64) {
+    let (min_cm, max_cm): (i64, i64) = match rarity {
+        "uncommon" => (15, 40),
+        "rare" => (30, 80),
+        "legend" => (60, 150),
+        _ => (8, 25),
+    };
+    let mut x = seed
+        .wrapping_mul(6364136223846793005)
+        .wrapping_add(1442695040888963407);
+    x ^= x >> 33;
+    let span = (max_cm - min_cm) as u64;
+    let size = i64::from(min_cm) + ((x % (span + 1)) as i64);
+    let ratio = (size - i64::from(min_cm)) as f64 / span.max(1) as f64;
+    let price = ((fish_price(rarity) as f64) * (0.7 + 0.6 * ratio))
+        .round()
+        .max(1.) as i64;
+    (size, price)
+}
+
+/// Read `sizeCm`/`price` from a bag entry, tolerating old saves that predate both.
+pub fn fish_entry_measure(entry: &Value, index: u64) -> (i64, i64) {
+    let rarity = entry
+        .get("rarity")
+        .and_then(Value::as_str)
+        .unwrap_or("common");
+    let seed = entry
+        .get("caughtAt")
+        .and_then(Value::as_u64)
+        .unwrap_or(index)
+        .wrapping_add(index);
+    let (default_size, default_price) = fish_measure(rarity, seed);
+    (
+        entry
+            .get("sizeCm")
+            .and_then(Value::as_i64)
+            .unwrap_or(default_size),
+        entry
+            .get("price")
+            .and_then(Value::as_i64)
+            .unwrap_or(default_price),
+    )
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FishSale {
     pub label: String,
@@ -160,7 +205,7 @@ pub struct FishFeed {
     pub happiness: i64,
 }
 
-fn take_fish(save: &mut NativeSave, index: usize) -> Result<(String, String, String), String> {
+fn take_fish(save: &mut NativeSave, index: usize) -> Result<(String, String, String, i64), String> {
     let pig = save.pig.as_object_mut().ok_or("pig 不是对象")?;
     let mut fishing = pig
         .get("fishing")
@@ -179,6 +224,7 @@ fn take_fish(save: &mut NativeSave, index: usize) -> Result<(String, String, Str
     bag.remove(index);
     fishing.insert("bag".to_string(), Value::Array(bag));
     pig.insert("fishing".to_string(), Value::Object(fishing));
+    let (_, price) = fish_entry_measure(&entry, index as u64);
     Ok((
         entry
             .get("key")
@@ -195,12 +241,12 @@ fn take_fish(save: &mut NativeSave, index: usize) -> Result<(String, String, Str
             .and_then(Value::as_str)
             .unwrap_or("common")
             .to_string(),
+        price,
     ))
 }
 
 pub fn sell_fish(save: &mut NativeSave, index: usize, _now_ms: i64) -> Result<FishSale, String> {
-    let (_key, label, rarity) = take_fish(save, index)?;
-    let price = fish_price(&rarity);
+    let (_key, label, _rarity, price) = take_fish(save, index)?;
     if let Some(owner) = save.owner.as_object_mut() {
         let coins = owner.get("coins").and_then(Value::as_i64).unwrap_or(0) + price;
         owner.insert("coins".to_string(), Value::from(coins));
@@ -223,7 +269,7 @@ pub fn sell_fish(save: &mut NativeSave, index: usize, _now_ms: i64) -> Result<Fi
 }
 
 pub fn feed_fish(save: &mut NativeSave, index: usize, _now_ms: i64) -> Result<FishFeed, String> {
-    let (_key, label, rarity) = take_fish(save, index)?;
+    let (_key, label, rarity, _price) = take_fish(save, index)?;
     let (satiety_gain, happiness_gain) = fish_feed_gain(&rarity);
     if let Some(pig) = save.pig.as_object_mut() {
         let satiety = pig.get("satiety").and_then(Value::as_i64).unwrap_or(0);
@@ -273,11 +319,14 @@ pub fn award_manual_fish(
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
+        let (size_cm, price) = fish_measure(fish.rarity, now_ms as u64);
         bag.push(json!({
             "key": fish.key,
             "emoji": fish.emoji,
             "label": fish.label,
             "rarity": fish.rarity,
+            "sizeCm": size_cm,
+            "price": price,
             "caughtAt": now_ms,
         }));
         let seq = fishing.get("seq").and_then(Value::as_i64).unwrap_or(0) + 1;
@@ -389,12 +438,16 @@ pub fn catch_auto_fish(save: &mut NativeSave, now_ms: i64, limit: u32) -> Option
             .unwrap_or_default();
         let seq = fishing.get("seq").and_then(Value::as_i64).unwrap_or(0);
         for (index, fish) in caught.iter().enumerate() {
+            let at = now_ms + i64::from(index as u32);
+            let (size_cm, price) = fish_measure(fish.rarity, at as u64);
             bag.push(json!({
                 "key": fish.key,
                 "emoji": fish.emoji,
                 "label": fish.label,
                 "rarity": fish.rarity,
-                "caughtAt": now_ms + i64::from(index as u32),
+                "sizeCm": size_cm,
+                "price": price,
+                "caughtAt": at,
             }));
         }
         fishing.insert("bag".to_string(), Value::Array(bag));
@@ -494,8 +547,8 @@ mod tests {
             "satiety": 20,
             "happiness": 50,
             "fishing": {"bag": [
-                {"key": "fish_crucian", "label": "鲫鱼", "rarity": "common"},
-                {"key": "fish_sturgeon", "label": "鲟鱼", "rarity": "legend"}
+                {"key": "fish_crucian", "label": "鲫鱼", "rarity": "common", "sizeCm": 12, "price": 20},
+                {"key": "fish_sturgeon", "label": "鲟鱼", "rarity": "legend", "sizeCm": 80, "price": 400}
             ]}
         });
         save.owner =
@@ -517,6 +570,17 @@ mod tests {
         assert_eq!(save.pig["fishing"]["bag"].as_array().unwrap().len(), 0);
         assert_eq!(save.owner["stats"]["fishFed"], 1);
         assert!(sell_fish(&mut save, 0, 1_000).is_err());
+    }
+
+    #[test]
+    fn fish_measure_is_deterministic_and_rarity_scaled() {
+        let (small, cheap) = fish_measure("common", 7);
+        let (large, expensive) = fish_measure("legend", 7);
+        assert!((8..=25).contains(&small));
+        assert!((60..=150).contains(&large));
+        assert!(cheap >= 14);
+        assert!(expensive > cheap);
+        assert_eq!(fish_measure("rare", 99), fish_measure("rare", 99));
     }
 
     #[test]
