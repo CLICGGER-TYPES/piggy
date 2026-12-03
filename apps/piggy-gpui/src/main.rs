@@ -5331,7 +5331,7 @@ impl PiggyPanel {
                             .text_size(px(9.5))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(theme::TEXT_BODY))
-                            .child(format!("已卖 {count} 条 +{coins}🪙 · 30秒内可撤销")),
+                            .child(label),
                     )
                     .child(mini_button("undo-fish-sale", "撤销", false).on_click(
                         cx.listener(|this, _, window, cx| this.undo_fish_sale(window, cx)),
