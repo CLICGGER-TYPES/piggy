@@ -160,8 +160,8 @@ pub fn fish_measure(rarity: &str, seed: u64) -> (i64, i64) {
         .wrapping_add(1442695040888963407);
     x ^= x >> 33;
     let span = (max_cm - min_cm) as u64;
-    let size = i64::from(min_cm) + ((x % (span + 1)) as i64);
-    let ratio = (size - i64::from(min_cm)) as f64 / span.max(1) as f64;
+    let size = min_cm + ((x % (span + 1)) as i64);
+    let ratio = (size - min_cm) as f64 / span.max(1) as f64;
     let price = ((fish_price(rarity) as f64) * (0.7 + 0.6 * ratio))
         .round()
         .max(1.) as i64;
