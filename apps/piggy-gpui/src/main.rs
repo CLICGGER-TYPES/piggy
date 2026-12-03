@@ -10579,6 +10579,7 @@ fn install_sigterm_cleanup(root: PathBuf) {
             if let Ok(mut signals) = signal_hook::iterator::Signals::new([SIGTERM, SIGINT]) {
                 std::thread::spawn(move || {
                     if let Some(signal) = signals.forever().next() {
+                        mark_update_clean_exit();
                         piggy_core::panel_lock::cleanup_if_owned(&root, std::process::id());
                         std::process::exit(128 + signal);
                     }
@@ -10776,12 +10777,14 @@ fn run_update_watchdog() -> ! {
         binary,
         installed_at: started,
     };
-    let window = update_watchdog_ms("PIGGY_UPDATE_WATCHDOG_MS", 30_000, 2_000);
-    let crash_window = update_watchdog_ms("PIGGY_UPDATE_CRASH_WINDOW_MS", 15_000, 1_000);
-    let grace = update_watchdog_ms("PIGGY_UPDATE_STARTUP_GRACE_MS", 4_000, 500);
-    let heartbeat_timeout = update_watchdog_ms("PIGGY_UPDATE_HEARTBEAT_MS", 4_000, 500);
-    let deadline = started.saturating_add(window);
-    let crash_deadline = started.saturating_add(crash_window).min(deadline);
+    let window = update_watchdog_ms("PIGGY_UPDATE_WATCHDOG_MS", 0, 0);
+    let grace = update_watchdog_ms("PIGGY_UPDATE_STARTUP_GRACE_MS", 5_000, 500);
+    let heartbeat_timeout = update_watchdog_ms("PIGGY_UPDATE_HEARTBEAT_MS", 8_000, 500);
+    let deadline = if window > 0 {
+        started.saturating_add(window.max(2_000))
+    } else {
+        i64::MAX
+    };
     let grace_end = started.saturating_add(grace);
     loop {
         let now = now_ms();
@@ -10795,9 +10798,7 @@ fn run_update_watchdog() -> ! {
             }) {
                 std::process::exit(0);
             }
-            if now <= crash_deadline {
-                rollback_and_relaunch(&root, &installed, &old_binary, "启动后崩溃", pid);
-            }
+            rollback_and_relaunch(&root, &installed, &old_binary, "启动后崩溃", pid);
             std::process::exit(0);
         }
         if now >= grace_end {
@@ -10990,6 +10991,10 @@ fn main() {
             },
             |window, cx| {
                 window.request_decorations(WindowDecorations::Client);
+                window.on_window_should_close(cx, |_, _| {
+                    mark_update_clean_exit();
+                    true
+                });
                 let panel = cx.new(|_| PiggyPanel::new());
                 panel.update(cx, |panel, cx| {
                     panel.watch_window_bounds(window, cx);
