@@ -10070,7 +10070,18 @@ impl Render for PiggyPanel {
             Route::App(AppKey::Stats) => self.render_stats(cx).into_any_element(),
             Route::App(AppKey::Settings) => self.render_settings(cx).into_any_element(),
         };
-        panel_shell_width(self.panel_width()).child(content)
+        panel_shell_width(self.panel_width())
+            .relative()
+            .child(content)
+            .child(
+                div()
+                    .absolute()
+                    .bottom(px(0.))
+                    .left(px(0.))
+                    .right(px(0.))
+                    .h(px(8.))
+                    .bg(rgb(theme::BG)),
+            )
     }
 }
 
