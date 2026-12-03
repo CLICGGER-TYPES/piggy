@@ -4140,8 +4140,8 @@ impl PiggyPanel {
                     ),
             )
             .child(section_title("鱼篓", None))
-            .child(fish_rows)
             .child(fish_detail)
+            .child(fish_rows)
             .child(div().mt(px(6.)).child(section_title("钓点", None)))
             .child(spots)
             .child(div().mt(px(8.)).child(section_title("鱼竿", None)))
