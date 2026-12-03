@@ -1,5 +1,7 @@
 //! Interest courses, frozen from the old `data/interests.js`.
 
+use serde_json::{Value, json};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Interest {
     pub key: &'static str,
@@ -182,6 +184,59 @@ pub fn interest_by_key(key: &str) -> Option<&'static Interest> {
     INTERESTS.iter().find(|interest| interest.key == key)
 }
 
+/// An interest lesson in progress, stored in `pig.activity`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InterestActivity {
+    pub interest_key: String,
+    pub started_at: i64,
+    pub ends_at: i64,
+}
+
+impl InterestActivity {
+    pub fn start(interest: &'static Interest, started_at: i64, duration_seconds: u64) -> Self {
+        Self {
+            interest_key: interest.key.to_string(),
+            started_at,
+            ends_at: started_at + (duration_seconds.max(1) as i64) * 1_000,
+        }
+    }
+
+    pub fn from_value(value: &Value) -> Option<Self> {
+        if value.get("kind").and_then(Value::as_str) != Some("interest") {
+            return None;
+        }
+        let interest_key = value.get("key").and_then(Value::as_str)?;
+        interest_by_key(interest_key)?;
+        Some(Self {
+            interest_key: interest_key.to_string(),
+            started_at: value.get("startedAt").and_then(Value::as_i64).unwrap_or(0),
+            ends_at: value.get("endsAt").and_then(Value::as_i64)?,
+        })
+    }
+
+    pub fn to_value(&self) -> Value {
+        let interest = interest_by_key(&self.interest_key);
+        json!({
+            "kind": "interest",
+            "key": self.interest_key,
+            "label": interest.map(|interest| interest.label).unwrap_or(""),
+            "emoji": interest.map(|interest| interest.emoji).unwrap_or(""),
+            "minutes": interest.map(|interest| interest.minutes).unwrap_or(0),
+            "startedAt": self.started_at,
+            "endsAt": self.ends_at,
+        })
+    }
+
+    pub fn seconds_left(&self, now_ms: i64) -> u64 {
+        let remaining = (self.ends_at - now_ms).max(0) as u64;
+        remaining.div_ceil(1_000)
+    }
+
+    pub fn is_due(&self, now_ms: i64) -> bool {
+        now_ms >= self.ends_at
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -204,5 +259,18 @@ mod tests {
             6
         );
         assert!(interest_by_key("missing").is_none());
+    }
+    #[test]
+    fn interest_activity_round_trips() {
+        let interest = interest_by_key("photography").unwrap();
+        let activity = InterestActivity::start(interest, 1_000, 4);
+        assert_eq!(activity.ends_at, 5_000);
+        assert_eq!(activity.seconds_left(3_000), 2);
+        assert!(!activity.is_due(4_999));
+        assert!(activity.is_due(5_000));
+        assert_eq!(
+            InterestActivity::from_value(&activity.to_value()),
+            Some(activity)
+        );
     }
 }
