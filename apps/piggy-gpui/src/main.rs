@@ -1164,6 +1164,7 @@ struct PiggyPanel {
     update_manifest: Option<piggy_core::update::UpdateManifest>,
     update_installed: Option<piggy_core::update::InstalledUpdate>,
     update_rollback: Option<piggy_core::update::UpdateRollback>,
+    retry_state: Option<UpdateRetryState>,
     retry_running: bool,
     retry_watch_started: bool,
     scene_ping_seq: i64,
@@ -1237,6 +1238,7 @@ impl PiggyPanel {
         let update_rollback = lock_root
             .as_deref()
             .and_then(piggy_core::update::take_rollback);
+        let retry_state = lock_root.as_deref().and_then(read_update_retry_state);
         let notice = update_rollback
             .as_ref()
             .map(|rollback| {
@@ -1299,6 +1301,7 @@ impl PiggyPanel {
             update_manifest: None,
             update_installed: None,
             update_rollback,
+            retry_state,
             retry_running: false,
             retry_watch_started: false,
             scene_ping_seq: 0,
@@ -3468,8 +3471,49 @@ impl PiggyPanel {
         .detach();
     }
 
+    fn cancel_rollback_retry(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(root) = save_root() else {
+            self.notice = Some("没有可取消的后台更新重试。".to_string());
+            cx.notify();
+            return;
+        };
+        let Some(state) = self.retry_state.clone() else {
+            self.notice = Some("没有进行中的后台更新重试。".to_string());
+            cx.notify();
+            return;
+        };
+        if self.retry_running {
+            let _ = std::fs::write(retry_cancel_path(&root), b"1");
+        }
+        let _ = std::fs::remove_file(retry_state_path(&root));
+        let _ = write_update_json(
+            &retry_result_path(&root),
+            &UpdateRetryResult {
+                ok: false,
+                version: state.failed_version.clone(),
+                at: now_ms(),
+                attempts: state.attempts,
+                status: "已取消后台更新重试".to_string(),
+            },
+        );
+        self.retry_state = None;
+        self.retry_running = false;
+        self.update_status = Some("已取消后台更新重试".to_string());
+        self.notice = Some("已取消后台更新重试，可在设置页手动检查更新。".to_string());
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
     fn start_rollback_retry(&mut self, cx: &mut Context<Self>) {
-        let Some(rollback) = self.update_rollback.clone() else {
+        if !cfg!(test) && !self.panel_lock.owned() {
+            return;
+        }
+        let state = self.retry_state.clone();
+        let rollback = self.update_rollback.clone();
+        let Some((failed_version, attempts, next_at, resumed)) = state
+            .map(|state| (state.failed_version, state.attempts, state.next_at, true))
+            .or_else(|| rollback.map(|rollback| (rollback.version, 0, 0, false)))
+        else {
             return;
         };
         let Some(root) = save_root() else {
@@ -3477,7 +3521,25 @@ impl PiggyPanel {
         };
         if !self.retry_running {
             self.retry_running = true;
-            std::thread::spawn(move || run_update_retry(root, rollback.version));
+            if resumed {
+                self.update_status = Some(format!(
+                    "后台重试已恢复（第 {} 次）",
+                    attempts.saturating_add(1)
+                ));
+            }
+            self.retry_state = Some(UpdateRetryState {
+                failed_version: failed_version.clone(),
+                attempts,
+                next_at,
+                status: if resumed {
+                    "后台重试已恢复".to_string()
+                } else {
+                    "等待后台重试".to_string()
+                },
+            });
+            std::thread::spawn(move || {
+                run_update_retry(root, failed_version, attempts, next_at);
+            });
         }
         if self.retry_watch_started {
             return;
@@ -3490,6 +3552,12 @@ impl PiggyPanel {
             let mut last_at = 0i64;
             loop {
                 Timer::after(Duration::from_millis(500)).await;
+                if let Some(state) = read_update_retry_state(&root) {
+                    let _ = this.update(cx, |panel, cx| {
+                        panel.retry_state = Some(state.clone());
+                        cx.notify();
+                    });
+                }
                 let Some(result) = read_update_retry_result(&root) else {
                     continue;
                 };
@@ -8633,7 +8701,15 @@ impl PiggyPanel {
                 && manifest.signature.is_some()
         });
         let installed = self.update_installed.clone();
+        let retry_active = self.retry_state.is_some();
         let mut update_actions = div().flex().items_center().gap(px(6.)).child(check_update);
+        if retry_active {
+            update_actions = update_actions.child(
+                mini_button("cancel-update-retry", "取消自动重试", false).on_click(
+                    cx.listener(|this, _, window, cx| this.cancel_rollback_retry(window, cx)),
+                ),
+            );
+        }
         if let Some(installed) = installed {
             update_actions = update_actions.child(
                 mini_button("restart-update", "重启并更新", true)
@@ -10537,7 +10613,7 @@ fn safe_version_name(version: &str) -> String {
         .collect()
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct UpdateRetryState {
     failed_version: String,
     attempts: u32,
@@ -10573,9 +10649,34 @@ fn write_update_json(path: &Path, value: &impl Serialize) -> Result<(), String> 
     std::fs::rename(&temp, path).map_err(|error| format!("发布更新状态失败：{error}"))
 }
 
+fn read_update_retry_state(root: &Path) -> Option<UpdateRetryState> {
+    let bytes = std::fs::read(retry_state_path(root)).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
 fn read_update_retry_result(root: &Path) -> Option<UpdateRetryResult> {
     let bytes = std::fs::read(retry_result_path(root)).ok()?;
     serde_json::from_slice(&bytes).ok()
+}
+
+fn retry_cancel_path(root: &Path) -> PathBuf {
+    root.join("updates").join("retry-cancel")
+}
+
+/// Sleep in short chunks so a user cancel is observed promptly.
+fn sleep_retry(root: &Path, millis: i64) -> bool {
+    let end = now_ms().saturating_add(millis.max(0));
+    loop {
+        if retry_cancel_path(root).exists() {
+            let _ = std::fs::remove_file(retry_cancel_path(root));
+            return true;
+        }
+        let remaining = end.saturating_sub(now_ms());
+        if remaining <= 0 {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(remaining.min(250) as u64));
+    }
 }
 
 fn retry_delay_ms(base_ms: i64, attempts: u32) -> i64 {
@@ -10589,16 +10690,20 @@ fn version_key(version: &str) -> String {
 
 /// Background retry after rollback: fetch a signed manifest that is not the
 /// version that just failed, download/verify it, and leave a restart prompt.
-fn run_update_retry(root: PathBuf, failed_version: String) {
+fn run_update_retry(root: PathBuf, failed_version: String, mut attempts: u32, mut next_at: i64) {
     let base_ms = std::env::var("PIGGY_UPDATE_RETRY_MS")
         .ok()
         .and_then(|value| value.parse::<i64>().ok())
         .unwrap_or(5_000)
         .max(500);
     let failed_version = version_key(&failed_version);
-    let mut attempts = 0u32;
+    let _ = std::fs::remove_file(retry_cancel_path(&root));
     loop {
-        let delay = retry_delay_ms(base_ms, attempts);
+        let delay = if next_at > 0 {
+            next_at.saturating_sub(now_ms()).max(0)
+        } else {
+            retry_delay_ms(base_ms, attempts)
+        };
         let state = UpdateRetryState {
             failed_version: failed_version.clone(),
             attempts,
@@ -10606,10 +10711,20 @@ fn run_update_retry(root: PathBuf, failed_version: String) {
             status: "等待后台重试".to_string(),
         };
         let _ = write_update_json(&retry_state_path(&root), &state);
-        std::thread::sleep(Duration::from_millis(delay as u64));
+        if sleep_retry(&root, delay) {
+            return;
+        }
         let result = match fetch_update_manifest() {
             Ok(Some(manifest)) if version_key(&manifest.version) != failed_version => {
+                if retry_cancel_path(&root).exists() {
+                    let _ = std::fs::remove_file(retry_cancel_path(&root));
+                    return;
+                }
                 match download_update(&manifest).and_then(|path| {
+                    if retry_cancel_path(&root).exists() {
+                        let _ = std::fs::remove_file(retry_cancel_path(&root));
+                        return Err("已取消后台重试".to_string());
+                    }
                     piggy_core::update::install_panel_binary(
                         &root,
                         &path,
@@ -10634,6 +10749,7 @@ fn run_update_retry(root: PathBuf, failed_version: String) {
                         );
                         return;
                     }
+                    Err(error) if error == "已取消后台重试" => return,
                     Err(error) => format!("后台下载 v{} 失败：{error}", manifest.version),
                 }
             }
@@ -10644,10 +10760,11 @@ fn run_update_retry(root: PathBuf, failed_version: String) {
             Err(error) => format!("后台检查更新失败：{error}"),
         };
         attempts = attempts.saturating_add(1);
+        next_at = now_ms().saturating_add(retry_delay_ms(base_ms, attempts));
         let state = UpdateRetryState {
             failed_version: failed_version.clone(),
             attempts,
-            next_at: now_ms().saturating_add(retry_delay_ms(base_ms, attempts)),
+            next_at,
             status: result.clone(),
         };
         let _ = write_update_json(&retry_state_path(&root), &state);
@@ -12344,6 +12461,21 @@ mod tests {
         assert_eq!(earned.owner["stats"]["coinExpense"], 20);
         assert_eq!(earned.owner["stats"]["coinHistory"][0]["delta"], -20);
         assert_eq!(earned.owner["stats"]["coinHistory"][1]["delta"], 50);
+    }
+
+    #[test]
+    fn update_retry_state_round_trips() {
+        let root = std::env::temp_dir().join(format!("piggy-retry-state-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let state = UpdateRetryState {
+            failed_version: "0.1.3".to_string(),
+            attempts: 2,
+            next_at: 1234,
+            status: "等待后台重试".to_string(),
+        };
+        write_update_json(&retry_state_path(&root), &state).unwrap();
+        assert_eq!(read_update_retry_state(&root).unwrap(), state);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
