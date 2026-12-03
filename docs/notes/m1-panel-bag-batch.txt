@@ -1,0 +1,6 @@
+M1.85 VM m185
+- apple ×2, satiety 72, happiness 83, food total 4
+- plus -> qty ×2; preview 饱食+44 · 心情+6
+- confirm -> apple removed, satiety 100, happiness 89, food total 2
+- notice: 苹果 ×2：饱食+44 · 心情+6（已保存）
+- unit test: request 5 with 3 apples clamps to 3; effects 3×
