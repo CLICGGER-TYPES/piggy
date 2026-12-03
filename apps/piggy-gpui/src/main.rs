@@ -1097,14 +1097,26 @@ struct PiggyPanel {
     update_manifest: Option<piggy_core::update::UpdateManifest>,
     scene_ping_seq: i64,
     scene_ping_watcher_started: bool,
+    panel_lock_owned: bool,
     recall_confirm: bool,
     startup_settled: bool,
 }
 
 impl PiggyPanel {
     fn new() -> Self {
-        let store = save_root().map(SaveStore::new);
-        let save = match &store {
+        let lock_root = save_root();
+        let lock = lock_root
+            .as_deref()
+            .map(|root| piggy_core::panel_lock::acquire(root, std::process::id(), now_ms()))
+            .unwrap_or(piggy_core::panel_lock::LockState::Unavailable);
+        let panel_lock_owned = lock == piggy_core::panel_lock::LockState::Acquired;
+        let read_store = lock_root.map(SaveStore::new);
+        let store = if panel_lock_owned {
+            read_store.clone()
+        } else {
+            None
+        };
+        let save = match &read_store {
             Some(store) => match store.read_native() {
                 Ok(save) => save,
                 Err(error) => {
@@ -1118,11 +1130,17 @@ impl PiggyPanel {
             .as_ref()
             .map(PanelView::from_native)
             .unwrap_or_else(PanelView::demo);
+        let notice = match lock {
+            piggy_core::panel_lock::LockState::Held(pid) => {
+                Some(format!("已有面板实例运行（PID {pid}），本窗口只读。"))
+            }
+            _ => None,
+        };
         Self {
             route: Route::Home,
             home_page: 0,
             view,
-            notice: None,
+            notice,
             bag_shelf: BagShelf::Food,
             bag_back: Route::Home,
             card_edit: None,
@@ -1150,6 +1168,7 @@ impl PiggyPanel {
             update_manifest: None,
             scene_ping_seq: 0,
             scene_ping_watcher_started: false,
+            panel_lock_owned,
             fishing_seed: std::env::var("PIGGY_FISH_SEED")
                 .ok()
                 .and_then(|value| value.parse::<u64>().ok())
@@ -2709,7 +2728,9 @@ impl PiggyPanel {
 
     fn start_scene_ping_watcher(&mut self, cx: &mut Context<Self>) {
         self.scene_ping_watcher_started = true;
-        write_panel_heartbeat();
+        if !self.panel_lock_owned {
+            return;
+        }
         // Ignore a ping left over from the previous run; only react to new clicks.
         let mut last = read_scene_ping()
             .map(|(seq, _)| seq)
@@ -2717,7 +2738,9 @@ impl PiggyPanel {
         cx.spawn(async move |this, cx| {
             loop {
                 Timer::after(Duration::from_secs(1)).await;
-                write_panel_heartbeat();
+                if let Some(root) = save_root() {
+                    piggy_core::panel_lock::refresh(root.as_path(), std::process::id(), now_ms());
+                }
                 let Some((seq, kind)) = read_scene_ping() else {
                     continue;
                 };
@@ -7535,6 +7558,16 @@ impl PiggyPanel {
     }
 }
 
+impl Drop for PiggyPanel {
+    fn drop(&mut self) {
+        if self.panel_lock_owned
+            && let Some(root) = save_root()
+        {
+            piggy_core::panel_lock::release(&root, std::process::id());
+        }
+    }
+}
+
 fn bag_item_tile(emoji: &'static str, label: &'static str, count: i64, color: TileColor) -> Div {
     div()
         .flex()
@@ -8652,18 +8685,6 @@ fn download_update(manifest: &piggy_core::update::UpdateManifest) -> Result<Path
     std::fs::write(&temp, bytes).map_err(|error| format!("写入更新包失败：{error}"))?;
     std::fs::rename(&temp, &path).map_err(|error| format!("落盘更新包失败：{error}"))?;
     Ok(path)
-}
-
-fn write_panel_heartbeat() {
-    let Some(root) = save_root() else {
-        return;
-    };
-    let _ = std::fs::create_dir_all(&root);
-    let path = root.join("piggy.panel-heartbeat.json");
-    let temp = path.with_extension(format!("tmp-{}", std::process::id()));
-    if std::fs::write(&temp, now_ms().to_string()).is_ok() {
-        let _ = std::fs::rename(&temp, &path);
-    }
 }
 
 fn read_ping_from(path: &Path) -> Option<(i64, String)> {
