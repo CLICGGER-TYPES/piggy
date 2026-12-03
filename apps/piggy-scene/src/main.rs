@@ -23,6 +23,23 @@ struct Bounce {
     remaining: f32,
 }
 
+#[derive(Component)]
+struct DialogueText;
+
+#[derive(Resource)]
+struct DialogueState {
+    mood: Mood,
+    index: usize,
+    elapsed: f32,
+    cycle_secs: f32,
+}
+
+fn set_dialogue_text(texts: &mut Query<&mut Text2d, With<DialogueText>>, state: &DialogueState) {
+    if let Ok(mut text) = texts.single_mut() {
+        text.0 = line_for(state.mood, state.index).to_string();
+    }
+}
+
 #[derive(Resource)]
 struct FrameLog {
     last: Instant,
@@ -71,25 +88,33 @@ fn main() {
             deltas: Vec::new(),
             limit: frames,
         })
+        .insert_resource(DialogueState {
+            mood: match std::env::var("PIGGY_DIALOGUE_MOOD").as_deref() {
+                Ok("hungry") => Mood::Hungry,
+                Ok("sad") => Mood::Sad,
+                Ok("sick") => Mood::Sick,
+                Ok("happy") => Mood::Happy,
+                _ => Mood::Idle,
+            },
+            index: std::env::var("PIGGY_DIALOGUE_INDEX")
+                .ok()
+                .and_then(|value| value.parse::<usize>().ok())
+                .unwrap_or(0),
+            elapsed: 0.0,
+            cycle_secs: std::env::var("PIGGY_DIALOGUE_CYCLE_SECS")
+                .ok()
+                .and_then(|value| value.parse::<f32>().ok())
+                .filter(|value| *value > 0.0)
+                .unwrap_or(8.0),
+        })
         .add_systems(Startup, setup)
-        .add_systems(Update, (animate_pig, report_frames))
+        .add_systems(Update, (animate_pig, auto_advance_dialogue, report_frames))
         .run();
 }
 
-fn setup(mut commands: Commands, asset_server: Res<AssetServer>) {
+fn setup(mut commands: Commands, asset_server: Res<AssetServer>, dialogue: Res<DialogueState>) {
     commands.spawn(Camera2d);
-    let mood = match std::env::var("PIGGY_DIALOGUE_MOOD").as_deref() {
-        Ok("hungry") => Mood::Hungry,
-        Ok("sad") => Mood::Sad,
-        Ok("sick") => Mood::Sick,
-        Ok("happy") => Mood::Happy,
-        _ => Mood::Idle,
-    };
-    let index = std::env::var("PIGGY_DIALOGUE_INDEX")
-        .ok()
-        .and_then(|value| value.parse::<usize>().ok())
-        .unwrap_or(0);
-    let line = line_for(mood, index);
+    let line = line_for(dialogue.mood, dialogue.index);
     commands.spawn((
         Sprite::from_color(Color::srgba(0.76, 0.71, 0.62, 0.95), Vec2::new(302.0, 60.0)),
         Transform::from_xyz(0.0, 158.0, 1.0),
@@ -100,6 +125,7 @@ fn setup(mut commands: Commands, asset_server: Res<AssetServer>) {
     ));
     commands.spawn((
         Text2d::new(line),
+        DialogueText,
         TextFont {
             font: FontSource::Handle(asset_server.load("NotoSansSC-subset.ttf")),
             font_size: FontSize::Px(15.0),
@@ -126,6 +152,8 @@ fn animate_pig(
     windows: Query<&Window, With<PrimaryWindow>>,
     mouse: Res<ButtonInput<MouseButton>>,
     mut pigs: Query<(&mut Transform, &Pig, &mut Bounce)>,
+    mut dialogue: ResMut<DialogueState>,
+    mut texts: Query<&mut Text2d, With<DialogueText>>,
 ) {
     let cursor = windows.single().ok().and_then(Window::cursor_position);
     for (mut transform, pig, mut bounce) in &mut pigs {
@@ -134,6 +162,9 @@ fn animate_pig(
             .unwrap_or(false);
         if hovered && mouse.just_pressed(MouseButton::Left) {
             bounce.remaining = BOUNCE_SECS;
+            dialogue.index = dialogue.index.wrapping_add(1);
+            dialogue.elapsed = 0.0;
+            set_dialogue_text(&mut texts, &dialogue);
         }
 
         let mut y = pig.base_y + (time.elapsed_secs() * 2.0).sin() * 3.0;
@@ -147,6 +178,19 @@ fn animate_pig(
         }
         transform.translation.y = y;
         transform.scale = Vec3::splat(scale);
+    }
+}
+
+fn auto_advance_dialogue(
+    time: Res<Time>,
+    mut dialogue: ResMut<DialogueState>,
+    mut texts: Query<&mut Text2d, With<DialogueText>>,
+) {
+    dialogue.elapsed += time.delta_secs();
+    if dialogue.elapsed >= dialogue.cycle_secs {
+        dialogue.elapsed = 0.0;
+        dialogue.index = dialogue.index.wrapping_add(1);
+        set_dialogue_text(&mut texts, &dialogue);
     }
 }
 
