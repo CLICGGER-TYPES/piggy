@@ -4350,7 +4350,12 @@ impl PiggyPanel {
         let Some(root) = save_root() else {
             return;
         };
-        let _ = write_fish_undo_stack(&root.join("piggy.fish-undo.json"), &self.fish_sale_undo);
+        let path = root.join("piggy.fish-undo.json");
+        if self.fish_sale_undo.is_empty() {
+            let _ = std::fs::remove_file(&path);
+        } else {
+            let _ = write_fish_undo_stack(&path, &self.fish_sale_undo);
+        }
     }
 
     fn ensure_undo_timer(&mut self, cx: &mut Context<Self>) {
