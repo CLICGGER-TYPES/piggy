@@ -1,7 +1,7 @@
 # M1.1 面板外壳与主屏骨架
 
 日期：2026-12-02  
-状态：M1.1 外壳与主屏、M1.2 状态页、M1.3 存档只读接入、M1.4 居民卡只读、M1.5 背包货架只读、M1.6 物品使用/照顾闭环（内存态）、M1.7 共享 TextField/居民卡编辑、M1.8 编辑写回存档、M1.9 设置页/背包写回、M1.10 状态写回/备份清理/重试、M1.11 商店/购买/音效、M1.12 六货架/购买数量、M1.13 图鉴五分区、M1.14 图鉴详情、M1.15 学习面板、M1.16 打工面板、M1.17 番茄钟骨架、M1.18 旅行面板、M1.19 皮肤面板、M1.20 钓鱼面板、M1.21 扩展页、M1.22 扩展开关写回、M1.23 番茄钟结算、M1.24 换肤写回、M1.25 学习上课写回、M1.26 打工上工写回、M1.27 旅行出发写回、M1.28 纪念品出售写回、M1.29 旅行计时/活动中状态、M1.30 旅行召回、M1.31 离线结算、M1.32 学习/打工离线结算均已在 VM 验收
+状态：M1.1 外壳与主屏、M1.2 状态页、M1.3 存档只读接入、M1.4 居民卡只读、M1.5 背包货架只读、M1.6 物品使用/照顾闭环（内存态）、M1.7 共享 TextField/居民卡编辑、M1.8 编辑写回存档、M1.9 设置页/背包写回、M1.10 状态写回/备份清理/重试、M1.11 商店/购买/音效、M1.12 六货架/购买数量、M1.13 图鉴五分区、M1.14 图鉴详情、M1.15 学习面板、M1.16 打工面板、M1.17 番茄钟骨架、M1.18 旅行面板、M1.19 皮肤面板、M1.20 钓鱼面板、M1.21 扩展页、M1.22 扩展开关写回、M1.23 番茄钟结算、M1.24 换肤写回、M1.25 学习上课写回、M1.26 打工上工写回、M1.27 旅行出发写回、M1.28 纪念品出售写回、M1.29 旅行计时/活动中状态、M1.30 旅行召回、M1.31 离线结算、M1.32 学习/打工离线结算、M1.33 兴趣课离线结算均已在 VM 验收
 
 ## 范围
 
@@ -343,3 +343,13 @@ M1.28：设置页收尾或纪念品出售/旅行计时。
 - VM 学习：m133 活动 `study chinese college` 到期，启动后 语文 21→22 节、智力 6→9、魅力 3→4、饱食 33→23、心情 82→79、金币不变、`activity=null`，横幅「离开 23 分钟：语文上完第22节（智力 +3、魅力 +1）（已保存）」。截图：`m1-panel-offline-study.png`。
 - VM 打工：m134 活动 `work bricks` 到期，启动后金币 4567→4607、饱食 23→17、清洁 73→69、`stats.jobs=1`、`stats.coinsEarned=40`、`activity=null`，横幅「离开 30 分钟：搬砖回来：+40🪙 · 饱食-6 · 清洁-4（已保存）」。截图：`m1-panel-offline-work.png`。
 - 仍缺：兴趣课/自动钓鱼等活动、应用内非旅行活动计时、旧版课程掉落/毕业礼/成长、真实退出时刻 lastSeen。
+
+## M1.33 兴趣课离线结算
+
+- `piggy-core::interests` 移植旧版 16 门兴趣课（key/label/emoji/trait/minutes/cost/gain/certificate），`CERTIFICATE_AFTER=5`。
+- `settle_offline` 支持 `kind=interest`：到期后 `pig.traits[trait] += gain`、`pig.interests[key] += 1`、饱食 -4、心情 +3、`owner.stats.interests += 1`，清 `pig.activity`；第 5 次在横幅里提示拿到证书。
+- 未到期保留；未知 key 原样保留，不清活动、不结算。
+- 单测：到期摄影（charm 4→6、interests 4→5、sat 50→46、happy 50→53、stats.interests=1、证书）、未到期保留、未知 key 不动。
+- VM 实测 m135：活动 `interest photography` 到期，启动后魅力 4→6、`pig.interests.photography` 4→5、饱食 17→13、心情 79→82、`stats.interests=1`、`activity=null`、金币不变，横幅「离开 33 分钟：📷 学完摄影：魅力 +2，拿到摄影证（已保存）」。截图：`m1-panel-offline-interest.png`。
+- native JSON 差异：`pig.traits.charm 4→6`、`pig.interests.photography 4→5`、`pig.satiety 17→13`、`pig.happiness 79→82`、`pig.activity 对象→null`、`owner.stats.interests 0→1`；金币/纪念品/dex 不变。
+- 仍缺：应用内非旅行活动计时、自动钓鱼、兴趣课开始/扣费/成长/掉落、旧版证书在 owner.interests 的兼容映射。
