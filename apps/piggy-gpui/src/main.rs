@@ -1163,6 +1163,9 @@ struct PiggyPanel {
     update_status: Option<String>,
     update_manifest: Option<piggy_core::update::UpdateManifest>,
     update_installed: Option<piggy_core::update::InstalledUpdate>,
+    update_rollback: Option<piggy_core::update::UpdateRollback>,
+    retry_running: bool,
+    retry_watch_started: bool,
     scene_ping_seq: i64,
     scene_ping_watcher_started: bool,
     panel_lock: piggy_core::panel_lock::PanelLock,
@@ -1231,10 +1234,11 @@ impl PiggyPanel {
             .as_ref()
             .map(PanelView::from_native)
             .unwrap_or_else(PanelView::demo);
-        let rollback_notice = lock_root
+        let update_rollback = lock_root
             .as_deref()
             .and_then(piggy_core::update::take_rollback);
-        let notice = rollback_notice
+        let notice = update_rollback
+            .as_ref()
             .map(|rollback| {
                 format!(
                     "更新 v{} 启动失败，已回滚到 v{}（{}）",
@@ -1294,6 +1298,9 @@ impl PiggyPanel {
             update_status: None,
             update_manifest: None,
             update_installed: None,
+            update_rollback,
+            retry_running: false,
+            retry_watch_started: false,
             scene_ping_seq: 0,
             scene_ping_watcher_started: false,
             panel_lock,
@@ -3456,6 +3463,52 @@ impl PiggyPanel {
                     return;
                 }
                 Timer::after(Duration::from_millis(1_000)).await;
+            }
+        })
+        .detach();
+    }
+
+    fn start_rollback_retry(&mut self, cx: &mut Context<Self>) {
+        let Some(rollback) = self.update_rollback.clone() else {
+            return;
+        };
+        let Some(root) = save_root() else {
+            return;
+        };
+        if !self.retry_running {
+            self.retry_running = true;
+            std::thread::spawn(move || run_update_retry(root, rollback.version));
+        }
+        if self.retry_watch_started {
+            return;
+        }
+        self.retry_watch_started = true;
+        let Some(root) = save_root() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let mut last_at = 0i64;
+            loop {
+                Timer::after(Duration::from_millis(500)).await;
+                let Some(result) = read_update_retry_result(&root) else {
+                    continue;
+                };
+                if result.at == last_at {
+                    continue;
+                }
+                last_at = result.at;
+                let ok = result.ok;
+                let version = result.version.clone();
+                let status = result.status.clone();
+                let _ = this.update(cx, |state, cx| {
+                    state.update_status = Some(status.clone());
+                    if ok {
+                        state.update_installed = piggy_core::update::read_installed_update(&root);
+                        state.notice = Some(format!("后台已下载稳定版 v{version}，重启后生效"));
+                        state.retry_running = false;
+                    }
+                    cx.notify();
+                });
             }
         })
         .detach();
@@ -10484,6 +10537,133 @@ fn safe_version_name(version: &str) -> String {
         .collect()
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct UpdateRetryState {
+    failed_version: String,
+    attempts: u32,
+    next_at: i64,
+    status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct UpdateRetryResult {
+    ok: bool,
+    version: String,
+    at: i64,
+    attempts: u32,
+    status: String,
+}
+
+fn retry_state_path(root: &Path) -> PathBuf {
+    root.join("updates").join("retry-state.json")
+}
+
+fn retry_result_path(root: &Path) -> PathBuf {
+    root.join("updates").join("retry-result.json")
+}
+
+fn write_update_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| format!("创建更新目录失败：{error}"))?;
+    }
+    let temp = path.with_extension(format!("tmp-{}", std::process::id()));
+    let bytes =
+        serde_json::to_vec_pretty(value).map_err(|error| format!("序列化更新状态失败：{error}"))?;
+    std::fs::write(&temp, bytes).map_err(|error| format!("写入更新状态失败：{error}"))?;
+    std::fs::rename(&temp, path).map_err(|error| format!("发布更新状态失败：{error}"))
+}
+
+fn read_update_retry_result(root: &Path) -> Option<UpdateRetryResult> {
+    let bytes = std::fs::read(retry_result_path(root)).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+fn retry_delay_ms(base_ms: i64, attempts: u32) -> i64 {
+    let shift = attempts.min(10);
+    base_ms.saturating_mul(1i64 << shift).clamp(500, 600_000)
+}
+
+fn version_key(version: &str) -> String {
+    version.trim().trim_start_matches('v').to_string()
+}
+
+/// Background retry after rollback: fetch a signed manifest that is not the
+/// version that just failed, download/verify it, and leave a restart prompt.
+fn run_update_retry(root: PathBuf, failed_version: String) {
+    let base_ms = std::env::var("PIGGY_UPDATE_RETRY_MS")
+        .ok()
+        .and_then(|value| value.parse::<i64>().ok())
+        .unwrap_or(5_000)
+        .max(500);
+    let failed_version = version_key(&failed_version);
+    let mut attempts = 0u32;
+    loop {
+        let delay = retry_delay_ms(base_ms, attempts);
+        let state = UpdateRetryState {
+            failed_version: failed_version.clone(),
+            attempts,
+            next_at: now_ms().saturating_add(delay),
+            status: "等待后台重试".to_string(),
+        };
+        let _ = write_update_json(&retry_state_path(&root), &state);
+        std::thread::sleep(Duration::from_millis(delay as u64));
+        let result = match fetch_update_manifest() {
+            Ok(Some(manifest)) if version_key(&manifest.version) != failed_version => {
+                match download_update(&manifest).and_then(|path| {
+                    piggy_core::update::install_panel_binary(
+                        &root,
+                        &path,
+                        &manifest.version,
+                        now_ms(),
+                    )
+                }) {
+                    Ok(installed) => {
+                        let _ = std::fs::remove_file(retry_state_path(&root));
+                        let _ = write_update_json(
+                            &retry_result_path(&root),
+                            &UpdateRetryResult {
+                                ok: true,
+                                version: installed.version.clone(),
+                                at: now_ms(),
+                                attempts,
+                                status: format!(
+                                    "后台已下载稳定版 v{}（SHA-256 校验通过），重启后生效",
+                                    installed.version
+                                ),
+                            },
+                        );
+                        return;
+                    }
+                    Err(error) => format!("后台下载 v{} 失败：{error}", manifest.version),
+                }
+            }
+            Ok(Some(manifest)) => {
+                format!("更新源仍是启动失败版本 v{}，等待稳定版", manifest.version)
+            }
+            Ok(None) => "已是最新，继续等待稳定版".to_string(),
+            Err(error) => format!("后台检查更新失败：{error}"),
+        };
+        attempts = attempts.saturating_add(1);
+        let state = UpdateRetryState {
+            failed_version: failed_version.clone(),
+            attempts,
+            next_at: now_ms().saturating_add(retry_delay_ms(base_ms, attempts)),
+            status: result.clone(),
+        };
+        let _ = write_update_json(&retry_state_path(&root), &state);
+        let _ = write_update_json(
+            &retry_result_path(&root),
+            &UpdateRetryResult {
+                ok: false,
+                version: failed_version.clone(),
+                at: now_ms(),
+                attempts,
+                status: result,
+            },
+        );
+    }
+}
+
 /// Download the artifact, verify its SHA-256, then atomically publish it.
 fn download_update(manifest: &piggy_core::update::UpdateManifest) -> Result<PathBuf, String> {
     let url = manifest
@@ -10999,6 +11179,7 @@ fn main() {
                 panel.update(cx, |panel, cx| {
                     panel.watch_window_bounds(window, cx);
                     panel.start_update_heartbeat(cx);
+                    panel.start_rollback_retry(cx);
                 });
                 cx.on_app_quit(|_| {
                     mark_update_clean_exit();
@@ -12163,6 +12344,16 @@ mod tests {
         assert_eq!(earned.owner["stats"]["coinExpense"], 20);
         assert_eq!(earned.owner["stats"]["coinHistory"][0]["delta"], -20);
         assert_eq!(earned.owner["stats"]["coinHistory"][1]["delta"], 50);
+    }
+
+    #[test]
+    fn update_retry_backoff_grows_and_caps() {
+        assert_eq!(retry_delay_ms(1_000, 0), 1_000);
+        assert_eq!(retry_delay_ms(1_000, 1), 2_000);
+        assert_eq!(retry_delay_ms(1_000, 4), 16_000);
+        assert_eq!(retry_delay_ms(1_000, 10), 600_000);
+        assert_eq!(retry_delay_ms(1_000, 100), 600_000);
+        assert_eq!(retry_delay_ms(1, 0), 500);
     }
 
     #[test]
