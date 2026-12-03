@@ -59,7 +59,7 @@ const CARD_HEIGHT: f32 = 372.0;
 /// Bag base height for one row of items (header, chips, grid row).
 const BAG_BASE_HEIGHT: f32 = 168.0;
 /// Settings page height (three setting blocks).
-const SETTINGS_HEIGHT: f32 = 620.0;
+const SETTINGS_HEIGHT: f32 = 700.0;
 /// Study page height for nine subject rows.
 const STUDY_HEIGHT: f32 = 470.0;
 const INTERESTS_HEIGHT: f32 = 560.0;
@@ -174,6 +174,7 @@ enum PendingChange {
     Sound(bool),
     PanelScale(u8),
     BubbleScale(u8),
+    SceneScale(u8),
     Quiet(bool),
     Bag {
         satiety: u8,
@@ -619,6 +620,7 @@ struct PanelView {
     sound_on: bool,
     panel_scale: u8,
     bubble_scale: u8,
+    scene_scale: u8,
     quiet: bool,
     dex: Value,
     lessons: Value,
@@ -742,6 +744,11 @@ impl PanelView {
             .unwrap_or(100);
         let bubble_scale = pig
             .get("bubbleScale")
+            .and_then(Value::as_u64)
+            .and_then(|scale| u8::try_from(scale).ok())
+            .unwrap_or(100);
+        let scene_scale = pig
+            .get("sceneScale")
             .and_then(Value::as_u64)
             .and_then(|scale| u8::try_from(scale).ok())
             .unwrap_or(100);
@@ -919,6 +926,7 @@ impl PanelView {
             sound_on,
             panel_scale,
             bubble_scale,
+            scene_scale,
             quiet,
             dex,
             lessons,
@@ -1003,6 +1011,7 @@ impl PanelView {
             sound_on: false,
             panel_scale: 100,
             bubble_scale: 100,
+            scene_scale: 100,
             quiet: false,
             dex: Value::Object(Default::default()),
             lessons: Value::Object(Default::default()),
@@ -1426,6 +1435,7 @@ impl PiggyPanel {
             PendingChange::Sound(on) => self.view.sound_on = on,
             PendingChange::PanelScale(scale) => self.view.panel_scale = scale,
             PendingChange::BubbleScale(scale) => self.view.bubble_scale = scale,
+            PendingChange::SceneScale(scale) => self.view.scene_scale = scale,
             PendingChange::Quiet(on) => self.view.quiet = on,
             PendingChange::Bag {
                 satiety,
@@ -2659,6 +2669,31 @@ impl PiggyPanel {
             Ok(_) => format!("气泡大小已设为 {scale}%（已保存）"),
             Err(error) => format!("保存失败：{error}"),
         });
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
+    fn apply_scene_scale(&mut self, scale: u8, window: &mut Window, cx: &mut Context<Self>) {
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            update_scene_scale_field(save, scale);
+        }
+        let change = PendingChange::SceneScale(scale);
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        match result {
+            Ok(_) => {
+                self.notice = Some("小猪尺寸已保存，场景 5 秒内跟随".to_string());
+            }
+            Err(error) => {
+                self.notice = Some(format!("保存失败，可点重试：{error}"));
+            }
+        }
         window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
@@ -7012,6 +7047,20 @@ impl PiggyPanel {
             );
         }
 
+        let mut scene_control = segmented_control();
+        for scale in [70u8, 100, 130] {
+            scene_control = scene_control.child(
+                segment_button(
+                    gpui::SharedString::from(format!("scene-scale-{scale}")),
+                    format!("{scale}%"),
+                    self.view.scene_scale == scale,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_scene_scale(scale, window, cx);
+                })),
+            );
+        }
+
         let quiet = switch("setting-quiet", self.view.quiet).on_click(cx.listener(
             |this, _, window, cx| {
                 this.apply_quiet(!this.view.quiet, window, cx);
@@ -7086,12 +7135,17 @@ impl PiggyPanel {
             ))
             .child(setting_body_block(
                 "气泡大小",
-                "预留给对话气泡；写入 pig.bubbleScale",
+                "对话/状态/Home 气泡字号；写入 pig.bubbleScale",
                 bubble_control,
+            ))
+            .child(setting_body_block(
+                "小猪尺寸",
+                "桌宠场景里的小猪缩放；写入 pig.sceneScale，场景 5 秒内跟随",
+                scene_control,
             ))
             .child(setting_switch_block(
                 "免打扰",
-                "开启后不主动说话/弹气泡（对话接入后生效）；写入 pig.quiet",
+                "开启后不主动说话/弹气泡；写入 pig.quiet",
                 quiet,
             ))
             .child(setting_body_block("存档", save_info, clean_backups).border_b(px(0.)))
@@ -7533,6 +7587,12 @@ fn update_panel_scale_field(save: &mut NativeSave, scale: u8) {
 fn update_bubble_scale_field(save: &mut NativeSave, scale: u8) {
     if let Some(pig) = save.pig.as_object_mut() {
         pig.insert("bubbleScale".to_string(), Value::from(scale));
+    }
+}
+
+fn update_scene_scale_field(save: &mut NativeSave, scale: u8) {
+    if let Some(pig) = save.pig.as_object_mut() {
+        pig.insert("sceneScale".to_string(), Value::from(scale));
     }
 }
 
@@ -9136,6 +9196,8 @@ mod tests {
         assert_eq!(panel.view.panel_scale, 110);
         panel.apply_change(PendingChange::BubbleScale(120));
         assert_eq!(panel.view.bubble_scale, 120);
+        panel.apply_change(PendingChange::SceneScale(130));
+        assert_eq!(panel.view.scene_scale, 130);
         panel.apply_change(PendingChange::Quiet(true));
         assert!(panel.view.quiet);
         panel.apply_change(PendingChange::Card {
@@ -9183,12 +9245,14 @@ mod tests {
         update_sound_field(&mut save, true);
         update_panel_scale_field(&mut save, 110);
         update_bubble_scale_field(&mut save, 120);
+        update_scene_scale_field(&mut save, 130);
         update_quiet_field(&mut save, true);
         assert_eq!(save.pig["timeScale"], 30.0);
         assert_eq!(save.pig["isOfflineFeedEnabled"], false);
         assert_eq!(save.pig["soundOn"], true);
         assert_eq!(save.pig["panelScale"], 110);
         assert_eq!(save.pig["bubbleScale"], 120);
+        assert_eq!(save.pig["sceneScale"], 130);
         assert_eq!(save.pig["quiet"], true);
     }
 
