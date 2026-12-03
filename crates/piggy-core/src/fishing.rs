@@ -90,6 +90,109 @@ pub const RODS: &[Rod] = &[
     },
 ];
 
+pub fn rod_by_level(level: u8) -> &'static Rod {
+    RODS.iter()
+        .find(|rod| rod.level == level)
+        .unwrap_or(&RODS[0])
+}
+
+/// Rod levels the player owns. Old saves that only stored `fishing.rod` are
+/// treated as owning that rod plus the starting bamboo rod.
+pub fn owned_rods(save: &NativeSave) -> Vec<u8> {
+    let current = save
+        .pig
+        .get("fishing")
+        .and_then(|fishing| fishing.get("rod"))
+        .and_then(Value::as_u64)
+        .and_then(|level| u8::try_from(level).ok())
+        .unwrap_or(1);
+    let mut rods = save
+        .pig
+        .get("fishing")
+        .and_then(|fishing| fishing.get("rods"))
+        .and_then(Value::as_array)
+        .map(|rods| {
+            rods.iter()
+                .filter_map(Value::as_u64)
+                .filter_map(|level| u8::try_from(level).ok())
+                .filter(|level| RODS.iter().any(|rod| rod.level == *level))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    rods.push(1);
+    rods.push(current);
+    rods.sort_unstable();
+    rods.dedup();
+    rods
+}
+
+fn write_rods(save: &mut NativeSave, rods: &[u8], current: u8) {
+    if let Some(pig) = save.pig.as_object_mut() {
+        let mut fishing = pig
+            .get("fishing")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        fishing.insert(
+            "rods".to_string(),
+            Value::Array(rods.iter().map(|level| Value::from(*level)).collect()),
+        );
+        fishing.insert("rod".to_string(), Value::from(current));
+        pig.insert("fishing".to_string(), Value::Object(fishing));
+    }
+}
+
+pub fn buy_rod(save: &mut NativeSave, level: u8, _now_ms: i64) -> Result<&'static Rod, String> {
+    let rod = RODS
+        .iter()
+        .find(|rod| rod.level == level)
+        .ok_or("没有这根鱼竿")?;
+    let mut rods = owned_rods(save);
+    if rods.contains(&level) {
+        return Err("已经拥有这根鱼竿".to_string());
+    }
+    let coins = save.owner.get("coins").and_then(Value::as_i64).unwrap_or(0);
+    if coins < rod.price {
+        return Err("金币不足".to_string());
+    }
+    if let Some(owner) = save.owner.as_object_mut() {
+        owner.insert("coins".to_string(), Value::from(coins - rod.price));
+    }
+    rods.push(level);
+    rods.sort_unstable();
+    write_rods(save, &rods, level);
+    Ok(rod)
+}
+
+pub fn switch_rod(save: &mut NativeSave, level: u8) -> Result<&'static Rod, String> {
+    let rod = RODS
+        .iter()
+        .find(|rod| rod.level == level)
+        .ok_or("没有这根鱼竿")?;
+    let rods = owned_rods(save);
+    if !rods.contains(&level) {
+        return Err("还没有这根鱼竿".to_string());
+    }
+    write_rods(save, &rods, level);
+    Ok(rod)
+}
+
+pub fn select_bait(save: &mut NativeSave, key: &str) -> Result<(), String> {
+    if !["bait_worm", "bait_shrimp", "bait_glow"].contains(&key) {
+        return Err("没有这种鱼饵".to_string());
+    }
+    if let Some(pig) = save.pig.as_object_mut() {
+        let mut fishing = pig
+            .get("fishing")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        fishing.insert("bait".to_string(), Value::from(key));
+        pig.insert("fishing".to_string(), Value::Object(fishing));
+    }
+    Ok(())
+}
+
 const AUTO_FISH_EVERY_MS: i64 = 30 * 60 * 1_000;
 
 fn spot_source(spot_key: &str) -> &'static str {
@@ -619,6 +722,25 @@ mod tests {
         assert_eq!(save.pig["fishing"]["bag"].as_array().unwrap().len(), 0);
         assert_eq!(save.owner["stats"]["fishFed"], 1);
         assert!(sell_fish(&mut save, 0, 1_000).is_err());
+    }
+
+    #[test]
+    fn buys_switches_rods_and_selects_bait() {
+        let mut save = NativeSave::empty();
+        save.pig = json!({"fishing": {"rod": 1, "rods": [1], "bag": []}});
+        save.owner = json!({"coins": 1000});
+        let rod = buy_rod(&mut save, 2, 1_000).unwrap();
+        assert_eq!(rod.level, 2);
+        assert_eq!(save.owner["coins"], 200);
+        assert_eq!(owned_rods(&save), vec![1, 2]);
+        assert_eq!(save.pig["fishing"]["rod"], 2);
+        switch_rod(&mut save, 1).unwrap();
+        assert_eq!(save.pig["fishing"]["rod"], 1);
+        select_bait(&mut save, "bait_glow").unwrap();
+        assert_eq!(save.pig["fishing"]["bait"], "bait_glow");
+        assert!(buy_rod(&mut save, 2, 1_000).is_err());
+        assert!(switch_rod(&mut save, 4).is_err());
+        assert!(select_bait(&mut save, "nope").is_err());
     }
 
     #[test]
