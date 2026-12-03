@@ -1,7 +1,7 @@
 # M1.1 面板外壳与主屏骨架
 
 日期：2026-12-02  
-状态：M1.1 外壳与主屏、M1.2 状态页、M1.3 存档只读接入、M1.4 居民卡只读、M1.5 背包货架只读、M1.6 物品使用/照顾闭环（内存态）、M1.7 共享 TextField/居民卡编辑、M1.8 编辑写回存档、M1.9 设置页/背包写回、M1.10 状态写回/备份清理/重试、M1.11 商店/购买/音效、M1.12 六货架/购买数量、M1.13 图鉴五分区、M1.14 图鉴详情、M1.15 学习面板、M1.16 打工面板、M1.17 番茄钟骨架、M1.18 旅行面板、M1.19 皮肤面板、M1.20 钓鱼面板、M1.21 扩展页、M1.22 扩展开关写回、M1.23 番茄钟结算、M1.24 换肤写回、M1.25 学习上课写回、M1.26 打工上工写回、M1.27 旅行出发写回、M1.28 纪念品出售写回、M1.29 旅行计时/活动中状态、M1.30 旅行召回、M1.31 离线结算、M1.32 学习/打工离线结算、M1.33 兴趣课离线结算、M1.34 应用内学习计时均已在 VM 验收
+状态：M1.1 外壳与主屏、M1.2 状态页、M1.3 存档只读接入、M1.4 居民卡只读、M1.5 背包货架只读、M1.6 物品使用/照顾闭环（内存态）、M1.7 共享 TextField/居民卡编辑、M1.8 编辑写回存档、M1.9 设置页/背包写回、M1.10 状态写回/备份清理/重试、M1.11 商店/购买/音效、M1.12 六货架/购买数量、M1.13 图鉴五分区、M1.14 图鉴详情、M1.15 学习面板、M1.16 打工面板、M1.17 番茄钟骨架、M1.18 旅行面板、M1.19 皮肤面板、M1.20 钓鱼面板、M1.21 扩展页、M1.22 扩展开关写回、M1.23 番茄钟结算、M1.24 换肤写回、M1.25 学习上课写回、M1.26 打工上工写回、M1.27 旅行出发写回、M1.28 纪念品出售写回、M1.29 旅行计时/活动中状态、M1.30 旅行召回、M1.31 离线结算、M1.32 学习/打工离线结算、M1.33 兴趣课离线结算、M1.34 应用内学习计时、M1.35 应用内打工计时均已在 VM 验收
 
 ## 范围
 
@@ -364,3 +364,15 @@ M1.28：设置页收尾或纪念品出售/旅行计时。
 - VM m136：语文 22 节、金币 4607、智力9/魅力4、饱食17/心情79；点「上课」后金币 4547、`activity=study chinese college` 6 秒、按钮全禁用；6 秒后语文 23 节、金币 4547、智力12/魅力5、饱食7/心情76、`activity=null`。截图：`m1-panel-study-activity-active.png`、`m1-panel-study-activity-done.png`。
 - native JSON 差异：开始 `owner.coins 4607→4547`、`pig.activity null→study object`；到期 `pig.lessons.chinese 22→23`、`pig.traits.intel 9→12`、`charm 4→5`、`pig.satiety 17→7`、`pig.happiness 79→76`、`pig.activity object→null`。
 - 仍缺：应用内打工/兴趣课计时、旧版课程掉落/毕业礼/成长、真实分钟级等待测试、自动钓鱼。
+
+## M1.35 应用内打工计时
+
+- `piggy-core::jobs::WorkActivity`（job/startedAt/endsAt）与 `job_by_key`；到期结算复用 `settle_due_activity` 的 work 分支。
+- 打工页「上工」改为：门槛检查通过后写 `pig.activity={kind:"work", key, startedAt, endsAt}`，不再立即加金币/扣饱食清洁；页头显示「💼 打工中 · 搬砖 · mm:ss 后收工」，所有「上工」按钮禁用并显示「打工中」。
+- 1 秒 tick 到期走 `settle_due_activity` → `PendingChange::Offline` 原子写，清 activity；横幅「搬砖收工：+40🪙 · 饱食-6 · 清洁-4（已保存）」。
+- 重启读到未完成打工活动会继续计时；`PIGGY_ACTIVITY_TEST_SECONDS` 同样适用（VM 6 秒）。
+- 上工只检查健康/饱食/等级/课程/证书门槛；饱食和清洁仍按旧版 `finishWork` 在收工时结算，不在开工时预扣。
+- 单测：`WorkActivity` round-trip/到期、上工只写活动不改金币/饱食/清洁、Offline 清活动并应用班次收益、现有打工门槛测试。
+- VM m137：搬砖前金币 4607、饱食17、清洁69、心情79、`stats.jobs=1`；上工后金币/四维不变、`activity=work bricks` 6 秒、按钮全禁用；6 秒后金币 4647、饱食11、清洁65、心情79、`stats.jobs=2`、`coinsEarned=80`、`activity=null`。截图：`m1-panel-work-activity-active.png`、`m1-panel-work-activity-done.png`。
+- native JSON 差异：开始 `pig.activity null→work object`（金币/饱食/清洁不变）；到期 `owner.coins 4607→4647`、`pig.satiety 17→11`、`pig.cleanliness 69→65`、`owner.stats.jobs 1→2`、`coinsEarned 40→80`、`pig.activity object→null`。
+- 仍缺：应用内兴趣课计时（M1.36）、打工属性加成/短班/职业外观/掉落、真实分钟级等待、自动钓鱼。
