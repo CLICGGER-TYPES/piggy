@@ -1199,6 +1199,9 @@ impl PiggyPanel {
                 .unwrap_or_else(piggy_core::panel_lock::PanelLock::unavailable)
         };
         let panel_lock_owned = cfg!(test) || panel_lock.owned();
+        if let Some(root) = lock_root.as_deref() {
+            mark_update_healthy(root);
+        }
         if panel_lock_owned && let Some(root) = lock_root.clone() {
             install_sigterm_cleanup(root);
         }
@@ -1213,7 +1216,7 @@ impl PiggyPanel {
                 .ok()
             })
         };
-        let read_store = lock_root.map(SaveStore::new);
+        let read_store = lock_root.clone().map(SaveStore::new);
         let store = if panel_lock_owned {
             read_store.clone()
         } else {
@@ -1228,12 +1231,25 @@ impl PiggyPanel {
             .as_ref()
             .map(PanelView::from_native)
             .unwrap_or_else(PanelView::demo);
-        let notice = import_notice.or_else(|| {
-            panel_lock
-                .owner_pid()
-                .filter(|_| !panel_lock_owned)
-                .map(|pid| format!("已有面板实例运行（PID {pid}），本窗口只读。"))
-        });
+        let rollback_notice = lock_root
+            .as_deref()
+            .and_then(piggy_core::update::take_rollback);
+        let notice = rollback_notice
+            .map(|rollback| {
+                format!(
+                    "更新 v{} 启动失败，已回滚到 v{}（{}）",
+                    rollback.version,
+                    piggy_core::VERSION,
+                    rollback.reason
+                )
+            })
+            .or(import_notice)
+            .or_else(|| {
+                panel_lock
+                    .owner_pid()
+                    .filter(|_| !panel_lock_owned)
+                    .map(|pid| format!("已有面板实例运行（PID {pid}），本窗口只读。"))
+            });
         let fish_sale_undo = match save_root() {
             Some(root) => {
                 let path = root.join("piggy.fish-undo.json");
@@ -3418,11 +3434,37 @@ impl PiggyPanel {
             cx.notify();
             return;
         };
+        if let Some(root) = save_root() {
+            let _ = piggy_core::update::write_attempt(&root, &installed, now_ms());
+        }
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;
             let error = std::process::Command::new(&installed.binary).exec();
-            self.notice = Some(format!("重启到 v{} 失败：{error}", installed.version));
+            let rollback = save_root().map(|root| {
+                piggy_core::update::rollback_installed(
+                    &root,
+                    &installed,
+                    now_ms(),
+                    "新二进制无法启动",
+                )
+            });
+            self.update_installed = None;
+            self.update_status = Some(format!("v{} 启动失败，已回滚", installed.version));
+            self.notice = Some(match rollback {
+                Some(Ok(_)) => format!(
+                    "更新 v{} 启动失败，已回滚到 v{}",
+                    installed.version,
+                    piggy_core::VERSION
+                ),
+                Some(Err(rollback_error)) => {
+                    format!(
+                        "重启到 v{} 失败：{error}；回滚失败：{rollback_error}",
+                        installed.version
+                    )
+                }
+                None => format!("重启到 v{} 失败：{error}", installed.version),
+            });
         }
         #[cfg(not(unix))]
         {
@@ -10602,6 +10644,27 @@ fn restore_window_position(x: i32, y: i32) {
     });
 }
 
+fn update_rollback_grace_ms() -> i64 {
+    std::env::var("PIGGY_UPDATE_ROLLBACK_MS")
+        .ok()
+        .and_then(|value| value.parse::<i64>().ok())
+        .unwrap_or(10_000)
+        .max(1_000)
+}
+
+/// Called by the installed binary once the panel has been constructed.
+fn mark_update_healthy(root: &Path) {
+    let Some(installed) = piggy_core::update::read_installed_update(root) else {
+        return;
+    };
+    let Ok(current) = std::env::current_exe() else {
+        return;
+    };
+    if current == installed.binary && installed.version == piggy_core::VERSION {
+        let _ = piggy_core::update::mark_healthy(root, &installed, now_ms());
+    }
+}
+
 fn maybe_exec_installed_update() {
     if std::env::var_os("PIGGY_NO_UPDATE_EXEC").is_some() {
         return;
@@ -10618,15 +10681,46 @@ fn maybe_exec_installed_update() {
     if !piggy_core::update::should_restart_into(&installed, piggy_core::VERSION, &current) {
         return;
     }
+    let now = now_ms();
+    let attempt = piggy_core::update::read_attempt(&root);
+    let health = piggy_core::update::read_health(&root);
+    if piggy_core::update::rollback_due(
+        &installed,
+        attempt.as_ref(),
+        health.as_ref(),
+        now,
+        update_rollback_grace_ms(),
+    ) {
+        let _ = piggy_core::update::rollback_installed(&root, &installed, now, "启动超时");
+        return;
+    }
+    let _ = piggy_core::update::write_attempt(&root, &installed, now);
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        let _ = std::process::Command::new(&installed.binary).exec();
+        let error = std::process::Command::new(&installed.binary).exec();
+        let _ = piggy_core::update::rollback_installed(
+            &root,
+            &installed,
+            now_ms(),
+            &format!("exec 失败：{error}"),
+        );
     }
     #[cfg(not(unix))]
     {
-        let _ = std::process::Command::new(&installed.binary).spawn();
-        std::process::exit(0);
+        if std::process::Command::new(&installed.binary)
+            .spawn()
+            .is_err()
+        {
+            let _ = piggy_core::update::rollback_installed(
+                &root,
+                &installed,
+                now_ms(),
+                "新进程启动失败",
+            );
+        } else {
+            std::process::exit(0);
+        }
     }
 }
 

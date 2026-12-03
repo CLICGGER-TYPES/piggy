@@ -226,6 +226,8 @@ pub fn install_panel_binary(
             .map_err(|error| format!("设置执行权限失败：{error}"))?;
     }
     fs::rename(&temp, &binary).map_err(|error| format!("替换更新二进制失败：{error}"))?;
+    let _ = fs::remove_file(attempt_path(root));
+    let _ = fs::remove_file(health_path(root));
     let installed = InstalledUpdate {
         version: version.to_string(),
         binary,
@@ -245,6 +247,153 @@ pub fn install_panel_binary(
     }
     fs::rename(&temp_marker, &marker).map_err(|error| format!("发布更新标记失败：{error}"))?;
     Ok(installed)
+}
+
+/// One launch attempt of an installed update.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateAttempt {
+    pub version: String,
+    pub binary: PathBuf,
+    pub at: i64,
+}
+
+/// Written by the updated binary after it reaches its first usable frame.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateHealth {
+    pub version: String,
+    pub binary: PathBuf,
+    pub healthy_at: i64,
+}
+
+/// Written after a failed launch so the old binary can explain the rollback.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateRollback {
+    pub version: String,
+    pub at: i64,
+    pub reason: String,
+}
+
+fn attempt_path(root: &Path) -> PathBuf {
+    root.join("updates").join("attempt.json")
+}
+
+fn health_path(root: &Path) -> PathBuf {
+    root.join("updates").join("healthy.json")
+}
+
+fn rollback_path(root: &Path) -> PathBuf {
+    root.join("updates").join("rollback.json")
+}
+
+pub fn read_attempt(root: &Path) -> Option<UpdateAttempt> {
+    let bytes = fs::read(attempt_path(root)).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+pub fn read_health(root: &Path) -> Option<UpdateHealth> {
+    let bytes = fs::read(health_path(root)).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+pub fn read_rollback(root: &Path) -> Option<UpdateRollback> {
+    let bytes = fs::read(rollback_path(root)).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+/// Read and remove the one-shot rollback notice.
+pub fn take_rollback(root: &Path) -> Option<UpdateRollback> {
+    let rollback = read_rollback(root)?;
+    let _ = fs::remove_file(rollback_path(root));
+    Some(rollback)
+}
+
+fn write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| format!("创建更新状态目录失败：{error}"))?;
+    }
+    let temp = path.with_extension(format!("tmp-{}", std::process::id()));
+    let bytes =
+        serde_json::to_vec_pretty(value).map_err(|error| format!("序列化更新状态失败：{error}"))?;
+    fs::write(&temp, bytes).map_err(|error| format!("写入更新状态失败：{error}"))?;
+    fs::rename(&temp, path).map_err(|error| format!("发布更新状态失败：{error}"))
+}
+
+pub fn write_attempt(root: &Path, installed: &InstalledUpdate, now_ms: i64) -> Result<(), String> {
+    write_json(
+        &attempt_path(root),
+        &UpdateAttempt {
+            version: installed.version.clone(),
+            binary: installed.binary.clone(),
+            at: now_ms,
+        },
+    )
+}
+
+pub fn mark_healthy(root: &Path, installed: &InstalledUpdate, now_ms: i64) -> Result<(), String> {
+    write_json(
+        &health_path(root),
+        &UpdateHealth {
+            version: installed.version.clone(),
+            binary: installed.binary.clone(),
+            healthy_at: now_ms,
+        },
+    )
+}
+
+pub fn health_matches(installed: &InstalledUpdate, health: &UpdateHealth) -> bool {
+    installed.version == health.version && installed.binary == health.binary
+}
+
+/// A launch was attempted, the grace period elapsed, and no health arrived.
+pub fn rollback_due(
+    installed: &InstalledUpdate,
+    attempt: Option<&UpdateAttempt>,
+    health: Option<&UpdateHealth>,
+    now_ms: i64,
+    grace_ms: i64,
+) -> bool {
+    let Some(attempt) = attempt else {
+        return false;
+    };
+    if attempt.version != installed.version || attempt.binary != installed.binary {
+        return false;
+    }
+    if health.is_some_and(|health| health_matches(installed, health)) {
+        return false;
+    }
+    now_ms.saturating_sub(attempt.at) >= grace_ms.max(0)
+}
+
+/// Disable the installed update, keep the failed binary for inspection, and
+/// publish a one-shot notice for the old panel.
+pub fn rollback_installed(
+    root: &Path,
+    installed: &InstalledUpdate,
+    now_ms: i64,
+    reason: &str,
+) -> Result<UpdateRollback, String> {
+    let failed_dir = root.join("updates").join("failed");
+    fs::create_dir_all(&failed_dir).map_err(|error| format!("创建回滚目录失败：{error}"))?;
+    if installed.binary.exists() {
+        let name = installed
+            .binary
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("piggy-panel");
+        let failed = failed_dir.join(format!("{name}-{now_ms}"));
+        fs::rename(&installed.binary, &failed)
+            .map_err(|error| format!("移动失败更新包失败：{error}"))?;
+    }
+    let _ = fs::remove_file(installed_update_path(root));
+    let _ = fs::remove_file(attempt_path(root));
+    let _ = fs::remove_file(health_path(root));
+    let rollback = UpdateRollback {
+        version: installed.version.clone(),
+        at: now_ms,
+        reason: reason.to_string(),
+    };
+    write_json(&rollback_path(root), &rollback)?;
+    Ok(rollback)
 }
 
 /// Whether the next launch should switch to the installed binary.
@@ -417,5 +566,89 @@ mod tests {
             digest,
             "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
         );
+    }
+
+    #[test]
+    fn attempt_health_and_rollback_state_round_trip() {
+        let root = std::env::temp_dir().join(format!("piggy-update-state-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let payload = root.join("payload.bin");
+        fs::write(&payload, b"new-panel").unwrap();
+        let installed = install_panel_binary(&root, &payload, "0.1.1", 10).unwrap();
+        write_attempt(&root, &installed, 20).unwrap();
+        mark_healthy(&root, &installed, 30).unwrap();
+        assert_eq!(read_attempt(&root).unwrap().version, "0.1.1");
+        assert_eq!(read_health(&root).unwrap().version, "0.1.1");
+        assert!(health_matches(&installed, &read_health(&root).unwrap()));
+
+        let rollback = rollback_installed(&root, &installed, 40, "启动超时").unwrap();
+        assert_eq!(rollback.version, "0.1.1");
+        assert!(!installed.binary.exists());
+        assert!(read_installed_update(&root).is_none());
+        assert!(read_attempt(&root).is_none());
+        assert!(read_health(&root).is_none());
+        assert_eq!(take_rollback(&root).unwrap().reason, "启动超时");
+        assert!(read_rollback(&root).is_none());
+        let failed = fs::read_dir(root.join("updates").join("failed"))
+            .unwrap()
+            .count();
+        assert_eq!(failed, 1);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn rollback_waits_for_grace_and_health() {
+        let root = std::env::temp_dir().join(format!("piggy-update-grace-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let payload = root.join("payload.bin");
+        fs::write(&payload, b"new-panel").unwrap();
+        let installed = install_panel_binary(&root, &payload, "0.1.1", 10).unwrap();
+        let attempt = UpdateAttempt {
+            version: "0.1.1".to_string(),
+            binary: installed.binary.clone(),
+            at: 1000,
+        };
+        assert!(!rollback_due(&installed, None, None, 20_000, 10_000));
+        assert!(!rollback_due(
+            &installed,
+            Some(&attempt),
+            None,
+            10_999,
+            10_000
+        ));
+        assert!(rollback_due(
+            &installed,
+            Some(&attempt),
+            None,
+            11_000,
+            10_000
+        ));
+        let health = UpdateHealth {
+            version: "0.1.1".to_string(),
+            binary: installed.binary.clone(),
+            healthy_at: 10_500,
+        };
+        assert!(!rollback_due(
+            &installed,
+            Some(&attempt),
+            Some(&health),
+            20_000,
+            10_000
+        ));
+        let other = UpdateHealth {
+            version: "0.1.2".to_string(),
+            binary: installed.binary.clone(),
+            healthy_at: 10_500,
+        };
+        assert!(rollback_due(
+            &installed,
+            Some(&attempt),
+            Some(&other),
+            20_000,
+            10_000
+        ));
+        let _ = fs::remove_dir_all(&root);
     }
 }
