@@ -1097,7 +1097,7 @@ struct PiggyPanel {
     update_manifest: Option<piggy_core::update::UpdateManifest>,
     scene_ping_seq: i64,
     scene_ping_watcher_started: bool,
-    panel_lock_owned: bool,
+    panel_lock: piggy_core::panel_lock::PanelLock,
     recall_confirm: bool,
     startup_settled: bool,
 }
@@ -1105,11 +1105,20 @@ struct PiggyPanel {
 impl PiggyPanel {
     fn new() -> Self {
         let lock_root = save_root();
-        let lock = lock_root
-            .as_deref()
-            .map(|root| piggy_core::panel_lock::acquire(root, std::process::id(), now_ms()))
-            .unwrap_or(piggy_core::panel_lock::LockState::Unavailable);
-        let panel_lock_owned = lock == piggy_core::panel_lock::LockState::Acquired;
+        let panel_lock = if cfg!(test) {
+            piggy_core::panel_lock::PanelLock::unavailable()
+        } else {
+            lock_root
+                .as_deref()
+                .map(|root| {
+                    piggy_core::panel_lock::PanelLock::acquire(root, std::process::id(), now_ms())
+                })
+                .unwrap_or_else(piggy_core::panel_lock::PanelLock::unavailable)
+        };
+        let panel_lock_owned = cfg!(test) || panel_lock.owned();
+        if panel_lock_owned && let Some(root) = lock_root.clone() {
+            install_sigterm_cleanup(root);
+        }
         let read_store = lock_root.map(SaveStore::new);
         let store = if panel_lock_owned {
             read_store.clone()
@@ -1130,12 +1139,10 @@ impl PiggyPanel {
             .as_ref()
             .map(PanelView::from_native)
             .unwrap_or_else(PanelView::demo);
-        let notice = match lock {
-            piggy_core::panel_lock::LockState::Held(pid) => {
-                Some(format!("已有面板实例运行（PID {pid}），本窗口只读。"))
-            }
-            _ => None,
-        };
+        let notice = panel_lock
+            .owner_pid()
+            .filter(|_| !panel_lock_owned)
+            .map(|pid| format!("已有面板实例运行（PID {pid}），本窗口只读。"));
         Self {
             route: Route::Home,
             home_page: 0,
@@ -1168,7 +1175,7 @@ impl PiggyPanel {
             update_manifest: None,
             scene_ping_seq: 0,
             scene_ping_watcher_started: false,
-            panel_lock_owned,
+            panel_lock,
             fishing_seed: std::env::var("PIGGY_FISH_SEED")
                 .ok()
                 .and_then(|value| value.parse::<u64>().ok())
@@ -2728,7 +2735,7 @@ impl PiggyPanel {
 
     fn start_scene_ping_watcher(&mut self, cx: &mut Context<Self>) {
         self.scene_ping_watcher_started = true;
-        if !self.panel_lock_owned {
+        if !self.panel_lock.owned() {
             return;
         }
         // Ignore a ping left over from the previous run; only react to new clicks.
@@ -2738,8 +2745,13 @@ impl PiggyPanel {
         cx.spawn(async move |this, cx| {
             loop {
                 Timer::after(Duration::from_secs(1)).await;
-                if let Some(root) = save_root() {
-                    piggy_core::panel_lock::refresh(root.as_path(), std::process::id(), now_ms());
+                if !this
+                    .update(cx, |state, _| {
+                        state.panel_lock.refresh(std::process::id(), now_ms())
+                    })
+                    .unwrap_or(false)
+                {
+                    break;
                 }
                 let Some((seq, kind)) = read_scene_ping() else {
                     continue;
@@ -7558,16 +7570,6 @@ impl PiggyPanel {
     }
 }
 
-impl Drop for PiggyPanel {
-    fn drop(&mut self) {
-        if self.panel_lock_owned
-            && let Some(root) = save_root()
-        {
-            piggy_core::panel_lock::release(&root, std::process::id());
-        }
-    }
-}
-
 fn bag_item_tile(emoji: &'static str, label: &'static str, count: i64, color: TileColor) -> Div {
     div()
         .flex()
@@ -8700,6 +8702,26 @@ fn read_ping_from(path: &Path) -> Option<(i64, String)> {
 
 fn read_scene_ping() -> Option<(i64, String)> {
     read_ping_from(&save_root()?.join("piggy.scene-ping.json"))
+}
+
+/// Clean the lock before exiting on SIGTERM/SIGINT. `flock` would release on
+/// process death anyway, but removing the file keeps the scene's view tidy.
+fn install_sigterm_cleanup(root: PathBuf) {
+    static INSTALL: std::sync::Once = std::sync::Once::new();
+    INSTALL.call_once(|| {
+        #[cfg(unix)]
+        {
+            use signal_hook::consts::{SIGINT, SIGTERM};
+            if let Ok(mut signals) = signal_hook::iterator::Signals::new([SIGTERM, SIGINT]) {
+                std::thread::spawn(move || {
+                    if let Some(signal) = signals.forever().next() {
+                        piggy_core::panel_lock::remove_if_owned(&root, std::process::id());
+                        std::process::exit(128 + signal);
+                    }
+                });
+            }
+        }
+    });
 }
 
 /// Per-profile data directory. `PIGGY_SAVE_DIR` overrides it for probes.
