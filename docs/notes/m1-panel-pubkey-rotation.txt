@@ -1,0 +1,8 @@
+M1.73 VM m173
+- panel pub: piggy.event-key-panel.pub, 64 hex, mode 600
+- scene pub: piggy.event-key-scene.pub, 64 hex, mode 600
+- first scene click: happiness 50 -> 60; ping/event both carry Ed25519 sig
+- restart scene -> scene pub key changes
+- second scene click: happiness 60 -> 70 (panel re-read new scene key)
+- unsigned forged ping -> happiness stays 70
+- scene shows "摸摸头，最喜欢你了。" after panel-signed petted event
