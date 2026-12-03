@@ -73,6 +73,10 @@ const INTERESTS_HEIGHT: f32 = 560.0;
 const WORK_HEIGHT: f32 = 500.0;
 /// Pomodoro page height (hero, options, stats).
 const POMODORO_HEIGHT: f32 = 420.0;
+/// Rest after a finished pomodoro.
+const POMODORO_BREAK_MINUTES: u32 = 5;
+/// Extra height for the rest hero + options.
+const POMODORO_BREAK_EXTRA_HEIGHT: f32 = 50.0;
 /// Travel page height with a scrolling destination list.
 const TRAVEL_HEIGHT: f32 = 500.0;
 /// Skins page height with a scrolling skin list.
@@ -309,6 +313,7 @@ struct PomodoroState {
     done_today: u32,
     generation: u64,
     settled: bool,
+    break_ends_at: Option<Instant>,
 }
 
 impl Default for PomodoroState {
@@ -320,6 +325,7 @@ impl Default for PomodoroState {
             done_today: 0,
             generation: 0,
             settled: false,
+            break_ends_at: None,
         }
     }
 }
@@ -1503,7 +1509,19 @@ impl PiggyPanel {
                         0.
                     }
             }
-            Route::App(AppKey::Pomodoro) => POMODORO_HEIGHT,
+            Route::App(AppKey::Pomodoro) => {
+                POMODORO_HEIGHT
+                    + if self.pomodoro.break_ends_at.is_some() && !self.pomodoro.active {
+                        POMODORO_BREAK_EXTRA_HEIGHT
+                    } else {
+                        0.
+                    }
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
             Route::App(AppKey::Work) => {
                 WORK_HEIGHT
                     + if self.view.work_activity.is_some() {
@@ -3448,6 +3466,8 @@ impl PiggyPanel {
         if !self.pomodoro.mark_settled() {
             return;
         }
+        self.pomodoro.break_ends_at =
+            Some(Instant::now() + Duration::from_secs(pomodoro_break_seconds()));
         let (coins, happiness) = pomodoro_reward(self.view.coins, self.view.happiness);
         let change = PendingChange::Pomodoro { coins, happiness };
         let mut candidate = self.save.clone();
@@ -3478,14 +3498,11 @@ impl PiggyPanel {
     fn start_pomodoro(&mut self, minutes: u32, cx: &mut Context<Self>) {
         self.pomodoro.generation = self.pomodoro.generation.wrapping_add(1);
         let generation = self.pomodoro.generation;
-        let seconds = std::env::var("PIGGY_POMODORO_TEST_SECONDS")
-            .ok()
-            .and_then(|value| value.parse::<u64>().ok())
-            .filter(|seconds| *seconds > 0)
-            .unwrap_or(u64::from(minutes) * 60);
+        let seconds = pomodoro_work_seconds(minutes);
         self.pomodoro.active = true;
         self.pomodoro.minutes = minutes;
         self.pomodoro.settled = false;
+        self.pomodoro.break_ends_at = None;
         self.pomodoro.ends_at = Some(Instant::now() + Duration::from_secs(seconds));
         self.notice = None;
         cx.spawn(async move |this, cx| {
@@ -3493,23 +3510,37 @@ impl PiggyPanel {
                 Timer::after(Duration::from_secs(1)).await;
                 let keep_going = this
                     .update(cx, |state, cx| {
-                        if !state.pomodoro.active || state.pomodoro.generation != generation {
+                        if state.pomodoro.generation != generation {
                             return false;
                         }
-                        let done = state
-                            .pomodoro
-                            .ends_at
-                            .map(|end| Instant::now() >= end)
-                            .unwrap_or(false);
-                        if done {
-                            state.pomodoro.active = false;
-                            state.pomodoro.ends_at = None;
-                            state.settle_pomodoro(cx);
-                            cx.notify();
-                            false
+                        let now = Instant::now();
+                        if state.pomodoro.active {
+                            let done = state
+                                .pomodoro
+                                .ends_at
+                                .map(|end| now >= end)
+                                .unwrap_or(false);
+                            if done {
+                                state.pomodoro.active = false;
+                                state.pomodoro.ends_at = None;
+                                state.settle_pomodoro(cx);
+                                cx.notify();
+                                true
+                            } else {
+                                cx.notify();
+                                true
+                            }
+                        } else if let Some(end) = state.pomodoro.break_ends_at {
+                            if now >= end {
+                                state.pomodoro.break_ends_at = None;
+                                cx.notify();
+                                false
+                            } else {
+                                cx.notify();
+                                true
+                            }
                         } else {
-                            cx.notify();
-                            true
+                            false
                         }
                     })
                     .unwrap_or(false);
@@ -3525,6 +3556,7 @@ impl PiggyPanel {
     fn cancel_pomodoro(&mut self, cx: &mut Context<Self>) {
         self.pomodoro.active = false;
         self.pomodoro.ends_at = None;
+        self.pomodoro.break_ends_at = None;
         self.pomodoro.generation = self.pomodoro.generation.wrapping_add(1);
         cx.notify();
     }
@@ -7179,9 +7211,18 @@ impl PiggyPanel {
             cx.notify();
         });
         let active = self.pomodoro.active;
+        let on_break = !active && self.pomodoro.break_ends_at.is_some();
         let seconds_left = self
             .pomodoro
             .ends_at
+            .map(|end| {
+                let millis = end.saturating_duration_since(Instant::now()).as_millis();
+                millis.div_ceil(1000) as u64
+            })
+            .unwrap_or(0);
+        let break_left = self
+            .pomodoro
+            .break_ends_at
             .map(|end| {
                 let millis = end.saturating_duration_since(Instant::now()).as_millis();
                 millis.div_ceil(1000) as u64
@@ -7192,6 +7233,17 @@ impl PiggyPanel {
         let mut content = panel_content();
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
+        }
+
+        let mut options = div().grid().grid_cols(2).gap(px(8.)).w_full().mt(px(8.));
+        for minutes in [15u32, 25, 45, 60] {
+            options = options.child(
+                pomodoro_option(minutes, minutes == 25)
+                    .id(gpui::SharedString::from(format!("pomo-{minutes}")))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.start_pomodoro(minutes, cx);
+                    })),
+            );
         }
 
         if active {
@@ -7217,6 +7269,29 @@ impl PiggyPanel {
                         .on_click(cx.listener(|this, _, _, cx| this.cancel_pomodoro(cx))),
                 );
             content = content.child(app_header("🍅", "番茄钟", Some("专注中".into()), on_back));
+        } else if on_break {
+            hero = hero
+                .child(div().text_size(px(38.)).line_height(px(42.)).child("☕"))
+                .child(
+                    div()
+                        .text_size(px(34.))
+                        .line_height(px(38.))
+                        .font_weight(FontWeight(800.))
+                        .text_color(rgb(theme::TEXT))
+                        .child(clock_text(break_left)),
+                )
+                .child(
+                    div()
+                        .text_size(px(10.5))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::TEXT_2))
+                        .child(format!(
+                            "休息 {} 分钟 · 也可以直接开下一个",
+                            POMODORO_BREAK_MINUTES
+                        )),
+                )
+                .child(options);
+            content = content.child(app_header("🍅", "番茄钟", Some("休息中".into()), on_back));
         } else {
             hero = hero
                 .child(div().text_size(px(38.)).line_height(px(42.)).child("🍅"))
@@ -7233,18 +7308,8 @@ impl PiggyPanel {
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(theme::TEXT_2))
                         .child("挑个时长，我陪你"),
-                );
-            let mut options = div().grid().grid_cols(2).gap(px(8.)).w_full().mt(px(8.));
-            for minutes in [15u32, 25, 45, 60] {
-                options = options.child(
-                    pomodoro_option(minutes, minutes == 25)
-                        .id(gpui::SharedString::from(format!("pomo-{minutes}")))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.start_pomodoro(minutes, cx);
-                        })),
-                );
-            }
-            hero = hero.child(options);
+                )
+                .child(options);
             content = content.child(app_header("🍅", "番茄钟", None, on_back));
         }
 
@@ -7284,7 +7349,7 @@ impl PiggyPanel {
                     .text_size(px(9.5))
                     .line_height(px(14.))
                     .text_color(rgb(theme::TEXT_2))
-                    .child("到点会结算金币/心情；休息计时与系统通知待接。"),
+                    .child("到点会结算金币/心情；休息 5 分钟，可直接开下一个。"),
             )
     }
 
@@ -10162,6 +10227,35 @@ fn pomodoro_reward(coins: i64, happiness: u8) -> (i64, u8) {
     (coins + 8, (happiness + 6).min(100))
 }
 
+fn pomodoro_work_seconds(minutes: u32) -> u64 {
+    pomodoro_work_seconds_with(
+        minutes,
+        std::env::var("PIGGY_POMODORO_TEST_SECONDS")
+            .ok()
+            .and_then(|value| value.parse::<u64>().ok()),
+    )
+}
+
+fn pomodoro_work_seconds_with(minutes: u32, override_seconds: Option<u64>) -> u64 {
+    override_seconds
+        .filter(|seconds| *seconds > 0)
+        .unwrap_or(u64::from(minutes) * 60)
+}
+
+fn pomodoro_break_seconds() -> u64 {
+    pomodoro_break_seconds_with(
+        std::env::var("PIGGY_POMODORO_TEST_BREAK_SECONDS")
+            .ok()
+            .and_then(|value| value.parse::<u64>().ok()),
+    )
+}
+
+fn pomodoro_break_seconds_with(override_seconds: Option<u64>) -> u64 {
+    override_seconds
+        .filter(|seconds| *seconds > 0)
+        .unwrap_or(u64::from(POMODORO_BREAK_MINUTES) * 60)
+}
+
 fn clock_text(seconds: u64) -> String {
     format!("{:02}:{:02}", seconds / 60, seconds % 60)
 }
@@ -13019,6 +13113,18 @@ mod tests {
     fn pomodoro_reward_adds_coins_and_clamps_happiness() {
         assert_eq!(pomodoro_reward(100, 50), (108, 56));
         assert_eq!(pomodoro_reward(0, 98), (8, 100));
+    }
+
+    #[test]
+    fn pomodoro_durations_default_and_test_override() {
+        assert_eq!(pomodoro_work_seconds_with(15, None), 900);
+        assert_eq!(pomodoro_work_seconds_with(25, None), 1500);
+        assert_eq!(pomodoro_work_seconds_with(25, Some(90)), 90);
+        assert_eq!(pomodoro_work_seconds_with(25, Some(0)), 1500);
+        assert_eq!(pomodoro_break_seconds_with(None), 300);
+        assert_eq!(pomodoro_break_seconds_with(Some(30)), 30);
+        assert_eq!(pomodoro_break_seconds_with(Some(0)), 300);
+        assert_eq!(POMODORO_BREAK_MINUTES, 5);
     }
 
     #[test]
