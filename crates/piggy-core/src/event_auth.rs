@@ -6,6 +6,7 @@
 //! own key. It is event-integrity, not process authentication.
 
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -140,6 +141,80 @@ impl ReplayCache {
     fn prune(&mut self, now_ms: i64) {
         let cutoff = now_ms.saturating_sub(self.window_ms);
         self.seen.retain(|_, ts| *ts >= cutoff);
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct LedgerEntry {
+    nonce: String,
+    ts: i64,
+}
+
+/// Replay cache that writes accepted nonces to a per-receiver JSON ledger.
+#[derive(Debug)]
+pub struct PersistentReplayCache {
+    cache: ReplayCache,
+    path: PathBuf,
+}
+
+impl PersistentReplayCache {
+    pub fn open(path: PathBuf, window_ms: i64, now_ms: i64) -> Self {
+        let mut cache = ReplayCache::new(window_ms);
+        if let Ok(bytes) = fs::read(&path)
+            && let Ok(entries) = serde_json::from_slice::<Vec<LedgerEntry>>(&bytes)
+        {
+            for entry in entries {
+                if now_ms.saturating_sub(entry.ts) <= window_ms
+                    && now_ms.saturating_sub(entry.ts) >= -window_ms
+                {
+                    cache.seen.insert(entry.nonce, entry.ts);
+                }
+            }
+        }
+        Self { cache, path }
+    }
+
+    /// Accept once and persist before returning success.
+    pub fn accept(&mut self, nonce: &str, ts: i64, now_ms: i64) -> bool {
+        if !self.cache.accept(nonce, ts, now_ms) {
+            return false;
+        }
+        self.persist().is_ok()
+    }
+
+    fn persist(&self) -> Result<(), std::io::Error> {
+        let entries: Vec<LedgerEntry> = self
+            .cache
+            .seen
+            .iter()
+            .map(|(nonce, ts)| LedgerEntry {
+                nonce: nonce.clone(),
+                ts: *ts,
+            })
+            .collect();
+        let bytes = serde_json::to_vec(&entries)
+            .map_err(|error| std::io::Error::other(error.to_string()))?;
+        if let Some(parent) = self.path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let temp = self
+            .path
+            .with_extension(format!("tmp-{}", std::process::id()));
+        let mut options = OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(&temp)?;
+        file.write_all(&bytes)?;
+        file.sync_all()?;
+        #[cfg(windows)]
+        {
+            let _ = fs::remove_file(&self.path);
+        }
+        fs::rename(temp, &self.path)
     }
 }
 
@@ -345,6 +420,29 @@ mod tests {
             "n",
             "00"
         ));
+        let _ = fs::remove_dir_all(&root);
+    }
+    #[test]
+    fn replay_cache_rejects_duplicates_and_out_of_window() {
+        let mut cache = ReplayCache::new(1_000);
+        assert!(cache.accept("a", 10_000, 10_500));
+        assert!(!cache.accept("a", 10_000, 10_600));
+        assert!(!cache.accept("b", 9_000, 10_500));
+        assert!(!cache.accept("c", 12_000, 10_500));
+        assert!(cache.accept("b", 10_500, 10_600));
+        assert!(!cache.accept("", 10_500, 10_600));
+    }
+
+    #[test]
+    fn persistent_ledger_survives_reopen() {
+        let root = temp_root("ledger");
+        let path = root.join("ledger.json");
+        let mut first = PersistentReplayCache::open(path.clone(), 1_000, 10_000);
+        assert!(first.accept("n", 10_000, 10_100));
+        drop(first);
+        let mut second = PersistentReplayCache::open(path, 1_000, 10_200);
+        assert!(!second.accept("n", 10_000, 10_300));
+        assert!(second.accept("m", 10_300, 10_300));
         let _ = fs::remove_dir_all(&root);
     }
 }

@@ -8,7 +8,7 @@ use bevy::text::{FontSize, FontSource, Justify, TextColor, TextFont, TextLayout}
 use bevy::window::{PresentMode, PrimaryWindow, WindowLevel, WindowPosition};
 use bevy::winit::WinitSettings;
 use piggy_core::dialogue::{Mood, event_line, line_for, mood_for};
-use piggy_core::event_auth::{ProcessSigner, ReplayCache, Role};
+use piggy_core::event_auth::{PersistentReplayCache, ProcessSigner, Role};
 use piggy_core::save::SaveStore;
 use piggy_core::scene_actions;
 use std::fs;
@@ -61,7 +61,7 @@ impl ActionCooldown {
 #[derive(Resource)]
 struct EventAuth {
     signer: Option<ProcessSigner>,
-    replay: ReplayCache,
+    replay: Option<PersistentReplayCache>,
 }
 
 #[derive(Resource)]
@@ -88,7 +88,9 @@ fn save_root() -> Option<std::path::PathBuf> {
     }
 }
 
-fn scene_event_from_save(replay: &mut ReplayCache) -> Option<(i64, &'static str)> {
+fn scene_event_from_save(
+    replay: &mut Option<PersistentReplayCache>,
+) -> Option<(i64, &'static str)> {
     let root = save_root()?;
     let path = root.join("piggy.scene-event.json");
     let value: serde_json::Value = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
@@ -105,7 +107,9 @@ fn scene_event_from_save(replay: &mut ReplayCache) -> Option<(i64, &'static str)
         ts,
         nonce,
         signature,
-    ) || !replay.accept(nonce, ts, now_ms())
+    ) || !replay
+        .as_mut()
+        .is_some_and(|cache| cache.accept(nonce, ts, now_ms()))
     {
         return None;
     }
@@ -279,7 +283,13 @@ fn main() {
         })
         .insert_resource(EventAuth {
             signer: save_root().and_then(|root| ProcessSigner::start(&root, Role::Scene).ok()),
-            replay: ReplayCache::new(event_window_ms()),
+            replay: save_root().map(|root| {
+                PersistentReplayCache::open(
+                    root.join("piggy.nonce-ledger-scene.json"),
+                    event_window_ms(),
+                    now_ms(),
+                )
+            }),
         })
         .insert_resource(ActionCooldown {
             last: None,

@@ -2762,7 +2762,13 @@ impl PiggyPanel {
             .unwrap_or(self.scene_ping_seq);
         let cooldown_ms = panel_action_cooldown_ms();
         let mut last_action_ms = 0i64;
-        let mut replay = piggy_core::event_auth::ReplayCache::new(event_window_ms());
+        let mut replay = save_root().map(|root| {
+            piggy_core::event_auth::PersistentReplayCache::open(
+                root.join("piggy.nonce-ledger-panel.json"),
+                event_window_ms(),
+                now_ms(),
+            )
+        });
         let verify_root = save_root();
         cx.spawn(async move |this, cx| {
             loop {
@@ -2793,7 +2799,9 @@ impl PiggyPanel {
                     ts,
                     &nonce,
                     &signature,
-                ) || !replay.accept(&nonce, ts, now_ms())
+                ) || !replay
+                    .as_mut()
+                    .is_some_and(|cache| cache.accept(&nonce, ts, now_ms()))
                 {
                     continue;
                 }
