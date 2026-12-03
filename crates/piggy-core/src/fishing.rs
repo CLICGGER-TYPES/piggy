@@ -3,6 +3,7 @@
 use serde_json::{Value, json};
 
 use crate::dex_catalog::{DexEntry, FISH};
+use crate::items::{ItemKind, item_by_key};
 use crate::save::NativeSave;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -253,6 +254,36 @@ pub fn switch_rod(save: &mut NativeSave, level: u8) -> Result<&'static Rod, Stri
     }
     write_rods(save, &rods, level);
     Ok(rod)
+}
+
+pub fn buy_bait(
+    save: &mut NativeSave,
+    key: &str,
+    quantity: u32,
+    _now_ms: i64,
+) -> Result<(String, i64), String> {
+    let item = item_by_key(key).ok_or("没有这种鱼饵")?;
+    if item.kind != ItemKind::Bait {
+        return Err("这不是鱼饵".to_string());
+    }
+    let quantity = quantity.max(1);
+    let total = item.price * i64::from(quantity);
+    let coins = save.owner.get("coins").and_then(Value::as_i64).unwrap_or(0);
+    if coins < total {
+        return Err("金币不足".to_string());
+    }
+    if let Some(owner) = save.owner.as_object_mut() {
+        owner.insert("coins".to_string(), Value::from(coins - total));
+        let mut inventory = owner
+            .get("inventory")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        let count = inventory.get(key).and_then(Value::as_i64).unwrap_or(0) + i64::from(quantity);
+        inventory.insert(key.to_string(), Value::from(count));
+        owner.insert("inventory".to_string(), Value::Object(inventory));
+    }
+    Ok((item.label.to_string(), total))
 }
 
 pub fn select_bait(save: &mut NativeSave, key: &str) -> Result<(), String> {
@@ -800,6 +831,19 @@ mod tests {
         assert_eq!(save.pig["fishing"]["bag"].as_array().unwrap().len(), 0);
         assert_eq!(save.owner["stats"]["fishFed"], 1);
         assert!(sell_fish(&mut save, 0, 1_000).is_err());
+    }
+
+    #[test]
+    fn buys_bait_in_bulk() {
+        let mut save = NativeSave::empty();
+        save.owner = json!({"coins": 100, "inventory": {"bait_worm": 1}});
+        let (label, total) = buy_bait(&mut save, "bait_worm", 5, 1_000).unwrap();
+        assert_eq!(label, "蚯蚓鱼饵");
+        assert_eq!(total, 25);
+        assert_eq!(save.owner["coins"], 75);
+        assert_eq!(save.owner["inventory"]["bait_worm"], 6);
+        assert!(buy_bait(&mut save, "bait_worm", 100, 1_000).is_err());
+        assert!(buy_bait(&mut save, "apple", 1, 1_000).is_err());
     }
 
     #[test]
