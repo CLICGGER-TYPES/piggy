@@ -2,7 +2,7 @@
 //! the status page. Remaining app bodies are placeholders until their M1 commit.
 
 use std::borrow::Cow;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 mod sound;
@@ -7120,6 +7120,34 @@ impl PiggyPanel {
             }),
         );
 
+        let export_diagnostics = mini_button("export-diagnostics", "导出诊断", false).on_click(
+            cx.listener(move |this, _, window, cx| {
+                let result = match save_root() {
+                    Some(root) => write_diagnostics(
+                        &root,
+                        this.save.as_ref(),
+                        backup_count,
+                        this.update_status.as_deref(),
+                    )
+                    .map(|path| format!("诊断已导出：{}", path.display()))
+                    .map_err(|error| error.to_string()),
+                    None => Err("没有可写入的存档目录".to_string()),
+                };
+                this.notice = Some(match result {
+                    Ok(message) => message,
+                    Err(error) => format!("导出失败：{error}"),
+                });
+                window.resize(size(px(this.panel_width()), px(this.height_for())));
+                cx.notify();
+            }),
+        );
+        let archive_actions = div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .child(clean_backups)
+            .child(export_diagnostics);
+
         let mut content = panel_content();
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
@@ -7166,7 +7194,7 @@ impl PiggyPanel {
                 format!("当前 v{} · {update_status}", piggy_core::VERSION),
                 check_update,
             ))
-            .child(setting_body_block("存档", save_info, clean_backups).border_b(px(0.)))
+            .child(setting_body_block("存档", save_info, archive_actions).border_b(px(0.)))
     }
 
     fn render_card(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -8318,6 +8346,31 @@ fn scene_event_kind(change: &PendingChange, view: &PanelView) -> Option<&'static
     }
 }
 
+/// Write a small support report next to the save; never includes save contents.
+fn write_diagnostics(
+    root: &Path,
+    save: Option<&piggy_core::save::NativeSave>,
+    backup_count: usize,
+    update_status: Option<&str>,
+) -> std::io::Result<PathBuf> {
+    let report = serde_json::json!({
+        "version": piggy_core::VERSION,
+        "generated_at_ms": now_ms(),
+        "os": std::env::consts::OS,
+        "arch": std::env::consts::ARCH,
+        "save_schema": save.map(|save| save.schema_version),
+        "save_format": save.map(|save| save.format.clone()),
+        "backups": backup_count,
+        "update_status": update_status,
+    });
+    std::fs::create_dir_all(root)?;
+    let path = root.join("piggy.diagnostics.json");
+    let temp = path.with_extension(format!("tmp-{}", std::process::id()));
+    std::fs::write(&temp, serde_json::to_vec_pretty(&report)?)?;
+    std::fs::rename(&temp, &path)?;
+    Ok(path)
+}
+
 /// Read the local update manifest and describe the result for settings.
 fn check_update_status() -> String {
     let path = std::env::var_os("PIGGY_UPDATE_MANIFEST")
@@ -9371,6 +9424,28 @@ mod tests {
             scene_event_kind(&PendingChange::Skin("sakura".to_string()), &panel.view),
             Some("dressed")
         );
+    }
+
+    #[test]
+    fn diagnostics_report_contains_schema_and_version() {
+        let root = std::env::temp_dir().join(format!(
+            "piggy-diag-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let save = piggy_core::save::NativeSave::empty();
+        let path = write_diagnostics(&root, Some(&save), 3, Some("已是最新")).unwrap();
+        let report: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(report["version"], piggy_core::VERSION);
+        assert_eq!(report["save_schema"], save.schema_version);
+        assert_eq!(report["backups"], 3);
+        assert_eq!(report["update_status"], "已是最新");
+        assert!(report.get("pig").is_none());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
