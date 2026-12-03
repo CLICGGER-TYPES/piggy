@@ -5282,7 +5282,7 @@ impl PiggyPanel {
             .child(app_header(
                 "🎣",
                 "钓鱼",
-                Some(format!("鱼篓 {}/{}", self.view.fish_bag, FISH_BAG_CAP).into()),
+                Some(format!("鱼篓 {}/{}", self.view.fish_bag, self.view.fish_bag_cap).into()),
                 on_back,
             ))
             .child(bait_chips)
