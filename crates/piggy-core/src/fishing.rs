@@ -6,8 +6,17 @@ use crate::dex_catalog::{DexEntry, FISH};
 use crate::items::{ItemKind, item_by_key};
 use crate::save::NativeSave;
 
-/// Maximum number of fish kept in the bag.
+/// Default maximum number of fish kept in the bag.
 pub const FISH_BAG_CAP: usize = 100;
+
+/// Per-save bag cap; old saves use the default. Clamped to a sane range.
+pub fn fish_bag_cap(save: &NativeSave) -> usize {
+    save.pig
+        .get("fishBagCap")
+        .and_then(Value::as_u64)
+        .map(|cap| (cap as usize).clamp(20, 500))
+        .unwrap_or(FISH_BAG_CAP)
+}
 
 /// Per-fish fight/size data from the old `data/fish.js`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1411,6 +1420,7 @@ pub fn award_manual_fish(
 ) -> Option<AutoFishCatch> {
     let fish = FISH.iter().find(|fish| fish.key == fish_key)?;
     let (size_cm, price) = fish_measure(fish.key, fish.rarity, now_ms as u64);
+    let bag_cap = fish_bag_cap(save);
     if let Some(pig) = save.pig.as_object_mut() {
         let mut fishing = pig
             .get("fishing")
@@ -1422,7 +1432,7 @@ pub fn award_manual_fish(
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        if bag.len() >= FISH_BAG_CAP {
+        if bag.len() >= bag_cap {
             return None;
         }
         bag.push(json!({
@@ -1538,7 +1548,7 @@ pub fn catch_auto_fish(save: &mut NativeSave, now_ms: i64, limit: u32) -> Option
         .and_then(Value::as_array)
         .map(Vec::len)
         .unwrap_or(0);
-    let count = count.min(FISH_BAG_CAP.saturating_sub(bag_len) as u32);
+    let count = count.min(fish_bag_cap(save).saturating_sub(bag_len) as u32);
     if count == 0 {
         return None;
     }
@@ -1931,6 +1941,10 @@ mod tests {
         save.owner = json!({"coins": 0, "stats": {}});
         save.pig = json!({"fishing": {"bag": bag}});
         assert!(award_manual_fish(&mut save, "fish_crucian", 1_000).is_none());
+        save.pig["fishBagCap"] = json!(20);
+        save.pig["fishing"]["bag"] = Value::Array((0..20).map(|_| json!({"key": "fish_crucian", "rarity": "common", "sizeCm": 10, "price": 1})).collect());
+        assert!(award_manual_fish(&mut save, "fish_crucian", 1_000).is_none());
+        assert_eq!(fish_bag_cap(&save), 20);
     }
 
     #[test]

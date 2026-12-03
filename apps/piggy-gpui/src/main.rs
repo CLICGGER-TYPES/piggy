@@ -60,7 +60,7 @@ const CARD_HEIGHT: f32 = 372.0;
 /// Bag base height for one row of items (header, chips, grid row).
 const BAG_BASE_HEIGHT: f32 = 168.0;
 /// Settings page height (all desktop setting blocks).
-const SETTINGS_HEIGHT: f32 = 890.0;
+const SETTINGS_HEIGHT: f32 = 960.0;
 const STATS_HEIGHT: f32 = 700.0;
 /// Study page height for nine subject rows.
 const STUDY_HEIGHT: f32 = 470.0;
@@ -77,6 +77,7 @@ const SKINS_HEIGHT: f32 = 500.0;
 const FISHING_HEIGHT: f32 = 830.0;
 const FISH_CONFIRM_HEIGHT: f32 = 78.0;
 const FISH_ROWS_SHOWN: usize = 10;
+const FISH_UNDO_MS: i64 = 30_000;
 /// Extensions page height (installed + not installed).
 const EXTENSIONS_HEIGHT: f32 = 360.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
@@ -181,6 +182,7 @@ enum PendingChange {
     PanelScale(u8),
     BubbleScale(u8),
     SceneScale(u8),
+    FishBagCap(usize),
     WindowPosition {
         x: i32,
         y: i32,
@@ -688,6 +690,7 @@ struct PanelView {
     auto_fish_every: i64,
     fish_list: Value,
     fish_bag: i64,
+    fish_bag_cap: usize,
 }
 
 impl PanelView {
@@ -840,6 +843,11 @@ impl PanelView {
             .as_array()
             .map(|bag| bag.len() as i64)
             .unwrap_or(0);
+        let fish_bag_cap = pig
+            .get("fishBagCap")
+            .and_then(Value::as_u64)
+            .map(|cap| (cap as usize).clamp(20, 500))
+            .unwrap_or(FISH_BAG_CAP);
         let interests = owner
             .get("interests")
             .cloned()
@@ -998,6 +1006,7 @@ impl PanelView {
             auto_fish_every,
             fish_list,
             fish_bag,
+            fish_bag_cap,
         }
     }
 
@@ -1085,8 +1094,16 @@ impl PanelView {
             auto_fish_every: 0,
             fish_list: Value::Array(Vec::new()),
             fish_bag: 0,
+            fish_bag_cap: FISH_BAG_CAP,
         }
     }
+}
+
+struct FishSaleUndo {
+    snapshot: NativeSave,
+    at: i64,
+    count: usize,
+    coins: i64,
 }
 
 #[derive(Clone)]
@@ -1159,6 +1176,7 @@ struct PiggyPanel {
     bag_hold_generation: u64,
     fish_sell_confirm: Option<Vec<usize>>,
     fish_selected: Vec<usize>,
+    fish_sale_undo: Option<FishSaleUndo>,
     recall_confirm: bool,
     startup_settled: bool,
 }
@@ -1258,6 +1276,7 @@ impl PiggyPanel {
             bag_hold_generation: 0,
             fish_sell_confirm: None,
             fish_selected: Vec::new(),
+            fish_sale_undo: None,
             fishing_seed: std::env::var("PIGGY_FISH_SEED")
                 .ok()
                 .and_then(|value| value.parse::<u64>().ok())
@@ -1340,6 +1359,15 @@ impl PiggyPanel {
                     + if self.view.fish_bag > 0 { 30. } else { 0. }
                     + if !self.fish_selected.is_empty() {
                         26.
+                    } else {
+                        0.
+                    }
+                    + if self
+                        .fish_sale_undo
+                        .as_ref()
+                        .is_some_and(|undo| fish_undo_available(undo.at, now_ms()))
+                    {
+                        28.
                     } else {
                         0.
                     }
@@ -1665,6 +1693,7 @@ impl PiggyPanel {
             PendingChange::PanelScale(scale) => self.view.panel_scale = scale,
             PendingChange::BubbleScale(scale) => self.view.bubble_scale = scale,
             PendingChange::SceneScale(scale) => self.view.scene_scale = scale,
+            PendingChange::FishBagCap(cap) => self.view.fish_bag_cap = cap,
             PendingChange::WindowPosition { x, y } => {
                 self.view.window_x = x;
                 self.view.window_y = y;
@@ -1867,6 +1896,7 @@ impl PiggyPanel {
         mut candidate: NativeSave,
         change: PendingChange,
     ) -> Result<bool, String> {
+        self.fish_sale_undo = None;
         stamp_last_seen(&mut candidate);
         record_coin_stats(&mut candidate, &self.save, self.view.coins, now_ms());
         record_status_sample(&mut candidate, now_ms());
@@ -3442,6 +3472,27 @@ impl PiggyPanel {
         cx.notify();
     }
 
+    fn apply_fish_bag_cap(&mut self, cap: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            update_fish_bag_cap_field(save, cap);
+        }
+        let change = PendingChange::FishBagCap(cap);
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        self.notice = Some(match result {
+            Ok(_) => format!("鱼篓容量已设为 {cap}（已保存）"),
+            Err(error) => format!("保存失败，可点重试：{error}"),
+        });
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
     fn apply_quiet(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
         let mut candidate = self.save.clone();
         if let Some(save) = candidate.as_mut() {
@@ -3995,10 +4046,10 @@ impl PiggyPanel {
     }
 
     fn cast_fishing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.view.fish_bag >= FISH_BAG_CAP as i64 {
+        if self.view.fish_bag >= self.view.fish_bag_cap as i64 {
             self.notice = Some(format!(
                 "鱼篓已满（{}/{}），先卖几条鱼再抛竿。",
-                self.view.fish_bag, FISH_BAG_CAP
+                self.view.fish_bag, self.view.fish_bag_cap
             ));
             window.resize(size(px(self.panel_width()), px(self.height_for())));
             cx.notify();
@@ -4255,12 +4306,47 @@ impl PiggyPanel {
         cx.notify();
     }
 
+    fn undo_fish_sale(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(undo) = self.fish_sale_undo.take() else {
+            self.notice = Some("没有可撤销的卖鱼记录。".to_string());
+            cx.notify();
+            return;
+        };
+        if !fish_undo_available(undo.at, now_ms()) {
+            self.notice = Some("撤销已过期（限 30 秒）。".to_string());
+            window.resize(size(px(self.panel_width()), px(self.height_for())));
+            cx.notify();
+            return;
+        }
+        let mut candidate = undo.snapshot.clone();
+        stamp_last_seen(&mut candidate);
+        match self.write_candidate(&candidate) {
+            Ok(_) => {
+                self.view = PanelView::from_native(&candidate);
+                self.save = Some(candidate);
+                self.retry_save = None;
+                self.fish_selected.clear();
+                self.notice = Some(format!(
+                    "已撤销卖鱼：退回 {} 条鱼 / -{}🪙",
+                    undo.count, undo.coins
+                ));
+            }
+            Err(error) => {
+                self.fish_sale_undo = Some(undo);
+                self.notice = Some(format!("撤销失败，可重试：{error}"));
+            }
+        }
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
     fn sell_selected_fish(
         &mut self,
         indices: Vec<usize>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let snapshot = self.save.clone();
         let Some(mut candidate) = self.save.clone() else {
             self.notice = Some("没有可写入的存档。".to_string());
             cx.notify();
@@ -4297,7 +4383,18 @@ impl PiggyPanel {
         let message = format!("卖掉 {} 条鱼：+{}🪙", batch.count, batch.coins);
         self.fish_sell_confirm = None;
         self.fish_selected.clear();
-        self.notice = Some(match self.save_change(candidate, change) {
+        let result = self.save_change(candidate, change);
+        if result.is_ok()
+            && let Some(snapshot) = snapshot
+        {
+            self.fish_sale_undo = Some(FishSaleUndo {
+                snapshot,
+                at: now_ms(),
+                count: batch.count,
+                coins: batch.coins,
+            });
+        }
+        self.notice = Some(match result {
             Ok(_) => format!("{message}（已保存）"),
             Err(error) => format!("批量卖鱼保存失败，可点重试：{error}"),
         });
@@ -4306,6 +4403,7 @@ impl PiggyPanel {
     }
 
     fn sell_caught_fish(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let snapshot = self.save.clone();
         let Some(mut candidate) = self.save.clone() else {
             self.notice = Some("没有可写入的存档。".to_string());
             cx.notify();
@@ -4337,8 +4435,20 @@ impl PiggyPanel {
             fish_list,
         };
         self.fish_selected.clear();
-        let message = format!("卖掉「{}」：+{}🪙", sale.label, sale.price);
-        self.notice = Some(match self.save_change(candidate, change) {
+        let price = sale.price;
+        let message = format!("卖掉「{}」：+{}🪙", sale.label, price);
+        let result = self.save_change(candidate, change);
+        if result.is_ok()
+            && let Some(snapshot) = snapshot
+        {
+            self.fish_sale_undo = Some(FishSaleUndo {
+                snapshot,
+                at: now_ms(),
+                count: 1,
+                coins: price,
+            });
+        }
+        self.notice = Some(match result {
             Ok(_) => format!("{message}（已保存）"),
             Err(error) => format!("卖鱼保存失败，可点重试：{error}"),
         });
@@ -5131,6 +5241,39 @@ impl PiggyPanel {
                     .child(clear),
             );
         }
+        let undo_bar =
+            if let Some(undo) = self
+                .fish_sale_undo
+                .as_ref()
+                .filter(|undo| fish_undo_available(undo.at, now_ms()))
+            {
+                let count = undo.count;
+                let coins = undo.coins;
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(6.))
+                    .p(px(7.))
+                    .mb(px(4.))
+                    .rounded(px(10.))
+                    .bg(rgb(theme::BG_INPUT))
+                    .border(px(1.))
+                    .border_color(rgb(theme::BORDER))
+                    .child(
+                        div()
+                            .text_size(px(9.5))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::TEXT_BODY))
+                            .child(format!("已卖 {count} 条 +{coins}🪙 · 30秒内可撤销")),
+                    )
+                    .child(mini_button("undo-fish-sale", "撤销", false).on_click(
+                        cx.listener(|this, _, window, cx| this.undo_fish_sale(window, cx)),
+                    ))
+                    .into_any_element()
+            } else {
+                div().into_any_element()
+            };
         let mut content = panel_content();
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
@@ -5201,6 +5344,7 @@ impl PiggyPanel {
             )
             .child(section_title("鱼篓", None))
             .child(selection_tools)
+            .child(undo_bar)
             .child(if fish_entries.is_empty() {
                 div().into_any_element()
             } else {
@@ -8208,6 +8352,20 @@ impl PiggyPanel {
             }),
         );
 
+        let mut fish_cap_control = segmented_control();
+        for cap in [50usize, 100, 200] {
+            fish_cap_control = fish_cap_control.child(
+                segment_button(
+                    gpui::SharedString::from(format!("fish-cap-{cap}")),
+                    format!("{cap} 条"),
+                    self.view.fish_bag_cap == cap,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_fish_bag_cap(cap, window, cx);
+                })),
+            );
+        }
+
         let quiet = switch("setting-quiet", self.view.quiet).on_click(cx.listener(
             |this, _, window, cx| {
                 this.apply_quiet(!this.view.quiet, window, cx);
@@ -8317,6 +8475,11 @@ impl PiggyPanel {
                 "小猪尺寸",
                 "桌宠场景里的小猪缩放；写入 pig.sceneScale，场景 5 秒内跟随",
                 scene_control,
+            ))
+            .child(setting_body_block(
+                "鱼篓容量",
+                "钓鱼鱼篓上限；写入 pig.fishBagCap",
+                fish_cap_control,
             ))
             .child(setting_switch_block(
                 "免打扰",
@@ -8648,6 +8811,10 @@ fn stamp_last_seen(save: &mut NativeSave) {
     }
 }
 
+fn fish_undo_available(at: i64, now: i64) -> bool {
+    now.saturating_sub(at) <= FISH_UNDO_MS
+}
+
 fn status_sparkline(history: &[[u8; 3]], index: usize, color: TileColor) -> Div {
     let mut bars = div().flex().items_end().gap(px(1.)).h(px(26.));
     for values in history {
@@ -8812,6 +8979,12 @@ fn update_panel_scale_field(save: &mut NativeSave, scale: u8) {
 fn update_bubble_scale_field(save: &mut NativeSave, scale: u8) {
     if let Some(pig) = save.pig.as_object_mut() {
         pig.insert("bubbleScale".to_string(), Value::from(scale));
+    }
+}
+
+fn update_fish_bag_cap_field(save: &mut NativeSave, cap: usize) {
+    if let Some(pig) = save.pig.as_object_mut() {
+        pig.insert("fishBagCap".to_string(), Value::from(cap));
     }
 }
 
@@ -11091,6 +11264,8 @@ mod tests {
         assert_eq!(panel.view.bubble_scale, 120);
         panel.apply_change(PendingChange::SceneScale(130));
         assert_eq!(panel.view.scene_scale, 130);
+        panel.apply_change(PendingChange::FishBagCap(50));
+        assert_eq!(panel.view.fish_bag_cap, 50);
         panel.apply_change(PendingChange::Quiet(true));
         assert!(panel.view.quiet);
         panel.apply_change(PendingChange::Card {
@@ -11139,6 +11314,7 @@ mod tests {
         update_panel_scale_field(&mut save, 110);
         update_bubble_scale_field(&mut save, 120);
         update_scene_scale_field(&mut save, 130);
+        update_fish_bag_cap_field(&mut save, 50);
         update_quiet_field(&mut save, true);
         assert_eq!(save.pig["timeScale"], 30.0);
         assert_eq!(save.pig["isOfflineFeedEnabled"], false);
@@ -11146,6 +11322,7 @@ mod tests {
         assert_eq!(save.pig["panelScale"], 110);
         assert_eq!(save.pig["bubbleScale"], 120);
         assert_eq!(save.pig["sceneScale"], 130);
+        assert_eq!(save.pig["fishBagCap"], 50);
         assert_eq!(save.pig["quiet"], true);
     }
 
@@ -11215,6 +11392,12 @@ mod tests {
         assert_eq!(panel.view.satiety, 76);
         assert_eq!(panel.view.happiness, 19);
         assert!(panel.view.inventory.iter().all(|(key, _)| key != "apple"));
+    }
+
+    #[test]
+    fn fish_undo_window_is_30_seconds() {
+        assert!(fish_undo_available(1_000, 31_000));
+        assert!(!fish_undo_available(1_000, 31_001));
     }
 
     #[test]
