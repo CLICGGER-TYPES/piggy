@@ -2941,7 +2941,7 @@ impl PiggyPanel {
             cx.notify();
             return;
         }
-        let next = progress.saturating_add(35);
+        let next = progress.saturating_add(50);
         if next >= 100 {
             self.fishing_phase = FishingPhase::Idle;
             self.fishing_fight_generation = self.fishing_fight_generation.wrapping_add(1);
