@@ -1,7 +1,7 @@
 # M1.1 面板外壳与主屏骨架
 
 日期：2026-12-02  
-状态：M1.1 外壳与主屏、M1.2 状态页、M1.3 存档只读接入、M1.4 居民卡只读、M1.5 背包货架只读、M1.6 物品使用/照顾闭环（内存态）、M1.7 共享 TextField/居民卡编辑、M1.8 编辑写回存档、M1.9 设置页/背包写回、M1.10 状态写回/备份清理/重试、M1.11 商店/购买/音效、M1.12 六货架/购买数量、M1.13 图鉴五分区、M1.14 图鉴详情、M1.15 学习面板、M1.16 打工面板、M1.17 番茄钟骨架、M1.18 旅行面板、M1.19 皮肤面板、M1.20 钓鱼面板、M1.21 扩展页、M1.22 扩展开关写回、M1.23 番茄钟结算、M1.24 换肤写回、M1.25 学习上课写回、M1.26 打工上工写回、M1.27 旅行出发写回、M1.28 纪念品出售写回、M1.29 旅行计时/活动中状态、M1.30 旅行召回、M1.31 离线结算、M1.32 学习/打工离线结算、M1.33 兴趣课离线结算均已在 VM 验收
+状态：M1.1 外壳与主屏、M1.2 状态页、M1.3 存档只读接入、M1.4 居民卡只读、M1.5 背包货架只读、M1.6 物品使用/照顾闭环（内存态）、M1.7 共享 TextField/居民卡编辑、M1.8 编辑写回存档、M1.9 设置页/背包写回、M1.10 状态写回/备份清理/重试、M1.11 商店/购买/音效、M1.12 六货架/购买数量、M1.13 图鉴五分区、M1.14 图鉴详情、M1.15 学习面板、M1.16 打工面板、M1.17 番茄钟骨架、M1.18 旅行面板、M1.19 皮肤面板、M1.20 钓鱼面板、M1.21 扩展页、M1.22 扩展开关写回、M1.23 番茄钟结算、M1.24 换肤写回、M1.25 学习上课写回、M1.26 打工上工写回、M1.27 旅行出发写回、M1.28 纪念品出售写回、M1.29 旅行计时/活动中状态、M1.30 旅行召回、M1.31 离线结算、M1.32 学习/打工离线结算、M1.33 兴趣课离线结算、M1.34 应用内学习计时均已在 VM 验收
 
 ## 范围
 
@@ -353,3 +353,14 @@ M1.28：设置页收尾或纪念品出售/旅行计时。
 - VM 实测 m135：活动 `interest photography` 到期，启动后魅力 4→6、`pig.interests.photography` 4→5、饱食 17→13、心情 79→82、`stats.interests=1`、`activity=null`、金币不变，横幅「离开 33 分钟：📷 学完摄影：魅力 +2，拿到摄影证（已保存）」。截图：`m1-panel-offline-interest.png`。
 - native JSON 差异：`pig.traits.charm 4→6`、`pig.interests.photography 4→5`、`pig.satiety 17→13`、`pig.happiness 79→82`、`pig.activity 对象→null`、`owner.stats.interests 0→1`；金币/纪念品/dex 不变。
 - 仍缺：应用内非旅行活动计时、自动钓鱼、兴趣课开始/扣费/成长/掉落、旧版证书在 owner.interests 的兼容映射。
+
+## M1.34 应用内学习活动计时
+
+- `piggy-core::school::StudyActivity`：`kind=study` 的 subject/stage/startedAt/endsAt；`offline::settle_due_activity` 抽出到期活动结算入口，供启动离线与面板 tick 共用。
+- 学习页「上课」改为：扣当前学段学费，写 `pig.activity={kind:"study", key, stage, startedAt, endsAt}`；不再立即加课时/属性。
+- 页头下方显示「📚 上课中 · 语文 · mm:ss 后下课」，所有「上课」按钮禁用并显示「上课中」；到期由 1 秒 tick 调用 `settle_due_activity`，走 `PendingChange::Offline` 原子写，清 activity，横幅「语文第23节上完：智力 +3、魅力 +1（已保存）」。
+- 应用重启读到未完成学习活动会继续计时；`PIGGY_ACTIVITY_TEST_SECONDS` 可把课程时长压到秒级（VM 用 6 秒）。
+- 单测：`StudyActivity` round-trip/到期判断、`settle_due_activity` 不跑离线衰减、学习开始扣学费并写活动、Offline 变更清活动并应用课时/属性、学习门槛「上课中」。
+- VM m136：语文 22 节、金币 4607、智力9/魅力4、饱食17/心情79；点「上课」后金币 4547、`activity=study chinese college` 6 秒、按钮全禁用；6 秒后语文 23 节、金币 4547、智力12/魅力5、饱食7/心情76、`activity=null`。截图：`m1-panel-study-activity-active.png`、`m1-panel-study-activity-done.png`。
+- native JSON 差异：开始 `owner.coins 4607→4547`、`pig.activity null→study object`；到期 `pig.lessons.chinese 22→23`、`pig.traits.intel 9→12`、`charm 4→5`、`pig.satiety 17→7`、`pig.happiness 79→76`、`pig.activity object→null`。
+- 仍缺：应用内打工/兴趣课计时、旧版课程掉落/毕业礼/成长、真实分钟级等待测试、自动钓鱼。
