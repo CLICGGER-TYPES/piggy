@@ -8353,7 +8353,7 @@ impl PiggyPanel {
         );
 
         let mut fish_cap_control = segmented_control();
-        for cap in [50usize, 100, 200] {
+        for cap in [20usize, 50, 100, 200] {
             fish_cap_control = fish_cap_control.child(
                 segment_button(
                     gpui::SharedString::from(format!("fish-cap-{cap}")),
