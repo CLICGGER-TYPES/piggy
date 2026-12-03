@@ -133,6 +133,127 @@ pub struct AutoFishCatch {
     pub next_at: i64,
 }
 
+pub fn fish_price(rarity: &str) -> i64 {
+    match rarity {
+        "uncommon" => 45,
+        "rare" => 120,
+        "legend" => 400,
+        _ => 20,
+    }
+}
+
+pub fn fish_feed_gain(rarity: &str) -> (i64, i64) {
+    let price = fish_price(rarity);
+    ((price / 2).min(60), (price / 10).min(30))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FishSale {
+    pub label: String,
+    pub price: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FishFeed {
+    pub label: String,
+    pub satiety: i64,
+    pub happiness: i64,
+}
+
+fn take_fish(save: &mut NativeSave, index: usize) -> Result<(String, String, String), String> {
+    let pig = save.pig.as_object_mut().ok_or("pig 不是对象")?;
+    let mut fishing = pig
+        .get("fishing")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let mut bag = fishing
+        .get("bag")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let entry = bag.get(index).ok_or("鱼篓里没有这条鱼")?.clone();
+    if !entry.is_object() {
+        return Err("鱼获数据无效".to_string());
+    }
+    bag.remove(index);
+    fishing.insert("bag".to_string(), Value::Array(bag));
+    pig.insert("fishing".to_string(), Value::Object(fishing));
+    Ok((
+        entry
+            .get("key")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        entry
+            .get("label")
+            .and_then(Value::as_str)
+            .unwrap_or("鱼")
+            .to_string(),
+        entry
+            .get("rarity")
+            .and_then(Value::as_str)
+            .unwrap_or("common")
+            .to_string(),
+    ))
+}
+
+pub fn sell_fish(save: &mut NativeSave, index: usize, _now_ms: i64) -> Result<FishSale, String> {
+    let (_key, label, rarity) = take_fish(save, index)?;
+    let price = fish_price(&rarity);
+    if let Some(owner) = save.owner.as_object_mut() {
+        let coins = owner.get("coins").and_then(Value::as_i64).unwrap_or(0) + price;
+        owner.insert("coins".to_string(), Value::from(coins));
+        let mut stats = owner
+            .get("stats")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        let sales = stats.get("sales").and_then(Value::as_i64).unwrap_or(0) + 1;
+        let earned = stats
+            .get("coinsEarned")
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+            + price;
+        stats.insert("sales".to_string(), Value::from(sales));
+        stats.insert("coinsEarned".to_string(), Value::from(earned));
+        owner.insert("stats".to_string(), Value::Object(stats));
+    }
+    Ok(FishSale { label, price })
+}
+
+pub fn feed_fish(save: &mut NativeSave, index: usize, _now_ms: i64) -> Result<FishFeed, String> {
+    let (_key, label, rarity) = take_fish(save, index)?;
+    let (satiety_gain, happiness_gain) = fish_feed_gain(&rarity);
+    if let Some(pig) = save.pig.as_object_mut() {
+        let satiety = pig.get("satiety").and_then(Value::as_i64).unwrap_or(0);
+        let happiness = pig.get("happiness").and_then(Value::as_i64).unwrap_or(0);
+        pig.insert(
+            "satiety".to_string(),
+            Value::from((satiety + satiety_gain).clamp(0, 100)),
+        );
+        pig.insert(
+            "happiness".to_string(),
+            Value::from((happiness + happiness_gain).clamp(0, 100)),
+        );
+    }
+    if let Some(owner) = save.owner.as_object_mut() {
+        let mut stats = owner
+            .get("stats")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        let fed = stats.get("fishFed").and_then(Value::as_i64).unwrap_or(0) + 1;
+        stats.insert("fishFed".to_string(), Value::from(fed));
+        owner.insert("stats".to_string(), Value::Object(stats));
+    }
+    Ok(FishFeed {
+        label,
+        satiety: satiety_gain,
+        happiness: happiness_gain,
+    })
+}
+
 /// Record one manually caught fish. Uses the same save fields as automatic
 /// catches, but does not touch the auto-fishing clock or trip counters.
 pub fn award_manual_fish(
@@ -364,6 +485,38 @@ mod tests {
             };
             assert_eq!(fish.source, source);
         }
+    }
+
+    #[test]
+    fn sell_and_feed_one_fish_use_the_same_bag() {
+        let mut save = NativeSave::empty();
+        save.pig = json!({
+            "satiety": 20,
+            "happiness": 50,
+            "fishing": {"bag": [
+                {"key": "fish_crucian", "label": "鲫鱼", "rarity": "common"},
+                {"key": "fish_sturgeon", "label": "鲟鱼", "rarity": "legend"}
+            ]}
+        });
+        save.owner =
+            json!({"coins": 100, "stats": {}, "dex": {"fish": {"fish_crucian": {"count": 3}}}});
+
+        let sale = sell_fish(&mut save, 0, 1_000).unwrap();
+        assert_eq!(sale.price, 20);
+        assert_eq!(save.owner["coins"], 120);
+        assert_eq!(save.owner["stats"]["sales"], 1);
+        assert_eq!(save.owner["stats"]["coinsEarned"], 20);
+        assert_eq!(save.pig["fishing"]["bag"].as_array().unwrap().len(), 1);
+        assert_eq!(save.owner["dex"]["fish"]["fish_crucian"]["count"], 3);
+
+        let feed = feed_fish(&mut save, 0, 1_000).unwrap();
+        assert_eq!(feed.satiety, 60);
+        assert_eq!(feed.happiness, 30);
+        assert_eq!(save.pig["satiety"], 80);
+        assert_eq!(save.pig["happiness"], 80);
+        assert_eq!(save.pig["fishing"]["bag"].as_array().unwrap().len(), 0);
+        assert_eq!(save.owner["stats"]["fishFed"], 1);
+        assert!(sell_fish(&mut save, 0, 1_000).is_err());
     }
 
     #[test]
