@@ -1175,6 +1175,8 @@ struct PiggyPanel {
     update_status: Option<String>,
     update_manifest: Option<piggy_core::update::UpdateManifest>,
     update_installed: Option<piggy_core::update::InstalledUpdate>,
+    update_error: Option<String>,
+    update_failures: u32,
     update_rollback: Option<piggy_core::update::UpdateRollback>,
     retry_state: Option<UpdateRetryState>,
     retry_running: bool,
@@ -1253,6 +1255,10 @@ impl PiggyPanel {
             .unwrap_or_else(PanelView::demo);
         let (onboarding_step, onboarding_name, onboarding_skin) =
             onboarding_progress(save.as_ref(), &view);
+        let update_failures = lock_root
+            .as_deref()
+            .and_then(read_update_failures)
+            .unwrap_or(0);
         let update_rollback = lock_root
             .as_deref()
             .and_then(piggy_core::update::take_rollback);
@@ -1323,6 +1329,8 @@ impl PiggyPanel {
             update_status: None,
             update_manifest: None,
             update_installed: None,
+            update_error: None,
+            update_failures,
             update_rollback,
             retry_state,
             retry_running: false,
@@ -3682,6 +3690,7 @@ impl PiggyPanel {
     fn start_update_check(&mut self, cx: &mut Context<Self>) {
         self.update_status = Some("检查中…".to_string());
         self.update_manifest = None;
+        self.update_error = None;
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let _ = tx.send(fetch_update_manifest());
@@ -3731,6 +3740,7 @@ impl PiggyPanel {
         cx: &mut Context<Self>,
     ) {
         self.update_status = Some(format!("正在下载 v{}…", manifest.version));
+        self.update_error = None;
         let version = manifest.version.clone();
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
@@ -3742,7 +3752,7 @@ impl PiggyPanel {
                 match rx.try_recv() {
                     Ok(result) => {
                         let _ = this.update(cx, |state, cx| {
-                            state.update_status = Some(match result {
+                            match result {
                                 Ok(path) => match save_root() {
                                     Some(root) => match piggy_core::update::install_panel_binary(
                                         &root,
@@ -3753,14 +3763,46 @@ impl PiggyPanel {
                                         Ok(installed) => {
                                             let version = installed.version.clone();
                                             state.update_installed = Some(installed);
-                                            format!("已装 v{version} · 校验通过 · 重启生效")
+                                            state.update_error = None;
+                                            state.update_status = Some(format!(
+                                                "已装 v{version} · 校验通过 · 重启生效"
+                                            ));
                                         }
-                                        Err(error) => format!("安装失败：{error}"),
+                                        Err(error) => {
+                                            state.update_failures =
+                                                state.update_failures.saturating_add(1);
+                                            state.update_error = Some(error.clone());
+                                            let count = state.update_failures;
+                                            let _ = write_update_failure(
+                                                &root, count, &version, &error,
+                                            );
+                                            state.update_status =
+                                                Some(format!("安装失败（第 {count} 次）：{error}"));
+                                        }
                                     },
-                                    None => "安装失败：没有可写入的存档目录".to_string(),
+                                    None => {
+                                        state.update_failures =
+                                            state.update_failures.saturating_add(1);
+                                        state.update_error =
+                                            Some("没有可写入的存档目录".to_string());
+                                        state.update_status = Some(format!(
+                                            "安装失败（第 {} 次）：没有可写入的存档目录",
+                                            state.update_failures
+                                        ));
+                                    }
                                 },
-                                Err(error) => format!("下载失败：{error}"),
-                            });
+                                Err(error) => {
+                                    state.update_failures = state.update_failures.saturating_add(1);
+                                    state.update_error = Some(error.clone());
+                                    let count = state.update_failures;
+                                    if let Some(root) = save_root() {
+                                        let _ =
+                                            write_update_failure(&root, count, &version, &error);
+                                    }
+                                    state.update_status =
+                                        Some(format!("下载失败（第 {count} 次）：{error}"));
+                                }
+                            }
                             cx.notify();
                         });
                         break;
@@ -9043,8 +9085,20 @@ impl PiggyPanel {
         });
         let installed = self.update_installed.clone();
         let retry_active = self.retry_state.is_some();
+        let retry_update = self.update_error.is_some()
+            && self.update_manifest.is_some()
+            && self.update_installed.is_none();
         let mut update_actions = div().flex().items_center().gap(px(6.)).child(check_update);
-        if retry_active {
+        if retry_update {
+            let manifest = self.update_manifest.clone().expect("retry manifest");
+            update_actions = update_actions.child(
+                mini_button("retry-update-install", "重新下载安装", true).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.start_update_download(manifest.clone(), cx);
+                    },
+                )),
+            );
+        } else if retry_active {
             update_actions = update_actions.child(
                 mini_button("cancel-update-retry", "取消自动重试", false).on_click(
                     cx.listener(|this, _, window, cx| this.cancel_rollback_retry(window, cx)),
@@ -9057,7 +9111,7 @@ impl PiggyPanel {
                     .on_click(cx.listener(|this, _, _, cx| this.restart_for_update(cx))),
             );
             let _ = installed;
-        } else if let Some(manifest) = download {
+        } else if !retry_update && let Some(manifest) = download {
             update_actions =
                 update_actions.child(mini_button("download-update", "下载更新", false).on_click(
                     cx.listener(move |this, _, _, cx| {
@@ -11062,6 +11116,31 @@ fn write_update_json(path: &Path, value: &impl Serialize) -> Result<(), String> 
     std::fs::rename(&temp, path).map_err(|error| format!("发布更新状态失败：{error}"))
 }
 
+fn update_failure_path(root: &Path) -> PathBuf {
+    root.join("updates").join("install-failures.json")
+}
+
+fn read_update_failures(root: &Path) -> Option<u32> {
+    let bytes = std::fs::read(update_failure_path(root)).ok()?;
+    let value: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    value
+        .get("count")
+        .and_then(serde_json::Value::as_u64)
+        .map(|count| count as u32)
+}
+
+fn write_update_failure(root: &Path, count: u32, version: &str, error: &str) -> Result<(), String> {
+    write_update_json(
+        &update_failure_path(root),
+        &serde_json::json!({
+            "count": count,
+            "version": version,
+            "error": error,
+            "at": now_ms(),
+        }),
+    )
+}
+
 fn read_update_retry_state(root: &Path) -> Option<UpdateRetryState> {
     let bytes = std::fs::read(retry_state_path(root)).ok()?;
     serde_json::from_slice(&bytes).ok()
@@ -12892,6 +12971,15 @@ mod tests {
         };
         write_update_json(&retry_state_path(&root), &state).unwrap();
         assert_eq!(read_update_retry_state(&root).unwrap(), state);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn update_failure_count_round_trips() {
+        let root = std::env::temp_dir().join(format!("piggy-update-fail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write_update_failure(&root, 2, "0.1.1", "SHA-256 校验失败").unwrap();
+        assert_eq!(read_update_failures(&root), Some(2));
         let _ = std::fs::remove_dir_all(&root);
     }
 
