@@ -24,6 +24,7 @@ pub mod jobs;
 pub mod offline;
 pub mod profile;
 pub mod save;
+pub mod scene_actions;
 pub mod school;
 pub mod travel;
 pub mod update;
