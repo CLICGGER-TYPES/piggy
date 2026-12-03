@@ -15,7 +15,7 @@ use gpui::{
 };
 use piggy_core::dex_catalog::{DexEntry, FISH, FORMS, SKINS};
 use piggy_core::extensions::EXTENSIONS;
-use piggy_core::fishing::{RODS, SPOTS, catch_auto_fish};
+use piggy_core::fishing::{RODS, SPOTS, award_manual_fish, catch_auto_fish, pick_fish};
 use piggy_core::growth::level_progress;
 use piggy_core::interests::{CERTIFICATE_AFTER, INTERESTS, Interest, InterestActivity};
 use piggy_core::items::{ITEMS, ItemKind, item_by_key};
@@ -66,7 +66,7 @@ const TRAVEL_HEIGHT: f32 = 500.0;
 /// Skins page height with a scrolling skin list.
 const SKINS_HEIGHT: f32 = 500.0;
 /// Fishing page height (spots + rods).
-const FISHING_HEIGHT: f32 = 580.0;
+const FISHING_HEIGHT: f32 = 680.0;
 /// Extensions page height (installed + not installed).
 const EXTENSIONS_HEIGHT: f32 = 360.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
@@ -207,6 +207,10 @@ enum PendingChange {
     AutoFishCatch {
         dex: Value,
         at: i64,
+        fish_bag: i64,
+    },
+    FishCatch {
+        dex: Value,
         fish_bag: i64,
     },
     Travel {
@@ -974,6 +978,25 @@ impl PanelView {
     }
 }
 
+#[derive(Clone)]
+struct FishingPreview {
+    key: String,
+    label: String,
+    emoji: &'static str,
+    rarity: &'static str,
+}
+
+#[derive(Clone)]
+enum FishingPhase {
+    Idle,
+    Bite(FishingPreview),
+    Fight {
+        fish: FishingPreview,
+        progress: u8,
+        ends_at: Instant,
+    },
+}
+
 struct PiggyPanel {
     route: Route,
     home_page: usize,
@@ -996,6 +1019,8 @@ struct PiggyPanel {
     work_generation: u64,
     interest_generation: u64,
     auto_fish_generation: u64,
+    fishing_phase: FishingPhase,
+    fishing_fight_generation: u64,
     recall_confirm: bool,
     startup_settled: bool,
 }
@@ -1039,6 +1064,8 @@ impl PiggyPanel {
             work_generation: 0,
             interest_generation: 0,
             auto_fish_generation: 0,
+            fishing_phase: FishingPhase::Idle,
+            fishing_fight_generation: 0,
             recall_confirm: false,
             startup_settled: false,
         }
@@ -1367,6 +1394,10 @@ impl PiggyPanel {
             PendingChange::AutoFishCatch { dex, at, fish_bag } => {
                 self.view.dex = dex;
                 self.view.auto_fish_at = at;
+                self.view.fish_bag = fish_bag;
+            }
+            PendingChange::FishCatch { dex, fish_bag } => {
+                self.view.dex = dex;
                 self.view.fish_bag = fish_bag;
             }
             PendingChange::Travel {
@@ -2803,14 +2834,291 @@ impl PiggyPanel {
         cx.notify();
     }
 
+    fn cast_fishing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !matches!(self.fishing_phase, FishingPhase::Idle) {
+            return;
+        }
+        if self.view.satiety < 1 {
+            self.notice = Some("太饿了，先吃点东西再钓。".to_string());
+            cx.notify();
+            return;
+        }
+        let Some(fish) = pick_fish(&self.view.fishing_spot, now_ms() as u64) else {
+            self.notice = Some("这个钓点现在没有鱼。".to_string());
+            cx.notify();
+            return;
+        };
+        let preview = FishingPreview {
+            key: fish.key.to_string(),
+            label: fish.label.to_string(),
+            emoji: fish.emoji,
+            rarity: fish.rarity,
+        };
+        self.notice = Some(format!("{} 鱼咬钩了！点「提竿」", preview.emoji));
+        self.fishing_phase = FishingPhase::Bite(preview);
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
+    fn hook_fishing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let FishingPhase::Bite(fish) = self.fishing_phase.clone() else {
+            return;
+        };
+        self.fishing_phase = FishingPhase::Fight {
+            fish,
+            progress: 20,
+            ends_at: Instant::now() + Duration::from_secs(8),
+        };
+        self.notice = Some("上钩了！快速连点「拉！」，别让它跑掉。".to_string());
+        self.start_fishing_fight_timer(cx);
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
+    fn start_fishing_fight_timer(&mut self, cx: &mut Context<Self>) {
+        self.fishing_fight_generation = self.fishing_fight_generation.wrapping_add(1);
+        let generation = self.fishing_fight_generation;
+        cx.spawn(async move |this, cx| {
+            loop {
+                Timer::after(Duration::from_millis(500)).await;
+                let keep_going = this
+                    .update(cx, |state, cx| {
+                        if state.fishing_fight_generation != generation {
+                            return false;
+                        }
+                        let FishingPhase::Fight {
+                            fish,
+                            progress,
+                            ends_at,
+                        } = state.fishing_phase.clone()
+                        else {
+                            return false;
+                        };
+                        if Instant::now() >= ends_at {
+                            state.fishing_phase = FishingPhase::Idle;
+                            state.notice = Some("鱼脱钩了…再抛一竿试试。".to_string());
+                            cx.notify();
+                            return false;
+                        }
+                        let progress = progress.saturating_sub(6);
+                        if progress == 0 {
+                            state.fishing_phase = FishingPhase::Idle;
+                            state.notice = Some("鱼脱钩了…再抛一竿试试。".to_string());
+                            cx.notify();
+                            false
+                        } else {
+                            state.fishing_phase = FishingPhase::Fight {
+                                fish,
+                                progress,
+                                ends_at,
+                            };
+                            cx.notify();
+                            true
+                        }
+                    })
+                    .unwrap_or(false);
+                if !keep_going {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn pull_fishing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let FishingPhase::Fight {
+            fish,
+            progress,
+            ends_at,
+        } = self.fishing_phase.clone()
+        else {
+            return;
+        };
+        if Instant::now() >= ends_at {
+            self.fishing_phase = FishingPhase::Idle;
+            self.notice = Some("鱼脱钩了…再抛一竿试试。".to_string());
+            cx.notify();
+            return;
+        }
+        let next = progress.saturating_add(20);
+        if next >= 100 {
+            self.fishing_phase = FishingPhase::Idle;
+            self.fishing_fight_generation = self.fishing_fight_generation.wrapping_add(1);
+            self.settle_manual_fish(fish, window, cx);
+        } else {
+            self.fishing_phase = FishingPhase::Fight {
+                fish,
+                progress: next,
+                ends_at,
+            };
+            cx.notify();
+        }
+    }
+
+    fn settle_manual_fish(
+        &mut self,
+        fish: FishingPreview,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(mut candidate) = self.save.clone() else {
+            self.notice = Some("没有可写入的存档。".to_string());
+            cx.notify();
+            return;
+        };
+        let Some(catch) = award_manual_fish(&mut candidate, &fish.key, now_ms()) else {
+            self.notice = Some("鱼获写入失败。".to_string());
+            cx.notify();
+            return;
+        };
+        let dex = candidate
+            .owner
+            .get("dex")
+            .cloned()
+            .unwrap_or_else(|| self.view.dex.clone());
+        let fish_bag = candidate
+            .pig
+            .get("fishing")
+            .and_then(|fishing| fishing.get("bag"))
+            .and_then(Value::as_array)
+            .map(|bag| bag.len() as i64)
+            .unwrap_or(self.view.fish_bag);
+        let change = PendingChange::FishCatch { dex, fish_bag };
+        let message = format!("钓到「{}」{}", catch.label, catch.emoji);
+        let result = self.save_change(candidate, change);
+        self.notice = Some(match result {
+            Ok(_) => format!("{message}（已保存）"),
+            Err(error) => format!("鱼获保存失败，可点重试：{error}"),
+        });
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
     fn render_fishing(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
+            this.fishing_phase = FishingPhase::Idle;
+            this.fishing_fight_generation = this.fishing_fight_generation.wrapping_add(1);
             this.route = Route::Home;
             window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
 
+        let manual: AnyElement = match self.fishing_phase.clone() {
+            FishingPhase::Idle => div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(8.))
+                .py(px(7.))
+                .border_b(px(1.5))
+                .border_color(rgb(theme::BORDER_LIGHT))
+                .border_dashed()
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .min_w_0()
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(theme::TEXT))
+                                .child("手动钓鱼"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(9.5))
+                                .line_height(px(13.))
+                                .text_color(rgb(theme::TEXT_2))
+                                .child("抛竿 → 提竿 → 8 秒内连点「拉！」"),
+                        ),
+                )
+                .child(
+                    mini_button("fish-cast", "抛竿", true)
+                        .on_click(cx.listener(|this, _, window, cx| this.cast_fishing(window, cx))),
+                )
+                .into_any_element(),
+            FishingPhase::Bite(fish) => div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(8.))
+                .py(px(7.))
+                .border_b(px(1.5))
+                .border_color(rgb(theme::BORDER_LIGHT))
+                .border_dashed()
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(theme::TEXT))
+                                .child(format!(
+                                    "{} {} · {} 咬钩了！",
+                                    fish.emoji,
+                                    fish.label,
+                                    rarity_label(fish.rarity)
+                                )),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(9.5))
+                                .text_color(rgb(theme::TEXT_2))
+                                .child("快点「提竿」，别让它跑了。"),
+                        ),
+                )
+                .child(
+                    mini_button("fish-hook", "提竿", true)
+                        .on_click(cx.listener(|this, _, window, cx| this.hook_fishing(window, cx))),
+                )
+                .into_any_element(),
+            FishingPhase::Fight {
+                fish,
+                progress,
+                ends_at,
+            } => {
+                let left = ends_at.saturating_duration_since(Instant::now()).as_secs();
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .py(px(7.))
+                    .border_b(px(1.5))
+                    .border_color(rgb(theme::BORDER_LIGHT))
+                    .border_dashed()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(theme::TEXT))
+                                    .child(format!("🎣 {} 上钩了 · 剩 {left}s", fish.label)),
+                            )
+                            .child(mini_button("fish-pull", "拉！", true).on_click(cx.listener(
+                                |this, _, window, cx| {
+                                    this.pull_fishing(window, cx);
+                                },
+                            ))),
+                    )
+                    .child(labelled_bar(
+                        "搏斗",
+                        format!("{progress}%"),
+                        f32::from(progress),
+                        MeterColor::Warning,
+                    ))
+                    .into_any_element()
+            }
+        };
         let mut spots = div().flex().flex_col();
         for (index, spot) in SPOTS.iter().enumerate() {
             let current = self.view.fishing_spot == spot.key;
@@ -2962,6 +3270,7 @@ impl PiggyPanel {
                 ),
                 on_back,
             ))
+            .child(manual)
             .child(
                 div()
                     .flex()
@@ -7318,6 +7627,18 @@ mod tests {
             every: 0,
         });
         assert!(!panel.view.auto_fish);
+    }
+
+    #[test]
+    fn manual_fish_catch_updates_dex_and_bag_count() {
+        let mut panel = PiggyPanel::new();
+        panel.view.fish_bag = 0;
+        panel.apply_change(PendingChange::FishCatch {
+            dex: serde_json::json!({"fish": {"fish_crucian": {"count": 4}}}),
+            fish_bag: 1,
+        });
+        assert_eq!(panel.view.fish_bag, 1);
+        assert_eq!(panel.view.dex["fish"]["fish_crucian"]["count"], 4);
     }
 
     #[test]
