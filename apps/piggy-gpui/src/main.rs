@@ -1162,6 +1162,7 @@ struct PiggyPanel {
     dialogue_reply: Option<String>,
     update_status: Option<String>,
     update_manifest: Option<piggy_core::update::UpdateManifest>,
+    update_installed: Option<piggy_core::update::InstalledUpdate>,
     scene_ping_seq: i64,
     scene_ping_watcher_started: bool,
     panel_lock: piggy_core::panel_lock::PanelLock,
@@ -1276,6 +1277,7 @@ impl PiggyPanel {
             dialogue_reply: None,
             update_status: None,
             update_manifest: None,
+            update_installed: None,
             scene_ping_seq: 0,
             scene_ping_watcher_started: false,
             panel_lock,
@@ -3360,6 +3362,7 @@ impl PiggyPanel {
         cx: &mut Context<Self>,
     ) {
         self.update_status = Some(format!("正在下载 v{}…", manifest.version));
+        let version = manifest.version.clone();
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let _ = tx.send(download_update(&manifest));
@@ -3371,9 +3374,24 @@ impl PiggyPanel {
                     Ok(result) => {
                         let _ = this.update(cx, |state, cx| {
                             state.update_status = Some(match result {
-                                Ok(path) => {
-                                    format!("已下载并通过 SHA-256 校验：{}", path.display())
-                                }
+                                Ok(path) => match save_root() {
+                                    Some(root) => match piggy_core::update::install_panel_binary(
+                                        &root,
+                                        &path,
+                                        &version,
+                                        now_ms(),
+                                    ) {
+                                        Ok(installed) => {
+                                            let version = installed.version.clone();
+                                            state.update_installed = Some(installed);
+                                            format!(
+                                                "已安装 v{version}（SHA-256 校验通过），重启后生效"
+                                            )
+                                        }
+                                        Err(error) => format!("安装失败：{error}"),
+                                    },
+                                    None => "安装失败：没有可写入的存档目录".to_string(),
+                                },
                                 Err(error) => format!("下载失败：{error}"),
                             });
                             cx.notify();
@@ -3392,6 +3410,30 @@ impl PiggyPanel {
             }
         })
         .detach();
+    }
+
+    fn restart_for_update(&mut self, cx: &mut Context<Self>) {
+        let Some(installed) = self.update_installed.clone() else {
+            self.notice = Some("没有已安装的更新。".to_string());
+            cx.notify();
+            return;
+        };
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            let error = std::process::Command::new(&installed.binary).exec();
+            self.notice = Some(format!("重启到 v{} 失败：{error}", installed.version));
+        }
+        #[cfg(not(unix))]
+        {
+            match std::process::Command::new(&installed.binary).spawn() {
+                Ok(_) => std::process::exit(0),
+                Err(error) => {
+                    self.notice = Some(format!("重启到 v{} 失败：{error}", installed.version));
+                }
+            }
+        }
+        cx.notify();
     }
 
     fn apply_scene_scale(&mut self, scale: u8, window: &mut Window, cx: &mut Context<Self>) {
@@ -8457,8 +8499,15 @@ impl PiggyPanel {
             .update_manifest
             .clone()
             .filter(|manifest| manifest.url.is_some() && manifest.sha256.is_some());
+        let installed = self.update_installed.clone();
         let mut update_actions = div().flex().items_center().gap(px(6.)).child(check_update);
-        if let Some(manifest) = download {
+        if let Some(installed) = installed {
+            update_actions = update_actions.child(
+                mini_button("restart-update", "重启并更新", true)
+                    .on_click(cx.listener(|this, _, _, cx| this.restart_for_update(cx))),
+            );
+            let _ = installed;
+        } else if let Some(manifest) = download {
             update_actions =
                 update_actions.child(mini_button("download-update", "下载更新", false).on_click(
                     cx.listener(move |this, _, _, cx| {
@@ -10520,7 +10569,36 @@ fn restore_window_position(x: i32, y: i32) {
     });
 }
 
+fn maybe_exec_installed_update() {
+    if std::env::var_os("PIGGY_NO_UPDATE_EXEC").is_some() {
+        return;
+    }
+    let Some(root) = save_root() else {
+        return;
+    };
+    let Some(installed) = piggy_core::update::read_installed_update(&root) else {
+        return;
+    };
+    let Ok(current) = std::env::current_exe() else {
+        return;
+    };
+    if !piggy_core::update::should_restart_into(&installed, piggy_core::VERSION, &current) {
+        return;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        let _ = std::process::Command::new(&installed.binary).exec();
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = std::process::Command::new(&installed.binary).spawn();
+        std::process::exit(0);
+    }
+}
+
 fn main() {
+    maybe_exec_installed_update();
     let saved_position = save_root()
         .map(|root| root.join("piggy.save.json"))
         .and_then(|path| read_window_position(&path));
