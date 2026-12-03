@@ -2,9 +2,7 @@
 //! (flock on Unix) and doubles as a PID heartbeat for the standalone scene.
 
 use fs2::FileExt;
-use std::cell::RefCell;
 use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -16,7 +14,7 @@ pub const LOCK_TTL_MS: i64 = 10_000;
 /// this process owns it.
 #[derive(Debug)]
 pub struct PanelLock {
-    file: Option<RefCell<File>>,
+    guard: Option<File>,
     root: PathBuf,
     owned: bool,
     owner_pid: Option<u32>,
@@ -25,7 +23,7 @@ pub struct PanelLock {
 impl PanelLock {
     pub fn unavailable() -> Self {
         Self {
-            file: None,
+            guard: None,
             root: PathBuf::new(),
             owned: false,
             owner_pid: None,
@@ -38,33 +36,31 @@ impl PanelLock {
         if fs::create_dir_all(root).is_err() {
             return Self::unavailable();
         }
-        let path = lock_path(root);
-        let Ok(mut file) = OpenOptions::new()
+        let guard_path = guard_path(root);
+        let Ok(guard) = OpenOptions::new()
             .read(true)
             .write(true)
             .create(true)
             .truncate(false)
-            .open(&path)
+            .open(&guard_path)
         else {
             return Self::unavailable();
         };
 
-        match try_lock(&file) {
+        match try_lock(&guard) {
             Ok(()) => {
-                let _ = write_metadata(&mut file, pid, now_ms);
+                let _ = write_lock_file(root, pid, now_ms);
                 Self {
-                    file: Some(RefCell::new(file)),
+                    guard: Some(guard),
                     root: root.to_path_buf(),
                     owned: true,
                     owner_pid: Some(pid),
                 }
             }
             Err(_) => {
-                let owner = read_metadata(&mut file)
-                    .or_else(|| read_lock(&path))
-                    .map(|(owner, _)| owner);
+                let owner = read_lock(&lock_path(root)).map(|(owner, _)| owner);
                 Self {
-                    file: None,
+                    guard: None,
                     root: root.to_path_buf(),
                     owned: false,
                     owner_pid: owner,
@@ -83,13 +79,10 @@ impl PanelLock {
 
     /// Refresh the heartbeat only while this guard still owns the lock.
     pub fn refresh(&self, pid: u32, now_ms: i64) -> bool {
-        let Some(file) = self.file.as_ref() else {
-            return false;
-        };
-        if !self.owned || self.owner_pid != Some(pid) {
+        if !self.owned || self.owner_pid != Some(pid) || self.guard.is_none() {
             return false;
         }
-        write_metadata(&mut file.borrow_mut(), pid, now_ms).is_ok()
+        write_lock_file(&self.root, pid, now_ms).is_ok()
     }
 
     /// Remove the file if this guard owns it. Called explicitly by the signal
@@ -97,6 +90,7 @@ impl PanelLock {
     pub fn cleanup(&self) {
         if self.owned {
             remove_if_owned(&self.root, self.owner_pid.unwrap_or(0));
+            let _ = fs::remove_file(guard_path(&self.root));
         }
     }
 }
@@ -104,9 +98,10 @@ impl PanelLock {
 impl Drop for PanelLock {
     fn drop(&mut self) {
         if self.owned {
-            // Close the handle first so Windows lets us remove the file.
-            self.file.take();
+            // Close the guard first so Windows lets us remove the files.
+            self.guard.take();
             remove_if_owned(&self.root, self.owner_pid.unwrap_or(0));
+            let _ = fs::remove_file(guard_path(&self.root));
         }
     }
 }
@@ -115,14 +110,8 @@ fn lock_path(root: &Path) -> PathBuf {
     root.join("piggy.panel.lock")
 }
 
-fn read_metadata(file: &mut File) -> Option<(u32, i64)> {
-    file.seek(SeekFrom::Start(0)).ok()?;
-    let mut text = String::new();
-    file.read_to_string(&mut text).ok()?;
-    let value: Value = serde_json::from_str(&text).ok()?;
-    let pid = value.get("pid")?.as_u64()? as u32;
-    let at = value.get("at_ms")?.as_i64()?;
-    Some((pid, at))
+fn guard_path(root: &Path) -> PathBuf {
+    root.join("piggy.panel.guard")
 }
 
 fn read_lock(path: &Path) -> Option<(u32, i64)> {
@@ -132,12 +121,9 @@ fn read_lock(path: &Path) -> Option<(u32, i64)> {
     Some((pid, at))
 }
 
-fn write_metadata(file: &mut File, pid: u32, now_ms: i64) -> Result<(), std::io::Error> {
+fn write_lock_file(root: &Path, pid: u32, now_ms: i64) -> Result<(), std::io::Error> {
     let bytes = serde_json::to_vec(&serde_json::json!({"pid": pid, "at_ms": now_ms}))?;
-    file.set_len(0)?;
-    file.seek(SeekFrom::Start(0))?;
-    file.write_all(&bytes)?;
-    file.flush()
+    fs::write(lock_path(root), bytes)
 }
 
 fn try_lock(file: &File) -> Result<(), std::io::Error> {
