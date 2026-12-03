@@ -1771,6 +1771,28 @@ impl PiggyPanel {
         }
     }
 
+    fn pet_from_scene(&mut self) -> String {
+        let happiness = (self.view.happiness + 10).min(100);
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut()
+            && let Some(pig) = save.pig.as_object_mut()
+        {
+            pig.insert("happiness".to_string(), Value::from(happiness));
+        }
+        let change = PendingChange::Pet(happiness);
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        match result {
+            Ok(_) => "摸摸头，心情 +10".to_string(),
+            Err(error) => format!("摸摸保存失败，可点重试：{error}"),
+        }
+    }
+
     fn apply_pet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let happiness = (self.view.happiness + 10).min(100);
         let mut candidate = self.save.clone();
@@ -2687,11 +2709,14 @@ impl PiggyPanel {
 
     fn start_scene_ping_watcher(&mut self, cx: &mut Context<Self>) {
         self.scene_ping_watcher_started = true;
-        let mut last = self.scene_ping_seq;
+        // Ignore a ping left over from the previous run; only react to new clicks.
+        let mut last = read_scene_ping()
+            .map(|(seq, _)| seq)
+            .unwrap_or(self.scene_ping_seq);
         cx.spawn(async move |this, cx| {
             loop {
                 Timer::after(Duration::from_secs(1)).await;
-                let Some(seq) = read_scene_ping_seq() else {
+                let Some((seq, kind)) = read_scene_ping() else {
                     continue;
                 };
                 if seq == last {
@@ -2700,7 +2725,26 @@ impl PiggyPanel {
                 last = seq;
                 let _ = this.update(cx, |state, cx| {
                     state.scene_ping_seq = seq;
-                    state.dialogue_reply = Some("桌宠被摸了一下，嘿嘿。".to_string());
+                    state.dialogue_reply = Some(match kind.as_str() {
+                        "feed" => {
+                            let food_key = state
+                                .view
+                                .inventory
+                                .iter()
+                                .find(|(key, count)| {
+                                    *count > 0
+                                        && item_by_key(key)
+                                            .is_some_and(|item| item.kind == ItemKind::Food)
+                                })
+                                .map(|(key, _)| key.clone());
+                            match food_key {
+                                Some(key) => state.use_bag_item(&key),
+                                None => "背包里没有食物了。".to_string(),
+                            }
+                        }
+                        "pet" | "clicked" => state.pet_from_scene(),
+                        _ => "桌宠动了一下。".to_string(),
+                    });
                     cx.notify();
                 });
             }
@@ -8608,13 +8652,19 @@ fn download_update(manifest: &piggy_core::update::UpdateManifest) -> Result<Path
     Ok(path)
 }
 
-fn read_ping_seq_from(path: &Path) -> Option<i64> {
+fn read_ping_from(path: &Path) -> Option<(i64, String)> {
     let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
-    value.get("seq")?.as_i64()
+    let seq = value.get("seq")?.as_i64()?;
+    let kind = value
+        .get("kind")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("clicked")
+        .to_string();
+    Some((seq, kind))
 }
 
-fn read_scene_ping_seq() -> Option<i64> {
-    read_ping_seq_from(&save_root()?.join("piggy.scene-ping.json"))
+fn read_scene_ping() -> Option<(i64, String)> {
+    read_ping_from(&save_root()?.join("piggy.scene-ping.json"))
 }
 
 /// Per-profile data directory. `PIGGY_SAVE_DIR` overrides it for probes.
@@ -9662,10 +9712,12 @@ mod tests {
         ));
         std::fs::create_dir_all(&root).unwrap();
         let path = root.join("piggy.scene-ping.json");
-        std::fs::write(&path, r#"{"seq":42,"kind":"clicked"}"#).unwrap();
-        assert_eq!(read_ping_seq_from(&path), Some(42));
+        std::fs::write(&path, r#"{"seq":42,"kind":"feed"}"#).unwrap();
+        assert_eq!(read_ping_from(&path), Some((42, "feed".to_string())));
+        std::fs::write(&path, r#"{"seq":43}"#).unwrap();
+        assert_eq!(read_ping_from(&path), Some((43, "clicked".to_string())));
         std::fs::write(&path, "not json").unwrap();
-        assert_eq!(read_ping_seq_from(&path), None);
+        assert_eq!(read_ping_from(&path), None);
         let _ = std::fs::remove_dir_all(&root);
     }
 
