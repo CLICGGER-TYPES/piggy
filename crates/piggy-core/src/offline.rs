@@ -345,10 +345,8 @@ fn settle_work(save: &mut NativeSave, raw: &RawActivity) -> Option<OfflineWork> 
 /// Trips are settled only once their `endsAt` has passed. Stat decay follows
 /// `pig.lastSeenAt` (falling back to `lastActiveAt` for old saves), is scaled
 /// by `pig.timeScale`, and is skipped when `pig.isOfflineFeedEnabled` is off.
-pub fn settle_offline(save: &mut NativeSave, now_ms: i64) -> OfflineReport {
+pub fn settle_due_activity(save: &mut NativeSave, now_ms: i64) -> OfflineReport {
     let mut report = OfflineReport::default();
-    let mut cleared_activity = false;
-
     if let Some(raw) = save.pig.get("activity").and_then(parse_activity)
         && raw.ends_at <= now_ms
     {
@@ -380,9 +378,14 @@ pub fn settle_offline(save: &mut NativeSave, now_ms: i64) -> OfflineReport {
             if let Some(pig) = save.pig.as_object_mut() {
                 pig.insert("activity".to_string(), Value::Null);
             }
-            cleared_activity = true;
+            report.changed = true;
         }
     }
+    report
+}
+
+pub fn settle_offline(save: &mut NativeSave, now_ms: i64) -> OfflineReport {
+    let mut report = settle_due_activity(save, now_ms);
 
     let last_seen = save
         .pig
@@ -427,13 +430,7 @@ pub fn settle_offline(save: &mut NativeSave, now_ms: i64) -> OfflineReport {
         }
     }
 
-    report.changed = cleared_activity
-        || report.trip.is_some()
-        || report.study.is_some()
-        || report.interest.is_some()
-        || report.work.is_some()
-        || report.satiety_lost > 0
-        || report.happiness_lost > 0;
+    report.changed = report.changed || report.satiety_lost > 0 || report.happiness_lost > 0;
     if report.changed
         && let Some(pig) = save.pig.as_object_mut()
     {
@@ -606,6 +603,29 @@ mod tests {
         assert_eq!(save.pig["happiness"], 53);
         assert_eq!(save.owner["stats"]["interests"], 1);
         assert_eq!(save.pig["activity"], Value::Null);
+    }
+
+    #[test]
+    fn due_activity_settlement_does_not_run_offline_decay() {
+        let now = 1_000_000;
+        let mut save = save_with(
+            json!({"kind": "study", "key": "chinese", "stage": "primary", "endsAt": now + 1_000}),
+            Some(now - 600_000),
+            true,
+            1,
+            50,
+            50,
+        );
+        save.pig["lessons"] = json!({"chinese": 0});
+        let report = settle_due_activity(&mut save, now + 2_000);
+        assert!(report.study.is_some());
+        assert_eq!(report.satiety_lost, 0);
+        assert_eq!(save.pig["satiety"], 45);
+        assert_eq!(save.pig["happiness"], 49);
+        assert_eq!(
+            save.pig.get("lastSeenAt").and_then(Value::as_i64),
+            Some(now - 600_000)
+        );
     }
 
     #[test]
