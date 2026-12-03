@@ -46,6 +46,7 @@ impl SaveStore {
         kind: &str,
         seq_ms: i64,
         ts_ms: i64,
+        nonce: &str,
         signature: &str,
     ) -> Result<(), SaveError> {
         fs::create_dir_all(&self.root)?;
@@ -55,6 +56,7 @@ impl SaveStore {
             "seq": seq_ms,
             "kind": kind,
             "ts": ts_ms,
+            "nonce": nonce,
             "sig": signature,
         }))?;
         {
@@ -384,22 +386,24 @@ mod event_tests {
         ));
         let store = SaveStore::new(&root);
         store
-            .publish_scene_event("petted", 100, 100, "sig-1")
+            .publish_scene_event("petted", 100, 100, "nonce-1", "sig-1")
             .unwrap();
         let value: serde_json::Value =
             serde_json::from_slice(&fs::read(store.scene_event_path()).unwrap()).unwrap();
         assert_eq!(value["seq"], 100);
         assert_eq!(value["kind"], "petted");
         assert_eq!(value["sig"], "sig-1");
+        assert_eq!(value["nonce"], "nonce-1");
 
         store
-            .publish_scene_event("fished", 200, 200, "sig-2")
+            .publish_scene_event("fished", 200, 200, "nonce-2", "sig-2")
             .unwrap();
         let value: serde_json::Value =
             serde_json::from_slice(&fs::read(store.scene_event_path()).unwrap()).unwrap();
         assert_eq!(value["seq"], 200);
         assert_eq!(value["kind"], "fished");
         assert_eq!(value["sig"], "sig-2");
+        assert_eq!(value["nonce"], "nonce-2");
         let _ = fs::remove_dir_all(&root);
     }
 }

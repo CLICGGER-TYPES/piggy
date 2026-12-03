@@ -6,6 +6,7 @@
 //! own key. It is event-integrity, not process authentication.
 
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -50,8 +51,8 @@ impl ProcessSigner {
         self.role
     }
 
-    pub fn sign(&self, seq: i64, kind: &str, ts: i64) -> String {
-        let signature: Signature = self.key.sign(payload(seq, kind, ts).as_bytes());
+    pub fn sign(&self, seq: i64, kind: &str, ts: i64, nonce: &str) -> String {
+        let signature: Signature = self.key.sign(payload(seq, kind, ts, nonce).as_bytes());
         to_hex(&signature.to_bytes())
     }
 }
@@ -63,6 +64,7 @@ pub fn verify_signature(
     seq: i64,
     kind: &str,
     ts: i64,
+    nonce: &str,
     signature: &str,
 ) -> bool {
     let Some(public) = read_public_key(&public_key_path(root, role)) else {
@@ -81,13 +83,64 @@ pub fn verify_signature(
         return false;
     };
     verifying
-        .verify(payload(seq, kind, ts).as_bytes(), &signature)
+        .verify(payload(seq, kind, ts, nonce).as_bytes(), &signature)
         .is_ok()
 }
 
 /// Canonical bytes covered by the signature.
-pub fn payload(seq: i64, kind: &str, ts: i64) -> String {
-    format!("{seq}|{kind}|{ts}")
+pub fn payload(seq: i64, kind: &str, ts: i64, nonce: &str) -> String {
+    format!("{seq}|{kind}|{ts}|{nonce}")
+}
+
+/// Fresh random nonce for one event.
+pub fn new_nonce() -> String {
+    let mut bytes = [0u8; 16];
+    if getrandom::getrandom(&mut bytes).is_err() {
+        return String::new();
+    }
+    to_hex(&bytes)
+}
+
+/// Process-local replay cache with a clock-skew window.
+#[derive(Debug)]
+pub struct ReplayCache {
+    window_ms: i64,
+    seen: HashMap<String, i64>,
+}
+
+impl ReplayCache {
+    pub fn new(window_ms: i64) -> Self {
+        Self {
+            window_ms: window_ms.max(0),
+            seen: HashMap::new(),
+        }
+    }
+
+    pub fn window_ms(&self) -> i64 {
+        self.window_ms
+    }
+
+    /// Accept a nonce once within the time window, pruning old entries.
+    pub fn accept(&mut self, nonce: &str, ts: i64, now_ms: i64) -> bool {
+        self.prune(now_ms);
+        if nonce.is_empty() {
+            return false;
+        }
+        if ts > now_ms.saturating_add(self.window_ms) || now_ms.saturating_sub(ts) > self.window_ms
+        {
+            return false;
+        }
+        if self.seen.contains_key(nonce) {
+            return false;
+        }
+        self.seen.insert(nonce.to_string(), ts);
+        true
+    }
+
+    fn prune(&mut self, now_ms: i64) {
+        let cutoff = now_ms.saturating_sub(self.window_ms);
+        self.seen.retain(|_, ts| *ts >= cutoff);
+    }
 }
 
 fn public_key_path(root: &Path, role: Role) -> PathBuf {
@@ -162,13 +215,14 @@ mod tests {
         let panel = ProcessSigner::start(&root, Role::Panel).unwrap();
         let scene = ProcessSigner::start(&root, Role::Scene).unwrap();
 
-        let panel_sig = panel.sign(1, "petted", 1000);
+        let panel_sig = panel.sign(1, "petted", 1000, "n1");
         assert!(verify_signature(
             &root,
             Role::Panel,
             1,
             "petted",
             1000,
+            "n1",
             &panel_sig
         ));
         assert!(!verify_signature(
@@ -177,16 +231,18 @@ mod tests {
             1,
             "petted",
             1000,
+            "n1",
             &panel_sig
         ));
 
-        let scene_sig = scene.sign(2, "pet", 2000);
+        let scene_sig = scene.sign(2, "pet", 2000, "n2");
         assert!(verify_signature(
             &root,
             Role::Scene,
             2,
             "pet",
             2000,
+            "n2",
             &scene_sig
         ));
         assert!(!verify_signature(
@@ -195,6 +251,7 @@ mod tests {
             2,
             "pet",
             2000,
+            "n2",
             &scene_sig
         ));
 
@@ -205,15 +262,17 @@ mod tests {
             1,
             "petted",
             1000,
+            "n1",
             &panel_sig
         ));
-        let fresh = rotated.sign(3, "petted", 3000);
+        let fresh = rotated.sign(3, "petted", 3000, "n3");
         assert!(verify_signature(
             &root,
             Role::Panel,
             3,
             "petted",
             3000,
+            "n3",
             &fresh
         ));
 
@@ -231,13 +290,14 @@ mod tests {
     fn tampered_fields_are_rejected() {
         let root = temp_root("tamper");
         let key = ProcessSigner::start(&root, Role::Scene).unwrap();
-        let signature = key.sign(7, "feed", 2000);
+        let signature = key.sign(7, "feed", 2000, "n");
         assert!(verify_signature(
             &root,
             Role::Scene,
             7,
             "feed",
             2000,
+            "n",
             &signature
         ));
         assert!(!verify_signature(
@@ -246,6 +306,7 @@ mod tests {
             8,
             "feed",
             2000,
+            "n",
             &signature
         ));
         assert!(!verify_signature(
@@ -254,6 +315,7 @@ mod tests {
             7,
             "pet",
             2000,
+            "n",
             &signature
         ));
         assert!(!verify_signature(
@@ -262,9 +324,27 @@ mod tests {
             7,
             "feed",
             2001,
+            "n",
             &signature
         ));
-        assert!(!verify_signature(&root, Role::Scene, 7, "feed", 2000, "00"));
+        assert!(!verify_signature(
+            &root,
+            Role::Scene,
+            7,
+            "feed",
+            2000,
+            "n2",
+            &signature
+        ));
+        assert!(!verify_signature(
+            &root,
+            Role::Scene,
+            7,
+            "feed",
+            2000,
+            "n",
+            "00"
+        ));
         let _ = fs::remove_dir_all(&root);
     }
 }

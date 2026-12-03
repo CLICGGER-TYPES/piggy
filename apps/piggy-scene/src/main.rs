@@ -8,7 +8,7 @@ use bevy::text::{FontSize, FontSource, Justify, TextColor, TextFont, TextLayout}
 use bevy::window::{PresentMode, PrimaryWindow, WindowLevel, WindowPosition};
 use bevy::winit::WinitSettings;
 use piggy_core::dialogue::{Mood, event_line, line_for, mood_for};
-use piggy_core::event_auth::{ProcessSigner, Role};
+use piggy_core::event_auth::{ProcessSigner, ReplayCache, Role};
 use piggy_core::save::SaveStore;
 use piggy_core::scene_actions;
 use std::fs;
@@ -61,6 +61,7 @@ impl ActionCooldown {
 #[derive(Resource)]
 struct EventAuth {
     signer: Option<ProcessSigner>,
+    replay: ReplayCache,
 }
 
 #[derive(Resource)]
@@ -87,18 +88,28 @@ fn save_root() -> Option<std::path::PathBuf> {
     }
 }
 
-fn scene_event_from_save() -> Option<(i64, &'static str)> {
+fn scene_event_from_save(replay: &mut ReplayCache) -> Option<(i64, &'static str)> {
     let root = save_root()?;
     let path = root.join("piggy.scene-event.json");
     let value: serde_json::Value = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
     let seq = value.get("seq")?.as_i64()?;
     let kind = value.get("kind")?.as_str()?;
     let ts = value.get("ts")?.as_i64()?;
+    let nonce = value.get("nonce")?.as_str()?;
     let signature = value.get("sig")?.as_str()?;
-    piggy_core::event_auth::verify_signature(&root, Role::Panel, seq, kind, ts, signature)
-        .then(|| event_line(kind))
-        .flatten()
-        .map(|line| (seq, line))
+    if !piggy_core::event_auth::verify_signature(
+        &root,
+        Role::Panel,
+        seq,
+        kind,
+        ts,
+        nonce,
+        signature,
+    ) || !replay.accept(nonce, ts, now_ms())
+    {
+        return None;
+    }
+    event_line(kind).map(|line| (seq, line))
 }
 
 fn mood_from_save() -> Option<Mood> {
@@ -133,6 +144,15 @@ fn scale_percent_to_factor(value: &str) -> Option<f32> {
         .parse::<f32>()
         .ok()
         .map(|percent| (percent / 100.0).clamp(0.5, 2.0))
+}
+
+fn event_window_ms() -> i64 {
+    std::env::var("PIGGY_EVENT_WINDOW_SECS")
+        .ok()
+        .and_then(|value| value.parse::<i64>().ok())
+        .unwrap_or(60)
+        .max(1)
+        * 1000
 }
 
 fn now_ms() -> i64 {
@@ -182,13 +202,15 @@ fn publish_scene_ping(root: &std::path::Path, kind: &str, signer: &ProcessSigner
     let _ = fs::create_dir_all(root);
     let seq = now_ms();
     let ts = seq;
-    let signature = signer.sign(seq, kind, ts);
+    let nonce = piggy_core::event_auth::new_nonce();
+    let signature = signer.sign(seq, kind, ts, &nonce);
     let path = root.join("piggy.scene-ping.json");
     let temp = path.with_extension(format!("tmp-{}", std::process::id()));
     let Ok(bytes) = serde_json::to_vec(&serde_json::json!({
         "seq": seq,
         "kind": kind,
         "ts": ts,
+        "nonce": nonce,
         "sig": signature,
     })) else {
         return;
@@ -257,6 +279,7 @@ fn main() {
         })
         .insert_resource(EventAuth {
             signer: save_root().and_then(|root| ProcessSigner::start(&root, Role::Scene).ok()),
+            replay: ReplayCache::new(event_window_ms()),
         })
         .insert_resource(ActionCooldown {
             last: None,
@@ -439,6 +462,7 @@ fn animate_bubble(time: Res<Time>, mut bubbles: Query<(&mut Transform, &mut Bubb
 
 fn poll_scene_event(
     time: Res<Time>,
+    mut auth: ResMut<EventAuth>,
     mut dialogue: ResMut<DialogueState>,
     mut texts: Query<&mut Text2d, With<DialogueText>>,
     mut bubbles: Query<&mut BubblePop>,
@@ -448,7 +472,7 @@ fn poll_scene_event(
         return;
     }
     dialogue.event_poll = 0.0;
-    let Some((seq, line)) = scene_event_from_save() else {
+    let Some((seq, line)) = scene_event_from_save(&mut auth.replay) else {
         return;
     };
     if seq == dialogue.event_seq {

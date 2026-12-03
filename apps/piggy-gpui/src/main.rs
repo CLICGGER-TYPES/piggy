@@ -1692,8 +1692,9 @@ impl PiggyPanel {
                     (event, &self.store, &self.event_signer)
                 {
                     let seq = now_ms();
-                    let signature = signer.sign(seq, kind, seq);
-                    let _ = store.publish_scene_event(kind, seq, seq, &signature);
+                    let nonce = piggy_core::event_auth::new_nonce();
+                    let signature = signer.sign(seq, kind, seq, &nonce);
+                    let _ = store.publish_scene_event(kind, seq, seq, &nonce, &signature);
                 }
                 self.dialogue_index = self.dialogue_index.wrapping_add(1);
                 self.retry_save = None;
@@ -2757,10 +2758,11 @@ impl PiggyPanel {
         }
         // Ignore a ping left over from the previous run; only react to new clicks.
         let mut last = read_scene_ping()
-            .map(|(seq, _, _, _)| seq)
+            .map(|(seq, _, _, _, _)| seq)
             .unwrap_or(self.scene_ping_seq);
         let cooldown_ms = panel_action_cooldown_ms();
         let mut last_action_ms = 0i64;
+        let mut replay = piggy_core::event_auth::ReplayCache::new(event_window_ms());
         let verify_root = save_root();
         cx.spawn(async move |this, cx| {
             loop {
@@ -2773,7 +2775,7 @@ impl PiggyPanel {
                 {
                     break;
                 }
-                let Some((seq, kind, ts, signature)) = read_scene_ping() else {
+                let Some((seq, kind, ts, nonce, signature)) = read_scene_ping() else {
                     continue;
                 };
                 if seq == last {
@@ -2789,8 +2791,10 @@ impl PiggyPanel {
                     seq,
                     &kind,
                     ts,
+                    &nonce,
                     &signature,
-                ) {
+                ) || !replay.accept(&nonce, ts, now_ms())
+                {
                     continue;
                 }
                 let actionable = matches!(kind.as_str(), "pet" | "feed" | "clicked");
@@ -8732,6 +8736,15 @@ fn download_update(manifest: &piggy_core::update::UpdateManifest) -> Result<Path
     Ok(path)
 }
 
+fn event_window_ms() -> i64 {
+    std::env::var("PIGGY_EVENT_WINDOW_SECS")
+        .ok()
+        .and_then(|value| value.parse::<i64>().ok())
+        .unwrap_or(60)
+        .max(1)
+        * 1000
+}
+
 fn panel_action_cooldown_ms() -> i64 {
     std::env::var("PIGGY_PANEL_ACTION_COOLDOWN_MS")
         .ok()
@@ -8749,7 +8762,7 @@ fn action_allowed(last_ms: i64, now_ms: i64, cooldown_ms: i64) -> bool {
     last_ms == 0 || now_ms.saturating_sub(last_ms) >= cooldown_ms
 }
 
-fn read_ping_from(path: &Path) -> Option<(i64, String, i64, String)> {
+fn read_ping_from(path: &Path) -> Option<(i64, String, i64, String, String)> {
     let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
     let seq = value.get("seq")?.as_i64()?;
     let kind = value
@@ -8758,15 +8771,20 @@ fn read_ping_from(path: &Path) -> Option<(i64, String, i64, String)> {
         .unwrap_or("clicked")
         .to_string();
     let ts = value.get("ts")?.as_i64()?;
+    let nonce = value
+        .get("nonce")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+        .to_string();
     let signature = value
         .get("sig")
         .and_then(serde_json::Value::as_str)
         .unwrap_or_default()
         .to_string();
-    Some((seq, kind, ts, signature))
+    Some((seq, kind, ts, nonce, signature))
 }
 
-fn read_scene_ping() -> Option<(i64, String, i64, String)> {
+fn read_scene_ping() -> Option<(i64, String, i64, String, String)> {
     read_ping_from(&save_root()?.join("piggy.scene-ping.json"))
 }
 
@@ -9845,10 +9863,20 @@ mod tests {
         ));
         std::fs::create_dir_all(&root).unwrap();
         let path = root.join("piggy.scene-ping.json");
-        std::fs::write(&path, r#"{"seq":42,"kind":"feed","ts":42,"sig":"abc"}"#).unwrap();
+        std::fs::write(
+            &path,
+            r#"{"seq":42,"kind":"feed","ts":42,"nonce":"n","sig":"abc"}"#,
+        )
+        .unwrap();
         assert_eq!(
             read_ping_from(&path),
-            Some((42, "feed".to_string(), 42, "abc".to_string()))
+            Some((
+                42,
+                "feed".to_string(),
+                42,
+                "n".to_string(),
+                "abc".to_string()
+            ))
         );
         std::fs::write(&path, r#"{"seq":43}"#).unwrap();
         assert_eq!(read_ping_from(&path), None);
