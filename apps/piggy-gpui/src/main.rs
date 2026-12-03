@@ -3,6 +3,7 @@
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::TryRecvError;
 use std::time::{Duration, Instant};
 
 mod sound;
@@ -1093,6 +1094,7 @@ struct PiggyPanel {
     dialogue_input: Option<Entity<TextField>>,
     dialogue_reply: Option<String>,
     update_status: Option<String>,
+    update_manifest: Option<piggy_core::update::UpdateManifest>,
     recall_confirm: bool,
     startup_settled: bool,
 }
@@ -1143,6 +1145,7 @@ impl PiggyPanel {
             dialogue_input: None,
             dialogue_reply: None,
             update_status: None,
+            update_manifest: None,
             fishing_seed: std::env::var("PIGGY_FISH_SEED")
                 .ok()
                 .and_then(|value| value.parse::<u64>().ok())
@@ -2673,6 +2676,92 @@ impl PiggyPanel {
         });
         window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
+    }
+
+    fn start_update_check(&mut self, cx: &mut Context<Self>) {
+        self.update_status = Some("检查中…".to_string());
+        self.update_manifest = None;
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(fetch_update_manifest());
+        });
+        cx.spawn(async move |this, cx| {
+            loop {
+                Timer::after(Duration::from_millis(150)).await;
+                match rx.try_recv() {
+                    Ok(result) => {
+                        let _ = this.update(cx, |state, cx| {
+                            match result {
+                                Ok(Some(manifest)) => {
+                                    state.update_status =
+                                        Some(format!("发现新版本 v{}", manifest.version));
+                                    state.update_manifest = Some(manifest);
+                                }
+                                Ok(None) => {
+                                    state.update_status = Some("已是最新".to_string());
+                                    state.update_manifest = None;
+                                }
+                                Err(error) => {
+                                    state.update_status = Some(format!("更新检查失败：{error}"));
+                                    state.update_manifest = None;
+                                }
+                            }
+                            cx.notify();
+                        });
+                        break;
+                    }
+                    Err(TryRecvError::Empty) => continue,
+                    Err(TryRecvError::Disconnected) => {
+                        let _ = this.update(cx, |state, cx| {
+                            state.update_status = Some("更新检查线程异常退出".to_string());
+                            cx.notify();
+                        });
+                        break;
+                    }
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn start_update_download(
+        &mut self,
+        manifest: piggy_core::update::UpdateManifest,
+        cx: &mut Context<Self>,
+    ) {
+        self.update_status = Some(format!("正在下载 v{}…", manifest.version));
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(download_update(&manifest));
+        });
+        cx.spawn(async move |this, cx| {
+            loop {
+                Timer::after(Duration::from_millis(150)).await;
+                match rx.try_recv() {
+                    Ok(result) => {
+                        let _ = this.update(cx, |state, cx| {
+                            state.update_status = Some(match result {
+                                Ok(path) => {
+                                    format!("已下载并通过 SHA-256 校验：{}", path.display())
+                                }
+                                Err(error) => format!("下载失败：{error}"),
+                            });
+                            cx.notify();
+                        });
+                        break;
+                    }
+                    Err(TryRecvError::Empty) => continue,
+                    Err(TryRecvError::Disconnected) => {
+                        let _ = this.update(cx, |state, cx| {
+                            state.update_status = Some("下载线程异常退出".to_string());
+                            cx.notify();
+                        });
+                        break;
+                    }
+                }
+            }
+        })
+        .detach();
     }
 
     fn apply_scene_scale(&mut self, scale: u8, window: &mut Window, cx: &mut Context<Self>) {
@@ -7063,16 +7152,28 @@ impl PiggyPanel {
             );
         }
 
-        let update_status = self
-            .update_status
-            .get_or_insert_with(check_update_status)
-            .clone();
+        if self.update_status.is_none() {
+            self.start_update_check(cx);
+        }
+        let update_status = self.update_status.clone().unwrap_or_default();
         let check_update = mini_button("check-update", "重新检查", true).on_click(cx.listener(
             |this, _, _, cx| {
-                this.update_status = Some(check_update_status());
-                cx.notify();
+                this.start_update_check(cx);
             },
         ));
+        let download = self
+            .update_manifest
+            .clone()
+            .filter(|manifest| manifest.url.is_some() && manifest.sha256.is_some());
+        let mut update_actions = div().flex().items_center().gap(px(6.)).child(check_update);
+        if let Some(manifest) = download {
+            update_actions =
+                update_actions.child(mini_button("download-update", "下载更新", false).on_click(
+                    cx.listener(move |this, _, _, cx| {
+                        this.start_update_download(manifest.clone(), cx);
+                    }),
+                ));
+        }
 
         let quiet = switch("setting-quiet", self.view.quiet).on_click(cx.listener(
             |this, _, window, cx| {
@@ -7192,7 +7293,7 @@ impl PiggyPanel {
             .child(setting_body_block(
                 "更新",
                 format!("当前 v{} · {update_status}", piggy_core::VERSION),
-                check_update,
+                update_actions,
             ))
             .child(setting_body_block("存档", save_info, archive_actions).border_b(px(0.)))
     }
@@ -8371,26 +8472,110 @@ fn write_diagnostics(
     Ok(path)
 }
 
-/// Read the local update manifest and describe the result for settings.
-fn check_update_status() -> String {
-    let path = std::env::var_os("PIGGY_UPDATE_MANIFEST")
-        .map(PathBuf::from)
-        .or_else(|| save_root().map(|root| root.join("piggy.update.json")));
-    let Some(path) = path else {
-        return "未找到存档目录，无法检查更新".to_string();
-    };
-    let bytes = match std::fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return "更新源未配置".to_string();
-        }
-        Err(error) => return format!("读取更新源失败：{error}"),
-    };
-    match piggy_core::update::check_manifest(&bytes, piggy_core::VERSION) {
-        Ok(Some(manifest)) => format!("发现新版本 v{}", manifest.version),
-        Ok(None) => "已是最新".to_string(),
-        Err(_) => "更新源格式错误".to_string(),
+/// Update source: HTTP(S) URL or a local manifest path.
+fn update_source() -> Result<String, String> {
+    if let Ok(url) = std::env::var("PIGGY_UPDATE_URL") {
+        return Ok(url);
     }
+    if let Some(path) = std::env::var_os("PIGGY_UPDATE_MANIFEST") {
+        return Ok(PathBuf::from(path).display().to_string());
+    }
+    save_root()
+        .map(|root| root.join("piggy.update.json").display().to_string())
+        .ok_or_else(|| "未找到存档目录，无法检查更新".to_string())
+}
+
+fn http_get_bytes(url: &str) -> Result<Vec<u8>, String> {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(15)))
+        .build()
+        .into();
+    let mut response = agent
+        .get(url)
+        .call()
+        .map_err(|error| format!("HTTP 请求失败：{error}"))?;
+    response
+        .body_mut()
+        .read_to_vec()
+        .map_err(|error| format!("读取响应失败：{error}"))
+}
+
+fn read_update_source(source: &str) -> Result<Vec<u8>, String> {
+    if source.starts_with("http://") || source.starts_with("https://") {
+        http_get_bytes(source)
+    } else {
+        std::fs::read(source).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::NotFound {
+                "更新源未配置".to_string()
+            } else {
+                format!("读取更新源失败：{error}")
+            }
+        })
+    }
+}
+
+/// Fetch and parse the manifest; `None` means up to date.
+fn fetch_update_manifest() -> Result<Option<piggy_core::update::UpdateManifest>, String> {
+    let source = update_source()?;
+    let bytes = read_update_source(&source)?;
+    piggy_core::update::check_manifest(&bytes, piggy_core::VERSION)
+        .map_err(|_| "更新源格式错误".to_string())
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(bytes);
+    let mut out = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        use std::fmt::Write as _;
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
+fn verify_sha256(bytes: &[u8], expected: &str) -> bool {
+    sha256_hex(bytes).eq_ignore_ascii_case(expected.trim())
+}
+
+fn safe_version_name(version: &str) -> String {
+    version
+        .chars()
+        .map(|ch| match ch {
+            'a'..='z' | 'A'..='Z' | '0'..='9' | '.' | '-' | '_' => ch,
+            _ => '_',
+        })
+        .collect()
+}
+
+/// Download the artifact, verify its SHA-256, then atomically publish it.
+fn download_update(manifest: &piggy_core::update::UpdateManifest) -> Result<PathBuf, String> {
+    let url = manifest
+        .url
+        .as_deref()
+        .ok_or_else(|| "清单未提供下载地址".to_string())?;
+    let expected = manifest
+        .sha256
+        .as_deref()
+        .ok_or_else(|| "清单未提供 SHA-256".to_string())?;
+    let bytes = if url.starts_with("http://") || url.starts_with("https://") {
+        http_get_bytes(url)?
+    } else {
+        std::fs::read(url).map_err(|error| format!("读取更新包失败：{error}"))?
+    };
+    if !verify_sha256(&bytes, expected) {
+        return Err("SHA-256 校验失败，更新包已丢弃".to_string());
+    }
+    let root = save_root().ok_or_else(|| "没有可写入的存档目录".to_string())?;
+    let dir = root.join("updates");
+    std::fs::create_dir_all(&dir).map_err(|error| format!("创建更新目录失败：{error}"))?;
+    let path = dir.join(format!(
+        "piggy-{}.bin",
+        safe_version_name(manifest.version.trim_start_matches('v'))
+    ));
+    let temp = path.with_extension(format!("tmp-{}", std::process::id()));
+    std::fs::write(&temp, bytes).map_err(|error| format!("写入更新包失败：{error}"))?;
+    std::fs::rename(&temp, &path).map_err(|error| format!("落盘更新包失败：{error}"))?;
+    Ok(path)
 }
 
 /// Per-profile data directory. `PIGGY_SAVE_DIR` overrides it for probes.
@@ -9424,6 +9609,14 @@ mod tests {
             scene_event_kind(&PendingChange::Skin("sakura".to_string()), &panel.view),
             Some("dressed")
         );
+    }
+
+    #[test]
+    fn sha256_verification_accepts_known_hello_digest() {
+        let digest = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+        assert!(verify_sha256(b"hello", digest));
+        assert!(verify_sha256(b"hello", &digest.to_uppercase()));
+        assert!(!verify_sha256(b"hello!", digest));
     }
 
     #[test]
