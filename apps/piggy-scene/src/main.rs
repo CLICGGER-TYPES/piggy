@@ -116,12 +116,8 @@ fn setup(mut commands: Commands, asset_server: Res<AssetServer>, dialogue: Res<D
     commands.spawn(Camera2d);
     let line = line_for(dialogue.mood, dialogue.index);
     commands.spawn((
-        Sprite::from_color(Color::srgba(0.76, 0.71, 0.62, 0.95), Vec2::new(302.0, 60.0)),
-        Transform::from_xyz(0.0, 158.0, 1.0),
-    ));
-    commands.spawn((
-        Sprite::from_color(Color::srgba(1.0, 0.98, 0.91, 0.98), Vec2::new(292.0, 52.0)),
-        Transform::from_xyz(0.0, 158.0, 2.0),
+        Sprite::from_image(asset_server.load("bubble.png")),
+        Transform::from_xyz(0.0, 170.0, 1.0),
     ));
     commands.spawn((
         Text2d::new(line),
@@ -133,7 +129,7 @@ fn setup(mut commands: Commands, asset_server: Res<AssetServer>, dialogue: Res<D
         },
         TextColor(Color::srgb(0.47, 0.31, 0.15)),
         TextLayout::justify(Justify::Center),
-        Transform::from_xyz(0.0, 156.0, 3.0),
+        Transform::from_xyz(0.0, 161.0, 2.0),
     ));
     commands.spawn((
         Sprite::from_color(Color::srgba(0.15, 0.1, 0.05, 0.16), Vec2::new(190.0, 28.0)),
