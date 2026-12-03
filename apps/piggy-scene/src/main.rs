@@ -27,6 +27,12 @@ struct Bounce {
 #[derive(Component)]
 struct DialogueText;
 
+#[derive(Component)]
+struct BubblePop {
+    elapsed: f32,
+    duration: f32,
+}
+
 #[derive(Resource)]
 struct DialogueState {
     mood: Mood,
@@ -148,6 +154,7 @@ fn main() {
                 animate_pig,
                 auto_advance_dialogue,
                 refresh_dialogue_mood,
+                animate_bubble,
                 report_frames,
             ),
         )
@@ -157,9 +164,30 @@ fn main() {
 fn setup(mut commands: Commands, asset_server: Res<AssetServer>, dialogue: Res<DialogueState>) {
     commands.spawn(Camera2d);
     let line = line_for(dialogue.mood, dialogue.index);
+    let bubble_pops = std::env::var("PIGGY_BUBBLE_POP_SECS")
+        .ok()
+        .and_then(|value| value.parse::<f32>().ok())
+        .filter(|value| *value > 0.0)
+        .unwrap_or(0.8);
+    commands.spawn((
+        Sprite {
+            image: asset_server.load("bubble.png"),
+            color: Color::srgba(0.12, 0.08, 0.04, 0.22),
+            ..default()
+        },
+        Transform::from_xyz(6.0, 164.0, 0.5),
+        BubblePop {
+            elapsed: 0.0,
+            duration: bubble_pops,
+        },
+    ));
     commands.spawn((
         Sprite::from_image(asset_server.load("bubble.png")),
         Transform::from_xyz(0.0, 170.0, 1.0),
+        BubblePop {
+            elapsed: 0.0,
+            duration: bubble_pops,
+        },
     ));
     commands.spawn((
         Text2d::new(line),
@@ -216,6 +244,15 @@ fn animate_pig(
         }
         transform.translation.y = y;
         transform.scale = Vec3::splat(scale);
+    }
+}
+
+fn animate_bubble(time: Res<Time>, mut bubbles: Query<(&mut Transform, &mut BubblePop)>) {
+    for (mut transform, mut pop) in &mut bubbles {
+        pop.elapsed += time.delta_secs();
+        let progress = (pop.elapsed / pop.duration).min(1.0);
+        let eased = 1.0 - (1.0 - progress).powi(3);
+        transform.scale = Vec3::splat(0.65 + 0.35 * eased);
     }
 }
 
