@@ -1,0 +1,6 @@
+M1.78 VM m178
+- start with saved window 350,180: xwininfo 292x416+350+180
+- wmctrl move to 420,220: xwininfo 292x416+420+220
+- after ~2s, save auto-updated: pig.windowX=420, pig.windowY=220
+- restart without PIGGY_X/Y: xwininfo 292x416+420+220
+- no settings button click needed
