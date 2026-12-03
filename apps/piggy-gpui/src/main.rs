@@ -1181,7 +1181,7 @@ struct PiggyPanel {
     update_error: Option<String>,
     update_failures: u32,
     update_progress: Option<(u64, u64)>,
-    update_fallback: bool,
+    update_fallback: Option<String>,
     update_cancel: Option<Arc<AtomicBool>>,
     update_rollback: Option<piggy_core::update::UpdateRollback>,
     retry_state: Option<UpdateRetryState>,
@@ -1338,7 +1338,7 @@ impl PiggyPanel {
             update_error: None,
             update_failures,
             update_progress: None,
-            update_fallback: false,
+            update_fallback: None,
             update_cancel: None,
             update_rollback,
             retry_state,
@@ -3755,7 +3755,7 @@ impl PiggyPanel {
         self.update_error = None;
         let total = manifest.size.unwrap_or(0);
         self.update_progress = Some((0, total));
-        self.update_fallback = false;
+        self.update_fallback = None;
         let cancel = Arc::new(AtomicBool::new(false));
         self.update_cancel = Some(cancel.clone());
         cleanup_update_temps();
@@ -3778,18 +3778,17 @@ impl PiggyPanel {
                         let _ = this.update(cx, |state, cx| {
                             state.update_progress = Some((downloaded, total));
                             let mut text = download_progress_text(&version, downloaded, total);
-                            if state.update_fallback {
-                                text = format!("服务器不支持 Range，已整包重下 · {text}");
+                            if let Some(reason) = &state.update_fallback {
+                                text = format!("{reason} · {text}");
                             }
                             state.update_status = Some(text);
                             cx.notify();
                         });
                     }
-                    Ok(DownloadEvent::Fallback) => {
+                    Ok(DownloadEvent::Restarted(reason)) => {
                         let _ = this.update(cx, |state, cx| {
-                            state.update_fallback = true;
-                            state.update_status =
-                                Some("服务器不支持断点续传，已整包重下".to_string());
+                            state.update_fallback = Some(reason.clone());
+                            state.update_status = Some(reason);
                             cx.notify();
                         });
                     }
@@ -3797,7 +3796,7 @@ impl PiggyPanel {
                         let _ = this.update(cx, |state, cx| {
                             state.update_progress = None;
                             state.update_cancel = None;
-                            state.update_fallback = false;
+                            state.update_fallback = None;
                             match save_root() {
                                 Some(root) => match piggy_core::update::install_panel_binary(
                                     &root,
@@ -3841,7 +3840,7 @@ impl PiggyPanel {
                         let _ = this.update(cx, |state, cx| {
                             state.update_progress = None;
                             state.update_cancel = None;
-                            state.update_fallback = false;
+                            state.update_fallback = None;
                             state.update_error = Some("下载已取消".to_string());
                             state.update_status = Some("已取消下载，可重新下载安装".to_string());
                             cx.notify();
@@ -3852,7 +3851,7 @@ impl PiggyPanel {
                         let _ = this.update(cx, |state, cx| {
                             state.update_progress = None;
                             state.update_cancel = None;
-                            state.update_fallback = false;
+                            state.update_fallback = None;
                             state.update_failures = state.update_failures.saturating_add(1);
                             state.update_error = Some(error.clone());
                             let count = state.update_failures;
@@ -11354,9 +11353,50 @@ fn run_update_retry(root: PathBuf, failed_version: String, mut attempts: u32, mu
 /// Download the artifact, verify its SHA-256, then atomically publish it.
 const DOWNLOAD_CANCELLED: &str = "已取消下载";
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct PartMeta {
+    version: String,
+    size: u64,
+    etag: Option<String>,
+    last_modified: Option<String>,
+    updated_at: i64,
+}
+
+fn part_validators_match(meta: &PartMeta, etag: Option<&str>, last_modified: Option<&str>) -> bool {
+    if let Some(expected) = &meta.etag {
+        return etag == Some(expected.as_str());
+    }
+    if let Some(expected) = &meta.last_modified {
+        return last_modified == Some(expected.as_str());
+    }
+    false
+}
+
+fn part_meta_path(part: &Path) -> PathBuf {
+    let name = part
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("piggy.part");
+    part.with_file_name(format!("{name}.meta.json"))
+}
+
+fn read_part_meta(path: &Path) -> Option<PartMeta> {
+    let bytes = std::fs::read(path).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+fn write_part_meta(path: &Path, meta: &PartMeta) -> Result<(), String> {
+    write_update_json(path, meta)
+}
+
+fn remove_part(part: &Path) {
+    let _ = std::fs::remove_file(part);
+    let _ = std::fs::remove_file(part_meta_path(part));
+}
+
 enum DownloadEvent {
     Progress(u64, u64),
-    Fallback,
+    Restarted(String),
     Finished(PathBuf),
     Failed(String),
     Cancelled,
@@ -11384,14 +11424,39 @@ fn cleanup_update_temps() {
         return;
     };
     let dir = root.join("updates");
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = std::fs::read_dir(&dir) else {
         return;
     };
+    let ttl_secs = std::env::var("PIGGY_UPDATE_PART_TTL_SECS")
+        .ok()
+        .and_then(|value| value.parse::<i64>().ok())
+        .unwrap_or(7 * 24 * 60 * 60)
+        .max(0);
+    let now = now_ms();
     for entry in entries.flatten() {
+        let path = entry.path();
         let name = entry.file_name();
         let name = name.to_string_lossy();
         if name.starts_with("piggy-") && name.contains(".tmp-") {
-            let _ = std::fs::remove_file(entry.path());
+            let _ = std::fs::remove_file(path);
+        } else if name.ends_with(".part") {
+            let meta = read_part_meta(&part_meta_path(&path));
+            let mtime = entry
+                .metadata()
+                .and_then(|metadata| metadata.modified())
+                .ok()
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|duration| duration.as_millis() as i64)
+                .unwrap_or(0);
+            let touched = meta.map(|meta| meta.updated_at).unwrap_or(mtime).max(mtime);
+            if ttl_secs > 0 && now.saturating_sub(touched) > ttl_secs.saturating_mul(1000) {
+                remove_part(&path);
+            }
+        } else if name.ends_with(".part.meta.json") {
+            let part_name = name.trim_end_matches(".meta.json");
+            if !dir.join(part_name).exists() {
+                let _ = std::fs::remove_file(path);
+            }
         }
     }
 }
@@ -11414,38 +11479,225 @@ fn download_update_with_progress(
         .as_deref()
         .ok_or_else(|| "清单未提供 SHA-256".to_string())?;
     let expected_size = manifest.size.ok_or_else(|| "清单未提供大小".to_string())?;
+    let version = safe_version_name(manifest.version.trim_start_matches('v'));
     let key = update_public_key()?;
     piggy_core::update::verify_manifest_signature(manifest, &key)?;
     let root = save_root().ok_or_else(|| "没有可写入的存档目录".to_string())?;
     let dir = root.join("updates");
     std::fs::create_dir_all(&dir).map_err(|error| format!("创建更新目录失败：{error}"))?;
-    let path = dir.join(format!(
-        "piggy-{}.bin",
-        safe_version_name(manifest.version.trim_start_matches('v'))
-    ));
-    let temp = dir.join(format!(
-        "piggy-{}.part",
-        safe_version_name(manifest.version.trim_start_matches('v'))
-    ));
+    let path = dir.join(format!("piggy-{version}.bin"));
+    let temp = dir.join(format!("piggy-{version}.part"));
+    let meta_path = part_meta_path(&temp);
+    cleanup_update_temps();
+    let mut meta = read_part_meta(&meta_path);
     let mut resume = std::fs::metadata(&temp).map(|meta| meta.len()).unwrap_or(0);
     if resume > expected_size {
-        let _ = std::fs::remove_file(&temp);
+        remove_part(&temp);
         resume = 0;
+        meta = None;
     }
-    let throttle_ms = std::env::var("PIGGY_UPDATE_TEST_THROTTLE_MS")
+    let mut restart_reason: Option<String> = None;
+    if resume > 0
+        && meta
+            .as_ref()
+            .is_none_or(|meta| meta.version != version || meta.size != expected_size)
+    {
+        remove_part(&temp);
+        resume = 0;
+        meta = None;
+        restart_reason = Some("断点校验信息缺失，已整包重下".to_string());
+    }
+
+    if url.starts_with("http://") || url.starts_with("https://") {
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(120)))
+            .build()
+            .into();
+        if resume > 0 {
+            let validators = meta
+                .as_ref()
+                .and_then(|meta| meta.etag.clone().or_else(|| meta.last_modified.clone()));
+            if validators.is_none() {
+                remove_part(&temp);
+                resume = 0;
+                restart_reason = Some("断点缺少 ETag/Last-Modified，已整包重下".to_string());
+            } else {
+                match agent.head(url).call() {
+                    Ok(head) => {
+                        let head_etag = head
+                            .headers()
+                            .get("etag")
+                            .and_then(|value| value.to_str().ok())
+                            .map(str::to_string);
+                        let head_modified = head
+                            .headers()
+                            .get("last-modified")
+                            .and_then(|value| value.to_str().ok())
+                            .map(str::to_string);
+                        let changed = meta.as_ref().is_some_and(|meta| {
+                            !part_validators_match(
+                                meta,
+                                head_etag.as_deref(),
+                                head_modified.as_deref(),
+                            )
+                        });
+                        if changed {
+                            remove_part(&temp);
+                            resume = 0;
+                            restart_reason = Some("服务端文件已变化，已丢弃断点重下".to_string());
+                        }
+                    }
+                    Err(_) => {
+                        remove_part(&temp);
+                        resume = 0;
+                        restart_reason = Some("无法校验断点，已整包重下".to_string());
+                    }
+                }
+            }
+        }
+        if let (Some(reason), Some(tx)) = (&restart_reason, &progress) {
+            let _ = tx.send(DownloadEvent::Restarted(reason.clone()));
+        }
+
+        let mut request = agent.get(url);
+        if resume > 0 {
+            request = request.header("Range", format!("bytes={resume}-"));
+        }
+        let mut response = request
+            .call()
+            .map_err(|error| format!("HTTP 请求失败：{error}"))?;
+        let status = response.status().as_u16();
+        let response_etag = response
+            .headers()
+            .get("etag")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_string);
+        let response_modified = response
+            .headers()
+            .get("last-modified")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_string);
+        if resume > 0 && status == 206 {
+            if let Some(meta) = &meta
+                && let Some(etag) = &meta.etag
+                && response_etag.as_deref() != Some(etag.as_str())
+            {
+                remove_part(&temp);
+                return Err("服务端文件已变化，已丢弃断点，请重试".to_string());
+            }
+        } else if resume > 0 && status == 200 {
+            remove_part(&temp);
+            resume = 0;
+            restart_reason = Some("服务器不支持 Range，已整包重下".to_string());
+            if let Some(tx) = &progress {
+                let _ = tx.send(DownloadEvent::Restarted(restart_reason.clone().unwrap()));
+            }
+        } else if status != 200 && status != 206 {
+            return Err(format!("HTTP 状态异常：{status}"));
+        }
+        let start = if status == 206 { resume } else { 0 };
+        let truncate = status != 206;
+        if resume == 0 || status == 200 {
+            meta = Some(PartMeta {
+                version: version.clone(),
+                size: expected_size,
+                etag: response_etag.clone(),
+                last_modified: response_modified.clone(),
+                updated_at: now_ms(),
+            });
+            if let Some(meta) = &meta {
+                let _ = write_part_meta(&meta_path, meta);
+            }
+        } else if let Some(meta) = &mut meta {
+            meta.updated_at = now_ms();
+            let _ = write_part_meta(&meta_path, meta);
+        }
+
+        let throttle_ms = update_throttle_ms();
+        let copy_reader = make_copy_reader(
+            &temp,
+            cancel.clone(),
+            progress.clone(),
+            expected_size,
+            throttle_ms,
+        );
+        let mut reader = response.body_mut().as_reader();
+        if let Err(error) = copy_reader(&mut reader, start, truncate) {
+            if error == DOWNLOAD_CANCELLED {
+                remove_part(&temp);
+            }
+            return Err(error);
+        }
+    } else {
+        if resume > 0 {
+            remove_part(&temp);
+        }
+        let mut reader =
+            std::fs::File::open(url).map_err(|error| format!("读取更新包失败：{error}"))?;
+        let throttle_ms = update_throttle_ms();
+        let copy_reader = make_copy_reader(
+            &temp,
+            cancel.clone(),
+            progress.clone(),
+            expected_size,
+            throttle_ms,
+        );
+        if let Err(error) = copy_reader(&mut reader, 0, true) {
+            if error == DOWNLOAD_CANCELLED {
+                remove_part(&temp);
+            }
+            return Err(error);
+        }
+        meta = Some(PartMeta {
+            version: version.clone(),
+            size: expected_size,
+            etag: None,
+            last_modified: None,
+            updated_at: now_ms(),
+        });
+        if let Some(meta) = &meta {
+            let _ = write_part_meta(&meta_path, meta);
+        }
+    }
+
+    let downloaded = std::fs::metadata(&temp).map(|meta| meta.len()).unwrap_or(0);
+    if downloaded != expected_size {
+        return Err(format!(
+            "下载不完整（{downloaded}/{expected_size} 字节），可重试续传"
+        ));
+    }
+    let bytes = std::fs::read(&temp).map_err(|error| format!("读取更新包失败：{error}"))?;
+    if let Err(error) = piggy_core::update::verify_artifact(&bytes, expected_size, expected) {
+        remove_part(&temp);
+        return Err(error);
+    }
+    std::fs::rename(&temp, &path).map_err(|error| format!("落盘更新包失败：{error}"))?;
+    let _ = std::fs::remove_file(part_meta_path(&temp));
+    Ok(path)
+}
+
+fn update_throttle_ms() -> u64 {
+    std::env::var("PIGGY_UPDATE_TEST_THROTTLE_MS")
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
         .unwrap_or(0)
-        .min(1_000);
+        .min(1_000)
+}
 
-    let copy_reader = |reader: &mut dyn Read, start: u64, truncate: bool| -> Result<u64, String> {
+fn make_copy_reader(
+    temp: &Path,
+    cancel: Option<Arc<AtomicBool>>,
+    progress: Option<Sender<DownloadEvent>>,
+    expected_size: u64,
+    throttle_ms: u64,
+) -> impl Fn(&mut dyn Read, u64, bool) -> Result<u64, String> + '_ {
+    move |reader, start, truncate| {
         let mut out = if truncate {
-            std::fs::File::create(&temp)
-                .map_err(|error| format!("创建下载临时文件失败：{error}"))?
+            std::fs::File::create(temp).map_err(|error| format!("创建下载临时文件失败：{error}"))?
         } else {
             std::fs::OpenOptions::new()
                 .append(true)
-                .open(&temp)
+                .open(temp)
                 .map_err(|error| format!("打开断点临时文件失败：{error}"))?
         };
         let mut downloaded = start;
@@ -11456,7 +11708,6 @@ fn download_update_with_progress(
                 .as_ref()
                 .is_some_and(|cancel| cancel.load(Ordering::SeqCst))
             {
-                let _ = std::fs::remove_file(&temp);
                 return Err(DOWNLOAD_CANCELLED.to_string());
             }
             let read = reader
@@ -11490,64 +11741,7 @@ fn download_update_with_progress(
             ));
         }
         Ok(downloaded)
-    };
-
-    let downloaded = if url.starts_with("http://") || url.starts_with("https://") {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(120)))
-            .build()
-            .into();
-        let mut request = agent.get(url);
-        if resume > 0 {
-            request = request.header("Range", format!("bytes={resume}-"));
-        }
-        let mut response = request
-            .call()
-            .map_err(|error| format!("HTTP 请求失败：{error}"))?;
-        let status = response.status().as_u16();
-        let mut start = resume;
-        let mut truncate = resume == 0;
-        if resume > 0 && status == 206 {
-            start = resume;
-            truncate = false;
-        } else if resume > 0 && status == 200 {
-            if let Some(tx) = &progress {
-                let _ = tx.send(DownloadEvent::Fallback);
-            }
-            start = 0;
-            truncate = true;
-        } else if resume == 0 && status == 200 {
-            start = 0;
-            truncate = true;
-        } else if status != 200 && status != 206 {
-            return Err(format!("HTTP 状态异常：{status}"));
-        }
-        let mut reader = response.body_mut().as_reader();
-        copy_reader(&mut reader, start, truncate)?
-    } else {
-        let mut reader =
-            std::fs::File::open(url).map_err(|error| format!("读取更新包失败：{error}"))?;
-        if resume > 0 {
-            use std::io::Seek;
-            reader
-                .seek(std::io::SeekFrom::Start(resume))
-                .map_err(|error| format!("定位断点失败：{error}"))?;
-        }
-        copy_reader(&mut reader, resume, resume == 0)?
-    };
-
-    if downloaded != expected_size {
-        return Err(format!(
-            "下载不完整（{downloaded}/{expected_size} 字节），可重试续传"
-        ));
     }
-    let bytes = std::fs::read(&temp).map_err(|error| format!("读取更新包失败：{error}"))?;
-    if let Err(error) = piggy_core::update::verify_artifact(&bytes, expected_size, expected) {
-        let _ = std::fs::remove_file(&temp);
-        return Err(error);
-    }
-    std::fs::rename(&temp, &path).map_err(|error| format!("落盘更新包失败：{error}"))?;
-    Ok(path)
 }
 
 fn event_window_ms() -> i64 {
@@ -13217,6 +13411,31 @@ mod tests {
         write_update_json(&retry_state_path(&root), &state).unwrap();
         assert_eq!(read_update_retry_state(&root).unwrap(), state);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn part_validators_detect_changed_server_file() {
+        let meta = PartMeta {
+            version: "0.1.1".to_string(),
+            size: 10,
+            etag: Some("\"abc\"".to_string()),
+            last_modified: Some("Wed, 01 Jan 2026 00:00:00 GMT".to_string()),
+            updated_at: 0,
+        };
+        assert!(part_validators_match(&meta, Some("\"abc\""), None));
+        assert!(!part_validators_match(&meta, Some("\"def\""), None));
+        assert!(!part_validators_match(&meta, None, None));
+        let mut fallback = meta.clone();
+        fallback.etag = None;
+        assert!(part_validators_match(
+            &fallback,
+            None,
+            Some("Wed, 01 Jan 2026 00:00:00 GMT")
+        ));
+        let mut none = meta;
+        none.etag = None;
+        none.last_modified = None;
+        assert!(!part_validators_match(&none, None, None));
     }
 
     #[test]
