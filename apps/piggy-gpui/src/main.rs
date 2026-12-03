@@ -16,9 +16,9 @@ use gpui::{
 use piggy_core::dex_catalog::{DexEntry, FISH, FORMS, SKINS};
 use piggy_core::extensions::EXTENSIONS;
 use piggy_core::fishing::{
-    RODS, SPOTS, award_manual_fish, bait_boost, buy_rod, catch_auto_fish, feed_fish,
-    fish_entry_measure, fish_feed_gain, fish_fight_params, owned_rods, pick_fish_with_boost,
-    select_bait, sell_fish, switch_rod,
+    RODS, SPOTS, award_manual_fish, bait_boost, buy_rod, buy_spot, catch_auto_fish, feed_fish,
+    fish_entry_measure, fish_feed_gain, fish_fight_params, owned_rods, owned_spots,
+    pick_fish_with_boost, select_bait, sell_fish, switch_rod, switch_spot,
 };
 use piggy_core::growth::level_progress;
 use piggy_core::interests::{CERTIFICATE_AFTER, INTERESTS, Interest, InterestActivity};
@@ -70,7 +70,7 @@ const TRAVEL_HEIGHT: f32 = 500.0;
 /// Skins page height with a scrolling skin list.
 const SKINS_HEIGHT: f32 = 500.0;
 /// Fishing page height (spots + rods).
-const FISHING_HEIGHT: f32 = 780.0;
+const FISHING_HEIGHT: f32 = 800.0;
 /// Extensions page height (installed + not installed).
 const EXTENSIONS_HEIGHT: f32 = 360.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
@@ -233,6 +233,11 @@ enum PendingChange {
         owned: Vec<u8>,
     },
     BaitSelect(String),
+    Spot {
+        key: String,
+        coins: i64,
+        owned: Vec<String>,
+    },
     Travel {
         coins: i64,
         happiness: u8,
@@ -614,6 +619,7 @@ struct PanelView {
     current_skin: String,
     custom_skins: Vec<CustomSkin>,
     fishing_spot: String,
+    owned_spots: Vec<String>,
     fishing_rod: u8,
     fishing_bait: String,
     owned_rods: Vec<u8>,
@@ -812,6 +818,7 @@ impl PanelView {
             .unwrap_or("bait_worm")
             .to_string();
         let owned_rods = owned_rods(save);
+        let owned_spots = owned_spots(save);
         let current_skin = pig
             .get("skin")
             .and_then(Value::as_str)
@@ -912,6 +919,7 @@ impl PanelView {
             current_skin,
             custom_skins,
             fishing_spot,
+            owned_spots,
             fishing_rod,
             fishing_bait,
             owned_rods,
@@ -995,6 +1003,7 @@ impl PanelView {
             current_skin: "default".to_string(),
             custom_skins: Vec::new(),
             fishing_spot: "river".to_string(),
+            owned_spots: vec!["river".to_string()],
             fishing_rod: 1,
             fishing_bait: "bait_worm".to_string(),
             owned_rods: vec![1],
@@ -1467,6 +1476,11 @@ impl PiggyPanel {
             }
             PendingChange::BaitSelect(key) => {
                 self.view.fishing_bait = key;
+            }
+            PendingChange::Spot { key, coins, owned } => {
+                self.view.fishing_spot = key;
+                self.view.owned_spots = owned;
+                self.view.coins = coins;
             }
             PendingChange::FishAction {
                 coins,
@@ -2933,6 +2947,55 @@ impl PiggyPanel {
             .map(|(_, count)| (key, *count))
     }
 
+    fn apply_fishing_spot(
+        &mut self,
+        key: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(mut candidate) = self.save.clone() else {
+            self.notice = Some("没有可写入的存档。".to_string());
+            cx.notify();
+            return;
+        };
+        let already_owned = self.view.owned_spots.iter().any(|owned| owned == key);
+        let result = if already_owned {
+            switch_spot(&mut candidate, key)
+        } else {
+            buy_spot(&mut candidate, key, now_ms())
+        };
+        let spot = match result {
+            Ok(spot) => spot,
+            Err(reason) => {
+                self.notice = Some(reason);
+                cx.notify();
+                return;
+            }
+        };
+        let coins = candidate
+            .owner
+            .get("coins")
+            .and_then(Value::as_i64)
+            .unwrap_or(self.view.coins);
+        let owned = owned_spots(&candidate);
+        let change = PendingChange::Spot {
+            key: key.to_string(),
+            coins,
+            owned,
+        };
+        let message = if already_owned {
+            format!("已切换到{}", spot.label)
+        } else {
+            format!("购买并切换到{}：-{}🪙", spot.label, spot.price)
+        };
+        self.notice = Some(match self.save_change(candidate, change) {
+            Ok(_) => format!("{message}（已保存）"),
+            Err(error) => format!("钓点保存失败，可点重试：{error}"),
+        });
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
     fn apply_fishing_rod(&mut self, level: u8, window: &mut Window, cx: &mut Context<Self>) {
         let Some(mut candidate) = self.save.clone() else {
             self.notice = Some("没有可写入的存档。".to_string());
@@ -3523,6 +3586,52 @@ impl PiggyPanel {
         let mut spots = div().flex().flex_col();
         for (index, spot) in SPOTS.iter().enumerate() {
             let current = self.view.fishing_spot == spot.key;
+            let owned = self.view.owned_spots.iter().any(|owned| owned == spot.key);
+            let spot_control = if current {
+                div()
+                    .flex_none()
+                    .px(px(6.))
+                    .py(px(2.))
+                    .rounded(px(50.))
+                    .bg(rgb(theme::PRIMARY))
+                    .text_size(px(9.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(gpui::white())
+                    .child("使用中")
+                    .into_any_element()
+            } else if owned {
+                mini_button(
+                    gpui::SharedString::from(format!("spot-{}", spot.key)),
+                    "切换",
+                    false,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_fishing_spot(spot.key, window, cx);
+                }))
+                .into_any_element()
+            } else if self.view.coins >= spot.price {
+                mini_button(
+                    gpui::SharedString::from(format!("spot-{}", spot.key)),
+                    format!("{}🪙", spot.price),
+                    true,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_fishing_spot(spot.key, window, cx);
+                }))
+                .into_any_element()
+            } else {
+                div()
+                    .flex_none()
+                    .px(px(6.))
+                    .py(px(2.))
+                    .rounded(px(50.))
+                    .bg(rgb(theme::BG_DISABLED))
+                    .text_size(px(9.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(theme::TEXT_DISABLED))
+                    .child("金币不足")
+                    .into_any_element()
+            };
             let color = [TileColor::Blue, TileColor::Teal, TileColor::Yellow][index % 3];
             spots = spots.child(
                 div()
@@ -3564,26 +3673,7 @@ impl PiggyPanel {
                                 format!("{}🪙 解锁", spot.price)
                             }),
                     )
-                    .child(
-                        div()
-                            .flex_none()
-                            .px(px(6.))
-                            .py(px(2.))
-                            .rounded(px(50.))
-                            .bg(if current {
-                                rgb(theme::PRIMARY)
-                            } else {
-                                rgb(theme::BG_CONTENT)
-                            })
-                            .text_size(px(9.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(if current {
-                                gpui::white()
-                            } else {
-                                gpui::Hsla::from(rgb(theme::TEXT_2))
-                            })
-                            .child(if current { "当前" } else { "—" }),
-                    ),
+                    .child(spot_control),
             );
         }
 
@@ -3659,10 +3749,24 @@ impl PiggyPanel {
                             .flex()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(11.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(theme::TEXT))
-                            .child(rod.label),
+                            .flex_col()
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(theme::TEXT))
+                                    .child(rod.label),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(8.5))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::TEXT_2))
+                                    .child(format!(
+                                        "难度 {:.2} · 稀有 ×{:.1}",
+                                        rod.difficulty, rod.rare
+                                    )),
+                            ),
                     )
                     .child(
                         div()
@@ -8194,6 +8298,20 @@ mod tests {
         });
         assert_eq!(panel.view.fish_bag, 1);
         assert_eq!(panel.view.dex["fish"]["fish_crucian"]["count"], 4);
+    }
+
+    #[test]
+    fn spot_purchase_updates_view() {
+        let mut panel = PiggyPanel::new();
+        panel.view.coins = 2_000;
+        panel.apply_change(PendingChange::Spot {
+            key: "lake".to_string(),
+            coins: 500,
+            owned: vec!["lake".to_string(), "river".to_string()],
+        });
+        assert_eq!(panel.view.fishing_spot, "lake");
+        assert_eq!(panel.view.coins, 500);
+        assert_eq!(panel.view.owned_spots, vec!["lake", "river"]);
     }
 
     #[test]
