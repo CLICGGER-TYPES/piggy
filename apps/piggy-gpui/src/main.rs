@@ -78,7 +78,7 @@ const FISHING_HEIGHT: f32 = 830.0;
 /// Extensions page height (installed + not installed).
 const EXTENSIONS_HEIGHT: f32 = 360.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
-const BAG_CONFIRM_HEIGHT: f32 = 92.0;
+const BAG_CONFIRM_HEIGHT: f32 = 124.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum BagShelf {
@@ -1150,6 +1150,7 @@ struct PiggyPanel {
     window_save_generation: u64,
     stats_range: StatsRange,
     bag_confirm: Option<String>,
+    bag_confirm_qty: i64,
     recall_confirm: bool,
     startup_settled: bool,
 }
@@ -1246,6 +1247,7 @@ impl PiggyPanel {
             window_save_generation: 0,
             stats_range: StatsRange::Day,
             bag_confirm: None,
+            bag_confirm_qty: 1,
             fishing_seed: std::env::var("PIGGY_FISH_SEED")
                 .ok()
                 .and_then(|value| value.parse::<u64>().ok())
@@ -1441,26 +1443,48 @@ impl PiggyPanel {
     }
 
     fn use_bag_item(&mut self, key: &str) -> String {
+        self.use_bag_items(key, 1)
+    }
+
+    fn use_bag_items(&mut self, key: &str, quantity: i64) -> String {
         let Some(item) = item_by_key(key) else {
             return "这个物品不在目录里。".to_string();
         };
         if item.kind == ItemKind::Bait {
             return format!("{} {}要在钓鱼页用。", item.emoji, item.label);
         }
-        let satiety = (i64::from(self.view.satiety) + i64::from(item.satiety)).clamp(0, 100);
-        let happiness = (i64::from(self.view.happiness) + i64::from(item.happiness)).clamp(0, 100);
+        let available = self
+            .view
+            .inventory
+            .iter()
+            .find(|(inventory_key, _)| inventory_key == key)
+            .map(|(_, count)| *count)
+            .unwrap_or(0);
+        let count = if item.default {
+            1
+        } else {
+            let max = available.max(0);
+            if max == 0 {
+                return format!("{} {}数量不足。", item.emoji, item.label);
+            }
+            quantity.clamp(1, max)
+        };
+        let satiety =
+            (i64::from(self.view.satiety) + i64::from(item.satiety) * count).clamp(0, 100);
+        let happiness =
+            (i64::from(self.view.happiness) + i64::from(item.happiness) * count).clamp(0, 100);
         let cleanliness =
-            (i64::from(self.view.cleanliness) + i64::from(item.cleanliness)).clamp(0, 100);
+            (i64::from(self.view.cleanliness) + i64::from(item.cleanliness) * count).clamp(0, 100);
 
         let mut inventory = self.view.inventory.clone();
         if !item.default {
-            if let Some((_, count)) = inventory
+            if let Some((_, current)) = inventory
                 .iter_mut()
                 .find(|(inventory_key, _)| inventory_key == key)
             {
-                *count -= 1;
+                *current -= count;
             }
-            inventory.retain(|(_, count)| *count > 0);
+            inventory.retain(|(_, current)| *current > 0);
         }
 
         let mut candidate = self.save.clone();
@@ -1495,18 +1519,24 @@ impl PiggyPanel {
 
         let mut parts = Vec::new();
         if item.satiety != 0 {
-            parts.push(format!("饱食 {:+}", item.satiety));
+            parts.push(format!("饱食 {:+}", i64::from(item.satiety) * count));
         }
         if item.happiness != 0 {
-            parts.push(format!("心情 {:+}", item.happiness));
+            parts.push(format!("心情 {:+}", i64::from(item.happiness) * count));
         }
         if item.cleanliness != 0 {
-            parts.push(format!("清洁 {:+}", item.cleanliness));
+            parts.push(format!("清洁 {:+}", i64::from(item.cleanliness) * count));
         }
         let effect = if parts.is_empty() {
-            format!("{} {}：用掉了一个。", item.emoji, item.label)
+            format!("{} {} ×{}：用掉了。", item.emoji, item.label, count)
         } else {
-            format!("{} {}：{}", item.emoji, item.label, parts.join(" · "))
+            format!(
+                "{} {} ×{}：{}",
+                item.emoji,
+                item.label,
+                count,
+                parts.join(" · ")
+            )
         };
 
         match result {
@@ -2591,6 +2621,7 @@ impl PiggyPanel {
                             this.bag_confirm = None;
                         } else {
                             this.bag_confirm = Some(key.clone());
+                            this.bag_confirm_qty = 1;
                         }
                         window.resize(size(px(this.panel_width()), px(this.height_for())));
                         cx.notify();
@@ -2605,30 +2636,33 @@ impl PiggyPanel {
         if let Some(key) = self.bag_confirm.clone()
             && let Some(item) = item_by_key(&key)
         {
-            let count = self
+            let available = self
                 .view
                 .inventory
                 .iter()
                 .find(|(inventory_key, _)| inventory_key == &key)
                 .map(|(_, count)| *count)
                 .unwrap_or(0);
+            let max_qty = if item.default { 1 } else { available.max(1) };
+            let qty = self.bag_confirm_qty.clamp(1, max_qty);
             let mut effects = Vec::new();
             if item.satiety != 0 {
-                effects.push(format!("饱食 {:+}", item.satiety));
+                effects.push(format!("饱食 {:+}", i64::from(item.satiety) * qty));
             }
             if item.happiness != 0 {
-                effects.push(format!("心情 {:+}", item.happiness));
+                effects.push(format!("心情 {:+}", i64::from(item.happiness) * qty));
             }
             if item.cleanliness != 0 {
-                effects.push(format!("清洁 {:+}", item.cleanliness));
+                effects.push(format!("清洁 {:+}", i64::from(item.cleanliness) * qty));
             }
             if effects.is_empty() {
                 effects.push("这个物品没有数值效果。".to_string());
             }
             let confirm = mini_button("bag-confirm-use", "确认使用", true).on_click(cx.listener(
                 move |this, _, window, cx| {
-                    let message = this.use_bag_item(&key);
+                    let message = this.use_bag_items(&key, qty);
                     this.bag_confirm = None;
+                    this.bag_confirm_qty = 1;
                     this.notice = Some(message);
                     window.resize(size(px(this.panel_width()), px(this.height_for())));
                     cx.notify();
@@ -2637,7 +2671,25 @@ impl PiggyPanel {
             let cancel = mini_button("bag-confirm-cancel", "取消", false).on_click(cx.listener(
                 |this, _, window, cx| {
                     this.bag_confirm = None;
+                    this.bag_confirm_qty = 1;
                     window.resize(size(px(this.panel_width()), px(this.height_for())));
+                    cx.notify();
+                },
+            ));
+            let minus =
+                mini_button("bag-qty-minus", "-", false).on_click(cx.listener(|this, _, _, cx| {
+                    this.bag_confirm_qty = (this.bag_confirm_qty - 1).max(1);
+                    cx.notify();
+                }));
+            let plus = mini_button("bag-qty-plus", "+", false).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    this.bag_confirm_qty = (this.bag_confirm_qty + 1).min(max_qty);
+                    cx.notify();
+                },
+            ));
+            let all = mini_button("bag-qty-all", "全部", false).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    this.bag_confirm_qty = max_qty;
                     cx.notify();
                 },
             ));
@@ -2659,7 +2711,10 @@ impl PiggyPanel {
                             .text_size(px(11.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(theme::TEXT))
-                            .child(format!("{} {} ×{}", item.emoji, item.label, count))
+                            .child(format!(
+                                "{} {}（可用 {}）",
+                                item.emoji, item.label, available
+                            ))
                             .child("使用前确认"),
                     )
                     .child(
@@ -2667,6 +2722,22 @@ impl PiggyPanel {
                             .text_size(px(10.))
                             .text_color(rgb(theme::TEXT_2))
                             .child(effects.join(" · ")),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.))
+                            .child(minus)
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(theme::TEXT))
+                                    .child(format!("×{qty}")),
+                            )
+                            .child(plus)
+                            .child(all),
                     )
                     .child(div().flex().gap(px(6.)).child(confirm).child(cancel)),
             );
@@ -10491,6 +10562,19 @@ mod tests {
         panel.view.inventory = vec![("ball".to_string(), 1)];
         panel.use_bag_item("ball");
         assert_eq!(panel.view.inventory, vec![("ball".to_string(), 1)]);
+    }
+
+    #[test]
+    fn bag_batch_use_clamps_inventory_and_effects() {
+        let mut panel = PiggyPanel::new();
+        panel.view.inventory = vec![("apple".to_string(), 3)];
+        panel.view.satiety = 10;
+        panel.view.happiness = 10;
+        let message = panel.use_bag_items("apple", 5);
+        assert!(message.contains("×3"));
+        assert_eq!(panel.view.satiety, 76);
+        assert_eq!(panel.view.happiness, 19);
+        assert!(panel.view.inventory.iter().all(|(key, _)| key != "apple"));
     }
 
     #[test]
