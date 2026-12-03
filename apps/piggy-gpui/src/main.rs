@@ -5070,6 +5070,16 @@ fn offline_notice(report: &OfflineReport) -> String {
             study.subject_label, study.lesson, study.gains
         ));
     }
+    if let Some(interest) = &report.interest {
+        let mut text = format!(
+            "{} 学完{}：{} +{}",
+            interest.emoji, interest.label, interest.trait_label, interest.gain
+        );
+        if interest.certified {
+            text.push_str(&format!("，拿到{}", interest.certificate));
+        }
+        parts.push(text);
+    }
     if let Some(work) = &report.work {
         parts.push(format!(
             "{}回来：+{}🪙 · 饱食{} · 清洁{}",
