@@ -22,6 +22,7 @@ pub mod interests;
 pub mod items;
 pub mod jobs;
 pub mod offline;
+pub mod panel_lock;
 pub mod profile;
 pub mod save;
 pub mod scene_actions;
