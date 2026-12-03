@@ -1111,6 +1111,10 @@ struct PiggyPanel {
     scene_ping_watcher_started: bool,
     panel_lock: piggy_core::panel_lock::PanelLock,
     event_signer: Option<piggy_core::event_auth::ProcessSigner>,
+    _window_bounds_subscription: Option<gpui::Subscription>,
+    window_watch_since: Option<Instant>,
+    window_save_pending: Option<(i32, i32)>,
+    window_save_generation: u64,
     recall_confirm: bool,
     startup_settled: bool,
 }
@@ -1201,6 +1205,10 @@ impl PiggyPanel {
             scene_ping_watcher_started: false,
             panel_lock,
             event_signer,
+            _window_bounds_subscription: None,
+            window_watch_since: None,
+            window_save_pending: None,
+            window_save_generation: 0,
             fishing_seed: std::env::var("PIGGY_FISH_SEED")
                 .ok()
                 .and_then(|value| value.parse::<u64>().ok())
@@ -2968,6 +2976,58 @@ impl PiggyPanel {
             }
         }
         window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
+    fn watch_window_bounds(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.window_watch_since = Some(Instant::now());
+        self._window_bounds_subscription =
+            Some(cx.observe_window_bounds(window, |this, window, cx| {
+                if this
+                    .window_watch_since
+                    .is_none_or(|since| since.elapsed() < Duration::from_secs(2))
+                {
+                    return;
+                }
+                let origin = window.bounds().origin;
+                let x = f32::from(origin.x).round() as i32;
+                let y = f32::from(origin.y).round() as i32;
+                if (x, y) == (this.view.window_x, this.view.window_y) {
+                    return;
+                }
+                this.view.window_x = x;
+                this.view.window_y = y;
+                this.window_save_pending = Some((x, y));
+                this.window_save_generation = this.window_save_generation.wrapping_add(1);
+                let generation = this.window_save_generation;
+                cx.spawn(async move |this, cx| {
+                    Timer::after(Duration::from_millis(700)).await;
+                    let _ = this.update(cx, |state, cx| {
+                        if state.window_save_generation != generation {
+                            return;
+                        }
+                        if let Some((x, y)) = state.window_save_pending.take() {
+                            state.persist_window_position(x, y, cx);
+                        }
+                    });
+                })
+                .detach();
+                cx.notify();
+            }));
+    }
+
+    fn persist_window_position(&mut self, x: i32, y: i32, cx: &mut Context<Self>) {
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            update_window_position_field(save, x, y);
+        }
+        let change = PendingChange::WindowPosition { x, y };
+        match candidate {
+            Some(candidate) => {
+                let _ = self.save_change(candidate, change);
+            }
+            None => self.apply_change(change),
+        }
         cx.notify();
     }
 
@@ -8994,7 +9054,9 @@ fn main() {
             },
             |window, cx| {
                 window.request_decorations(WindowDecorations::Client);
-                cx.new(|_| PiggyPanel::new())
+                let panel = cx.new(|_| PiggyPanel::new());
+                panel.update(cx, |panel, cx| panel.watch_window_bounds(window, cx));
+                panel
             },
         )
         .expect("open piggy panel window");
