@@ -7,7 +7,8 @@ use bevy::sprite::Text2d;
 use bevy::text::{FontSize, FontSource, Justify, TextColor, TextFont, TextLayout};
 use bevy::window::{PresentMode, PrimaryWindow, WindowLevel, WindowPosition};
 use bevy::winit::WinitSettings;
-use piggy_core::dialogue::{Mood, line_for};
+use piggy_core::dialogue::{Mood, line_for, mood_for};
+use std::fs;
 use std::time::Instant;
 
 const WINDOW: f32 = 512.0;
@@ -32,6 +33,34 @@ struct DialogueState {
     index: usize,
     elapsed: f32,
     cycle_secs: f32,
+    pinned: bool,
+    poll_elapsed: f32,
+}
+
+fn mood_from_save() -> Option<Mood> {
+    let root = if let Some(dir) = std::env::var_os("PIGGY_SAVE_DIR") {
+        std::path::PathBuf::from(dir)
+    } else if let Some(dir) = std::env::var_os("XDG_DATA_HOME") {
+        std::path::PathBuf::from(dir).join("piggy")
+    } else {
+        std::path::PathBuf::from(std::env::var_os("HOME")?).join(".local/share/piggy")
+    };
+    let save: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join("piggy.save.json")).ok()?).ok()?;
+    let pig = save.get("pig")?;
+    let satiety = pig
+        .get("satiety")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(50) as u8;
+    let happiness = pig
+        .get("happiness")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(50) as u8;
+    let health = pig
+        .get("health")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(5) as u8;
+    Some(mood_for(satiety, happiness, health))
 }
 
 fn set_dialogue_text(texts: &mut Query<&mut Text2d, With<DialogueText>>, state: &DialogueState) {
@@ -90,12 +119,15 @@ fn main() {
         })
         .insert_resource(DialogueState {
             mood: match std::env::var("PIGGY_DIALOGUE_MOOD").as_deref() {
-                Ok("hungry") => Mood::Hungry,
-                Ok("sad") => Mood::Sad,
-                Ok("sick") => Mood::Sick,
-                Ok("happy") => Mood::Happy,
-                _ => Mood::Idle,
-            },
+                Ok("hungry") => Some(Mood::Hungry),
+                Ok("sad") => Some(Mood::Sad),
+                Ok("sick") => Some(Mood::Sick),
+                Ok("happy") => Some(Mood::Happy),
+                Ok("idle") => Some(Mood::Idle),
+                _ => None,
+            }
+            .or_else(mood_from_save)
+            .unwrap_or(Mood::Idle),
             index: std::env::var("PIGGY_DIALOGUE_INDEX")
                 .ok()
                 .and_then(|value| value.parse::<usize>().ok())
@@ -106,9 +138,19 @@ fn main() {
                 .and_then(|value| value.parse::<f32>().ok())
                 .filter(|value| *value > 0.0)
                 .unwrap_or(8.0),
+            pinned: std::env::var("PIGGY_DIALOGUE_MOOD").is_ok(),
+            poll_elapsed: 0.0,
         })
         .add_systems(Startup, setup)
-        .add_systems(Update, (animate_pig, auto_advance_dialogue, report_frames))
+        .add_systems(
+            Update,
+            (
+                animate_pig,
+                auto_advance_dialogue,
+                refresh_dialogue_mood,
+                report_frames,
+            ),
+        )
         .run();
 }
 
@@ -174,6 +216,29 @@ fn animate_pig(
         }
         transform.translation.y = y;
         transform.scale = Vec3::splat(scale);
+    }
+}
+
+fn refresh_dialogue_mood(
+    time: Res<Time>,
+    mut dialogue: ResMut<DialogueState>,
+    mut texts: Query<&mut Text2d, With<DialogueText>>,
+) {
+    if dialogue.pinned {
+        return;
+    }
+    dialogue.poll_elapsed += time.delta_secs();
+    if dialogue.poll_elapsed < 5.0 {
+        return;
+    }
+    dialogue.poll_elapsed = 0.0;
+    if let Some(mood) = mood_from_save()
+        && mood != dialogue.mood
+    {
+        dialogue.mood = mood;
+        dialogue.index = 0;
+        dialogue.elapsed = 0.0;
+        set_dialogue_text(&mut texts, &dialogue);
     }
 }
 

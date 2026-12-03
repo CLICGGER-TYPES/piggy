@@ -4406,6 +4406,7 @@ version = "0.1.0-alpha.0"
 dependencies = [
  "bevy",
  "piggy-core",
+ "serde_json",
 ]
 
 [[package]]
