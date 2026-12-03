@@ -7,7 +7,7 @@ use bevy::sprite::Text2d;
 use bevy::text::{FontSize, FontSource, Justify, TextColor, TextFont, TextLayout};
 use bevy::window::{PresentMode, PrimaryWindow, WindowLevel, WindowPosition};
 use bevy::winit::WinitSettings;
-use piggy_core::dialogue::{Mood, line_for, mood_for};
+use piggy_core::dialogue::{Mood, event_line, line_for, mood_for};
 use std::fs;
 use std::time::Instant;
 
@@ -42,16 +42,32 @@ struct DialogueState {
     cycle_secs: f32,
     pinned: bool,
     poll_elapsed: f32,
+    event_line: Option<&'static str>,
+    event_remaining: f32,
+    event_seq: i64,
+    event_poll: f32,
+}
+
+fn save_root() -> Option<std::path::PathBuf> {
+    if let Some(dir) = std::env::var_os("PIGGY_SAVE_DIR") {
+        Some(std::path::PathBuf::from(dir))
+    } else if let Some(dir) = std::env::var_os("XDG_DATA_HOME") {
+        Some(std::path::PathBuf::from(dir).join("piggy"))
+    } else {
+        Some(std::path::PathBuf::from(std::env::var_os("HOME")?).join(".local/share/piggy"))
+    }
+}
+
+fn scene_event_from_save() -> Option<(i64, &'static str)> {
+    let path = save_root()?.join("piggy.scene-event.json");
+    let value: serde_json::Value = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
+    let seq = value.get("seq")?.as_i64()?;
+    let kind = value.get("kind")?.as_str()?;
+    Some((seq, event_line(kind)?))
 }
 
 fn mood_from_save() -> Option<Mood> {
-    let root = if let Some(dir) = std::env::var_os("PIGGY_SAVE_DIR") {
-        std::path::PathBuf::from(dir)
-    } else if let Some(dir) = std::env::var_os("XDG_DATA_HOME") {
-        std::path::PathBuf::from(dir).join("piggy")
-    } else {
-        std::path::PathBuf::from(std::env::var_os("HOME")?).join(".local/share/piggy")
-    };
+    let root = save_root()?;
     let save: serde_json::Value =
         serde_json::from_slice(&fs::read(root.join("piggy.save.json")).ok()?).ok()?;
     let pig = save.get("pig")?;
@@ -72,7 +88,10 @@ fn mood_from_save() -> Option<Mood> {
 
 fn set_dialogue_text(texts: &mut Query<&mut Text2d, With<DialogueText>>, state: &DialogueState) {
     if let Ok(mut text) = texts.single_mut() {
-        text.0 = line_for(state.mood, state.index).to_string();
+        text.0 = state
+            .event_line
+            .map(str::to_string)
+            .unwrap_or_else(|| line_for(state.mood, state.index).to_string());
     }
 }
 
@@ -147,6 +166,10 @@ fn main() {
                 .unwrap_or(8.0),
             pinned: std::env::var("PIGGY_DIALOGUE_MOOD").is_ok(),
             poll_elapsed: 0.0,
+            event_line: None,
+            event_remaining: 0.0,
+            event_seq: -1,
+            event_poll: 0.0,
         })
         .add_systems(Startup, setup)
         .add_systems(
@@ -155,6 +178,7 @@ fn main() {
                 animate_pig,
                 auto_advance_dialogue,
                 refresh_dialogue_mood,
+                poll_scene_event,
                 animate_bubble,
                 report_frames,
             ),
@@ -269,6 +293,31 @@ fn animate_bubble(time: Res<Time>, mut bubbles: Query<(&mut Transform, &mut Bubb
     }
 }
 
+fn poll_scene_event(
+    time: Res<Time>,
+    mut dialogue: ResMut<DialogueState>,
+    mut texts: Query<&mut Text2d, With<DialogueText>>,
+    mut bubbles: Query<&mut BubblePop>,
+) {
+    dialogue.event_poll += time.delta_secs();
+    if dialogue.event_poll < 0.8 {
+        return;
+    }
+    dialogue.event_poll = 0.0;
+    let Some((seq, line)) = scene_event_from_save() else {
+        return;
+    };
+    if seq == dialogue.event_seq {
+        return;
+    }
+    dialogue.event_seq = seq;
+    dialogue.event_line = Some(line);
+    dialogue.event_remaining = 5.0;
+    dialogue.elapsed = 0.0;
+    set_dialogue_text(&mut texts, &dialogue);
+    reset_bubble_anims(&mut bubbles);
+}
+
 fn refresh_dialogue_mood(
     time: Res<Time>,
     mut dialogue: ResMut<DialogueState>,
@@ -300,6 +349,16 @@ fn auto_advance_dialogue(
     mut texts: Query<&mut Text2d, With<DialogueText>>,
     mut bubbles: Query<&mut BubblePop>,
 ) {
+    if dialogue.event_line.is_some() {
+        dialogue.event_remaining -= time.delta_secs();
+        if dialogue.event_remaining <= 0.0 {
+            dialogue.event_line = None;
+            dialogue.elapsed = 0.0;
+            set_dialogue_text(&mut texts, &dialogue);
+            reset_bubble_anims(&mut bubbles);
+        }
+        return;
+    }
     dialogue.elapsed += time.delta_secs();
     if dialogue.elapsed >= dialogue.cycle_secs {
         dialogue.elapsed = 0.0;
