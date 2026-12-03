@@ -10559,6 +10559,13 @@ fn fetch_update_manifest() -> Result<Option<piggy_core::update::UpdateManifest>,
     if let Some(manifest) = &manifest {
         let key = update_public_key()?;
         piggy_core::update::verify_manifest_signature(manifest, &key)?;
+        if manifest.channel.as_deref() != Some("stable") {
+            return Err("更新清单不是稳定发布通道，已忽略".to_string());
+        }
+        let expected_tag = format!("v{}", version_key(&manifest.version));
+        if manifest.tag.as_deref() != Some(expected_tag.as_str()) {
+            return Err("更新清单 tag 与版本不一致".to_string());
+        }
     }
     Ok(manifest)
 }

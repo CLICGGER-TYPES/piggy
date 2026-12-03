@@ -28,6 +28,12 @@ pub struct UpdateManifest {
     /// Hex Ed25519 signature over the canonical manifest payload.
     #[serde(default)]
     pub signature: Option<String>,
+    /// Release channel. Official updates must be `stable`.
+    #[serde(default)]
+    pub channel: Option<String>,
+    /// Release tag, e.g. `v0.1.1`; must match `version`.
+    #[serde(default)]
+    pub tag: Option<String>,
 }
 
 /// Canonical bytes signed by a release manifest.
@@ -36,6 +42,24 @@ pub fn manifest_payload(version: &str, size: u64, sha256: &str) -> Vec<u8> {
         "piggy-update-v1|{}|{size}|{}",
         version.trim().trim_start_matches('v'),
         sha256.trim().to_ascii_lowercase()
+    )
+    .into_bytes()
+}
+
+/// Canonical bytes for a published stable manifest (v2).
+pub fn stable_manifest_payload(
+    version: &str,
+    size: u64,
+    sha256: &str,
+    channel: &str,
+    tag: &str,
+) -> Vec<u8> {
+    format!(
+        "piggy-update-v2|{}|{size}|{}|{}|{}",
+        version.trim().trim_start_matches('v'),
+        sha256.trim().to_ascii_lowercase(),
+        channel.trim(),
+        tag.trim()
     )
     .into_bytes()
 }
@@ -64,8 +88,19 @@ pub fn verify_manifest_signature(
     let verifying = VerifyingKey::from_bytes(&public).map_err(|_| "更新公钥无效".to_string())?;
     let sig = from_hex(signature.trim()).ok_or_else(|| "更新签名不是合法 hex".to_string())?;
     let sig = Signature::from_slice(&sig).map_err(|_| "更新签名长度不是 64 字节".to_string())?;
+    let payload = if manifest.channel.is_some() || manifest.tag.is_some() {
+        stable_manifest_payload(
+            &manifest.version,
+            size,
+            sha256,
+            manifest.channel.as_deref().unwrap_or(""),
+            manifest.tag.as_deref().unwrap_or(""),
+        )
+    } else {
+        manifest_payload(&manifest.version, size, sha256)
+    };
     verifying
-        .verify_strict(&manifest_payload(&manifest.version, size, sha256), &sig)
+        .verify_strict(&payload, &sig)
         .map_err(|_| "更新清单签名校验失败".to_string())
 }
 
@@ -585,6 +620,8 @@ mod tests {
             sha256: Some(sha),
             size: Some(size),
             signature: Some(hex(&signature)),
+            channel: None,
+            tag: None,
         };
         (manifest, hex(&key.verifying_key().to_bytes()))
     }
@@ -614,6 +651,37 @@ mod tests {
 
         let mut tampered = manifest;
         tampered.sha256 = Some("00".repeat(32));
+        assert!(verify_manifest_signature(&tampered, &public).is_err());
+    }
+
+    #[test]
+    fn stable_manifest_signature_binds_channel_and_tag() {
+        use ed25519_dalek::Signer;
+        let key = ed25519_dalek::SigningKey::from_bytes(&[9u8; 32]);
+        let size = 5u64;
+        let sha = sha256_hex(b"hello");
+        let signature = key
+            .sign(&stable_manifest_payload(
+                "0.1.1", size, &sha, "stable", "v0.1.1",
+            ))
+            .to_bytes();
+        let manifest = UpdateManifest {
+            version: "0.1.1".to_string(),
+            notes: None,
+            url: Some("https://example.test/piggy".to_string()),
+            sha256: Some(sha),
+            size: Some(size),
+            signature: Some(hex(&signature)),
+            channel: Some("stable".to_string()),
+            tag: Some("v0.1.1".to_string()),
+        };
+        let public = hex(&key.verifying_key().to_bytes());
+        assert!(verify_manifest_signature(&manifest, &public).is_ok());
+        let mut tampered = manifest.clone();
+        tampered.channel = Some("beta".to_string());
+        assert!(verify_manifest_signature(&tampered, &public).is_err());
+        let mut tampered = manifest;
+        tampered.tag = Some("v0.1.2".to_string());
         assert!(verify_manifest_signature(&tampered, &public).is_err());
     }
 
