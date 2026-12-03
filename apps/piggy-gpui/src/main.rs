@@ -16,8 +16,8 @@ use gpui::{
 use piggy_core::dex_catalog::{DexEntry, FISH, FORMS, SKINS};
 use piggy_core::extensions::EXTENSIONS;
 use piggy_core::fishing::{
-    RODS, SPOTS, award_manual_fish, bait_boost, buy_rod, buy_spot, catch_auto_fish, feed_fish,
-    fish_entry_measure, fish_feed_gain, fish_fight_params, owned_rods, owned_spots,
+    RODS, SPOTS, award_manual_fish, bait_boost, buy_bait, buy_rod, buy_spot, catch_auto_fish,
+    feed_fish, fish_entry_measure, fish_feed_gain, fish_fight_params, owned_rods, owned_spots,
     pick_fish_with_boost, select_bait, sell_fish, switch_rod, switch_spot,
 };
 use piggy_core::growth::level_progress;
@@ -70,7 +70,7 @@ const TRAVEL_HEIGHT: f32 = 500.0;
 /// Skins page height with a scrolling skin list.
 const SKINS_HEIGHT: f32 = 500.0;
 /// Fishing page height (spots + rods).
-const FISHING_HEIGHT: f32 = 800.0;
+const FISHING_HEIGHT: f32 = 830.0;
 /// Extensions page height (installed + not installed).
 const EXTENSIONS_HEIGHT: f32 = 360.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
@@ -237,6 +237,10 @@ enum PendingChange {
         key: String,
         coins: i64,
         owned: Vec<String>,
+    },
+    BaitBuy {
+        coins: i64,
+        inventory: Vec<(String, i64)>,
     },
     Travel {
         coins: i64,
@@ -1481,6 +1485,10 @@ impl PiggyPanel {
                 self.view.fishing_spot = key;
                 self.view.owned_spots = owned;
                 self.view.coins = coins;
+            }
+            PendingChange::BaitBuy { coins, inventory } => {
+                self.view.coins = coins;
+                self.view.inventory = inventory;
             }
             PendingChange::FishAction {
                 coins,
@@ -2947,6 +2955,49 @@ impl PiggyPanel {
             .map(|(_, count)| (key, *count))
     }
 
+    fn buy_fishing_bait(&mut self, key: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut candidate) = self.save.clone() else {
+            self.notice = Some("没有可写入的存档。".to_string());
+            cx.notify();
+            return;
+        };
+        let result = buy_bait(&mut candidate, key, 5, now_ms());
+        let (label, total) = match result {
+            Ok(result) => result,
+            Err(reason) => {
+                self.notice = Some(reason);
+                cx.notify();
+                return;
+            }
+        };
+        let coins = candidate
+            .owner
+            .get("coins")
+            .and_then(Value::as_i64)
+            .unwrap_or(self.view.coins);
+        let inventory = candidate
+            .owner
+            .get("inventory")
+            .and_then(Value::as_object)
+            .map(|inventory| {
+                inventory
+                    .iter()
+                    .filter_map(|(key, value)| {
+                        let count = value.as_i64().unwrap_or(0);
+                        (count > 0).then(|| (key.clone(), count))
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_else(|| self.view.inventory.clone());
+        let change = PendingChange::BaitBuy { coins, inventory };
+        self.notice = Some(match self.save_change(candidate, change) {
+            Ok(_) => format!("买了 {label} ×5：-{total}🪙（已保存）"),
+            Err(error) => format!("鱼饵购买保存失败，可点重试：{error}"),
+        });
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
     fn apply_fishing_spot(
         &mut self,
         key: &'static str,
@@ -3908,6 +3959,23 @@ impl PiggyPanel {
                 })),
             );
         }
+        let mut bait_buy = div().flex().gap(px(4.)).mb(px(4.));
+        for (key, emoji) in [
+            ("bait_worm", "🪱"),
+            ("bait_shrimp", "🦐"),
+            ("bait_glow", "✨"),
+        ] {
+            bait_buy = bait_buy.child(
+                mini_button(
+                    gpui::SharedString::from(format!("buy-{key}")),
+                    format!("{emoji}+5"),
+                    false,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.buy_fishing_bait(key, window, cx);
+                })),
+            );
+        }
         let mut content = panel_content();
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
@@ -3927,6 +3995,7 @@ impl PiggyPanel {
                 on_back,
             ))
             .child(bait_chips)
+            .child(bait_buy)
             .child(manual)
             .child(
                 div()
@@ -8298,6 +8367,19 @@ mod tests {
         });
         assert_eq!(panel.view.fish_bag, 1);
         assert_eq!(panel.view.dex["fish"]["fish_crucian"]["count"], 4);
+    }
+
+    #[test]
+    fn bait_purchase_updates_coins_and_inventory() {
+        let mut panel = PiggyPanel::new();
+        panel.view.coins = 100;
+        panel.view.inventory = vec![("bait_worm".to_string(), 1)];
+        panel.apply_change(PendingChange::BaitBuy {
+            coins: 75,
+            inventory: vec![("bait_worm".to_string(), 6)],
+        });
+        assert_eq!(panel.view.coins, 75);
+        assert_eq!(panel.view.inventory[0].1, 6);
     }
 
     #[test]
