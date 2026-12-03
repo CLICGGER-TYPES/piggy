@@ -1,0 +1,6 @@
+M1.81 VM m181 (injected save)
+- coinHistory: 7 days, income/expense bars rendered 11-27..12-03
+- fishSizeBuckets: [5,10,8,3,2,1] -> bars 0-20/20-40/40-60/60-80/80-100/100+
+- stats: coins 1234, income 5000, expense 3766, fishCaught 42, maxFishCm 120
+- rarity: common20/uncommon10/rare8/legend4
+- page height 700, screenshot m1-panel-stats-charts.png
