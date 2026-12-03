@@ -1210,6 +1210,12 @@ pub struct FishSale {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FishSaleBatch {
+    pub count: usize,
+    pub coins: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FishFeed {
     pub label: String,
     pub satiety: i64,
@@ -1277,6 +1283,55 @@ pub fn sell_fish(save: &mut NativeSave, index: usize, _now_ms: i64) -> Result<Fi
         owner.insert("stats".to_string(), Value::Object(stats));
     }
     Ok(FishSale { label, price })
+}
+
+/// Sell every fish in the bag in one write.
+pub fn sell_all_fish(save: &mut NativeSave, _now_ms: i64) -> Result<FishSaleBatch, String> {
+    let bag = save
+        .pig
+        .get("fishing")
+        .and_then(|fishing| fishing.get("bag"))
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if bag.is_empty() {
+        return Err("鱼篓是空的".to_string());
+    }
+    let mut coins = 0i64;
+    for (index, entry) in bag.iter().enumerate() {
+        coins += fish_entry_measure(entry, index as u64).1;
+    }
+    if let Some(pig) = save.pig.as_object_mut() {
+        let mut fishing = pig
+            .get("fishing")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        fishing.insert("bag".to_string(), Value::Array(Vec::new()));
+        pig.insert("fishing".to_string(), Value::Object(fishing));
+    }
+    if let Some(owner) = save.owner.as_object_mut() {
+        let current = owner.get("coins").and_then(Value::as_i64).unwrap_or(0);
+        owner.insert("coins".to_string(), Value::from(current + coins));
+        let mut stats = owner
+            .get("stats")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        let sales = stats.get("sales").and_then(Value::as_i64).unwrap_or(0) + bag.len() as i64;
+        let earned = stats
+            .get("coinsEarned")
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+            + coins;
+        stats.insert("sales".to_string(), Value::from(sales));
+        stats.insert("coinsEarned".to_string(), Value::from(earned));
+        owner.insert("stats".to_string(), Value::Object(stats));
+    }
+    Ok(FishSaleBatch {
+        count: bag.len(),
+        coins,
+    })
 }
 
 pub fn feed_fish(save: &mut NativeSave, index: usize, _now_ms: i64) -> Result<FishFeed, String> {
@@ -1778,5 +1833,46 @@ mod tests {
         assert!(catch_auto_fish(&mut save, 20_000, 1).is_none());
         save.pig["autoFish"] = json!(true);
         assert!(catch_auto_fish(&mut save, 500, 1).is_none());
+    }
+
+    #[test]
+    fn sell_all_fish_clears_bag_and_credits_once() {
+        let mut save = NativeSave::empty();
+        save.owner = json!({"coins": 100, "stats": {"sales": 1, "coinsEarned": 50}});
+        save.pig = json!({"fishing": {"bag": [
+            {"key": "fish_crucian", "rarity": "common", "sizeCm": 20, "price": 20},
+            {"key": "fish_carp", "rarity": "common", "sizeCm": 28, "price": 9}
+        ]}});
+        let sale = sell_all_fish(&mut save, 1_000).unwrap();
+        assert_eq!(sale.count, 2);
+        assert_eq!(sale.coins, 29);
+        assert_eq!(save.owner["coins"], 129);
+        assert_eq!(save.owner["stats"]["sales"], 3);
+        assert_eq!(save.owner["stats"]["coinsEarned"], 79);
+        assert!(save.pig["fishing"]["bag"].as_array().unwrap().is_empty());
+        assert!(sell_all_fish(&mut save, 1_000).is_err());
+    }
+
+    #[test]
+    fn sell_all_fish_handles_a_full_bag() {
+        let mut save = NativeSave::empty();
+        save.owner = json!({"coins": 0, "stats": {}});
+        let bag: Vec<Value> = (0..100)
+            .map(|index| {
+                json!({
+                    "key": "fish_crucian",
+                    "rarity": "common",
+                    "sizeCm": 10 + index % 20,
+                    "price": 1
+                })
+            })
+            .collect();
+        save.pig = json!({"fishing": {"bag": bag}});
+        let sale = sell_all_fish(&mut save, 1_000).unwrap();
+        assert_eq!(sale.count, 100);
+        assert_eq!(sale.coins, 100);
+        assert_eq!(save.owner["coins"], 100);
+        assert_eq!(save.owner["stats"]["sales"], 100);
+        assert!(save.pig["fishing"]["bag"].as_array().unwrap().is_empty());
     }
 }

@@ -20,8 +20,8 @@ use piggy_core::extensions::EXTENSIONS;
 use piggy_core::fishing::{
     RODS, SPOTS, award_manual_fish, bait_boost, buy_bait, buy_rod, buy_spot, catch_auto_fish,
     feed_fish, fish_entry_measure, fish_escape_chance, fish_feed_gain, fish_fight_params,
-    fishing_roll, owned_rods, owned_spots, pick_fish_with_boost, select_bait, sell_fish,
-    switch_rod, switch_spot,
+    fishing_roll, owned_rods, owned_spots, pick_fish_with_boost, select_bait, sell_all_fish,
+    sell_fish, switch_rod, switch_spot,
 };
 use piggy_core::growth::level_progress;
 use piggy_core::interests::{CERTIFICATE_AFTER, INTERESTS, Interest, InterestActivity};
@@ -75,6 +75,8 @@ const TRAVEL_HEIGHT: f32 = 500.0;
 const SKINS_HEIGHT: f32 = 500.0;
 /// Fishing page height (spots + rods).
 const FISHING_HEIGHT: f32 = 830.0;
+const FISH_CONFIRM_HEIGHT: f32 = 78.0;
+const FISH_ROWS_SHOWN: usize = 10;
 /// Extensions page height (installed + not installed).
 const EXTENSIONS_HEIGHT: f32 = 360.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
@@ -1155,6 +1157,7 @@ struct PiggyPanel {
     bag_confirm_qty: i64,
     bag_hold_direction: i64,
     bag_hold_generation: u64,
+    fish_sell_confirm: Option<(usize, i64)>,
     recall_confirm: bool,
     startup_settled: bool,
 }
@@ -1252,6 +1255,7 @@ impl PiggyPanel {
             bag_confirm_qty: 1,
             bag_hold_direction: 0,
             bag_hold_generation: 0,
+            fish_sell_confirm: None,
             fishing_seed: std::env::var("PIGGY_FISH_SEED")
                 .ok()
                 .and_then(|value| value.parse::<u64>().ok())
@@ -1333,6 +1337,11 @@ impl PiggyPanel {
                 FISHING_HEIGHT
                     + if self.selected_fish.is_some() {
                         64.
+                    } else {
+                        0.
+                    }
+                    + if self.fish_sell_confirm.is_some() {
+                        FISH_CONFIRM_HEIGHT
                     } else {
                         0.
                     }
@@ -4229,6 +4238,49 @@ impl PiggyPanel {
         cx.notify();
     }
 
+    fn sell_all_caught_fish(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut candidate) = self.save.clone() else {
+            self.notice = Some("没有可写入的存档。".to_string());
+            cx.notify();
+            return;
+        };
+        let batch = match sell_all_fish(&mut candidate, now_ms()) {
+            Ok(batch) => batch,
+            Err(reason) => {
+                self.fish_sell_confirm = None;
+                self.notice = Some(reason);
+                window.resize(size(px(self.panel_width()), px(self.height_for())));
+                cx.notify();
+                return;
+            }
+        };
+        let coins = candidate
+            .owner
+            .get("coins")
+            .and_then(Value::as_i64)
+            .unwrap_or(self.view.coins);
+        let fish_list = candidate
+            .pig
+            .get("fishing")
+            .and_then(|fishing| fishing.get("bag"))
+            .cloned()
+            .unwrap_or_else(|| self.view.fish_list.clone());
+        let change = PendingChange::FishAction {
+            coins,
+            satiety: self.view.satiety,
+            happiness: self.view.happiness,
+            fish_list,
+        };
+        let message = format!("卖掉 {} 条鱼：+{}🪙", batch.count, batch.coins);
+        self.fish_sell_confirm = None;
+        self.notice = Some(match self.save_change(candidate, change) {
+            Ok(_) => format!("{message}（已保存）"),
+            Err(error) => format!("批量卖鱼保存失败，可点重试：{error}"),
+        });
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
     fn sell_caught_fish(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(mut candidate) = self.save.clone() else {
             self.notice = Some("没有可写入的存档。".to_string());
@@ -4735,6 +4787,9 @@ impl PiggyPanel {
             );
         } else {
             for (index, entry) in fish_entries.iter().enumerate() {
+                if index >= FISH_ROWS_SHOWN {
+                    break;
+                }
                 let emoji = entry
                     .get("emoji")
                     .and_then(Value::as_str)
@@ -4831,6 +4886,19 @@ impl PiggyPanel {
                         ),
                 );
             }
+        }
+        if fish_entries.len() > FISH_ROWS_SHOWN {
+            fish_rows = fish_rows.child(
+                div()
+                    .py(px(4.))
+                    .text_size(px(9.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::TEXT_2))
+                    .child(format!(
+                        "还有 {} 条未展开；可使用「全部卖出」",
+                        fish_entries.len() - FISH_ROWS_SHOWN
+                    )),
+            );
         }
         let mut bait_chips = div().flex().gap(px(4.)).mb(px(4.));
         for (key, emoji, label) in [
@@ -4990,6 +5058,63 @@ impl PiggyPanel {
                     ),
             )
             .child(section_title("鱼篓", None))
+            .child(if fish_entries.is_empty() {
+                div().into_any_element()
+            } else {
+                let total: i64 = fish_entries
+                    .iter()
+                    .enumerate()
+                    .map(|(index, entry)| fish_entry_measure(entry, index as u64).1)
+                    .sum();
+                let batch = mini_button("sell-all-fish", format!("全部卖出 {total}🪙"), false)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.fish_sell_confirm = Some((fish_entries.len(), total));
+                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        cx.notify();
+                    }));
+                div()
+                    .flex()
+                    .justify_end()
+                    .mb(px(4.))
+                    .child(batch)
+                    .into_any_element()
+            })
+            .child(if let Some((count, total)) = self.fish_sell_confirm {
+                let confirm = mini_button("confirm-sell-all-fish", "确认卖出", true).on_click(
+                    cx.listener(|this, _, window, cx| {
+                        this.sell_all_caught_fish(window, cx);
+                    }),
+                );
+                let cancel = mini_button("cancel-sell-all-fish", "取消", false).on_click(
+                    cx.listener(|this, _, window, cx| {
+                        this.fish_sell_confirm = None;
+                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        cx.notify();
+                    }),
+                );
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(6.))
+                    .p(px(8.))
+                    .mb(px(6.))
+                    .rounded(px(12.))
+                    .bg(rgb(theme::BG_INPUT))
+                    .border(px(1.5))
+                    .border_color(rgb(theme::PRIMARY))
+                    .child(
+                        div()
+                            .text_size(px(10.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(theme::TEXT))
+                            .child(format!("卖出全部 {count} 条鱼，共 {total}🪙")),
+                    )
+                    .child(div().flex().gap(px(4.)).child(confirm).child(cancel))
+                    .into_any_element()
+            } else {
+                div().into_any_element()
+            })
             .child(fish_detail)
             .child(fish_rows)
             .child(div().mt(px(6.)).child(section_title("钓点", None)))
@@ -10937,6 +11062,15 @@ mod tests {
         assert_eq!(panel.view.satiety, 76);
         assert_eq!(panel.view.happiness, 19);
         assert!(panel.view.inventory.iter().all(|(key, _)| key != "apple"));
+    }
+
+    #[test]
+    fn fishing_confirm_adds_height() {
+        let mut panel = PiggyPanel::new();
+        panel.route = Route::App(AppKey::Fishing);
+        let normal = panel.height_for();
+        panel.fish_sell_confirm = Some((2, 29));
+        assert_eq!(panel.height_for(), normal + FISH_CONFIRM_HEIGHT);
     }
 
     #[test]
