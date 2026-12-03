@@ -55,6 +55,41 @@ pub fn lines(mood: Mood) -> &'static [&'static str] {
     }
 }
 
+/// Local reply engine used when no external LLM adapter is configured.
+/// Keep this deterministic and testable; the panel can swap it for a remote
+/// engine later without changing the input UI.
+pub fn reply_to(input: &str, mood: Mood) -> String {
+    let text = input.to_lowercase();
+    if text.contains("吃") || text.contains("饿") || text.contains("喂") || text.contains("hungry")
+    {
+        "听见啦，给我留一口就好。".to_string()
+    } else if text.contains("喜欢")
+        || text.contains("爱")
+        || text.contains("想你")
+        || text.contains("like")
+    {
+        "嘿嘿，我也喜欢你。".to_string()
+    } else if text.contains("钓") || text.contains("鱼") || text.contains("fish") {
+        "走吧，去河边试试手气。".to_string()
+    } else if text.contains("累")
+        || text.contains("睡")
+        || text.contains("休息")
+        || text.contains("tired")
+    {
+        "那我陪你安静待一会儿。".to_string()
+    } else if text.contains("你好") || text.contains("嗨") {
+        "你好呀，今天想做什么？".to_string()
+    } else {
+        match mood {
+            Mood::Hungry => "先喂我一口，再慢慢说。".to_string(),
+            Mood::Sad => "我在听，你继续说。".to_string(),
+            Mood::Sick => "我有点没力气，但还是想听你说。".to_string(),
+            Mood::Happy => "今天和你聊天真开心。".to_string(),
+            Mood::Idle => "嗯嗯，我听着呢。".to_string(),
+        }
+    }
+}
+
 pub fn line_for(mood: Mood, index: usize) -> &'static str {
     let lines = lines(mood);
     lines[index % lines.len()]
@@ -71,6 +106,11 @@ mod tests {
         assert_eq!(mood_for(50, 50, 1), Mood::Sick);
         assert_eq!(mood_for(50, 80, 4), Mood::Happy);
         assert_eq!(mood_for(50, 50, 4), Mood::Idle);
+        assert!(reply_to("你饿了吗", Mood::Idle).contains("留一口"));
+        assert!(reply_to("我喜欢你", Mood::Idle).contains("喜欢"));
+        assert!(reply_to("去钓鱼", Mood::Idle).contains("河边"));
+        assert!(reply_to("fish", Mood::Idle).contains("河边"));
+        assert!(!reply_to("随便说说", Mood::Sad).is_empty());
         for mood in [Mood::Hungry, Mood::Sad, Mood::Sick, Mood::Happy, Mood::Idle] {
             assert!(!lines(mood).is_empty());
             assert_eq!(line_for(mood, 0), lines(mood)[0]);
