@@ -1,0 +1,7 @@
+M1.75 VM m175
+- panel ledger: piggy.nonce-ledger-panel.json, mode 600, 1 entry nonce=76c99170...
+- scene ledger: piggy.nonce-ledger-scene.json, mode 600, 1 entry nonce=6573e94c...
+- first click: happiness 50 -> 60; scene shows "摸摸头，最喜欢你了。"
+- restart scene while old signed event still on disk: ledger rejects nonce,
+  bubble stays "今天心情超好！"
+- unit tests: ledger reopen rejects duplicate, accepts fresh nonce
