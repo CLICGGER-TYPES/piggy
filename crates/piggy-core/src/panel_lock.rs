@@ -140,7 +140,6 @@ fn write_metadata(file: &mut File, pid: u32, now_ms: i64) -> Result<(), std::io:
     file.flush()
 }
 
-#[cfg(unix)]
 fn try_lock(file: &File) -> Result<(), std::io::Error> {
     file.try_lock_exclusive()
 }
