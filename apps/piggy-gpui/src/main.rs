@@ -2844,7 +2844,11 @@ impl PiggyPanel {
             );
         }
 
-        panel_content()
+        let mut content = panel_content();
+        if let Some(message) = self.notice.clone() {
+            content = content.child(self.notice_block(message, cx));
+        }
+        content
             .child(app_header(
                 "🎣",
                 "钓鱼",
