@@ -90,6 +90,84 @@ pub const RODS: &[Rod] = &[
     },
 ];
 
+pub fn spot_by_key(key: &str) -> Option<&'static Spot> {
+    SPOTS.iter().find(|spot| spot.key == key)
+}
+
+pub fn owned_spots(save: &NativeSave) -> Vec<String> {
+    let current = save
+        .pig
+        .get("fishing")
+        .and_then(|fishing| fishing.get("spot"))
+        .and_then(Value::as_str)
+        .unwrap_or("river")
+        .to_string();
+    let mut spots = save
+        .pig
+        .get("fishing")
+        .and_then(|fishing| fishing.get("spots"))
+        .and_then(Value::as_array)
+        .map(|spots| {
+            spots
+                .iter()
+                .filter_map(Value::as_str)
+                .filter(|key| SPOTS.iter().any(|spot| spot.key == *key))
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    spots.push("river".to_string());
+    spots.push(current);
+    spots.sort();
+    spots.dedup();
+    spots
+}
+
+fn write_spots(save: &mut NativeSave, spots: &[String], current: &str) {
+    if let Some(pig) = save.pig.as_object_mut() {
+        let mut fishing = pig
+            .get("fishing")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        fishing.insert(
+            "spots".to_string(),
+            Value::Array(spots.iter().map(|key| Value::from(key.as_str())).collect()),
+        );
+        fishing.insert("spot".to_string(), Value::from(current));
+        pig.insert("fishing".to_string(), Value::Object(fishing));
+    }
+}
+
+pub fn buy_spot(save: &mut NativeSave, key: &str, _now_ms: i64) -> Result<&'static Spot, String> {
+    let spot = spot_by_key(key).ok_or("没有这个钓点")?;
+    let mut spots = owned_spots(save);
+    if spots.iter().any(|owned| owned == key) {
+        return Err("已经拥有这个钓点".to_string());
+    }
+    let coins = save.owner.get("coins").and_then(Value::as_i64).unwrap_or(0);
+    if coins < spot.price {
+        return Err("金币不足".to_string());
+    }
+    if let Some(owner) = save.owner.as_object_mut() {
+        owner.insert("coins".to_string(), Value::from(coins - spot.price));
+    }
+    spots.push(key.to_string());
+    spots.sort();
+    write_spots(save, &spots, key);
+    Ok(spot)
+}
+
+pub fn switch_spot(save: &mut NativeSave, key: &str) -> Result<&'static Spot, String> {
+    let spot = spot_by_key(key).ok_or("没有这个钓点")?;
+    let spots = owned_spots(save);
+    if !spots.iter().any(|owned| owned == key) {
+        return Err("还没有这个钓点".to_string());
+    }
+    write_spots(save, &spots, key);
+    Ok(spot)
+}
+
 pub fn rod_by_level(level: u8) -> &'static Rod {
     RODS.iter()
         .find(|rod| rod.level == level)
@@ -722,6 +800,22 @@ mod tests {
         assert_eq!(save.pig["fishing"]["bag"].as_array().unwrap().len(), 0);
         assert_eq!(save.owner["stats"]["fishFed"], 1);
         assert!(sell_fish(&mut save, 0, 1_000).is_err());
+    }
+
+    #[test]
+    fn buys_switches_spots() {
+        let mut save = NativeSave::empty();
+        save.pig = json!({"fishing": {"spot": "river", "spots": ["river"]}});
+        save.owner = json!({"coins": 2_000});
+        let spot = buy_spot(&mut save, "lake", 1_000).unwrap();
+        assert_eq!(spot.key, "lake");
+        assert_eq!(save.owner["coins"], 500);
+        assert_eq!(owned_spots(&save), vec!["lake", "river"]);
+        assert_eq!(save.pig["fishing"]["spot"], "lake");
+        switch_spot(&mut save, "river").unwrap();
+        assert_eq!(save.pig["fishing"]["spot"], "river");
+        assert!(buy_spot(&mut save, "lake", 1_000).is_err());
+        assert!(switch_spot(&mut save, "sea").is_err());
     }
 
     #[test]
