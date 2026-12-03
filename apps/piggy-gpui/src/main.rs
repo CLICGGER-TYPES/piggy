@@ -14,7 +14,7 @@ use gpui::{
     WindowOptions, div, point, prelude::*, px, rgb, size,
 };
 use piggy_core::dex_catalog::{DexEntry, FISH, FORMS, SKINS};
-use piggy_core::dialogue::{line_for, mood_for};
+use piggy_core::dialogue::{line_for, mood_for, reply_to};
 use piggy_core::extensions::EXTENSIONS;
 use piggy_core::fishing::{
     RODS, SPOTS, award_manual_fish, bait_boost, buy_bait, buy_rod, buy_spot, catch_auto_fish,
@@ -1081,6 +1081,8 @@ struct PiggyPanel {
     fishing_seed: u64,
     selected_fish: Option<usize>,
     dialogue_index: usize,
+    dialogue_input: Option<Entity<TextField>>,
+    dialogue_reply: Option<String>,
     recall_confirm: bool,
     startup_settled: bool,
 }
@@ -1128,6 +1130,8 @@ impl PiggyPanel {
             fishing_fight_generation: 0,
             selected_fish: None,
             dialogue_index: 0,
+            dialogue_input: None,
+            dialogue_reply: None,
             fishing_seed: std::env::var("PIGGY_FISH_SEED")
                 .ok()
                 .and_then(|value| value.parse::<u64>().ok())
@@ -1161,7 +1165,7 @@ impl PiggyPanel {
         match self.route {
             Route::Home => {
                 HOME_HEIGHT
-                    + if self.view.quiet { 0. } else { 46. }
+                    + if self.view.quiet { 0. } else { 82. }
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -1977,7 +1981,10 @@ impl PiggyPanel {
             return div().into_any_element();
         }
         let mood = mood_for(self.view.satiety, self.view.happiness, self.view.health);
-        let line = line_for(mood, self.dialogue_index);
+        let line = self
+            .dialogue_reply
+            .clone()
+            .unwrap_or_else(|| line_for(mood, self.dialogue_index).to_string());
         let text_size = 10. * f32::from(self.view.bubble_scale) / 100.;
         div()
             .mb(px(6.))
@@ -2000,6 +2007,38 @@ impl PiggyPanel {
                 )),
             ))
             .into_any_element()
+    }
+
+    fn dialogue_input_row(&mut self, cx: &mut Context<Self>) -> Div {
+        if self.view.quiet {
+            return div();
+        }
+        if self.dialogue_input.is_none() {
+            self.dialogue_input =
+                Some(cx.new(|cx| TextField::new(String::new(), "和猪猪说句话", Some(60), cx)));
+        }
+        let input = self.dialogue_input.clone().expect("input created");
+        div()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .mb(px(6.))
+            .child(div().flex_1().min_w_0().child(input))
+            .child(
+                mini_button("dialogue-send", "说", true).on_click(cx.listener(|this, _, _, cx| {
+                    let Some(input) = this.dialogue_input.as_ref() else {
+                        return;
+                    };
+                    let text = input.read(cx).content().trim().to_string();
+                    if text.is_empty() {
+                        return;
+                    }
+                    let mood = mood_for(this.view.satiety, this.view.happiness, this.view.health);
+                    this.dialogue_reply = Some(reply_to(&text, mood));
+                    this.dialogue_input = None;
+                    cx.notify();
+                })),
+            )
     }
 
     fn render_home(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -2069,6 +2108,7 @@ impl PiggyPanel {
                 Some(format!("🪙 {}", self.view.coins).into()),
             ))
             .child(self.dialogue_bubble(cx))
+            .child(self.dialogue_input_row(cx))
             .child(grid)
             .child(dots)
             .child(
