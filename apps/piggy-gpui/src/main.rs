@@ -3779,6 +3779,13 @@ impl PiggyPanel {
                             cx.notify();
                         });
                     }
+                    Ok(DownloadEvent::Fallback) => {
+                        let _ = this.update(cx, |state, cx| {
+                            state.update_status =
+                                Some("服务器不支持断点续传，已整包重下".to_string());
+                            cx.notify();
+                        });
+                    }
                     Ok(DownloadEvent::Finished(path)) => {
                         let _ = this.update(cx, |state, cx| {
                             state.update_progress = None;
@@ -11339,6 +11346,7 @@ const DOWNLOAD_CANCELLED: &str = "已取消下载";
 
 enum DownloadEvent {
     Progress(u64, u64),
+    Fallback,
     Finished(PathBuf),
     Failed(String),
     Cancelled,
@@ -11405,79 +11413,113 @@ fn download_update_with_progress(
         "piggy-{}.bin",
         safe_version_name(manifest.version.trim_start_matches('v'))
     ));
-    let temp = path.with_extension(format!("tmp-{}", std::process::id()));
-    let _ = std::fs::remove_file(&temp);
-    let mut out =
-        std::fs::File::create(&temp).map_err(|error| format!("创建下载临时文件失败：{error}"))?;
+    let temp = dir.join(format!(
+        "piggy-{}.part",
+        safe_version_name(manifest.version.trim_start_matches('v'))
+    ));
+    let mut resume = std::fs::metadata(&temp).map(|meta| meta.len()).unwrap_or(0);
+    if resume > expected_size {
+        let _ = std::fs::remove_file(&temp);
+        resume = 0;
+    }
     let throttle_ms = std::env::var("PIGGY_UPDATE_TEST_THROTTLE_MS")
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
         .unwrap_or(0)
         .min(1_000);
-    let mut downloaded = 0u64;
-    let mut copy_reader = |reader: &mut dyn Read| -> Result<(), String> {
-        let mut buffer = [0u8; 65_536];
-        loop {
-            if cancel
-                .as_ref()
-                .is_some_and(|cancel| cancel.load(Ordering::SeqCst))
-            {
-                let _ = std::fs::remove_file(&temp);
-                return Err(DOWNLOAD_CANCELLED.to_string());
-            }
-            let read = reader
-                .read(&mut buffer)
-                .map_err(|error| format!("读取更新包失败：{error}"))?;
-            if read == 0 {
-                break;
-            }
-            out.write_all(&buffer[..read])
-                .map_err(|error| format!("写入更新包失败：{error}"))?;
-            downloaded = downloaded.saturating_add(read as u64);
-            if let Some(tx) = &progress {
-                let _ = tx.send(DownloadEvent::Progress(
-                    downloaded.min(expected_size),
-                    expected_size,
-                ));
-            }
-            if throttle_ms > 0 {
-                std::thread::sleep(Duration::from_millis(throttle_ms));
-            }
-        }
-        Ok(())
-    };
 
-    if url.starts_with("http://") || url.starts_with("https://") {
+    let mut copy_reader =
+        |reader: &mut dyn Read, start: u64, truncate: bool| -> Result<u64, String> {
+            let mut out = if truncate {
+                std::fs::File::create(&temp)
+                    .map_err(|error| format!("创建下载临时文件失败：{error}"))?
+            } else {
+                std::fs::OpenOptions::new()
+                    .append(true)
+                    .open(&temp)
+                    .map_err(|error| format!("打开断点临时文件失败：{error}"))?
+            };
+            let mut downloaded = start;
+            let mut buffer = [0u8; 65_536];
+            loop {
+                if cancel
+                    .as_ref()
+                    .is_some_and(|cancel| cancel.load(Ordering::SeqCst))
+                {
+                    let _ = std::fs::remove_file(&temp);
+                    return Err(DOWNLOAD_CANCELLED.to_string());
+                }
+                let read = reader
+                    .read(&mut buffer)
+                    .map_err(|error| format!("读取更新包失败：{error}"))?;
+                if read == 0 {
+                    break;
+                }
+                out.write_all(&buffer[..read])
+                    .map_err(|error| format!("写入更新包失败：{error}"))?;
+                downloaded = downloaded.saturating_add(read as u64);
+                if let Some(tx) = &progress {
+                    let _ = tx.send(DownloadEvent::Progress(
+                        downloaded.min(expected_size),
+                        expected_size,
+                    ));
+                }
+                if throttle_ms > 0 {
+                    std::thread::sleep(Duration::from_millis(throttle_ms));
+                }
+            }
+            out.sync_all()
+                .map_err(|error| format!("同步更新包失败：{error}"))?;
+            Ok(downloaded)
+        };
+
+    let downloaded = if url.starts_with("http://") || url.starts_with("https://") {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(120)))
             .build()
             .into();
-        let mut response = agent
-            .get(url)
+        let mut request = agent.get(url);
+        if resume > 0 {
+            request = request.header("Range", format!("bytes={resume}-"));
+        }
+        let mut response = request
             .call()
             .map_err(|error| format!("HTTP 请求失败：{error}"))?;
-        let mut reader = response.body_mut().as_reader();
-        if let Err(error) = copy_reader(&mut reader) {
-            let _ = std::fs::remove_file(&temp);
-            return Err(error);
+        let status = response.status().as_u16();
+        let mut start = resume;
+        let mut truncate = resume == 0;
+        if resume > 0 && status == 206 {
+            start = resume;
+            truncate = false;
+        } else if resume > 0 && status == 200 {
+            if let Some(tx) = &progress {
+                let _ = tx.send(DownloadEvent::Fallback);
+            }
+            start = 0;
+            truncate = true;
+        } else if resume == 0 && status == 200 {
+            start = 0;
+            truncate = true;
+        } else if status != 200 && status != 206 {
+            return Err(format!("HTTP 状态异常：{status}"));
         }
+        let mut reader = response.body_mut().as_reader();
+        copy_reader(&mut reader, start, truncate)?
     } else {
         let mut reader =
             std::fs::File::open(url).map_err(|error| format!("读取更新包失败：{error}"))?;
-        if let Err(error) = copy_reader(&mut reader) {
-            let _ = std::fs::remove_file(&temp);
-            return Err(error);
+        if resume > 0 {
+            use std::io::Seek;
+            reader
+                .seek(std::io::SeekFrom::Start(resume))
+                .map_err(|error| format!("定位断点失败：{error}"))?;
         }
-    }
+        copy_reader(&mut reader, resume, resume == 0)?
+    };
 
-    if let Err(error) = out.sync_all() {
-        let _ = std::fs::remove_file(&temp);
-        return Err(format!("同步更新包失败：{error}"));
-    }
     if downloaded != expected_size {
-        let _ = std::fs::remove_file(&temp);
         return Err(format!(
-            "更新包大小不符：清单 {expected_size} 字节，实际 {downloaded} 字节"
+            "下载不完整（{downloaded}/{expected_size} 字节），可重试续传"
         ));
     }
     let bytes = std::fs::read(&temp).map_err(|error| format!("读取更新包失败：{error}"))?;
