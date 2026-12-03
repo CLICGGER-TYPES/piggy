@@ -1193,24 +1193,21 @@ impl PiggyPanel {
         } else {
             None
         };
-        let save = match &read_store {
-            Some(store) => match store.read_native() {
-                Ok(save) => save,
-                Err(error) => {
-                    eprintln!("piggy save could not be read, using demo data: {error}");
-                    None
-                }
-            },
-            None => None,
-        };
+        let (save, import_notice) = load_startup_save(
+            read_store.as_ref(),
+            panel_lock_owned && !cfg!(test),
+            now_ms(),
+        );
         let view = save
             .as_ref()
             .map(PanelView::from_native)
             .unwrap_or_else(PanelView::demo);
-        let notice = panel_lock
-            .owner_pid()
-            .filter(|_| !panel_lock_owned)
-            .map(|pid| format!("已有面板实例运行（PID {pid}），本窗口只读。"));
+        let notice = import_notice.or_else(|| {
+            panel_lock
+                .owner_pid()
+                .filter(|_| !panel_lock_owned)
+                .map(|pid| format!("已有面板实例运行（PID {pid}），本窗口只读。"))
+        });
         Self {
             route: Route::Home,
             home_page: 0,
@@ -9824,6 +9821,34 @@ fn install_sigterm_cleanup(root: PathBuf) {
     });
 }
 
+/// Load native save, importing a legacy `state.json` when allowed and needed.
+fn load_startup_save(
+    store: Option<&SaveStore>,
+    allow_import: bool,
+    now: i64,
+) -> (Option<NativeSave>, Option<String>) {
+    let Some(store) = store else {
+        return (None, None);
+    };
+    match store.read_native() {
+        Ok(Some(save)) => (Some(save), None),
+        Ok(None) if allow_import && store.legacy_path().is_file() => {
+            match store.import_legacy_file(now) {
+                Ok(save) => (
+                    Some(save),
+                    Some("已从旧版 state.json 导入存档（已备份）".to_string()),
+                ),
+                Err(error) => (
+                    None,
+                    Some(format!("旧档导入失败，保留 state.json 未改动：{error}")),
+                ),
+            }
+        }
+        Ok(None) => (None, None),
+        Err(error) => (None, Some(format!("存档读取失败，使用演示数据：{error}"))),
+    }
+}
+
 /// Per-profile data directory. `PIGGY_SAVE_DIR` overrides it for probes.
 fn save_root() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("PIGGY_SAVE_DIR") {
@@ -11059,6 +11084,52 @@ mod tests {
         assert_eq!(earned.owner["stats"]["coinExpense"], 20);
         assert_eq!(earned.owner["stats"]["coinHistory"][0]["delta"], -20);
         assert_eq!(earned.owner["stats"]["coinHistory"][1]["delta"], 50);
+    }
+
+    #[test]
+    fn startup_save_imports_legacy_and_preserves_source() {
+        let root = std::env::temp_dir().join(format!(
+            "piggy-legacy-import-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let legacy = r#"{"version":15,"name":"旧档猪猪","coins":321}"#.as_bytes();
+        std::fs::write(root.join("state.json"), legacy).unwrap();
+        let store = SaveStore::new(&root);
+        let (save, notice) = load_startup_save(Some(&store), true, 1_700_000_000_000);
+        assert!(save.is_some());
+        assert!(notice.unwrap().contains("已从旧版"));
+        assert_eq!(std::fs::read(root.join("state.json")).unwrap(), legacy);
+        assert!(store.native_path().exists());
+        let (roundtrip, notice) = load_startup_save(Some(&store), false, 1_700_000_000_001);
+        assert!(roundtrip.is_some());
+        assert!(notice.is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn startup_save_keeps_legacy_when_import_fails() {
+        let root = std::env::temp_dir().join(format!(
+            "piggy-legacy-fail-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("state.json"), b"not json").unwrap();
+        let store = SaveStore::new(&root);
+        let (save, notice) = load_startup_save(Some(&store), true, 1_700_000_000_000);
+        assert!(save.is_none());
+        assert!(notice.unwrap().contains("旧档导入失败"));
+        assert!(!store.native_path().exists());
+        assert_eq!(std::fs::read(root.join("state.json")).unwrap(), b"not json");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
