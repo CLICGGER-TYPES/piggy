@@ -3777,13 +3777,17 @@ impl PiggyPanel {
                     Ok(DownloadEvent::Progress(downloaded, total)) => {
                         let _ = this.update(cx, |state, cx| {
                             state.update_progress = Some((downloaded, total));
-                            state.update_status =
-                                Some(download_progress_text(&version, downloaded, total));
+                            let mut text = download_progress_text(&version, downloaded, total);
+                            if state.update_fallback {
+                                text = format!("服务器不支持 Range，已整包重下 · {text}");
+                            }
+                            state.update_status = Some(text);
                             cx.notify();
                         });
                     }
                     Ok(DownloadEvent::Fallback) => {
                         let _ = this.update(cx, |state, cx| {
+                            state.update_fallback = true;
                             state.update_status =
                                 Some("服务器不支持断点续传，已整包重下".to_string());
                             cx.notify();
