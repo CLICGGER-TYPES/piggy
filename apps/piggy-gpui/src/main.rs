@@ -3957,6 +3957,19 @@ impl PiggyPanel {
                         )
                         .child(
                             mini_button(
+                                gpui::SharedString::from(format!("fish-info-{index}")),
+                                "详",
+                                false,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    this.selected_fish = Some(index);
+                                    cx.notify();
+                                },
+                            )),
+                        )
+                        .child(
+                            mini_button(
                                 gpui::SharedString::from(format!("sell-fish-{index}")),
                                 format!("卖{price}🪙"),
                                 false,
