@@ -133,6 +133,13 @@ mod tests {
     }
 
     #[test]
+    fn content_padding_keeps_cards_off_edges() {
+        assert!(CONTENT_PAD_X >= 12.0);
+        assert!(CONTENT_PAD_TOP >= 12.0);
+        assert!(CONTENT_PAD_BOTTOM >= 12.0);
+    }
+
+    #[test]
     fn every_tile_colour_is_distinct() {
         let colours = [
             TileColor::Pink,
