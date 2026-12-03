@@ -60,7 +60,7 @@ const CARD_HEIGHT: f32 = 372.0;
 /// Bag base height for one row of items (header, chips, grid row).
 const BAG_BASE_HEIGHT: f32 = 168.0;
 /// Settings page height (all desktop setting blocks).
-const SETTINGS_HEIGHT: f32 = 820.0;
+const SETTINGS_HEIGHT: f32 = 890.0;
 /// Study page height for nine subject rows.
 const STUDY_HEIGHT: f32 = 470.0;
 const INTERESTS_HEIGHT: f32 = 560.0;
@@ -176,6 +176,10 @@ enum PendingChange {
     PanelScale(u8),
     BubbleScale(u8),
     SceneScale(u8),
+    WindowPosition {
+        x: i32,
+        y: i32,
+    },
     Quiet(bool),
     Bag {
         satiety: u8,
@@ -622,6 +626,8 @@ struct PanelView {
     panel_scale: u8,
     bubble_scale: u8,
     scene_scale: u8,
+    window_x: i32,
+    window_y: i32,
     quiet: bool,
     dex: Value,
     lessons: Value,
@@ -753,6 +759,8 @@ impl PanelView {
             .and_then(Value::as_u64)
             .and_then(|scale| u8::try_from(scale).ok())
             .unwrap_or(100);
+        let window_x = pig.get("windowX").and_then(Value::as_i64).unwrap_or(0) as i32;
+        let window_y = pig.get("windowY").and_then(Value::as_i64).unwrap_or(0) as i32;
         let quiet = pig.get("quiet").and_then(Value::as_bool).unwrap_or(false);
         let offline_feed = pig
             .get("isOfflineFeedEnabled")
@@ -928,6 +936,8 @@ impl PanelView {
             panel_scale,
             bubble_scale,
             scene_scale,
+            window_x,
+            window_y,
             quiet,
             dex,
             lessons,
@@ -1013,6 +1023,8 @@ impl PanelView {
             panel_scale: 100,
             bubble_scale: 100,
             scene_scale: 100,
+            window_x: 0,
+            window_y: 0,
             quiet: false,
             dex: Value::Object(Default::default()),
             lessons: Value::Object(Default::default()),
@@ -1484,6 +1496,10 @@ impl PiggyPanel {
             PendingChange::PanelScale(scale) => self.view.panel_scale = scale,
             PendingChange::BubbleScale(scale) => self.view.bubble_scale = scale,
             PendingChange::SceneScale(scale) => self.view.scene_scale = scale,
+            PendingChange::WindowPosition { x, y } => {
+                self.view.window_x = x;
+                self.view.window_y = y;
+            }
             PendingChange::Quiet(on) => self.view.quiet = on,
             PendingChange::Bag {
                 satiety,
@@ -2951,6 +2967,33 @@ impl PiggyPanel {
                 self.notice = Some(format!("保存失败，可点重试：{error}"));
             }
         }
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
+    fn apply_window_position(
+        &mut self,
+        x: i32,
+        y: i32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            update_window_position_field(save, x, y);
+        }
+        let change = PendingChange::WindowPosition { x, y };
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        self.notice = Some(match result {
+            Ok(_) => format!("窗口位置已保存：({x}, {y})，下次启动恢复"),
+            Err(error) => format!("保存失败，可点重试：{error}"),
+        });
         window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
@@ -7341,6 +7384,18 @@ impl PiggyPanel {
                 ));
         }
 
+        let remember_window = mini_button("remember-window", "记住当前位置", false).on_click(
+            cx.listener(|this, _, window, cx| {
+                let origin = window.bounds().origin;
+                this.apply_window_position(
+                    f32::from(origin.x).round() as i32,
+                    f32::from(origin.y).round() as i32,
+                    window,
+                    cx,
+                );
+            }),
+        );
+
         let quiet = switch("setting-quiet", self.view.quiet).on_click(cx.listener(
             |this, _, window, cx| {
                 this.apply_quiet(!this.view.quiet, window, cx);
@@ -7455,6 +7510,14 @@ impl PiggyPanel {
                 "免打扰",
                 "开启后不主动说话/弹气泡；写入 pig.quiet",
                 quiet,
+            ))
+            .child(setting_body_block(
+                "窗口位置",
+                format!(
+                    "当前记录 ({}, {})；写入 pig.windowX / pig.windowY，下次启动恢复",
+                    self.view.window_x, self.view.window_y
+                ),
+                remember_window,
             ))
             .child(setting_body_block(
                 "更新",
@@ -7907,6 +7970,21 @@ fn update_scene_scale_field(save: &mut NativeSave, scale: u8) {
     if let Some(pig) = save.pig.as_object_mut() {
         pig.insert("sceneScale".to_string(), Value::from(scale));
     }
+}
+
+fn update_window_position_field(save: &mut NativeSave, x: i32, y: i32) {
+    if let Some(pig) = save.pig.as_object_mut() {
+        pig.insert("windowX".to_string(), Value::from(x));
+        pig.insert("windowY".to_string(), Value::from(y));
+    }
+}
+
+fn read_window_position(path: &Path) -> Option<(f32, f32)> {
+    let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    let pig = value.get("pig")?;
+    let x = pig.get("windowX")?.as_i64()? as f32;
+    let y = pig.get("windowY")?.as_i64()? as f32;
+    Some((x, y))
 }
 
 fn update_quiet_field(save: &mut NativeSave, on: bool) {
@@ -8828,13 +8906,18 @@ fn save_root() -> Option<PathBuf> {
 }
 
 fn main() {
+    let saved_position = save_root()
+        .map(|root| root.join("piggy.save.json"))
+        .and_then(|path| read_window_position(&path));
     let x = std::env::var("PIGGY_X")
         .ok()
         .and_then(|value| value.parse().ok())
+        .or(saved_position.map(|position| position.0))
         .unwrap_or(100.0);
     let y = std::env::var("PIGGY_Y")
         .ok()
         .and_then(|value| value.parse().ok())
+        .or(saved_position.map(|position| position.1))
         .unwrap_or(100.0);
 
     Application::new().run(move |cx: &mut App| {
@@ -9899,6 +9982,26 @@ mod tests {
         assert!(verify_sha256(b"hello", digest));
         assert!(verify_sha256(b"hello", &digest.to_uppercase()));
         assert!(!verify_sha256(b"hello!", digest));
+    }
+
+    #[test]
+    fn window_position_round_trips_through_the_save() {
+        let mut save = piggy_core::save::NativeSave::empty();
+        save.pig = serde_json::json!({"name": "团子"});
+        update_window_position_field(&mut save, 350, 180);
+        let root = std::env::temp_dir().join(format!(
+            "piggy-window-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("piggy.save.json");
+        std::fs::write(&path, serde_json::to_vec(&save).unwrap()).unwrap();
+        assert_eq!(read_window_position(&path), Some((350.0, 180.0)));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
