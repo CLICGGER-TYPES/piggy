@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 
+use crate::interests::{CERTIFICATE_AFTER, interest_by_key};
 use crate::jobs::JOBS;
 use crate::save::NativeSave;
 use crate::school::{stage_by_key, stage_for_next_lesson, subject_by_key, trait_label};
@@ -27,6 +28,17 @@ pub struct OfflineStudy {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OfflineInterest {
+    pub label: String,
+    pub emoji: &'static str,
+    pub trait_label: &'static str,
+    pub gain: i64,
+    pub count: u32,
+    pub certified: bool,
+    pub certificate: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OfflineWork {
     pub job_label: String,
     pub coins: i64,
@@ -42,6 +54,7 @@ pub struct OfflineReport {
     pub happiness_lost: i64,
     pub trip: Option<OfflineTrip>,
     pub study: Option<OfflineStudy>,
+    pub interest: Option<OfflineInterest>,
     pub work: Option<OfflineWork>,
     pub changed: bool,
 }
@@ -211,6 +224,71 @@ fn settle_study(save: &mut NativeSave, raw: &RawActivity) -> Option<OfflineStudy
     })
 }
 
+fn settle_interest(save: &mut NativeSave, raw: &RawActivity) -> Option<OfflineInterest> {
+    let interest = interest_by_key(&raw.key)?;
+    let pig = save.pig.as_object_mut()?;
+    let mut interests = pig
+        .get("interests")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let count = interests
+        .get(interest.key)
+        .and_then(Value::as_u64)
+        .unwrap_or(0)
+        .min(u64::from(u32::MAX)) as u32;
+    let next = count + 1;
+    interests.insert(interest.key.to_string(), Value::from(next));
+    pig.insert("interests".to_string(), Value::Object(interests));
+
+    let mut traits = pig
+        .get("traits")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let current = traits
+        .get(interest.trait_key)
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    traits.insert(
+        interest.trait_key.to_string(),
+        Value::from(current + interest.gain),
+    );
+    pig.insert("traits".to_string(), Value::Object(traits));
+
+    let satiety = pig.get("satiety").and_then(Value::as_i64).unwrap_or(0);
+    let happiness = pig.get("happiness").and_then(Value::as_i64).unwrap_or(0);
+    pig.insert(
+        "satiety".to_string(),
+        Value::from((satiety - 4).clamp(0, 100)),
+    );
+    pig.insert(
+        "happiness".to_string(),
+        Value::from((happiness + 3).clamp(0, 100)),
+    );
+
+    if let Some(owner) = save.owner.as_object_mut() {
+        let mut stats = owner
+            .get("stats")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        let count = stats.get("interests").and_then(Value::as_i64).unwrap_or(0) + 1;
+        stats.insert("interests".to_string(), Value::from(count));
+        owner.insert("stats".to_string(), Value::Object(stats));
+    }
+
+    Some(OfflineInterest {
+        label: interest.label.to_string(),
+        emoji: interest.emoji,
+        trait_label: trait_label(interest.trait_key),
+        gain: interest.gain,
+        count: next,
+        certified: next == CERTIFICATE_AFTER,
+        certificate: interest.certificate,
+    })
+}
+
 fn settle_work(save: &mut NativeSave, raw: &RawActivity) -> Option<OfflineWork> {
     let job = JOBS.iter().find(|job| job.key == raw.key);
     let base = raw.legacy_coins.or_else(|| job.map(|job| job.coins))?;
@@ -286,6 +364,12 @@ pub fn settle_offline(save: &mut NativeSave, now_ms: i64) -> OfflineReport {
                 report.study = settle_study(save, &raw);
                 handled = true;
             }
+            "interest" => {
+                if let Some(interest) = settle_interest(save, &raw) {
+                    report.interest = Some(interest);
+                    handled = true;
+                }
+            }
             "work" => {
                 report.work = settle_work(save, &raw);
                 handled = true;
@@ -346,6 +430,7 @@ pub fn settle_offline(save: &mut NativeSave, now_ms: i64) -> OfflineReport {
     report.changed = cleared_activity
         || report.trip.is_some()
         || report.study.is_some()
+        || report.interest.is_some()
         || report.work.is_some()
         || report.satiety_lost > 0
         || report.happiness_lost > 0;
@@ -491,6 +576,74 @@ mod tests {
         assert_eq!(save.pig["activity"], Value::Null);
         assert_eq!(save.owner["stats"]["jobs"], 1);
         assert_eq!(save.owner["stats"]["coinsEarned"], 40);
+    }
+
+    #[test]
+    fn offline_settles_a_due_interest_course_and_certificate() {
+        let now = 1_000_000;
+        let mut save = save_with(
+            json!({"kind": "interest", "key": "photography", "endsAt": now + 1_000}),
+            None,
+            false,
+            1,
+            50,
+            50,
+        );
+        save.pig["traits"] = json!({"intel": 1, "charm": 2, "strong": 1});
+        save.pig["interests"] = json!({"photography": 4});
+        save.owner["stats"] = json!({"sales": 1});
+        let report = settle_offline(&mut save, now + 2_000);
+        assert!(report.changed);
+        let interest = report.interest.unwrap();
+        assert_eq!(interest.label, "摄影");
+        assert_eq!(interest.trait_label, "魅力");
+        assert_eq!(interest.gain, 2);
+        assert_eq!(interest.count, 5);
+        assert!(interest.certified);
+        assert_eq!(save.pig["traits"]["charm"], 4);
+        assert_eq!(save.pig["interests"]["photography"], 5);
+        assert_eq!(save.pig["satiety"], 46);
+        assert_eq!(save.pig["happiness"], 53);
+        assert_eq!(save.owner["stats"]["interests"], 1);
+        assert_eq!(save.pig["activity"], Value::Null);
+    }
+
+    #[test]
+    fn offline_leaves_a_future_interest_alone() {
+        let now = 1_000_000;
+        let mut save = save_with(
+            json!({"kind": "interest", "key": "photography", "endsAt": now + 60_000}),
+            None,
+            true,
+            1,
+            50,
+            50,
+        );
+        save.pig["interests"] = json!({"photography": 1});
+        let report = settle_offline(&mut save, now + 1_000);
+        assert!(report.interest.is_none());
+        assert!(!report.changed);
+        assert_eq!(save.pig["activity"]["kind"], "interest");
+        assert_eq!(save.pig["interests"]["photography"], 1);
+    }
+
+    #[test]
+    fn offline_leaves_an_unknown_interest_alone() {
+        let now = 1_000_000;
+        let mut save = save_with(
+            json!({"kind": "interest", "key": "not-a-course", "endsAt": now + 1_000}),
+            None,
+            false,
+            1,
+            50,
+            50,
+        );
+        let report = settle_offline(&mut save, now + 2_000);
+        assert!(report.interest.is_none());
+        assert!(!report.changed);
+        assert_eq!(save.pig["activity"]["kind"], "interest");
+        assert_eq!(save.pig["satiety"], 50);
+        assert_eq!(save.pig["happiness"], 50);
     }
 
     #[test]

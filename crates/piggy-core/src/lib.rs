@@ -17,6 +17,7 @@ pub mod dex_catalog;
 pub mod extensions;
 pub mod fishing;
 pub mod growth;
+pub mod interests;
 pub mod items;
 pub mod jobs;
 pub mod offline;
