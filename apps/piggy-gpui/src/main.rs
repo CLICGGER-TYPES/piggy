@@ -1151,6 +1151,8 @@ struct PiggyPanel {
     stats_range: StatsRange,
     bag_confirm: Option<String>,
     bag_confirm_qty: i64,
+    bag_hold_direction: i64,
+    bag_hold_generation: u64,
     recall_confirm: bool,
     startup_settled: bool,
 }
@@ -1248,6 +1250,8 @@ impl PiggyPanel {
             stats_range: StatsRange::Day,
             bag_confirm: None,
             bag_confirm_qty: 1,
+            bag_hold_direction: 0,
+            bag_hold_generation: 0,
             fishing_seed: std::env::var("PIGGY_FISH_SEED")
                 .ok()
                 .and_then(|value| value.parse::<u64>().ok())
@@ -1439,6 +1443,62 @@ impl PiggyPanel {
                         0.
                     }
             }
+        }
+    }
+
+    fn adjust_bag_confirm_qty(&mut self, delta: i64) {
+        let Some(key) = self.bag_confirm.clone() else {
+            return;
+        };
+        let Some(item) = item_by_key(&key) else {
+            return;
+        };
+        let available = self
+            .view
+            .inventory
+            .iter()
+            .find(|(inventory_key, _)| inventory_key == &key)
+            .map(|(_, count)| *count)
+            .unwrap_or(0);
+        let max_qty = if item.default { 1 } else { available.max(1) };
+        self.bag_confirm_qty = (self.bag_confirm_qty + delta).clamp(1, max_qty);
+    }
+
+    fn start_bag_hold(&mut self, direction: i64, cx: &mut Context<Self>) {
+        self.bag_hold_direction = direction;
+        self.bag_hold_generation = self.bag_hold_generation.wrapping_add(1);
+        let generation = self.bag_hold_generation;
+        self.adjust_bag_confirm_qty(direction);
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            Timer::after(Duration::from_millis(400)).await;
+            loop {
+                let keep_going = this
+                    .update(cx, |state, cx| {
+                        if state.bag_hold_direction != direction
+                            || state.bag_hold_generation != generation
+                        {
+                            return false;
+                        }
+                        state.adjust_bag_confirm_qty(direction);
+                        cx.notify();
+                        true
+                    })
+                    .unwrap_or(false);
+                if !keep_going {
+                    break;
+                }
+                Timer::after(Duration::from_millis(120)).await;
+            }
+        })
+        .detach();
+    }
+
+    fn stop_bag_hold(&mut self, cx: &mut Context<Self>) {
+        if self.bag_hold_direction != 0 {
+            self.bag_hold_direction = 0;
+            self.bag_hold_generation = self.bag_hold_generation.wrapping_add(1);
+            cx.notify();
         }
     }
 
@@ -2622,6 +2682,7 @@ impl PiggyPanel {
                         } else {
                             this.bag_confirm = Some(key.clone());
                             this.bag_confirm_qty = 1;
+                            this.bag_hold_direction = 0;
                         }
                         window.resize(size(px(this.panel_width()), px(this.height_for())));
                         cx.notify();
@@ -2676,17 +2737,32 @@ impl PiggyPanel {
                     cx.notify();
                 },
             ));
-            let minus =
-                mini_button("bag-qty-minus", "-", false).on_click(cx.listener(|this, _, _, cx| {
-                    this.bag_confirm_qty = (this.bag_confirm_qty - 1).max(1);
-                    cx.notify();
-                }));
-            let plus = mini_button("bag-qty-plus", "+", false).on_click(cx.listener(
-                move |this, _, _, cx| {
-                    this.bag_confirm_qty = (this.bag_confirm_qty + 1).min(max_qty);
-                    cx.notify();
-                },
-            ));
+            let minus = mini_button("bag-qty-minus", "-", false)
+                .on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(|this, _, _, cx| this.start_bag_hold(-1, cx)),
+                )
+                .on_mouse_up(
+                    gpui::MouseButton::Left,
+                    cx.listener(|this, _, _, cx| this.stop_bag_hold(cx)),
+                )
+                .on_mouse_up_out(
+                    gpui::MouseButton::Left,
+                    cx.listener(|this, _, _, cx| this.stop_bag_hold(cx)),
+                );
+            let plus = mini_button("bag-qty-plus", "+", false)
+                .on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(|this, _, _, cx| this.start_bag_hold(1, cx)),
+                )
+                .on_mouse_up(
+                    gpui::MouseButton::Left,
+                    cx.listener(|this, _, _, cx| this.stop_bag_hold(cx)),
+                )
+                .on_mouse_up_out(
+                    gpui::MouseButton::Left,
+                    cx.listener(|this, _, _, cx| this.stop_bag_hold(cx)),
+                );
             let all = mini_button("bag-qty-all", "全部", false).on_click(cx.listener(
                 move |this, _, _, cx| {
                     this.bag_confirm_qty = max_qty;
@@ -10562,6 +10638,21 @@ mod tests {
         panel.view.inventory = vec![("ball".to_string(), 1)];
         panel.use_bag_item("ball");
         assert_eq!(panel.view.inventory, vec![("ball".to_string(), 1)]);
+    }
+
+    #[test]
+    fn bag_quantity_stepping_clamps_to_inventory() {
+        let mut panel = PiggyPanel::new();
+        panel.view.inventory = vec![("apple".to_string(), 5)];
+        panel.bag_confirm = Some("apple".to_string());
+        panel.bag_confirm_qty = 1;
+        panel.adjust_bag_confirm_qty(100);
+        assert_eq!(panel.bag_confirm_qty, 5);
+        panel.adjust_bag_confirm_qty(-100);
+        assert_eq!(panel.bag_confirm_qty, 1);
+        panel.bag_confirm = None;
+        panel.adjust_bag_confirm_qty(1);
+        assert_eq!(panel.bag_confirm_qty, 1);
     }
 
     #[test]
