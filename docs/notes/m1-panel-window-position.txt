@@ -1,0 +1,8 @@
+M1.77 VM m177
+- started with PIGGY_X=350 PIGGY_Y=180, clicked 记住当前位置:
+  save pig.windowX=350, pig.windowY=180
+  notice: 窗口位置已保存：(350, 180)，下次启动恢复
+- restarted without PIGGY_X/PIGGY_Y:
+  xwininfo: piggy-panel 292x416+350+180
+- Linux restore uses wmctrl -x -r piggy-panel.piggy-panel -e 0,x,y,-1,-1
+  (retries while window maps; Mutter ignores the initial WindowPosition hint)
