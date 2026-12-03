@@ -1,0 +1,6 @@
+M1.84 VM m184
+- Food shelf: apple ×3, bread ×1, cake ×1; category counts 食物5/洗浴2/玩具1/鱼饵5
+- click apple -> inline confirmation: 苹果×3, 饱食+22 · 心情+3, 确认使用/取消
+- confirm -> apple 3->2, satiety 50->72, happiness 80->83
+- notice: 苹果：饱食+22 · 心情+3（已保存）
+- food chip 5->4, grid refreshed
