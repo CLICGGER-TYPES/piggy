@@ -17,6 +17,7 @@ use piggy_core::dex_catalog::{DexEntry, FISH, FORMS, SKINS};
 use piggy_core::extensions::EXTENSIONS;
 use piggy_core::fishing::{RODS, SPOTS};
 use piggy_core::growth::level_progress;
+use piggy_core::interests::{CERTIFICATE_AFTER, INTERESTS, Interest, InterestActivity};
 use piggy_core::items::{ITEMS, ItemKind, item_by_key};
 use piggy_core::jobs::{JOBS, Job, WorkActivity, trait_label as job_trait_label};
 use piggy_core::offline::{OfflineReport, settle_due_activity, settle_offline};
@@ -55,6 +56,7 @@ const BAG_BASE_HEIGHT: f32 = 168.0;
 const SETTINGS_HEIGHT: f32 = 360.0;
 /// Study page height for nine subject rows.
 const STUDY_HEIGHT: f32 = 470.0;
+const INTERESTS_HEIGHT: f32 = 560.0;
 /// Work page height with a scrolling job list.
 const WORK_HEIGHT: f32 = 500.0;
 /// Pomodoro page height (hero, options, stats).
@@ -189,6 +191,10 @@ enum PendingChange {
     WorkStart {
         activity: Value,
     },
+    InterestStart {
+        coins: i64,
+        activity: Value,
+    },
     Travel {
         coins: i64,
         happiness: u8,
@@ -207,6 +213,7 @@ enum PendingChange {
         satiety: u8,
         cleanliness: u8,
         lessons: Value,
+        pig_interests: Value,
         intel: i32,
         charm: i32,
         strong: i32,
@@ -418,6 +425,7 @@ struct CustomSkin {
 enum Route {
     Home,
     App(AppKey),
+    Interests,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -568,6 +576,8 @@ struct PanelView {
     activity: Option<TripActivity>,
     study_activity: Option<StudyActivity>,
     work_activity: Option<WorkActivity>,
+    interest_activity: Option<InterestActivity>,
+    pig_interests: Value,
 }
 
 impl PanelView {
@@ -678,6 +688,11 @@ impl PanelView {
         let activity = pig.get("activity").and_then(TripActivity::from_value);
         let study_activity = pig.get("activity").and_then(StudyActivity::from_value);
         let work_activity = pig.get("activity").and_then(WorkActivity::from_value);
+        let interest_activity = pig.get("activity").and_then(InterestActivity::from_value);
+        let pig_interests = pig
+            .get("interests")
+            .cloned()
+            .unwrap_or_else(|| Value::Object(Default::default()));
         let interests = owner
             .get("interests")
             .cloned()
@@ -812,6 +827,8 @@ impl PanelView {
             activity,
             study_activity,
             work_activity,
+            interest_activity,
+            pig_interests,
         }
     }
 
@@ -882,6 +899,8 @@ impl PanelView {
             activity: None,
             study_activity: None,
             work_activity: None,
+            interest_activity: None,
+            pig_interests: Value::Object(Default::default()),
         }
     }
 }
@@ -907,6 +926,7 @@ struct PiggyPanel {
     travel_generation: u64,
     study_generation: u64,
     work_generation: u64,
+    interest_generation: u64,
     recall_confirm: bool,
     startup_settled: bool,
 }
@@ -949,6 +969,7 @@ impl PiggyPanel {
             travel_generation: 0,
             study_generation: 0,
             work_generation: 0,
+            interest_generation: 0,
             recall_confirm: false,
             startup_settled: false,
         }
@@ -1038,6 +1059,19 @@ impl PiggyPanel {
             Route::App(AppKey::Work) => {
                 WORK_HEIGHT
                     + if self.view.work_activity.is_some() {
+                        30.
+                    } else {
+                        0.
+                    }
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
+            Route::Interests => {
+                INTERESTS_HEIGHT
+                    + if self.view.interest_activity.is_some() {
                         30.
                     } else {
                         0.
@@ -1244,6 +1278,10 @@ impl PiggyPanel {
             PendingChange::WorkStart { activity } => {
                 self.view.work_activity = WorkActivity::from_value(&activity);
             }
+            PendingChange::InterestStart { coins, activity } => {
+                self.view.coins = coins;
+                self.view.interest_activity = InterestActivity::from_value(&activity);
+            }
             PendingChange::Travel {
                 coins,
                 happiness,
@@ -1266,6 +1304,8 @@ impl PiggyPanel {
                 self.view.activity = activity.as_ref().and_then(TripActivity::from_value);
                 self.view.study_activity = activity.as_ref().and_then(StudyActivity::from_value);
                 self.view.work_activity = activity.as_ref().and_then(WorkActivity::from_value);
+                self.view.interest_activity =
+                    activity.as_ref().and_then(InterestActivity::from_value);
             }
             PendingChange::SellSouvenir { coins, souvenirs } => {
                 self.view.coins = coins;
@@ -1283,6 +1323,7 @@ impl PiggyPanel {
                 satiety,
                 cleanliness,
                 lessons,
+                pig_interests,
                 intel,
                 charm,
                 strong,
@@ -1295,6 +1336,7 @@ impl PiggyPanel {
                 self.view.satiety = satiety;
                 self.view.cleanliness = cleanliness;
                 self.view.lessons = lessons;
+                self.view.pig_interests = pig_interests;
                 self.view.intel = intel;
                 self.view.charm = charm;
                 self.view.strong = strong;
@@ -1309,6 +1351,8 @@ impl PiggyPanel {
                 self.view.activity = activity.as_ref().and_then(TripActivity::from_value);
                 self.view.study_activity = activity.as_ref().and_then(StudyActivity::from_value);
                 self.view.work_activity = activity.as_ref().and_then(WorkActivity::from_value);
+                self.view.interest_activity =
+                    activity.as_ref().and_then(InterestActivity::from_value);
             }
         }
     }
@@ -1350,6 +1394,9 @@ impl PiggyPanel {
                 }
                 if self.view.work_activity.is_some() {
                     self.start_work_timer(cx);
+                }
+                if self.view.interest_activity.is_some() {
+                    self.start_interest_timer(cx);
                 }
             }
             Err(error) => {
@@ -1567,6 +1614,11 @@ impl PiggyPanel {
             .get("lessons")
             .cloned()
             .unwrap_or_else(|| self.view.lessons.clone());
+        let pig_interests = candidate
+            .pig
+            .get("interests")
+            .cloned()
+            .unwrap_or_else(|| self.view.pig_interests.clone());
         let trait_value = |key: &str, fallback: i32| {
             candidate
                 .pig
@@ -1600,6 +1652,7 @@ impl PiggyPanel {
             satiety,
             cleanliness,
             lessons,
+            pig_interests,
             intel,
             charm,
             strong,
@@ -2801,6 +2854,11 @@ impl PiggyPanel {
             cx.notify();
             return;
         }
+        if self.view.interest_activity.is_some() {
+            self.notice = Some("兴趣课中，不能出发。".to_string());
+            cx.notify();
+            return;
+        }
         let astronaut_unlocked = self.dex_acquired(DexSection::Skins, "astronaut").is_some();
         if let Some(reason) = travel_block_reason(
             trip,
@@ -3594,6 +3652,7 @@ impl PiggyPanel {
         if self.view.activity.is_some()
             || self.view.study_activity.is_some()
             || self.view.work_activity.is_some()
+            || self.view.interest_activity.is_some()
         {
             self.notice = Some("活动中，先结束当前活动。".to_string());
             cx.notify();
@@ -3771,7 +3830,10 @@ impl PiggyPanel {
             };
             let blocked = if self.view.work_activity.is_some() {
                 Some("打工中".to_string())
-            } else if self.view.study_activity.is_some() || self.view.activity.is_some() {
+            } else if self.view.study_activity.is_some()
+                || self.view.activity.is_some()
+                || self.view.interest_activity.is_some()
+            {
                 Some("活动中".to_string())
             } else {
                 work_block_reason(
@@ -3936,6 +3998,154 @@ impl PiggyPanel {
             .child(list)
     }
 
+    fn apply_interest_course(
+        &mut self,
+        interest: &'static Interest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.view.activity.is_some()
+            || self.view.study_activity.is_some()
+            || self.view.work_activity.is_some()
+            || self.view.interest_activity.is_some()
+        {
+            self.notice = Some("活动中，先结束当前活动。".to_string());
+            cx.notify();
+            return;
+        }
+        if let Some(reason) = interest_block_reason(
+            self.view.coins,
+            interest.cost,
+            self.view.satiety,
+            self.view.health,
+            false,
+        ) {
+            self.notice = Some(if reason == "金币不足" {
+                format!("{}：{} 需要 {}🪙", reason, interest.label, interest.cost)
+            } else {
+                reason.to_string()
+            });
+            cx.notify();
+            return;
+        }
+        let now = now_ms();
+        let activity =
+            InterestActivity::start(interest, now, activity_duration_seconds(interest.minutes));
+        let activity_value = activity.to_value();
+        let coins = self.view.coins - interest.cost;
+        let change = PendingChange::InterestStart {
+            coins,
+            activity: activity_value.clone(),
+        };
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            if let Some(owner) = save.owner.as_object_mut() {
+                owner.insert("coins".to_string(), Value::from(coins));
+            }
+            if let Some(pig) = save.pig.as_object_mut() {
+                pig.insert("activity".to_string(), activity_value);
+            }
+        }
+        let has_save = candidate.is_some();
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        let succeeded = result.is_ok();
+        let left = format_clock(activity.seconds_left(now));
+        self.notice = Some(match result {
+            Ok(_) if has_save => format!(
+                "开始学{}：-{}🪙 · {} 后下课（已保存）",
+                interest.label, interest.cost, left
+            ),
+            Ok(_) => format!(
+                "开始学{}：-{}🪙 · {} 后下课（未找到可写入的存档）",
+                interest.label, interest.cost, left
+            ),
+            Err(error) => format!("开班保存失败，可点重试：{error}"),
+        });
+        if succeeded {
+            self.start_interest_timer(cx);
+        }
+        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        cx.notify();
+    }
+
+    fn start_interest_timer(&mut self, cx: &mut Context<Self>) {
+        if self.view.interest_activity.is_none() || self.retry_save.is_some() {
+            return;
+        }
+        self.interest_generation = self.interest_generation.wrapping_add(1);
+        let generation = self.interest_generation;
+        cx.spawn(async move |this, cx| {
+            loop {
+                Timer::after(Duration::from_secs(1)).await;
+                let keep_going = this
+                    .update(cx, |state, cx| {
+                        if state.interest_generation != generation {
+                            return false;
+                        }
+                        let Some(activity) = state.view.interest_activity.clone() else {
+                            return false;
+                        };
+                        if activity.is_due(now_ms()) {
+                            state.settle_interest_now(cx);
+                            cx.notify();
+                            false
+                        } else {
+                            cx.notify();
+                            true
+                        }
+                    })
+                    .unwrap_or(false);
+                if !keep_going {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn ensure_interest_timer(&mut self, cx: &mut Context<Self>) {
+        if self.view.interest_activity.is_some()
+            && self.interest_generation == 0
+            && self.retry_save.is_none()
+        {
+            self.start_interest_timer(cx);
+        }
+    }
+
+    fn settle_interest_now(&mut self, cx: &mut Context<Self>) {
+        self.interest_generation = self.interest_generation.wrapping_add(1);
+        let Some(mut candidate) = self.save.clone() else {
+            self.notice = Some("没有可写入的存档。".to_string());
+            cx.notify();
+            return;
+        };
+        let report = settle_due_activity(&mut candidate, now_ms());
+        let Some(interest) = report.interest.clone() else {
+            self.notice = Some("没有到期的兴趣课。".to_string());
+            cx.notify();
+            return;
+        };
+        let change = self.offline_change_from_candidate(&candidate);
+        let mut message = format!(
+            "{}下课：{} +{}",
+            interest.label, interest.trait_label, interest.gain
+        );
+        if interest.certified {
+            message.push_str(&format!("，拿到{}", interest.certificate));
+        }
+        self.notice = Some(match self.save_change(candidate, change) {
+            Ok(_) => format!("{message}（已保存）"),
+            Err(error) => format!("下课结算保存失败，可点重试：{error}"),
+        });
+        cx.notify();
+    }
+
     fn apply_study_lesson(
         &mut self,
         subject: &'static Subject,
@@ -3949,6 +4159,11 @@ impl PiggyPanel {
         }
         if self.view.work_activity.is_some() {
             self.notice = Some("打工中，先收工再上课。".to_string());
+            cx.notify();
+            return;
+        }
+        if self.view.interest_activity.is_some() {
+            self.notice = Some("兴趣课中，先下课再上课。".to_string());
             cx.notify();
             return;
         }
@@ -4099,6 +4314,212 @@ impl PiggyPanel {
             Err(error) => format!("课程结算保存失败，可点重试：{error}"),
         });
         cx.notify();
+    }
+
+    fn render_interests(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let on_back = cx.listener(|this, _, window, cx| {
+            this.notice = None;
+            this.route = Route::App(AppKey::Study);
+            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            cx.notify();
+        });
+        let counts = self.view.pig_interests.as_object();
+        let total: u64 = INTERESTS
+            .iter()
+            .map(|interest| {
+                counts
+                    .and_then(|map| map.get(interest.key))
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0)
+            })
+            .sum();
+        let active_banner: AnyElement = if let Some(activity) = self.view.interest_activity.clone()
+        {
+            let interest = INTERESTS
+                .iter()
+                .find(|interest| interest.key == activity.interest_key);
+            let label = interest.map(|interest| interest.label).unwrap_or("兴趣课");
+            let left = activity.seconds_left(now_ms());
+            let status = if left == 0 {
+                "结算中…".to_string()
+            } else {
+                format!("{} 后下课", format_clock(left))
+            };
+            div()
+                .mb(px(6.))
+                .px(px(9.))
+                .py(px(7.))
+                .rounded(px(12.))
+                .border_2()
+                .border_color(rgb(theme::PRIMARY))
+                .bg(rgb(theme::PRIMARY_SOFT))
+                .text_size(px(10.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(rgb(theme::TEXT))
+                .child(format!("🎨 兴趣课中 · {label} · {status}"))
+                .into_any_element()
+        } else {
+            div().into_any_element()
+        };
+
+        let mut list = div().flex().flex_col();
+        for interest in INTERESTS {
+            let times = counts
+                .and_then(|map| map.get(interest.key))
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            let color = match interest.trait_key {
+                "intel" => TileColor::Blue,
+                "charm" => TileColor::Pink,
+                _ => TileColor::Orange,
+            };
+            let blocked = if self.view.interest_activity.is_some() {
+                Some("学习中".to_string())
+            } else if self.view.activity.is_some()
+                || self.view.study_activity.is_some()
+                || self.view.work_activity.is_some()
+            {
+                Some("活动中".to_string())
+            } else {
+                interest_block_reason(
+                    self.view.coins,
+                    interest.cost,
+                    self.view.satiety,
+                    self.view.health,
+                    false,
+                )
+                .map(|reason| {
+                    if reason == "金币不足" {
+                        format!("差{}🪙", (interest.cost - self.view.coins).max(0))
+                    } else {
+                        reason.to_string()
+                    }
+                })
+            };
+            let control = if let Some(reason) = blocked {
+                div()
+                    .flex_none()
+                    .max_w(px(76.))
+                    .truncate()
+                    .px(px(6.))
+                    .py(px(3.))
+                    .rounded(px(50.))
+                    .bg(rgb(theme::BG_DISABLED))
+                    .text_size(px(9.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(theme::TEXT_DISABLED))
+                    .child(reason)
+                    .into_any_element()
+            } else {
+                mini_button(
+                    gpui::SharedString::from(format!("interest-{}", interest.key)),
+                    "开班",
+                    true,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_interest_course(interest, window, cx);
+                }))
+                .into_any_element()
+            };
+            list = list.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .py(px(4.))
+                    .border_b(px(1.5))
+                    .border_color(rgb(theme::BORDER_LIGHT))
+                    .border_dashed()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(32.))
+                            .rounded(px(10.))
+                            .bg(rgb(color.hex()))
+                            .shadow(vec![theme::tile_shadow(2.)])
+                            .child(div().text_size(px(17.)).child(interest.emoji)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_1()
+                            .min_w_0()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(theme::TEXT))
+                                    .child(interest.label),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(9.5))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::TEXT_2))
+                                    .child(format!(
+                                        "{} +{} · {} 分钟 · {}🪙",
+                                        piggy_core::school::trait_label(interest.trait_key),
+                                        interest.gain,
+                                        interest.minutes,
+                                        interest.cost
+                                    )),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .flex_col()
+                            .items_end()
+                            .child(
+                                div()
+                                    .text_size(px(10.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(theme::TEXT))
+                                    .child(format!("{times}/{CERTIFICATE_AFTER}")),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(9.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::TEXT_2))
+                                    .child(if times >= u64::from(CERTIFICATE_AFTER) {
+                                        "📜 已拿证"
+                                    } else {
+                                        "未拿证"
+                                    }),
+                            ),
+                    )
+                    .child(control),
+            );
+        }
+
+        let mut content = panel_content();
+        if let Some(message) = self.notice.clone() {
+            content = content.child(self.notice_block(message, cx));
+        }
+        content
+            .child(app_header(
+                "🎯",
+                "兴趣课",
+                Some(format!("{} 门 · 已学 {total} 次", INTERESTS.len()).into()),
+                on_back,
+            ))
+            .child(active_banner)
+            .child(
+                div()
+                    .mb(px(4.))
+                    .text_size(px(9.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::TEXT_2))
+                    .child("开班扣学费，下课后加属性；满 5 次拿证。"),
+            )
+            .child(list)
     }
 
     fn render_study(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -4270,6 +4691,28 @@ impl PiggyPanel {
             );
         }
 
+        let interests_row = div()
+            .flex()
+            .justify_between()
+            .items_center()
+            .mb(px(4.))
+            .child(
+                div()
+                    .text_size(px(9.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::TEXT_2))
+                    .child(format!("🎯 {} 门兴趣课", INTERESTS.len())),
+            )
+            .child(
+                mini_button("study-interests", "兴趣课", false).on_click(cx.listener(
+                    |this, _, window, cx| {
+                        this.notice = None;
+                        this.route = Route::Interests;
+                        window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                        cx.notify();
+                    },
+                )),
+            );
         let mut content = panel_content();
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
@@ -4282,6 +4725,7 @@ impl PiggyPanel {
                 on_back,
             ))
             .child(active_banner)
+            .child(interests_row)
             .child(list)
     }
 
@@ -5590,6 +6034,26 @@ fn work_block_reason(
     None
 }
 
+fn interest_block_reason(
+    coins: i64,
+    cost: i64,
+    satiety: u8,
+    health: u8,
+    active: bool,
+) -> Option<&'static str> {
+    if active {
+        Some("学习中")
+    } else if health <= 1 {
+        Some("健康太弱")
+    } else if satiety < 15 {
+        Some("太饿了")
+    } else if coins < cost {
+        Some("金币不足")
+    } else {
+        None
+    }
+}
+
 fn study_block_reason(
     coins: i64,
     tuition: i64,
@@ -5979,6 +6443,7 @@ impl Render for PiggyPanel {
         self.ensure_travel_timer(cx);
         self.ensure_study_timer(cx);
         self.ensure_work_timer(cx);
+        self.ensure_interest_timer(cx);
         let content = match self.route {
             Route::Home => self.render_home(cx).into_any_element(),
             Route::App(AppKey::Status) => self.render_status(cx).into_any_element(),
@@ -5987,6 +6452,7 @@ impl Render for PiggyPanel {
             Route::App(AppKey::Shop) => self.render_shop(cx).into_any_element(),
             Route::App(AppKey::Dex) => self.render_dex(cx).into_any_element(),
             Route::App(AppKey::Study) => self.render_study(cx).into_any_element(),
+            Route::Interests => self.render_interests(cx).into_any_element(),
             Route::App(AppKey::Work) => self.render_work(cx).into_any_element(),
             Route::App(AppKey::Pomodoro) => self.render_pomodoro(cx).into_any_element(),
             Route::App(AppKey::Travel) => self.render_travel(cx).into_any_element(),
@@ -6345,6 +6811,7 @@ mod tests {
             satiety: 52,
             cleanliness: 46,
             lessons: serde_json::json!({"chinese": 21}),
+            pig_interests: serde_json::json!({}),
             intel: 4,
             charm: 2,
             strong: 1,
@@ -6508,6 +6975,7 @@ mod tests {
             satiety: 44,
             cleanliness: 66,
             lessons: serde_json::json!({}),
+            pig_interests: serde_json::json!({}),
             intel: 9,
             charm: 4,
             strong: 1,
@@ -6519,6 +6987,65 @@ mod tests {
         assert_eq!(panel.view.coins, 4_647);
         assert_eq!(panel.view.satiety, 44);
         assert_eq!(panel.view.cleanliness, 66);
+    }
+
+    #[test]
+    fn interest_start_applies_tuition_and_activity() {
+        let activity = InterestActivity::start(&INTERESTS[0], 1_000, 4);
+        let mut panel = PiggyPanel::new();
+        panel.view.coins = 100;
+        panel.apply_change(PendingChange::InterestStart {
+            coins: 60,
+            activity: activity.to_value(),
+        });
+        assert_eq!(panel.view.coins, 60);
+        assert_eq!(
+            panel
+                .view
+                .interest_activity
+                .as_ref()
+                .map(|activity| activity.interest_key.as_str()),
+            Some(INTERESTS[0].key)
+        );
+        assert_eq!(
+            panel.view.interest_activity.as_ref().unwrap().ends_at,
+            5_000
+        );
+    }
+
+    #[test]
+    fn offline_change_applies_interest_counts_and_clears_activity() {
+        let activity = InterestActivity::start(&INTERESTS[0], 1_000, 4);
+        let mut panel = PiggyPanel::new();
+        panel.view.interest_activity = Some(activity);
+        panel.apply_change(PendingChange::Offline {
+            coins: 60,
+            happiness: 53,
+            satiety: 46,
+            cleanliness: 70,
+            lessons: serde_json::json!({}),
+            pig_interests: serde_json::json!({"photography": 5}),
+            intel: 9,
+            charm: 6,
+            strong: 1,
+            souvenirs: serde_json::json!([]),
+            dex: serde_json::json!({}),
+            activity: None,
+        });
+        assert!(panel.view.interest_activity.is_none());
+        assert_eq!(panel.view.pig_interests["photography"], 5);
+        assert_eq!(panel.view.charm, 6);
+    }
+
+    #[test]
+    fn interest_gates_cover_coins_hunger_and_active() {
+        assert_eq!(interest_block_reason(100, 40, 50, 4, false), None);
+        assert_eq!(
+            interest_block_reason(10, 40, 50, 4, false),
+            Some("金币不足")
+        );
+        assert_eq!(interest_block_reason(100, 40, 10, 4, false), Some("太饿了"));
+        assert_eq!(interest_block_reason(100, 40, 50, 4, true), Some("学习中"));
     }
 
     #[test]
@@ -6574,6 +7101,7 @@ mod tests {
             satiety: 45,
             cleanliness: 70,
             lessons: serde_json::json!({"chinese": 21}),
+            pig_interests: serde_json::json!({}),
             intel: 6,
             charm: 3,
             strong: 1,
