@@ -8905,20 +8905,49 @@ fn save_root() -> Option<PathBuf> {
     std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share/piggy"))
 }
 
+#[cfg(target_os = "linux")]
+fn restore_window_position(x: i32, y: i32) {
+    // Mutter ignores the initial WindowPosition hint on XWayland; wmctrl is
+    // the pragmatic fallback when it is installed.
+    std::thread::spawn(move || {
+        let geometry = format!("0,{x},{y},-1,-1");
+        for _ in 0..12 {
+            std::thread::sleep(Duration::from_millis(250));
+            let result = std::process::Command::new("wmctrl")
+                .args(["-x", "-r", "piggy-panel.piggy-panel", "-e", &geometry])
+                .status();
+            match result {
+                Ok(status) if status.success() => break,
+                Ok(_) => continue,
+                Err(_) => break,
+            }
+        }
+    });
+}
+
 fn main() {
     let saved_position = save_root()
         .map(|root| root.join("piggy.save.json"))
         .and_then(|path| read_window_position(&path));
-    let x = std::env::var("PIGGY_X")
+    let env_x = std::env::var("PIGGY_X")
         .ok()
-        .and_then(|value| value.parse().ok())
+        .and_then(|value| value.parse::<f32>().ok());
+    let env_y = std::env::var("PIGGY_Y")
+        .ok()
+        .and_then(|value| value.parse::<f32>().ok());
+    let x = env_x
         .or(saved_position.map(|position| position.0))
         .unwrap_or(100.0);
-    let y = std::env::var("PIGGY_Y")
-        .ok()
-        .and_then(|value| value.parse().ok())
+    let y = env_y
         .or(saved_position.map(|position| position.1))
         .unwrap_or(100.0);
+    #[cfg(target_os = "linux")]
+    if env_x.is_none()
+        && env_y.is_none()
+        && let Some((saved_x, saved_y)) = saved_position
+    {
+        restore_window_position(saved_x.round() as i32, saved_y.round() as i32);
+    }
 
     Application::new().run(move |cx: &mut App| {
         cx.bind_keys([
