@@ -1251,8 +1251,8 @@ impl PiggyPanel {
             .as_ref()
             .map(PanelView::from_native)
             .unwrap_or_else(PanelView::demo);
-        let view_name = view.name.clone();
-        let view_skin = view.current_skin.clone();
+        let (onboarding_step, onboarding_name, onboarding_skin) =
+            onboarding_progress(save.as_ref(), &view);
         let update_rollback = lock_root
             .as_deref()
             .and_then(piggy_core::update::take_rollback);
@@ -1345,9 +1345,9 @@ impl PiggyPanel {
             fish_selected: Vec::new(),
             fish_sale_undo,
             undo_tick_running: false,
-            onboarding_step: 0,
-            onboarding_name: view_name,
-            onboarding_skin: view_skin,
+            onboarding_step,
+            onboarding_name,
+            onboarding_skin,
             onboarding_input: None,
             fishing_seed: std::env::var("PIGGY_FISH_SEED")
                 .ok()
@@ -2460,15 +2460,39 @@ impl PiggyPanel {
             )
     }
 
+    fn persist_onboarding_progress(
+        &mut self,
+        step: u8,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(mut candidate) = self.save.clone() else {
+            return;
+        };
+        update_onboarding_progress_field(
+            &mut candidate,
+            step,
+            &self.onboarding_name,
+            &self.onboarding_skin,
+        );
+        stamp_last_seen(&mut candidate);
+        match self.write_candidate(&candidate) {
+            Ok(_) => {
+                self.save = Some(candidate);
+            }
+            Err(error) => {
+                self.notice = Some(format!("引导进度保存失败：{error}"));
+            }
+        }
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
     fn finish_onboarding(&mut self, skip: bool, window: &mut Window, cx: &mut Context<Self>) {
         let name = if skip {
             self.view.name.clone()
         } else {
-            let typed = self
-                .onboarding_input
-                .as_ref()
-                .map(|input| input.read(cx).content().trim().to_string())
-                .unwrap_or_default();
+            let typed = self.onboarding_name.trim().to_string();
             if typed.is_empty() {
                 "猪猪".to_string()
             } else {
@@ -2576,8 +2600,7 @@ impl PiggyPanel {
                                     this.onboarding_name = typed;
                                 }
                                 this.onboarding_step = 1;
-                                window.resize(size(px(this.panel_width()), px(this.height_for())));
-                                cx.notify();
+                                this.persist_onboarding_progress(1, window, cx);
                             }),
                         ));
             }
@@ -2619,9 +2642,9 @@ impl PiggyPanel {
                                     .font_weight(FontWeight::BOLD)
                                     .child(label),
                             )
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            .on_click(cx.listener(move |this, _, window, cx| {
                                 this.onboarding_skin = key.to_string();
-                                cx.notify();
+                                this.persist_onboarding_progress(1, window, cx);
                             })),
                     );
                 }
@@ -2727,11 +2750,7 @@ impl PiggyPanel {
                                 .child(mini_button("onboarding-back2", "上一步", false).on_click(
                                     cx.listener(|this, _, window, cx| {
                                         this.onboarding_step = 1;
-                                        window.resize(size(
-                                            px(this.panel_width()),
-                                            px(this.height_for()),
-                                        ));
-                                        cx.notify();
+                                        this.persist_onboarding_progress(1, window, cx);
                                     }),
                                 ))
                                 .child(button("onboarding-finish", "✓", "开始").on_click(
@@ -10653,11 +10672,57 @@ fn stats_size_chart(buckets: [i64; 6]) -> Div {
     chart
 }
 
+fn onboarding_progress(save: Option<&NativeSave>, view: &PanelView) -> (u8, String, String) {
+    if let Some(save) = save
+        && !view.onboarding_done
+    {
+        let step = save
+            .pig
+            .get("onboardingStep")
+            .and_then(Value::as_u64)
+            .map(|step| (step as u8).min(2))
+            .unwrap_or(0);
+        let name = save
+            .pig
+            .get("onboardingName")
+            .and_then(Value::as_str)
+            .filter(|name| !name.trim().is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| view.name.clone());
+        let skin = save
+            .pig
+            .get("onboardingSkin")
+            .and_then(Value::as_str)
+            .filter(|skin| !skin.trim().is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| view.current_skin.clone());
+        (step, name, skin)
+    } else {
+        (0, view.name.clone(), view.current_skin.clone())
+    }
+}
+
+fn update_onboarding_progress_field(save: &mut NativeSave, step: u8, name: &str, skin: &str) {
+    let pig = save.pig.as_object_mut().expect("pig object");
+    pig.insert("onboardingStep".to_string(), Value::from(step));
+    pig.insert(
+        "onboardingName".to_string(),
+        Value::String(name.to_string()),
+    );
+    pig.insert(
+        "onboardingSkin".to_string(),
+        Value::String(skin.to_string()),
+    );
+}
+
 fn update_onboarding_field(save: &mut NativeSave, name: &str, skin: &str) {
     let pig = save.pig.as_object_mut().expect("pig object");
     pig.insert("name".to_string(), Value::String(name.to_string()));
     pig.insert("skin".to_string(), Value::String(skin.to_string()));
     pig.insert("onboardingDone".to_string(), Value::Bool(true));
+    pig.remove("onboardingStep");
+    pig.remove("onboardingName");
+    pig.remove("onboardingSkin");
 }
 
 fn record_status_sample(save: &mut NativeSave, now: i64) {
@@ -12848,10 +12913,29 @@ mod tests {
         assert_eq!(save.pig["name"], "Momo");
         assert_eq!(save.pig["skin"], "mint");
         assert_eq!(save.pig["onboardingDone"], true);
+        assert!(save.pig.get("onboardingStep").is_none());
         let view = PanelView::from_native(&save);
         assert!(view.onboarding_done);
         assert_eq!(view.name, "Momo");
         assert_eq!(view.current_skin, "mint");
+    }
+
+    #[test]
+    fn onboarding_progress_reads_step_name_and_skin() {
+        let mut save = NativeSave::empty();
+        save.pig = serde_json::json!({
+            "name": "旧",
+            "skin": "default",
+            "onboardingDone": false,
+            "onboardingStep": 2,
+            "onboardingName": "Momo",
+            "onboardingSkin": "mint"
+        });
+        let view = PanelView::from_native(&save);
+        let (step, name, skin) = onboarding_progress(Some(&save), &view);
+        assert_eq!(step, 2);
+        assert_eq!(name, "Momo");
+        assert_eq!(skin, "mint");
     }
 
     #[test]
