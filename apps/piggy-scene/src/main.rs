@@ -9,7 +9,7 @@ use bevy::window::{PresentMode, PrimaryWindow, WindowLevel, WindowPosition};
 use bevy::winit::WinitSettings;
 use piggy_core::dialogue::{Mood, event_line, line_for, mood_for};
 use std::fs;
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const WINDOW: f32 = 512.0;
 const BOUNCE_SECS: f32 = 0.45;
@@ -99,6 +99,25 @@ fn scale_percent_to_factor(value: &str) -> Option<f32> {
         .parse::<f32>()
         .ok()
         .map(|percent| (percent / 100.0).clamp(0.5, 2.0))
+}
+
+fn publish_scene_ping() {
+    let Some(root) = save_root() else {
+        return;
+    };
+    let _ = fs::create_dir_all(&root);
+    let seq = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as i64)
+        .unwrap_or(0);
+    let path = root.join("piggy.scene-ping.json");
+    let temp = path.with_extension(format!("tmp-{}", std::process::id()));
+    let Ok(bytes) = serde_json::to_vec(&serde_json::json!({"seq": seq, "kind": "clicked"})) else {
+        return;
+    };
+    if fs::write(&temp, bytes).is_ok() {
+        let _ = fs::rename(&temp, &path);
+    }
 }
 
 fn set_dialogue_text(texts: &mut Query<&mut Text2d, With<DialogueText>>, state: &DialogueState) {
@@ -279,6 +298,7 @@ fn animate_pig(
             .unwrap_or(false);
         if hovered && mouse.just_pressed(MouseButton::Left) {
             bounce.remaining = BOUNCE_SECS;
+            publish_scene_ping();
             dialogue.index = dialogue.index.wrapping_add(1);
             dialogue.elapsed = 0.0;
             set_dialogue_text(&mut texts, &dialogue);
