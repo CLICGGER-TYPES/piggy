@@ -3201,7 +3201,7 @@ impl PiggyPanel {
             .iter()
             .find(|rod| u32::from(rod.level) == u32::from(self.view.fishing_rod))
             .unwrap_or(&RODS[0]);
-        let (gain, decay, seconds) = fish_fight_params(fish.rarity, rod);
+        let (gain, decay, seconds) = fish_fight_params(&fish.key, fish.rarity, rod);
         self.fishing_phase = FishingPhase::Fight {
             fish,
             progress: 20,
