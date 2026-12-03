@@ -1,7 +1,7 @@
 # M1.1 面板外壳与主屏骨架
 
 日期：2026-12-02  
-状态：M1.1 外壳与主屏、M1.2 状态页、M1.3 存档只读接入、M1.4 居民卡只读、M1.5 背包货架只读、M1.6 物品使用/照顾闭环（内存态）、M1.7 共享 TextField/居民卡编辑、M1.8 编辑写回存档、M1.9 设置页/背包写回、M1.10 状态写回/备份清理/重试、M1.11 商店/购买/音效、M1.12 六货架/购买数量、M1.13 图鉴五分区、M1.14 图鉴详情、M1.15 学习面板、M1.16 打工面板、M1.17 番茄钟骨架、M1.18 旅行面板、M1.19 皮肤面板、M1.20 钓鱼面板、M1.21 扩展页、M1.22 扩展开关写回、M1.23 番茄钟结算、M1.24 换肤写回、M1.25 学习上课写回、M1.26 打工上工写回、M1.27 旅行出发写回、M1.28 纪念品出售写回、M1.29 旅行计时/活动中状态、M1.30 旅行召回、M1.31 离线结算、M1.32 学习/打工离线结算、M1.33 兴趣课离线结算、M1.34 应用内学习计时、M1.35 应用内打工计时、M1.36 应用内兴趣课计时均已在 VM 验收
+状态：M1.1 外壳与主屏、M1.2 状态页、M1.3 存档只读接入、M1.4 居民卡只读、M1.5 背包货架只读、M1.6 物品使用/照顾闭环（内存态）、M1.7 共享 TextField/居民卡编辑、M1.8 编辑写回存档、M1.9 设置页/背包写回、M1.10 状态写回/备份清理/重试、M1.11 商店/购买/音效、M1.12 六货架/购买数量、M1.13 图鉴五分区、M1.14 图鉴详情、M1.15 学习面板、M1.16 打工面板、M1.17 番茄钟骨架、M1.18 旅行面板、M1.19 皮肤面板、M1.20 钓鱼面板、M1.21 扩展页、M1.22 扩展开关写回、M1.23 番茄钟结算、M1.24 换肤写回、M1.25 学习上课写回、M1.26 打工上工写回、M1.27 旅行出发写回、M1.28 纪念品出售写回、M1.29 旅行计时/活动中状态、M1.30 旅行召回、M1.31 离线结算、M1.32 学习/打工离线结算、M1.33 兴趣课离线结算、M1.34 应用内学习计时、M1.35 应用内打工计时、M1.36 应用内兴趣课计时、M1.37 设置收尾均已在 VM 验收
 
 ## 范围
 
@@ -388,3 +388,13 @@ M1.28：设置页收尾或纪念品出售/旅行计时。
 - VM m138：摄影课前金币 4607、饱食17、心情79、魅力4、`pig.interests.photography=4`；开班后金币 4567、activity=interest photography 6 秒、按钮全禁用；6 秒后金币 4567、饱食13、心情82、魅力6、`photography=5`、`stats.interests=1`、`activity=null`，横幅提示拿到摄影证。截图：`m1-panel-interest-activity-active.png`、`m1-panel-interest-activity-done.png`。
 - native JSON 差异：开始 `owner.coins 4607→4567`、`pig.activity null→interest object`；到期 `pig.traits.charm 4→6`、`pig.interests.photography 4→5`、`pig.satiety 17→13`、`pig.happiness 79→82`、`owner.stats.interests 0→1`、`pig.activity object→null`；金币不再变化。
 - 仍缺：自动钓鱼、真实分钟级等待、旧版兴趣课成长/掉落、`owner.interests` 证书兼容映射、打工/学习活动与兴趣课互斥的更多入口提示。
+
+## M1.37 设置页收尾
+
+- 音效开关从内存偏好改为写入 `pig.soundOn`：启动读取，点击开关 `PendingChange::Sound` + 原子写/备份，开启时播放提示音。
+- 设置页新增「存档」信息块：原生路径、schema 版本、文件大小、备份份数；「清理旧备份」保留最近 10 份。
+- 设置页高度从 360 调到 420，信息块和路径换行不裁切。
+- 单测：`PendingChange::Sound` 更新 view、`update_sound_field` 写 native `pig.soundOn`；原有时间倍率/离线开关测试继续通过。
+- VM m139：设置页初始音效「关」，存档信息 `/home/z/piggy-save-m139/piggy.save.json · schema v1 · 3.4 KB · 0 份备份`；点开关后 `pig.soundOn=true`，横幅「音效已开（旧档已备份）」，备份 1 份。截图：`m1-panel-settings.png`、`m1-panel-settings-sound-on.png`。
+- native JSON 差异：`pig.soundOn` 缺省→true；`pig.timeScale=1`、`pig.isOfflineFeedEnabled=false` 保持不变。
+- 仍缺：自动钓鱼、桌面尺寸/气泡大小、免打扰、更新入口、日志导出等旧版桌面设置；真实分钟级活动等待。
