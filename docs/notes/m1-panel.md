@@ -1,7 +1,7 @@
 # M1.1 面板外壳与主屏骨架
 
 日期：2026-12-02  
-状态：M1.1 外壳与主屏、M1.2 状态页、M1.3 存档只读接入、M1.4 居民卡只读、M1.5 背包货架只读、M1.6 物品使用/照顾闭环（内存态）、M1.7 共享 TextField/居民卡编辑、M1.8 编辑写回存档、M1.9 设置页/背包写回、M1.10 状态写回/备份清理/重试、M1.11 商店/购买/音效、M1.12 六货架/购买数量、M1.13 图鉴五分区、M1.14 图鉴详情、M1.15 学习面板、M1.16 打工面板、M1.17 番茄钟骨架、M1.18 旅行面板、M1.19 皮肤面板、M1.20 钓鱼面板、M1.21 扩展页、M1.22 扩展开关写回、M1.23 番茄钟结算、M1.24 换肤写回、M1.25 学习上课写回、M1.26 打工上工写回、M1.27 旅行出发写回、M1.28 纪念品出售写回、M1.29 旅行计时/活动中状态、M1.30 旅行召回均已在 VM 验收
+状态：M1.1 外壳与主屏、M1.2 状态页、M1.3 存档只读接入、M1.4 居民卡只读、M1.5 背包货架只读、M1.6 物品使用/照顾闭环（内存态）、M1.7 共享 TextField/居民卡编辑、M1.8 编辑写回存档、M1.9 设置页/背包写回、M1.10 状态写回/备份清理/重试、M1.11 商店/购买/音效、M1.12 六货架/购买数量、M1.13 图鉴五分区、M1.14 图鉴详情、M1.15 学习面板、M1.16 打工面板、M1.17 番茄钟骨架、M1.18 旅行面板、M1.19 皮肤面板、M1.20 钓鱼面板、M1.21 扩展页、M1.22 扩展开关写回、M1.23 番茄钟结算、M1.24 换肤写回、M1.25 学习上课写回、M1.26 打工上工写回、M1.27 旅行出发写回、M1.28 纪念品出售写回、M1.29 旅行计时/活动中状态、M1.30 旅行召回、M1.31 离线结算均已在 VM 验收
 
 ## 范围
 
@@ -318,3 +318,17 @@ M1.28：设置页收尾或纪念品出售/旅行计时。
 - 单测：core 退款 100%/50%/1%/0%（按剩余时间）与四舍五入；gpui 召回变更应用、活动清除、纪念品保留。
 - VM 实测（`PIGGY_TRAVEL_TEST_SECONDS=20`，约半程召回）：出发前 4591🪙/76💗/43🍚/4🧳；出发后 4576🪙/81💗/40🍚/4🧳；召回后 4582🪙/79💗/41🍚/4🧳，`pig.activity=null`，纪念品与 dex 未变，提示「提前召回：+6🪙 · -2💗 · +1🍚（已保存）」。截图：`m1-panel-travel-recall-before.png`、`m1-panel-travel-recall-active.png`、`m1-panel-travel-recall-confirm.png`、`m1-panel-travel-recall-after.png`。
 - 仍缺：召回冷却/手续费、非旅行活动迁移、离线衰减与跨进程后台结算、真实分钟级等待测试。
+
+## M1.31 旅行离线结算与离线衰减
+
+- `piggy-core::offline::settle_offline(&mut NativeSave, now)`：
+  - `pig.activity` 未到期保留；到期随机补 1 件纪念品写入 `owner.souvenirs` + `owner.dex.souvenirs`，并清 `pig.activity`。
+  - 离线时长按 `pig.lastSeenAt`（旧存档 fallback `lastActiveAt`）到 now 计算；`satiety` 按 0.08/分钟、`happiness` 按 0.04/分钟衰减，再乘 `pig.timeScale`（默认 1）。
+  - 仅当 `pig.isOfflineFeedEnabled != false` 时衰减；时钟回拨时 `elapsed_ms=0`，不产生负数或 panic。
+  - 有变化时把 `pig.lastSeenAt=now`；面板每次成功写回也会 stamp `lastSeenAt`。
+- 面板首帧运行一次（不只在旅行页），走 `PendingChange::Offline` + 原子写 + 备份 + 失败重试；Home 也显示横幅。
+- 单测：未到期不动、到期补纪念品并清活动、开关关闭不衰减、timeScale 倍率生效、时钟回拨安全。
+- VM 行程结算：m130 基线 4582🪙/79💗/41🍚/4🧳；出发公园 4567🪙/84💗/38🍚/4🧳 + `pig.activity=trip park`，6 秒测试时长下直接杀进程；16 秒后重启 → 4567🪙/84💗/38🍚/5🧳，`pig.activity=null`，`dex.balloonstring.count=1`，横幅「离开 16 秒：🎈 公园回来，带回「气球绳」⚪普通（已保存）」。截图：`m1-panel-offline-trip-active.png`、`m1-panel-offline-trip-home.png`。
+- VM 衰减：把 `lastSeenAt` 改到 1 小时前、`timeScale=1`、`isOfflineFeedEnabled=true` → 饱食 38→33、心情 84→82，横幅「离开 60 分钟：饱食 -5 · 心情 -2（已保存）」，`lastSeenAt` 更新为启动时刻。截图：`m1-panel-offline-decay-home.png`。
+- native JSON 差异（行程）：`pig.activity` 对象→null、`owner.souvenirs` 4→5（新增 balloonstring）、`owner.dex.souvenirs.balloonstring={count:1,firstAt:…}`、`pig.lastSeenAt` 更新；金币/心情/饱食不变（秒级离线衰减四舍五入为 0）。
+- 仍缺：真正退出时刻的 lastSeen（当前用最后一次成功写回近似）、清洁/生病/死亡/自动照料等完整离线管线、非旅行活动迁移、真实长离线与系统时区测试。
