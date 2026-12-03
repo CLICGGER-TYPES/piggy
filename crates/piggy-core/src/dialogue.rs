@@ -55,6 +55,22 @@ pub fn lines(mood: Mood) -> &'static [&'static str] {
     }
 }
 
+/// Reaction shown by the desktop scene after a successful panel action.
+pub fn event_line(kind: &str) -> Option<&'static str> {
+    match kind {
+        "fed" => Some("吃饱啦，谢谢你！"),
+        "bathed" => Some("香喷喷的，舒服～"),
+        "played" => Some("再玩一次嘛！"),
+        "petted" => Some("摸摸头，最喜欢你了。"),
+        "fished" => Some("这条鱼真不错，今晚加餐？"),
+        "traveled" => Some("外面的世界好有趣！"),
+        "sold" => Some("又攒了一笔，离目标更近啦。"),
+        "focused" => Some("专注辛苦了，休息一下？"),
+        "dressed" => Some("新衣服好看吗？"),
+        _ => None,
+    }
+}
+
 /// Local reply engine used when no external LLM adapter is configured.
 /// Keep this deterministic and testable; the panel can swap it for a remote
 /// engine later without changing the input UI.
@@ -110,6 +126,9 @@ mod tests {
         assert!(reply_to("我喜欢你", Mood::Idle).contains("喜欢"));
         assert!(reply_to("去钓鱼", Mood::Idle).contains("河边"));
         assert!(reply_to("fish", Mood::Idle).contains("河边"));
+        assert_eq!(event_line("petted"), Some("摸摸头，最喜欢你了。"));
+        assert_eq!(event_line("fished"), Some("这条鱼真不错，今晚加餐？"));
+        assert_eq!(event_line("unknown"), None);
         assert!(!reply_to("随便说说", Mood::Sad).is_empty());
         for mood in [Mood::Hungry, Mood::Sad, Mood::Sick, Mood::Happy, Mood::Idle] {
             assert!(!lines(mood).is_empty());

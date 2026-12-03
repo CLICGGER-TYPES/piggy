@@ -35,6 +35,29 @@ impl SaveStore {
         self.root.join("backups")
     }
 
+    /// Small hand-off file the panel writes and the desktop scene polls.
+    pub fn scene_event_path(&self) -> PathBuf {
+        self.root.join("piggy.scene-event.json")
+    }
+
+    /// Publish a panel action for the scene. Atomic like the save itself.
+    pub fn publish_scene_event(&self, kind: &str, seq_ms: i64) -> Result<(), SaveError> {
+        fs::create_dir_all(&self.root)?;
+        let path = self.scene_event_path();
+        let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
+        let bytes = serde_json::to_vec(&serde_json::json!({
+            "seq": seq_ms,
+            "kind": kind,
+        }))?;
+        {
+            let mut file = File::create(&tmp)?;
+            file.write_all(&bytes)?;
+            file.sync_all()?;
+        }
+        fs::rename(&tmp, &path)?;
+        Ok(())
+    }
+
     /// Read and validate the native save. A missing file is `None`, not an error.
     pub fn read_native(&self) -> Result<Option<NativeSave>, SaveError> {
         let path = self.native_path();
@@ -333,6 +356,36 @@ mod tests {
             store.read_native(),
             Err(SaveError::InvalidJson(_))
         ));
+        let _ = fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(test)]
+mod event_tests {
+    use super::*;
+
+    #[test]
+    fn scene_event_roundtrip_and_replace() {
+        let root = std::env::temp_dir().join(format!(
+            "piggy-scene-event-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let store = SaveStore::new(&root);
+        store.publish_scene_event("petted", 100).unwrap();
+        let value: serde_json::Value =
+            serde_json::from_slice(&fs::read(store.scene_event_path()).unwrap()).unwrap();
+        assert_eq!(value["seq"], 100);
+        assert_eq!(value["kind"], "petted");
+
+        store.publish_scene_event("fished", 200).unwrap();
+        let value: serde_json::Value =
+            serde_json::from_slice(&fs::read(store.scene_event_path()).unwrap()).unwrap();
+        assert_eq!(value["seq"], 200);
+        assert_eq!(value["kind"], "fished");
         let _ = fs::remove_dir_all(&root);
     }
 }
