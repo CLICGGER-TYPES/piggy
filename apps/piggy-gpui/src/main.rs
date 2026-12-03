@@ -1170,6 +1170,7 @@ impl PiggyPanel {
             }
             Route::App(AppKey::Status) => {
                 STATUS_HEIGHT
+                    + if self.view.quiet { 0. } else { 70. }
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -1624,6 +1625,7 @@ impl PiggyPanel {
             Ok(backed_up) => {
                 self.save = Some(candidate);
                 self.apply_change(change);
+                self.dialogue_index = self.dialogue_index.wrapping_add(1);
                 self.retry_save = None;
                 Ok(backed_up)
             }
@@ -1970,6 +1972,36 @@ impl PiggyPanel {
         cx.notify();
     }
 
+    fn dialogue_bubble(&self, cx: &mut Context<Self>) -> AnyElement {
+        if self.view.quiet {
+            return div().into_any_element();
+        }
+        let mood = mood_for(self.view.satiety, self.view.happiness, self.view.health);
+        let line = line_for(mood, self.dialogue_index);
+        let text_size = 10. * f32::from(self.view.bubble_scale) / 100.;
+        div()
+            .mb(px(6.))
+            .px(px(9.))
+            .py(px(7.))
+            .rounded(px(12.))
+            .border_2()
+            .border_color(rgb(theme::BORDER_LIGHT))
+            .bg(rgb(theme::BG_INPUT))
+            .text_size(px(text_size))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(theme::TEXT_BODY))
+            .child(format!("🐷 {line}"))
+            .child(div().flex().justify_end().mt(px(4.)).child(
+                mini_button("dialogue-next", "换一句", false).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.dialogue_index = this.dialogue_index.wrapping_add(1);
+                        cx.notify();
+                    },
+                )),
+            ))
+            .into_any_element()
+    }
+
     fn render_home(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let mut grid = tile_grid();
         let page = self.home_page.min(self.home_pages().saturating_sub(1));
@@ -2023,26 +2055,6 @@ impl PiggyPanel {
             );
         }
 
-        let bubble: AnyElement = if self.view.quiet {
-            div().into_any_element()
-        } else {
-            let mood = mood_for(self.view.satiety, self.view.happiness, self.view.health);
-            let line = line_for(mood, self.dialogue_index);
-            let text_size = 10. * f32::from(self.view.bubble_scale) / 100.;
-            div()
-                .mb(px(6.))
-                .px(px(9.))
-                .py(px(7.))
-                .rounded(px(12.))
-                .border_2()
-                .border_color(rgb(theme::BORDER_LIGHT))
-                .bg(rgb(theme::BG_INPUT))
-                .text_size(px(text_size))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(theme::TEXT_BODY))
-                .child(format!("🐷 {line}"))
-                .into_any_element()
-        };
         let mut content = panel_content();
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
@@ -2056,15 +2068,7 @@ impl PiggyPanel {
                 ),
                 Some(format!("🪙 {}", self.view.coins).into()),
             ))
-            .child(bubble)
-            .child(div().flex().justify_end().mb(px(4.)).child(
-                mini_button("dialogue-next", "换一句", false).on_click(cx.listener(
-                    |this, _, _, cx| {
-                        this.dialogue_index = this.dialogue_index.wrapping_add(1);
-                        cx.notify();
-                    },
-                )),
-            ))
+            .child(self.dialogue_bubble(cx))
             .child(grid)
             .child(dots)
             .child(
@@ -2099,6 +2103,7 @@ impl PiggyPanel {
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
         }
+        content = content.child(self.dialogue_bubble(cx));
 
         let mut actions = action_area();
         for (action, icon, label) in [
@@ -9168,6 +9173,8 @@ mod tests {
     fn status_height_grows_only_when_a_notice_is_shown() {
         let mut panel = PiggyPanel::new();
         panel.route = Route::App(AppKey::Status);
+        assert_eq!(panel.height_for(), STATUS_HEIGHT + 70.);
+        panel.view.quiet = true;
         assert_eq!(panel.height_for(), STATUS_HEIGHT);
         panel.notice = Some("x".to_string());
         assert_eq!(panel.height_for(), STATUS_HEIGHT + NOTICE_HEIGHT);
