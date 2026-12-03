@@ -10777,9 +10777,11 @@ fn run_update_watchdog() -> ! {
         installed_at: started,
     };
     let window = update_watchdog_ms("PIGGY_UPDATE_WATCHDOG_MS", 30_000, 2_000);
+    let crash_window = update_watchdog_ms("PIGGY_UPDATE_CRASH_WINDOW_MS", 15_000, 1_000);
     let grace = update_watchdog_ms("PIGGY_UPDATE_STARTUP_GRACE_MS", 4_000, 500);
     let heartbeat_timeout = update_watchdog_ms("PIGGY_UPDATE_HEARTBEAT_MS", 4_000, 500);
     let deadline = started.saturating_add(window);
+    let crash_deadline = started.saturating_add(crash_window).min(deadline);
     let grace_end = started.saturating_add(grace);
     loop {
         let now = now_ms();
@@ -10793,7 +10795,9 @@ fn run_update_watchdog() -> ! {
             }) {
                 std::process::exit(0);
             }
-            rollback_and_relaunch(&root, &installed, &old_binary, "启动后崩溃", pid);
+            if now <= crash_deadline {
+                rollback_and_relaunch(&root, &installed, &old_binary, "启动后崩溃", pid);
+            }
             std::process::exit(0);
         }
         if now >= grace_end {
