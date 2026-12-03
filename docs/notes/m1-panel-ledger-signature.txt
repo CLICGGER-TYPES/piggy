@@ -1,0 +1,9 @@
+M1.76 VM m176
+- panel ledger: piggy.nonce-ledger-panel.jsonl, 600, 2 signed lines
+- scene ledger: piggy.nonce-ledger-scene.jsonl, 600, 2 signed lines
+- ledger key files: 64 bytes, 600
+- two clicks: happiness 50 -> 60 -> 70
+- tamper scene ledger nonce field, restart scene, click again:
+  - scene ledger stays 2 lines (no append; tampered fail-closed)
+  - scene bubble does not show the petted event; it advances the normal mood line
+  - panel still writes save (happiness 80) because panel-side ping is valid
