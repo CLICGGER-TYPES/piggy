@@ -1,0 +1,9 @@
+M1.83 VM m183 (injected fishHistory)
+- today: common 12cm, rare 55cm
+- 10d ago: uncommon 30cm
+- 40d ago: legend 120cm
+- 100d ago: common 80cm
+- 日: caught 2, max 55, common1/rare1
+- 周: caught 3 (adds 30cm uncommon)
+- 月: caught 5 (adds 120cm legend, 80cm common), max 120
+- stats page section shows 钓鱼战绩 区间; old saves without fishHistory show 全期

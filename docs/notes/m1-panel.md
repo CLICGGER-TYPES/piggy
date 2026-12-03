@@ -985,7 +985,7 @@ M1.28：设置页收尾或纪念品出售/旅行计时。
   - WM 可能仍按策略重排；当前重试 10×200ms
 - 仍缺：Wayland 移动、多显示器测试、Windows GUI 实测。
 
-## M1.80 面板统计页（金币收支 + 钓鱼战绩）、M1.81 统计图表、M1.82 统计时间区间
+## M1.80 面板统计页（金币收支 + 钓鱼战绩）、M1.81 统计图表、M1.82 统计时间区间、M1.83 钓鱼统计区间过滤
 
 - 新增 `AppKey::Stats` 首页第二页「统计」tile，页面高度 430。
 - `piggy_core::stats` 汇总：
@@ -1037,3 +1037,20 @@ M1.28：设置页收尾或纪念品出售/旅行计时。
   - 截图：`m1-panel-stats-range-day.png`、`m1-panel-stats-range-week.png`、`m1-panel-stats-range-month.png`
   - 记录：`m1-panel-stats-range.txt`
 - 仍缺：钓鱼按时间过滤、区间切换动画、自定义日期范围。
+
+## M1.83 钓鱼统计按时间过滤
+
+- 新增 `stats.fishHistory`（最多 1000 条）：
+  - 手动/自动钓获追加 `{at, key, rarity, sizeCm}`
+- `piggy_core::stats::fishing_stats_since(save, since_ms)`：
+  - 按时间过滤历史，汇总钓获数、最大尺寸、稀有度、尺寸桶
+  - 无 fishHistory 的旧档回退全期，并在统计页标注「全期」
+- 统计页与金币共用「日/周/月」选择：
+  - 日=最近 7 天，周=最近 8 周，月=最近 6 个月
+- VM m183（注入 fishHistory）：
+  - 日：2 条、最大 55cm、普通 1 / 稀有 1
+  - 周：3 条（加入 10 天前 30cm）
+  - 月：5 条、最大 120cm（加入 40/100 天前记录）
+  - 截图：`m1-panel-fishing-range-day.png`、`m1-panel-fishing-range-week.png`、`m1-panel-fishing-range-month.png`
+  - 记录：`m1-panel-fishing-range.txt`
+- 仍缺：按鱼种筛选、按稀有度筛选、历史回填旧档。
