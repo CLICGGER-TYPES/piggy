@@ -6,6 +6,15 @@ use std::path::{Path, PathBuf};
 
 use super::{NativeSave, SaveError, import_legacy};
 
+/// What a successful corruption recovery used.
+#[derive(Debug, Clone)]
+pub struct NativeRecovery {
+    /// Valid backup that replaced the native file.
+    pub backup: PathBuf,
+    /// Copy of the corrupt native file, kept for inspection.
+    pub corrupt_copy: Option<PathBuf>,
+}
+
 /// A native save plus its legacy source and backup locations.
 #[derive(Debug, Clone)]
 pub struct SaveStore {
@@ -79,6 +88,65 @@ impl SaveStore {
         let save: NativeSave = serde_json::from_slice(&bytes)?;
         save.validate()?;
         Ok(Some(save))
+    }
+
+    /// Read the native save; if it is corrupt, restore the newest valid backup.
+    ///
+    /// The corrupt file is copied into `backups/` before the native path is
+    /// replaced. A missing native file is still `None` and never resurrects a
+    /// backup.
+    pub fn read_native_with_recovery(
+        &self,
+        now_ms: i64,
+    ) -> Result<(Option<NativeSave>, Option<NativeRecovery>), SaveError> {
+        match self.read_native() {
+            Ok(save) => Ok((save, None)),
+            Err(error) => {
+                let backups = self.backup_files()?;
+                if backups.is_empty() {
+                    return Err(error);
+                }
+                let native = self.native_path();
+                let mut corrupt_copy = None;
+                if native.exists() {
+                    fs::create_dir_all(self.backup_dir())?;
+                    let mut path = self
+                        .backup_dir()
+                        .join(format!("piggy.save-corrupt-{now_ms}.json"));
+                    let mut suffix = 1;
+                    while path.exists() {
+                        path = self
+                            .backup_dir()
+                            .join(format!("piggy.save-corrupt-{now_ms}-{suffix}.json"));
+                        suffix += 1;
+                    }
+                    fs::copy(&native, &path)?;
+                    corrupt_copy = Some(path);
+                }
+                for backup in backups.into_iter().rev() {
+                    let bytes = match fs::read(&backup) {
+                        Ok(bytes) => bytes,
+                        Err(_) => continue,
+                    };
+                    let save: NativeSave = match serde_json::from_slice(&bytes) {
+                        Ok(save) => save,
+                        Err(_) => continue,
+                    };
+                    if save.validate().is_err() {
+                        continue;
+                    }
+                    self.write_native(&save)?;
+                    return Ok((
+                        Some(save),
+                        Some(NativeRecovery {
+                            backup,
+                            corrupt_copy,
+                        }),
+                    ));
+                }
+                Err(error)
+            }
+        }
     }
 
     /// Atomic write: temp file, fsync, rename, then fsync the parent directory.
@@ -366,6 +434,77 @@ mod tests {
             store.read_native(),
             Err(SaveError::InvalidJson(_))
         ));
+        let _ = fs::remove_dir_all(&root);
+    }
+    #[test]
+    fn recovers_newest_valid_backup_and_keeps_corrupt_copy() {
+        let root = temp_root("recover");
+        let _ = fs::remove_dir_all(&root);
+        let store = SaveStore::new(&root);
+        let mut old = NativeSave::empty();
+        old.owner = serde_json::json!({"coins": 100});
+        let mut new = NativeSave::empty();
+        new.owner = serde_json::json!({"coins": 200});
+        fs::create_dir_all(store.backup_dir()).unwrap();
+        fs::write(
+            store.backup_dir().join("piggy.save-v1-1000.json"),
+            serde_json::to_vec(&old).unwrap(),
+        )
+        .unwrap();
+        fs::write(
+            store.backup_dir().join("piggy.save-v1-2000.json"),
+            serde_json::to_vec(&new).unwrap(),
+        )
+        .unwrap();
+        fs::write(store.native_path(), b"{not json").unwrap();
+
+        let (save, recovery) = store.read_native_with_recovery(3000).unwrap();
+        let save = save.unwrap();
+        assert_eq!(save.owner["coins"], 200);
+        let recovery = recovery.unwrap();
+        assert!(recovery.backup.ends_with("piggy.save-v1-2000.json"));
+        assert!(recovery.corrupt_copy.unwrap().exists());
+        assert_eq!(store.read_native().unwrap().unwrap().owner["coins"], 200);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn skips_corrupt_backup_and_uses_older_valid_one() {
+        let root = temp_root("recover-skip");
+        let _ = fs::remove_dir_all(&root);
+        let store = SaveStore::new(&root);
+        let mut good = NativeSave::empty();
+        good.owner = serde_json::json!({"coins": 150});
+        fs::create_dir_all(store.backup_dir()).unwrap();
+        fs::write(
+            store.backup_dir().join("piggy.save-v1-1000.json"),
+            serde_json::to_vec(&good).unwrap(),
+        )
+        .unwrap();
+        fs::write(store.backup_dir().join("piggy.save-v1-2000.json"), b"[]").unwrap();
+        fs::write(store.native_path(), b"broken").unwrap();
+
+        let (save, recovery) = store.read_native_with_recovery(3000).unwrap();
+        assert_eq!(save.unwrap().owner["coins"], 150);
+        assert!(
+            recovery
+                .unwrap()
+                .backup
+                .ends_with("piggy.save-v1-1000.json")
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn corruption_without_backup_returns_error_and_keeps_native() {
+        let root = temp_root("recover-none");
+        let _ = fs::remove_dir_all(&root);
+        let store = SaveStore::new(&root);
+        fs::create_dir_all(&root).unwrap();
+        fs::write(store.native_path(), b"broken").unwrap();
+
+        assert!(store.read_native_with_recovery(3000).is_err());
+        assert_eq!(fs::read(store.native_path()).unwrap(), b"broken");
         let _ = fs::remove_dir_all(&root);
     }
 }

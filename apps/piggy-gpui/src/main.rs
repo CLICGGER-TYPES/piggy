@@ -10437,9 +10437,13 @@ fn load_startup_save(
     let Some(store) = store else {
         return (None, None);
     };
-    match store.read_native() {
-        Ok(Some(save)) => (Some(save), None),
-        Ok(None) if allow_import && store.legacy_path().is_file() => {
+    match store.read_native_with_recovery(now) {
+        Ok((Some(save), Some(_))) => (
+            Some(save),
+            Some("存档损坏，已从备份恢复（损坏文件已留档）".to_string()),
+        ),
+        Ok((Some(save), None)) => (Some(save), None),
+        Ok((None, _)) if allow_import && store.legacy_path().is_file() => {
             match store.import_legacy_file(now) {
                 Ok(save) => (
                     Some(save),
@@ -10451,7 +10455,7 @@ fn load_startup_save(
                 ),
             }
         }
-        Ok(None) => (None, None),
+        Ok((None, _)) => (None, None),
         Err(error) => (None, Some(format!("存档读取失败，使用演示数据：{error}"))),
     }
 }
@@ -11770,6 +11774,47 @@ mod tests {
         let (roundtrip, notice) = load_startup_save(Some(&store), false, 1_700_000_000_001);
         assert!(roundtrip.is_some());
         assert!(notice.is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn startup_save_recovers_corrupt_native_from_backup() {
+        let root = std::env::temp_dir().join(format!(
+            "piggy-recover-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let store = SaveStore::new(&root);
+        let mut save = NativeSave::empty();
+        save.pig = serde_json::json!({"name": "备份猪", "satiety": 70});
+        save.owner = serde_json::json!({"coins": 222});
+        std::fs::create_dir_all(store.backup_dir()).unwrap();
+        std::fs::write(
+            store.backup_dir().join("piggy.save-v1-1000.json"),
+            serde_json::to_vec(&save).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(store.native_path(), b"{broken").unwrap();
+
+        let (loaded, notice) = load_startup_save(Some(&store), true, 2_000);
+        let loaded = loaded.unwrap();
+        assert_eq!(loaded.pig["name"], "备份猪");
+        assert!(notice.unwrap().contains("已从备份恢复"));
+        assert_eq!(store.read_native().unwrap().unwrap().owner["coins"], 222);
+        let corrupt = std::fs::read_dir(store.backup_dir())
+            .unwrap()
+            .filter_map(|entry| entry.ok())
+            .any(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("piggy.save-corrupt")
+            });
+        assert!(corrupt);
         let _ = std::fs::remove_dir_all(&root);
     }
 
