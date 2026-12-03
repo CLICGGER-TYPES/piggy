@@ -7413,10 +7413,10 @@ impl PiggyPanel {
         let coin_history = coin_history_buckets(&self.save, self.stats_range, now_ms());
         let range_income: i64 = coin_history.iter().map(|(_, income, _)| *income).sum();
         let range_expense: i64 = coin_history.iter().map(|(_, _, expense)| *expense).sum();
-        let mut range_control = segmented_control();
+        let mut range_control = div().flex().gap(px(4.)).mb(px(4.));
         for range in [StatsRange::Day, StatsRange::Week, StatsRange::Month] {
             range_control = range_control.child(
-                segment_button(
+                mini_button(
                     gpui::SharedString::from(format!("stats-range-{}", range.label())),
                     range.label(),
                     self.stats_range == range,
