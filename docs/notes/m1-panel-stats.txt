@@ -1,0 +1,9 @@
+M1.80 VM m180 (injected test save)
+- coins 1234
+- stats.coinIncome 5000, stats.coinExpense 3766
+- stats.fishCaught 42, stats.maxFishCm 120
+- dex fish counts: common 20, uncommon 10, rare 8, legend 4
+- stats page shows:
+  当前金币 1234, 累计收入 5000, 累计支出 3766
+  钓获总数 42, 最大尺寸 120 cm
+  稀有度 普通20 / 少见10 / 稀有8 / 传说4
