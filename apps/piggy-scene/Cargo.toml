@@ -6,3 +6,4 @@ license = "MIT"
 
 [dependencies]
 bevy = "0.20.1"
+piggy-core = { path = "../../crates/piggy-core" }

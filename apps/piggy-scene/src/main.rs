@@ -3,8 +3,11 @@
 
 use bevy::app::AppExit;
 use bevy::prelude::*;
+use bevy::sprite::Text2d;
+use bevy::text::{FontSize, FontSource, Justify, TextColor, TextFont, TextLayout};
 use bevy::window::{PresentMode, PrimaryWindow, WindowLevel, WindowPosition};
 use bevy::winit::WinitSettings;
+use piggy_core::dialogue::{Mood, line_for};
 use std::time::Instant;
 
 const WINDOW: f32 = 512.0;
@@ -75,6 +78,37 @@ fn main() {
 
 fn setup(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands.spawn(Camera2d);
+    let mood = match std::env::var("PIGGY_DIALOGUE_MOOD").as_deref() {
+        Ok("hungry") => Mood::Hungry,
+        Ok("sad") => Mood::Sad,
+        Ok("sick") => Mood::Sick,
+        Ok("happy") => Mood::Happy,
+        _ => Mood::Idle,
+    };
+    let index = std::env::var("PIGGY_DIALOGUE_INDEX")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+        .unwrap_or(0);
+    let line = line_for(mood, index);
+    commands.spawn((
+        Sprite::from_color(Color::srgba(0.76, 0.71, 0.62, 0.95), Vec2::new(302.0, 60.0)),
+        Transform::from_xyz(0.0, 158.0, 1.0),
+    ));
+    commands.spawn((
+        Sprite::from_color(Color::srgba(1.0, 0.98, 0.91, 0.98), Vec2::new(292.0, 52.0)),
+        Transform::from_xyz(0.0, 158.0, 2.0),
+    ));
+    commands.spawn((
+        Text2d::new(line),
+        TextFont {
+            font: FontSource::Handle(asset_server.load("NotoSansSC-subset.ttf")),
+            font_size: FontSize::Px(15.0),
+            ..default()
+        },
+        TextColor(Color::srgb(0.47, 0.31, 0.15)),
+        TextLayout::justify(Justify::Center),
+        Transform::from_xyz(0.0, 156.0, 3.0),
+    ));
     commands.spawn((
         Sprite::from_color(Color::srgba(0.15, 0.1, 0.05, 0.16), Vec2::new(190.0, 28.0)),
         Transform::from_xyz(0.0, -118.0, -1.0),

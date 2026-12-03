@@ -32,4 +32,6 @@ jobs:
           path: |
             apps/piggy-scene/target/release/piggy-scene
             apps/piggy-scene/assets/pig.png
+            apps/piggy-scene/assets/NotoSansSC-subset.ttf
+            apps/piggy-scene/assets/NotoSansSC-subset-LICENSE.txt
           retention-days: 7
