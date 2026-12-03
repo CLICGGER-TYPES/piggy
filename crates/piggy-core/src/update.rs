@@ -7,7 +7,9 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 /// Update manifest written by a release job or a local test fixture.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -20,6 +22,93 @@ pub struct UpdateManifest {
     /// Lowercase hex SHA-256 of the downloadable artifact.
     #[serde(default)]
     pub sha256: Option<String>,
+    /// Exact artifact size in bytes.
+    #[serde(default)]
+    pub size: Option<u64>,
+    /// Hex Ed25519 signature over the canonical manifest payload.
+    #[serde(default)]
+    pub signature: Option<String>,
+}
+
+/// Canonical bytes signed by a release manifest.
+pub fn manifest_payload(version: &str, size: u64, sha256: &str) -> Vec<u8> {
+    format!(
+        "piggy-update-v1|{}|{size}|{}",
+        version.trim().trim_start_matches('v'),
+        sha256.trim().to_ascii_lowercase()
+    )
+    .into_bytes()
+}
+
+/// Verify the manifest signature with a trusted Ed25519 public key (hex).
+pub fn verify_manifest_signature(
+    manifest: &UpdateManifest,
+    public_key_hex: &str,
+) -> Result<(), String> {
+    let size = manifest
+        .size
+        .ok_or_else(|| "更新清单缺少大小".to_string())?;
+    let sha256 = manifest
+        .sha256
+        .as_deref()
+        .ok_or_else(|| "更新清单缺少 SHA-256".to_string())?;
+    let signature = manifest
+        .signature
+        .as_deref()
+        .ok_or_else(|| "更新清单缺少签名".to_string())?;
+    let public =
+        from_hex(public_key_hex.trim()).ok_or_else(|| "更新公钥不是合法 hex".to_string())?;
+    let public: [u8; 32] = public
+        .try_into()
+        .map_err(|_| "更新公钥长度不是 32 字节".to_string())?;
+    let verifying = VerifyingKey::from_bytes(&public).map_err(|_| "更新公钥无效".to_string())?;
+    let sig = from_hex(signature.trim()).ok_or_else(|| "更新签名不是合法 hex".to_string())?;
+    let sig = Signature::from_slice(&sig).map_err(|_| "更新签名长度不是 64 字节".to_string())?;
+    verifying
+        .verify_strict(&manifest_payload(&manifest.version, size, sha256), &sig)
+        .map_err(|_| "更新清单签名校验失败".to_string())
+}
+
+/// Verify the downloaded bytes against the signed size and SHA-256.
+pub fn verify_artifact(
+    bytes: &[u8],
+    expected_size: u64,
+    expected_sha256: &str,
+) -> Result<(), String> {
+    if bytes.len() as u64 != expected_size {
+        return Err(format!(
+            "更新包大小不符：清单 {expected_size} 字节，实际 {} 字节",
+            bytes.len()
+        ));
+    }
+    if !sha256_hex(bytes).eq_ignore_ascii_case(expected_sha256.trim()) {
+        return Err("更新包 SHA-256 校验失败，已丢弃".to_string());
+    }
+    Ok(())
+}
+
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut out = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        use std::fmt::Write as _;
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
+fn from_hex(text: &str) -> Option<Vec<u8>> {
+    if !text.len().is_multiple_of(2) {
+        return None;
+    }
+    let mut bytes = Vec::with_capacity(text.len() / 2);
+    let mut index = 0;
+    while index < text.len() {
+        let byte = u8::from_str_radix(&text[index..index + 2], 16).ok()?;
+        bytes.push(byte);
+        index += 2;
+    }
+    Some(bytes)
 }
 
 /// Return the manifest only when its version is newer than `current`.
@@ -196,12 +285,13 @@ mod tests {
 
     #[test]
     fn manifest_only_returns_for_newer_versions() {
-        let newer =
-            br#"{"version":"0.1.1","notes":"fix","url":"https://example.test","sha256":"abc"}"#;
+        let newer = br#"{"version":"0.1.1","notes":"fix","url":"https://example.test","sha256":"abc","size":123,"signature":"dead"}"#;
         let manifest = check_manifest(newer, "0.1.0-alpha.0").unwrap().unwrap();
         assert_eq!(manifest.version, "0.1.1");
         assert_eq!(manifest.notes.as_deref(), Some("fix"));
         assert_eq!(manifest.sha256.as_deref(), Some("abc"));
+        assert_eq!(manifest.size, Some(123));
+        assert_eq!(manifest.signature.as_deref(), Some("dead"));
 
         let same = br#"{"version":"0.1.0-alpha.0"}"#;
         assert!(check_manifest(same, "0.1.0-alpha.0").unwrap().is_none());
@@ -255,5 +345,77 @@ mod tests {
         fs::remove_file(&installed.binary).unwrap();
         assert!(!should_restart_into(&installed, "0.1.0-alpha.0", &old));
         let _ = fs::remove_dir_all(&root);
+    }
+
+    fn signed_manifest() -> (UpdateManifest, String) {
+        use ed25519_dalek::Signer;
+        let key = ed25519_dalek::SigningKey::from_bytes(&[7u8; 32]);
+        let size = 5u64;
+        let sha = sha256_hex(b"hello");
+        let signature = key.sign(&manifest_payload("0.1.1", size, &sha)).to_bytes();
+        let manifest = UpdateManifest {
+            version: "0.1.1".to_string(),
+            notes: None,
+            url: Some("https://example.test/piggy".to_string()),
+            sha256: Some(sha),
+            size: Some(size),
+            signature: Some(hex(&signature)),
+        };
+        (manifest, hex(&key.verifying_key().to_bytes()))
+    }
+
+    fn hex(bytes: &[u8]) -> String {
+        let mut out = String::new();
+        for byte in bytes {
+            use std::fmt::Write as _;
+            let _ = write!(out, "{byte:02x}");
+        }
+        out
+    }
+
+    #[test]
+    fn manifest_signature_binds_version_size_and_sha() {
+        let (manifest, public) = signed_manifest();
+        assert!(verify_manifest_signature(&manifest, &public).is_ok());
+        assert!(verify_manifest_signature(&manifest, &public.to_uppercase()).is_ok());
+
+        let mut tampered = manifest.clone();
+        tampered.version = "0.1.2".to_string();
+        assert!(verify_manifest_signature(&tampered, &public).is_err());
+
+        let mut tampered = manifest.clone();
+        tampered.size = Some(6);
+        assert!(verify_manifest_signature(&tampered, &public).is_err());
+
+        let mut tampered = manifest;
+        tampered.sha256 = Some("00".repeat(32));
+        assert!(verify_manifest_signature(&tampered, &public).is_err());
+    }
+
+    #[test]
+    fn manifest_signature_requires_size_sha_and_signature() {
+        let (manifest, public) = signed_manifest();
+        let mut missing = manifest.clone();
+        missing.size = None;
+        assert!(verify_manifest_signature(&missing, &public).is_err());
+        let mut missing = manifest.clone();
+        missing.sha256 = None;
+        assert!(verify_manifest_signature(&missing, &public).is_err());
+        let mut missing = manifest;
+        missing.signature = None;
+        assert!(verify_manifest_signature(&missing, &public).is_err());
+    }
+
+    #[test]
+    fn artifact_size_and_sha_are_enforced() {
+        let digest = sha256_hex(b"hello");
+        assert!(verify_artifact(b"hello", 5, &digest).is_ok());
+        assert!(verify_artifact(b"hello", 5, &digest.to_uppercase()).is_ok());
+        assert!(verify_artifact(b"hello!", 5, &digest).is_err());
+        assert!(verify_artifact(b"hello", 6, &digest).is_err());
+        assert_eq!(
+            digest,
+            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+        );
     }
 }

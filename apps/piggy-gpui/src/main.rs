@@ -8495,10 +8495,12 @@ impl PiggyPanel {
                 this.start_update_check(cx);
             },
         ));
-        let download = self
-            .update_manifest
-            .clone()
-            .filter(|manifest| manifest.url.is_some() && manifest.sha256.is_some());
+        let download = self.update_manifest.clone().filter(|manifest| {
+            manifest.url.is_some()
+                && manifest.sha256.is_some()
+                && manifest.size.is_some()
+                && manifest.signature.is_some()
+        });
         let installed = self.update_installed.clone();
         let mut update_actions = div().flex().items_center().gap(px(6.)).child(check_update);
         if let Some(installed) = installed {
@@ -10345,23 +10347,53 @@ fn read_update_source(source: &str) -> Result<Vec<u8>, String> {
 fn fetch_update_manifest() -> Result<Option<piggy_core::update::UpdateManifest>, String> {
     let source = update_source()?;
     let bytes = read_update_source(&source)?;
-    piggy_core::update::check_manifest(&bytes, piggy_core::VERSION)
-        .map_err(|_| "更新源格式错误".to_string())
-}
-
-fn sha256_hex(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    let digest = Sha256::digest(bytes);
-    let mut out = String::with_capacity(digest.len() * 2);
-    for byte in digest {
-        use std::fmt::Write as _;
-        let _ = write!(out, "{byte:02x}");
+    let manifest = piggy_core::update::check_manifest(&bytes, piggy_core::VERSION)
+        .map_err(|_| "更新源格式错误".to_string())?;
+    if let Some(manifest) = &manifest {
+        let key = update_public_key()?;
+        piggy_core::update::verify_manifest_signature(manifest, &key)?;
     }
-    out
+    Ok(manifest)
 }
 
-fn verify_sha256(bytes: &[u8], expected: &str) -> bool {
-    sha256_hex(bytes).eq_ignore_ascii_case(expected.trim())
+/// Trusted Ed25519 key for update manifests.
+///
+/// Order: environment hex, environment file, `<save>/piggy.update.pub`,
+/// `<exe dir>/piggy.update.pub`. Release builds should ship the file next to
+/// the panel; the env override exists for local probes.
+fn update_public_key() -> Result<String, String> {
+    if let Ok(value) = std::env::var("PIGGY_UPDATE_PUBKEY") {
+        let value = value.trim();
+        if !value.is_empty() {
+            return Ok(value.to_string());
+        }
+    }
+    if let Some(path) = std::env::var_os("PIGGY_UPDATE_PUBKEY_FILE") {
+        let text =
+            std::fs::read_to_string(&path).map_err(|error| format!("读取更新公钥失败：{error}"))?;
+        let text = text.trim();
+        if !text.is_empty() {
+            return Ok(text.to_string());
+        }
+    }
+    let mut candidates = Vec::new();
+    if let Some(root) = save_root() {
+        candidates.push(root.join("piggy.update.pub"));
+    }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        candidates.push(dir.join("piggy.update.pub"));
+    }
+    for path in candidates {
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            let text = text.trim();
+            if !text.is_empty() {
+                return Ok(text.to_string());
+            }
+        }
+    }
+    Err("未配置更新公钥（piggy.update.pub 或 PIGGY_UPDATE_PUBKEY），拒绝安装".to_string())
 }
 
 fn safe_version_name(version: &str) -> String {
@@ -10384,14 +10416,15 @@ fn download_update(manifest: &piggy_core::update::UpdateManifest) -> Result<Path
         .sha256
         .as_deref()
         .ok_or_else(|| "清单未提供 SHA-256".to_string())?;
+    let expected_size = manifest.size.ok_or_else(|| "清单未提供大小".to_string())?;
+    let key = update_public_key()?;
+    piggy_core::update::verify_manifest_signature(manifest, &key)?;
     let bytes = if url.starts_with("http://") || url.starts_with("https://") {
         http_get_bytes(url)?
     } else {
         std::fs::read(url).map_err(|error| format!("读取更新包失败：{error}"))?
     };
-    if !verify_sha256(&bytes, expected) {
-        return Err("SHA-256 校验失败，更新包已丢弃".to_string());
-    }
+    piggy_core::update::verify_artifact(&bytes, expected_size, expected)?;
     let root = save_root().ok_or_else(|| "没有可写入的存档目录".to_string())?;
     let dir = root.join("updates");
     std::fs::create_dir_all(&dir).map_err(|error| format!("创建更新目录失败：{error}"))?;
@@ -11772,14 +11805,6 @@ mod tests {
         std::fs::write(&path, "not json").unwrap();
         assert_eq!(read_ping_from(&path), None);
         let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn sha256_verification_accepts_known_hello_digest() {
-        let digest = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
-        assert!(verify_sha256(b"hello", digest));
-        assert!(verify_sha256(b"hello", &digest.to_uppercase()));
-        assert!(!verify_sha256(b"hello!", digest));
     }
 
     #[test]
