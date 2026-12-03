@@ -2,8 +2,11 @@
 //! the status page. Remaining app bodies are placeholders until their M1 commit.
 
 use std::borrow::Cow;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::TryRecvError;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
 mod sound;
@@ -1177,6 +1180,8 @@ struct PiggyPanel {
     update_installed: Option<piggy_core::update::InstalledUpdate>,
     update_error: Option<String>,
     update_failures: u32,
+    update_progress: Option<(u64, u64)>,
+    update_cancel: Option<Arc<AtomicBool>>,
     update_rollback: Option<piggy_core::update::UpdateRollback>,
     retry_state: Option<UpdateRetryState>,
     retry_running: bool,
@@ -1331,6 +1336,8 @@ impl PiggyPanel {
             update_installed: None,
             update_error: None,
             update_failures,
+            update_progress: None,
+            update_cancel: None,
             update_rollback,
             retry_state,
             retry_running: false,
@@ -3739,70 +3746,104 @@ impl PiggyPanel {
         manifest: piggy_core::update::UpdateManifest,
         cx: &mut Context<Self>,
     ) {
-        self.update_status = Some(format!("正在下载 v{}…", manifest.version));
+        if self.update_progress.is_some() {
+            return;
+        }
+        self.update_status = Some(format!("准备下载 v{}…", manifest.version));
         self.update_error = None;
+        let total = manifest.size.unwrap_or(0);
+        self.update_progress = Some((0, total));
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.update_cancel = Some(cancel.clone());
+        cleanup_update_temps();
         let version = manifest.version.clone();
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let _ = tx.send(download_update(&manifest));
+            let result = download_update_with_progress(&manifest, Some(cancel), Some(tx.clone()));
+            let event = match result {
+                Ok(path) => DownloadEvent::Finished(path),
+                Err(error) if error == DOWNLOAD_CANCELLED => DownloadEvent::Cancelled,
+                Err(error) => DownloadEvent::Failed(error),
+            };
+            let _ = tx.send(event);
         });
         cx.spawn(async move |this, cx| {
             loop {
-                Timer::after(Duration::from_millis(150)).await;
+                Timer::after(Duration::from_millis(100)).await;
                 match rx.try_recv() {
-                    Ok(result) => {
+                    Ok(DownloadEvent::Progress(downloaded, total)) => {
                         let _ = this.update(cx, |state, cx| {
-                            match result {
-                                Ok(path) => match save_root() {
-                                    Some(root) => match piggy_core::update::install_panel_binary(
-                                        &root,
-                                        &path,
-                                        &version,
-                                        now_ms(),
-                                    ) {
-                                        Ok(installed) => {
-                                            let version = installed.version.clone();
-                                            state.update_installed = Some(installed);
-                                            state.update_error = None;
-                                            state.update_status = Some(format!(
-                                                "已装 v{version} · 校验通过 · 重启生效"
-                                            ));
-                                        }
-                                        Err(error) => {
-                                            state.update_failures =
-                                                state.update_failures.saturating_add(1);
-                                            state.update_error = Some(error.clone());
-                                            let count = state.update_failures;
-                                            let _ = write_update_failure(
-                                                &root, count, &version, &error,
-                                            );
-                                            state.update_status =
-                                                Some(format!("安装失败（第 {count} 次）：{error}"));
-                                        }
-                                    },
-                                    None => {
-                                        state.update_failures =
-                                            state.update_failures.saturating_add(1);
-                                        state.update_error =
-                                            Some("没有可写入的存档目录".to_string());
+                            state.update_progress = Some((downloaded, total));
+                            state.update_status =
+                                Some(download_progress_text(&version, downloaded, total));
+                            cx.notify();
+                        });
+                    }
+                    Ok(DownloadEvent::Finished(path)) => {
+                        let _ = this.update(cx, |state, cx| {
+                            state.update_progress = None;
+                            state.update_cancel = None;
+                            match save_root() {
+                                Some(root) => match piggy_core::update::install_panel_binary(
+                                    &root,
+                                    &path,
+                                    &version,
+                                    now_ms(),
+                                ) {
+                                    Ok(installed) => {
+                                        let installed_version = installed.version.clone();
+                                        state.update_installed = Some(installed);
+                                        state.update_error = None;
                                         state.update_status = Some(format!(
-                                            "安装失败（第 {} 次）：没有可写入的存档目录",
-                                            state.update_failures
+                                            "已装 v{installed_version} · 校验通过 · 重启生效"
                                         ));
                                     }
-                                },
-                                Err(error) => {
-                                    state.update_failures = state.update_failures.saturating_add(1);
-                                    state.update_error = Some(error.clone());
-                                    let count = state.update_failures;
-                                    if let Some(root) = save_root() {
+                                    Err(error) => {
+                                        state.update_failures =
+                                            state.update_failures.saturating_add(1);
+                                        state.update_error = Some(error.clone());
+                                        let count = state.update_failures;
                                         let _ =
                                             write_update_failure(&root, count, &version, &error);
+                                        state.update_status =
+                                            Some(format!("安装失败（第 {count} 次）：{error}"));
                                     }
-                                    state.update_status =
-                                        Some(format!("下载失败（第 {count} 次）：{error}"));
+                                },
+                                None => {
+                                    state.update_failures = state.update_failures.saturating_add(1);
+                                    state.update_error = Some("没有可写入的存档目录".to_string());
+                                    state.update_status = Some(format!(
+                                        "安装失败（第 {} 次）：没有可写入的存档目录",
+                                        state.update_failures
+                                    ));
                                 }
                             }
+                            cx.notify();
+                        });
+                        break;
+                    }
+                    Ok(DownloadEvent::Cancelled) => {
+                        let _ = this.update(cx, |state, cx| {
+                            state.update_progress = None;
+                            state.update_cancel = None;
+                            state.update_error = Some("下载已取消".to_string());
+                            state.update_status = Some("已取消下载，可重新下载安装".to_string());
+                            cx.notify();
+                        });
+                        break;
+                    }
+                    Ok(DownloadEvent::Failed(error)) => {
+                        let _ = this.update(cx, |state, cx| {
+                            state.update_progress = None;
+                            state.update_cancel = None;
+                            state.update_failures = state.update_failures.saturating_add(1);
+                            state.update_error = Some(error.clone());
+                            let count = state.update_failures;
+                            if let Some(root) = save_root() {
+                                let _ = write_update_failure(&root, count, &version, &error);
+                            }
+                            state.update_status =
+                                Some(format!("下载失败（第 {count} 次）：{error}"));
                             cx.notify();
                         });
                         break;
@@ -3810,6 +3851,9 @@ impl PiggyPanel {
                     Err(TryRecvError::Empty) => continue,
                     Err(TryRecvError::Disconnected) => {
                         let _ = this.update(cx, |state, cx| {
+                            state.update_progress = None;
+                            state.update_cancel = None;
+                            state.update_error = Some("下载线程异常退出".to_string());
                             state.update_status = Some("下载线程异常退出".to_string());
                             cx.notify();
                         });
@@ -3819,6 +3863,14 @@ impl PiggyPanel {
             }
         })
         .detach();
+    }
+
+    fn cancel_update_download(&mut self, cx: &mut Context<Self>) {
+        if let Some(cancel) = &self.update_cancel {
+            cancel.store(true, Ordering::SeqCst);
+            self.update_status = Some("正在取消下载…".to_string());
+            cx.notify();
+        }
     }
 
     fn start_update_heartbeat(&mut self, cx: &mut Context<Self>) {
@@ -9088,8 +9140,14 @@ impl PiggyPanel {
         let retry_update = self.update_error.is_some()
             && self.update_manifest.is_some()
             && self.update_installed.is_none();
+        let downloading = self.update_progress.is_some();
         let mut update_actions = div().flex().items_center().gap(px(6.)).child(check_update);
-        if retry_update {
+        if downloading {
+            update_actions = update_actions.child(
+                mini_button("cancel-update-download", "取消", false)
+                    .on_click(cx.listener(|this, _, _, cx| this.cancel_update_download(cx))),
+            );
+        } else if retry_update {
             let manifest = self.update_manifest.clone().expect("retry manifest");
             update_actions = update_actions.child(
                 mini_button("retry-update-install", "重新下载安装", true).on_click(cx.listener(
@@ -9105,13 +9163,16 @@ impl PiggyPanel {
                 ),
             );
         }
-        if let Some(installed) = installed {
+        if !downloading && let Some(installed) = installed {
             update_actions = update_actions.child(
                 mini_button("restart-update", "重启并更新", true)
                     .on_click(cx.listener(|this, _, _, cx| this.restart_for_update(cx))),
             );
             let _ = installed;
-        } else if !retry_update && let Some(manifest) = download {
+        } else if !downloading
+            && !retry_update
+            && let Some(manifest) = download
+        {
             update_actions =
                 update_actions.child(mini_button("download-update", "下载更新", false).on_click(
                     cx.listener(move |this, _, _, cx| {
@@ -11274,7 +11335,58 @@ fn run_update_retry(root: PathBuf, failed_version: String, mut attempts: u32, mu
 }
 
 /// Download the artifact, verify its SHA-256, then atomically publish it.
+const DOWNLOAD_CANCELLED: &str = "已取消下载";
+
+enum DownloadEvent {
+    Progress(u64, u64),
+    Finished(PathBuf),
+    Failed(String),
+    Cancelled,
+}
+
+fn download_progress_text(version: &str, downloaded: u64, total: u64) -> String {
+    let percent = if total > 0 {
+        downloaded
+            .saturating_mul(100)
+            .checked_div(total)
+            .unwrap_or(0)
+            .min(100)
+    } else {
+        0
+    };
+    format!(
+        "正在下载 v{version}… {percent}%（{:.1}/{:.1} MB）",
+        downloaded as f64 / 1_000_000.,
+        total as f64 / 1_000_000.
+    )
+}
+
+fn cleanup_update_temps() {
+    let Some(root) = save_root() else {
+        return;
+    };
+    let dir = root.join("updates");
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with("piggy-") && name.contains(".tmp-") {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
 fn download_update(manifest: &piggy_core::update::UpdateManifest) -> Result<PathBuf, String> {
+    download_update_with_progress(manifest, None, None)
+}
+
+fn download_update_with_progress(
+    manifest: &piggy_core::update::UpdateManifest,
+    cancel: Option<Arc<AtomicBool>>,
+    progress: Option<Sender<DownloadEvent>>,
+) -> Result<PathBuf, String> {
     let url = manifest
         .url
         .as_deref()
@@ -11286,12 +11398,6 @@ fn download_update(manifest: &piggy_core::update::UpdateManifest) -> Result<Path
     let expected_size = manifest.size.ok_or_else(|| "清单未提供大小".to_string())?;
     let key = update_public_key()?;
     piggy_core::update::verify_manifest_signature(manifest, &key)?;
-    let bytes = if url.starts_with("http://") || url.starts_with("https://") {
-        http_get_bytes(url)?
-    } else {
-        std::fs::read(url).map_err(|error| format!("读取更新包失败：{error}"))?
-    };
-    piggy_core::update::verify_artifact(&bytes, expected_size, expected)?;
     let root = save_root().ok_or_else(|| "没有可写入的存档目录".to_string())?;
     let dir = root.join("updates");
     std::fs::create_dir_all(&dir).map_err(|error| format!("创建更新目录失败：{error}"))?;
@@ -11300,7 +11406,85 @@ fn download_update(manifest: &piggy_core::update::UpdateManifest) -> Result<Path
         safe_version_name(manifest.version.trim_start_matches('v'))
     ));
     let temp = path.with_extension(format!("tmp-{}", std::process::id()));
-    std::fs::write(&temp, bytes).map_err(|error| format!("写入更新包失败：{error}"))?;
+    let _ = std::fs::remove_file(&temp);
+    let mut out =
+        std::fs::File::create(&temp).map_err(|error| format!("创建下载临时文件失败：{error}"))?;
+    let throttle_ms = std::env::var("PIGGY_UPDATE_TEST_THROTTLE_MS")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(0)
+        .min(1_000);
+    let mut downloaded = 0u64;
+    let mut copy_reader = |reader: &mut dyn Read| -> Result<(), String> {
+        let mut buffer = [0u8; 65_536];
+        loop {
+            if cancel
+                .as_ref()
+                .is_some_and(|cancel| cancel.load(Ordering::SeqCst))
+            {
+                let _ = std::fs::remove_file(&temp);
+                return Err(DOWNLOAD_CANCELLED.to_string());
+            }
+            let read = reader
+                .read(&mut buffer)
+                .map_err(|error| format!("读取更新包失败：{error}"))?;
+            if read == 0 {
+                break;
+            }
+            out.write_all(&buffer[..read])
+                .map_err(|error| format!("写入更新包失败：{error}"))?;
+            downloaded = downloaded.saturating_add(read as u64);
+            if let Some(tx) = &progress {
+                let _ = tx.send(DownloadEvent::Progress(
+                    downloaded.min(expected_size),
+                    expected_size,
+                ));
+            }
+            if throttle_ms > 0 {
+                std::thread::sleep(Duration::from_millis(throttle_ms));
+            }
+        }
+        Ok(())
+    };
+
+    if url.starts_with("http://") || url.starts_with("https://") {
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(120)))
+            .build()
+            .into();
+        let mut response = agent
+            .get(url)
+            .call()
+            .map_err(|error| format!("HTTP 请求失败：{error}"))?;
+        let mut reader = response.body_mut().as_reader();
+        if let Err(error) = copy_reader(&mut reader) {
+            let _ = std::fs::remove_file(&temp);
+            return Err(error);
+        }
+    } else {
+        let mut reader =
+            std::fs::File::open(url).map_err(|error| format!("读取更新包失败：{error}"))?;
+        if let Err(error) = copy_reader(&mut reader) {
+            let _ = std::fs::remove_file(&temp);
+            return Err(error);
+        }
+    }
+
+    if let Err(error) = out.sync_all() {
+        let _ = std::fs::remove_file(&temp);
+        return Err(format!("同步更新包失败：{error}"));
+    }
+    if downloaded != expected_size {
+        let _ = std::fs::remove_file(&temp);
+        return Err(format!(
+            "更新包大小不符：清单 {expected_size} 字节，实际 {downloaded} 字节"
+        ));
+    }
+    let bytes = std::fs::read(&temp).map_err(|error| format!("读取更新包失败：{error}"))?;
+    if let Err(error) = piggy_core::update::verify_artifact(&bytes, expected_size, expected) {
+        let _ = std::fs::remove_file(&temp);
+        return Err(error);
+    }
     std::fs::rename(&temp, &path).map_err(|error| format!("落盘更新包失败：{error}"))?;
     Ok(path)
 }
@@ -12972,6 +13156,14 @@ mod tests {
         write_update_json(&retry_state_path(&root), &state).unwrap();
         assert_eq!(read_update_retry_state(&root).unwrap(), state);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn download_progress_text_reports_percent_and_megabytes() {
+        let text = download_progress_text("0.1.1", 20_000_000, 40_000_000);
+        assert!(text.contains("50%"));
+        assert!(text.contains("20.0/40.0 MB"));
+        assert!(download_progress_text("0.1.1", 0, 0).contains("0%"));
     }
 
     #[test]
