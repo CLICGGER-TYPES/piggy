@@ -15,7 +15,7 @@ use gpui::{
 };
 use piggy_core::dex_catalog::{DexEntry, FISH, FORMS, SKINS};
 use piggy_core::extensions::EXTENSIONS;
-use piggy_core::fishing::{RODS, SPOTS};
+use piggy_core::fishing::{RODS, SPOTS, catch_auto_fish};
 use piggy_core::growth::level_progress;
 use piggy_core::interests::{CERTIFICATE_AFTER, INTERESTS, Interest, InterestActivity};
 use piggy_core::items::{ITEMS, ItemKind, item_by_key};
@@ -66,7 +66,7 @@ const TRAVEL_HEIGHT: f32 = 500.0;
 /// Skins page height with a scrolling skin list.
 const SKINS_HEIGHT: f32 = 500.0;
 /// Fishing page height (spots + rods).
-const FISHING_HEIGHT: f32 = 500.0;
+const FISHING_HEIGHT: f32 = 580.0;
 /// Extensions page height (installed + not installed).
 const EXTENSIONS_HEIGHT: f32 = 360.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
@@ -196,6 +196,16 @@ enum PendingChange {
         coins: i64,
         activity: Value,
     },
+    AutoFish {
+        on: bool,
+        at: i64,
+        every: i64,
+    },
+    AutoFishCatch {
+        dex: Value,
+        at: i64,
+        fish_bag: i64,
+    },
     Travel {
         coins: i64,
         happiness: u8,
@@ -215,6 +225,10 @@ enum PendingChange {
         cleanliness: u8,
         lessons: Value,
         pig_interests: Value,
+        auto_fish: bool,
+        auto_fish_at: i64,
+        auto_fish_every: i64,
+        fish_bag: i64,
         intel: i32,
         charm: i32,
         strong: i32,
@@ -580,6 +594,10 @@ struct PanelView {
     work_activity: Option<WorkActivity>,
     interest_activity: Option<InterestActivity>,
     pig_interests: Value,
+    auto_fish: bool,
+    auto_fish_at: i64,
+    auto_fish_every: i64,
+    fish_bag: i64,
 }
 
 impl PanelView {
@@ -696,6 +714,21 @@ impl PanelView {
             .get("interests")
             .cloned()
             .unwrap_or_else(|| Value::Object(Default::default()));
+        let auto_fish = pig
+            .get("autoFish")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let auto_fish_at = pig.get("autoFishAt").and_then(Value::as_i64).unwrap_or(0);
+        let auto_fish_every = pig
+            .get("autoFishEvery")
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
+        let fish_bag = pig
+            .get("fishing")
+            .and_then(|fishing| fishing.get("bag"))
+            .and_then(Value::as_array)
+            .map(|bag| bag.len() as i64)
+            .unwrap_or(0);
         let interests = owner
             .get("interests")
             .cloned()
@@ -833,6 +866,10 @@ impl PanelView {
             work_activity,
             interest_activity,
             pig_interests,
+            auto_fish,
+            auto_fish_at,
+            auto_fish_every,
+            fish_bag,
         }
     }
 
@@ -906,6 +943,10 @@ impl PanelView {
             work_activity: None,
             interest_activity: None,
             pig_interests: Value::Object(Default::default()),
+            auto_fish: false,
+            auto_fish_at: 0,
+            auto_fish_every: 0,
+            fish_bag: 0,
         }
     }
 }
@@ -931,6 +972,7 @@ struct PiggyPanel {
     study_generation: u64,
     work_generation: u64,
     interest_generation: u64,
+    auto_fish_generation: u64,
     recall_confirm: bool,
     startup_settled: bool,
 }
@@ -973,6 +1015,7 @@ impl PiggyPanel {
             study_generation: 0,
             work_generation: 0,
             interest_generation: 0,
+            auto_fish_generation: 0,
             recall_confirm: false,
             startup_settled: false,
         }
@@ -1286,6 +1329,16 @@ impl PiggyPanel {
                 self.view.coins = coins;
                 self.view.interest_activity = InterestActivity::from_value(&activity);
             }
+            PendingChange::AutoFish { on, at, every } => {
+                self.view.auto_fish = on;
+                self.view.auto_fish_at = at;
+                self.view.auto_fish_every = every;
+            }
+            PendingChange::AutoFishCatch { dex, at, fish_bag } => {
+                self.view.dex = dex;
+                self.view.auto_fish_at = at;
+                self.view.fish_bag = fish_bag;
+            }
             PendingChange::Travel {
                 coins,
                 happiness,
@@ -1328,6 +1381,10 @@ impl PiggyPanel {
                 cleanliness,
                 lessons,
                 pig_interests,
+                auto_fish,
+                auto_fish_at,
+                auto_fish_every,
+                fish_bag,
                 intel,
                 charm,
                 strong,
@@ -1341,6 +1398,10 @@ impl PiggyPanel {
                 self.view.cleanliness = cleanliness;
                 self.view.lessons = lessons;
                 self.view.pig_interests = pig_interests;
+                self.view.auto_fish = auto_fish;
+                self.view.auto_fish_at = auto_fish_at;
+                self.view.auto_fish_every = auto_fish_every;
+                self.view.fish_bag = fish_bag;
                 self.view.intel = intel;
                 self.view.charm = charm;
                 self.view.strong = strong;
@@ -1401,6 +1462,9 @@ impl PiggyPanel {
                 }
                 if self.view.interest_activity.is_some() {
                     self.start_interest_timer(cx);
+                }
+                if self.view.auto_fish {
+                    self.start_auto_fish_timer(cx);
                 }
             }
             Err(error) => {
@@ -1623,6 +1687,28 @@ impl PiggyPanel {
             .get("interests")
             .cloned()
             .unwrap_or_else(|| self.view.pig_interests.clone());
+        let auto_fish = candidate
+            .pig
+            .get("autoFish")
+            .and_then(Value::as_bool)
+            .unwrap_or(self.view.auto_fish);
+        let auto_fish_at = candidate
+            .pig
+            .get("autoFishAt")
+            .and_then(Value::as_i64)
+            .unwrap_or(self.view.auto_fish_at);
+        let auto_fish_every = candidate
+            .pig
+            .get("autoFishEvery")
+            .and_then(Value::as_i64)
+            .unwrap_or(self.view.auto_fish_every);
+        let fish_bag = candidate
+            .pig
+            .get("fishing")
+            .and_then(|fishing| fishing.get("bag"))
+            .and_then(Value::as_array)
+            .map(|bag| bag.len() as i64)
+            .unwrap_or(self.view.fish_bag);
         let trait_value = |key: &str, fallback: i32| {
             candidate
                 .pig
@@ -1657,6 +1743,10 @@ impl PiggyPanel {
             cleanliness,
             lessons,
             pig_interests,
+            auto_fish,
+            auto_fish_at,
+            auto_fish_every,
+            fish_bag,
             intel,
             charm,
             strong,
@@ -2481,6 +2571,138 @@ impl PiggyPanel {
         content
     }
 
+    fn apply_auto_fish(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let every = if on {
+            i64::try_from(activity_duration_seconds(30)).unwrap_or(1_800) * 1_000
+        } else {
+            0
+        };
+        let at = if on { now_ms() + every } else { 0 };
+        let change = PendingChange::AutoFish { on, at, every };
+        let mut candidate = self.save.clone();
+        if let Some(pig) = candidate.as_mut().and_then(|save| save.pig.as_object_mut()) {
+            pig.insert("autoFish".to_string(), Value::Bool(on));
+            pig.insert("autoFishAt".to_string(), Value::from(at));
+            pig.insert("autoFishEvery".to_string(), Value::from(every));
+        }
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        self.auto_fish_generation = self.auto_fish_generation.wrapping_add(1);
+        let succeeded = result.is_ok();
+        let interval = if every > 0 {
+            format_clock((every / 1_000) as u64)
+        } else {
+            "—".to_string()
+        };
+        self.notice = Some(match result {
+            Ok(_) if on => format!("自动钓鱼已开启：每 {interval} 收一竿（已保存）"),
+            Ok(_) => "自动钓鱼已关闭（已保存）".to_string(),
+            Err(error) => format!("自动钓鱼保存失败，可点重试：{error}"),
+        });
+        if on && succeeded {
+            self.start_auto_fish_timer(cx);
+        }
+        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        cx.notify();
+    }
+
+    fn start_auto_fish_timer(&mut self, cx: &mut Context<Self>) {
+        if !self.view.auto_fish || self.retry_save.is_some() {
+            return;
+        }
+        self.auto_fish_generation = self.auto_fish_generation.wrapping_add(1);
+        let generation = self.auto_fish_generation;
+        cx.spawn(async move |this, cx| {
+            loop {
+                Timer::after(Duration::from_secs(1)).await;
+                let keep_going = this
+                    .update(cx, |state, cx| {
+                        if state.auto_fish_generation != generation {
+                            return false;
+                        }
+                        if !state.view.auto_fish {
+                            return false;
+                        }
+                        let at = state.view.auto_fish_at;
+                        if at > 0 && now_ms() >= at {
+                            state.settle_auto_fish_now(cx);
+                            cx.notify();
+                            false
+                        } else {
+                            cx.notify();
+                            true
+                        }
+                    })
+                    .unwrap_or(false);
+                if !keep_going {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn ensure_auto_fish_timer(&mut self, cx: &mut Context<Self>) {
+        if self.view.auto_fish && self.auto_fish_generation == 0 && self.retry_save.is_none() {
+            self.start_auto_fish_timer(cx);
+        }
+    }
+
+    fn settle_auto_fish_now(&mut self, cx: &mut Context<Self>) {
+        self.auto_fish_generation = self.auto_fish_generation.wrapping_add(1);
+        let Some(mut candidate) = self.save.clone() else {
+            self.notice = Some("没有可写入的存档。".to_string());
+            cx.notify();
+            return;
+        };
+        let Some(catch) = catch_auto_fish(&mut candidate, now_ms(), 1) else {
+            self.notice = Some("自动钓鱼没有可结算的鱼。".to_string());
+            cx.notify();
+            return;
+        };
+        let dex = candidate
+            .owner
+            .get("dex")
+            .cloned()
+            .unwrap_or_else(|| self.view.dex.clone());
+        let at = candidate
+            .pig
+            .get("autoFishAt")
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
+        let fish_bag = candidate
+            .pig
+            .get("fishing")
+            .and_then(|fishing| fishing.get("bag"))
+            .and_then(Value::as_array)
+            .map(|bag| bag.len() as i64)
+            .unwrap_or(self.view.fish_bag);
+        let change = PendingChange::AutoFishCatch { dex, at, fish_bag };
+        let message = if catch.count > 1 {
+            format!(
+                "自动钓鱼：收 {} 条，首条「{}」{}",
+                catch.count, catch.label, catch.emoji
+            )
+        } else {
+            format!("自动钓鱼：钓到「{}」{}", catch.label, catch.emoji)
+        };
+        let result = self.save_change(candidate, change);
+        let succeeded = result.is_ok();
+        self.notice = Some(match result {
+            Ok(_) => format!("{message}（已保存）"),
+            Err(error) => format!("自动钓鱼保存失败，可点重试：{error}"),
+        });
+        if succeeded && self.view.auto_fish {
+            self.start_auto_fish_timer(cx);
+        }
+        cx.notify();
+    }
+
     fn render_fishing(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
@@ -2626,9 +2848,70 @@ impl PiggyPanel {
             .child(app_header(
                 "🎣",
                 "钓鱼",
-                Some(format!("{} / 100 鱼类 · 只读", self.dex_got(DexSection::Fish)).into()),
+                Some(
+                    format!(
+                        "{} / 100 鱼类 · 鱼篓 {}",
+                        self.dex_got(DexSection::Fish),
+                        self.view.fish_bag
+                    )
+                    .into(),
+                ),
                 on_back,
             ))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.))
+                    .py(px(7.))
+                    .border_b(px(1.5))
+                    .border_color(rgb(theme::BORDER_LIGHT))
+                    .border_dashed()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(theme::TEXT))
+                                    .child("自动钓鱼"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(9.5))
+                                    .line_height(px(13.))
+                                    .text_color(rgb(theme::TEXT_2))
+                                    .child(if self.view.auto_fish {
+                                        if self.view.auto_fish_at > 0 {
+                                            format!(
+                                                "下一次收竿 · {}",
+                                                format_clock(
+                                                    ((self.view.auto_fish_at - now_ms()).max(0)
+                                                        / 1_000)
+                                                        as u64
+                                                )
+                                            )
+                                        } else {
+                                            "自动钓鱼中…".to_string()
+                                        }
+                                    } else {
+                                        "开启后按间隔自动收竿，离线也会结算。".to_string()
+                                    }),
+                            ),
+                    )
+                    .child(
+                        switch("auto-fish", self.view.auto_fish).on_click(cx.listener(
+                            |this, _, window, cx| {
+                                this.apply_auto_fish(!this.view.auto_fish, window, cx);
+                            },
+                        )),
+                    ),
+            )
             .child(section_title("钓点", None))
             .child(spots)
             .child(div().mt(px(8.)).child(section_title("鱼竿", None)))
@@ -2639,7 +2922,7 @@ impl PiggyPanel {
                     .text_size(px(9.5))
                     .line_height(px(14.))
                     .text_color(rgb(theme::TEXT_2))
-                    .child("只读：抛竿、搏斗、自动钓鱼待接。"),
+                    .child("自动钓鱼会写到存档；手动抛竿/搏斗仍待接。"),
             )
     }
 
@@ -5783,6 +6066,9 @@ fn offline_notice(report: &OfflineReport) -> String {
             work.job_label, work.coins, work.satiety, work.cleanliness
         ));
     }
+    if let Some(fish) = &report.fish {
+        parts.push(format!("自动钓鱼收 {} 条（{}）", fish.count, fish.label));
+    }
     if report.satiety_lost > 0 {
         parts.push(format!("饱食 -{}", report.satiety_lost));
     }
@@ -6489,6 +6775,7 @@ impl Render for PiggyPanel {
         self.ensure_study_timer(cx);
         self.ensure_work_timer(cx);
         self.ensure_interest_timer(cx);
+        self.ensure_auto_fish_timer(cx);
         let content = match self.route {
             Route::Home => self.render_home(cx).into_any_element(),
             Route::App(AppKey::Status) => self.render_status(cx).into_any_element(),
@@ -6844,6 +7131,39 @@ mod tests {
     }
 
     #[test]
+    fn auto_fish_toggle_updates_view_state() {
+        let mut panel = PiggyPanel::new();
+        panel.apply_change(PendingChange::AutoFish {
+            on: true,
+            at: 5_000,
+            every: 6_000,
+        });
+        assert!(panel.view.auto_fish);
+        assert_eq!(panel.view.auto_fish_at, 5_000);
+        assert_eq!(panel.view.auto_fish_every, 6_000);
+        panel.apply_change(PendingChange::AutoFish {
+            on: false,
+            at: 0,
+            every: 0,
+        });
+        assert!(!panel.view.auto_fish);
+    }
+
+    #[test]
+    fn auto_fish_catch_updates_dex_and_bag_count() {
+        let mut panel = PiggyPanel::new();
+        panel.view.fish_bag = 2;
+        panel.apply_change(PendingChange::AutoFishCatch {
+            dex: serde_json::json!({"fish": {"fish_crucian": {"count": 1}}}),
+            at: 9_000,
+            fish_bag: 3,
+        });
+        assert_eq!(panel.view.fish_bag, 3);
+        assert_eq!(panel.view.auto_fish_at, 9_000);
+        assert_eq!(panel.view.dex["fish"]["fish_crucian"]["count"], 1);
+    }
+
+    #[test]
     fn offline_change_applies_stats_and_souvenirs() {
         let mut panel = PiggyPanel::new();
         panel.view.happiness = 50;
@@ -6857,6 +7177,10 @@ mod tests {
             cleanliness: 46,
             lessons: serde_json::json!({"chinese": 21}),
             pig_interests: serde_json::json!({}),
+            auto_fish: false,
+            auto_fish_at: 0,
+            auto_fish_every: 0,
+            fish_bag: 0,
             intel: 4,
             charm: 2,
             strong: 1,
@@ -7021,6 +7345,10 @@ mod tests {
             cleanliness: 66,
             lessons: serde_json::json!({}),
             pig_interests: serde_json::json!({}),
+            auto_fish: false,
+            auto_fish_at: 0,
+            auto_fish_every: 0,
+            fish_bag: 0,
             intel: 9,
             charm: 4,
             strong: 1,
@@ -7070,6 +7398,10 @@ mod tests {
             cleanliness: 70,
             lessons: serde_json::json!({}),
             pig_interests: serde_json::json!({"photography": 5}),
+            auto_fish: false,
+            auto_fish_at: 0,
+            auto_fish_every: 0,
+            fish_bag: 0,
             intel: 9,
             charm: 6,
             strong: 1,
@@ -7147,6 +7479,10 @@ mod tests {
             cleanliness: 70,
             lessons: serde_json::json!({"chinese": 21}),
             pig_interests: serde_json::json!({}),
+            auto_fish: false,
+            auto_fish_at: 0,
+            auto_fish_every: 0,
+            fish_bag: 0,
             intel: 6,
             charm: 3,
             strong: 1,
