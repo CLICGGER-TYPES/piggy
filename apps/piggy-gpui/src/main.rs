@@ -1078,6 +1078,7 @@ struct PiggyPanel {
     fishing_phase: FishingPhase,
     fishing_fight_generation: u64,
     fishing_seed: u64,
+    selected_fish: Option<usize>,
     recall_confirm: bool,
     startup_settled: bool,
 }
@@ -1123,6 +1124,7 @@ impl PiggyPanel {
             auto_fish_generation: 0,
             fishing_phase: FishingPhase::Idle,
             fishing_fight_generation: 0,
+            selected_fish: None,
             fishing_seed: std::env::var("PIGGY_FISH_SEED")
                 .ok()
                 .and_then(|value| value.parse::<u64>().ok())
@@ -1189,6 +1191,11 @@ impl PiggyPanel {
             }
             Route::App(AppKey::Fishing) => {
                 FISHING_HEIGHT
+                    + if self.selected_fish.is_some() {
+                        64.
+                    } else {
+                        0.
+                    }
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -3911,9 +3918,15 @@ impl PiggyPanel {
                         .border_dashed()
                         .child(
                             div()
+                                .id(gpui::SharedString::from(format!("fish-detail-{index}")))
                                 .flex_none()
+                                .cursor_pointer()
                                 .text_size(px(15.))
-                                .child(gpui::SharedString::from(emoji)),
+                                .child(gpui::SharedString::from(emoji))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.selected_fish = Some(index);
+                                    cx.notify();
+                                })),
                         )
                         .child(
                             div()
@@ -4012,6 +4025,45 @@ impl PiggyPanel {
                 })),
             );
         }
+        let fish_detail: AnyElement = match self.selected_fish {
+            Some(index) => self
+                .view
+                .fish_list
+                .as_array()
+                .and_then(|fish| fish.get(index))
+                .map(|entry| {
+                    let label = entry.get("label").and_then(Value::as_str).unwrap_or("鱼");
+                    let emoji = entry.get("emoji").and_then(Value::as_str).unwrap_or("🐟");
+                    let rarity = entry
+                        .get("rarity")
+                        .and_then(Value::as_str)
+                        .unwrap_or("common");
+                    let (size, price) = fish_entry_measure(entry, index as u64);
+                    let caught = entry
+                        .get("caughtAt")
+                        .and_then(Value::as_i64)
+                        .map(format_caught_at)
+                        .unwrap_or_else(|| "—".to_string());
+                    div()
+                        .mb(px(6.))
+                        .px(px(9.))
+                        .py(px(7.))
+                        .rounded(px(12.))
+                        .border_2()
+                        .border_color(rgb(theme::BORDER_LIGHT))
+                        .bg(rgb(theme::BG_CONTENT))
+                        .text_size(px(9.5))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::TEXT_BODY))
+                        .child(format!(
+                            "📋 {emoji} {label} · {} · {size}cm · 值{price}🪙 · 钓于 {caught}",
+                            rarity_label(rarity)
+                        ))
+                        .into_any_element()
+                })
+                .unwrap_or_else(|| div().into_any_element()),
+            None => div().into_any_element(),
+        };
         let mut content = panel_content();
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
@@ -4089,6 +4141,7 @@ impl PiggyPanel {
             )
             .child(section_title("鱼篓", None))
             .child(fish_rows)
+            .child(fish_detail)
             .child(div().mt(px(6.)).child(section_title("钓点", None)))
             .child(spots)
             .child(div().mt(px(8.)).child(section_title("鱼竿", None)))
@@ -7251,6 +7304,12 @@ fn travel_duration_seconds(minutes: u32) -> u64 {
 
 fn format_clock(seconds: u64) -> String {
     format!("{:02}:{:02}", seconds / 60, seconds % 60)
+}
+
+fn format_caught_at(ms: i64) -> String {
+    chrono::DateTime::from_timestamp_millis(ms)
+        .map(|utc| utc.with_timezone(&Local).format("%m-%d %H:%M").to_string())
+        .unwrap_or_else(|| "—".to_string())
 }
 
 fn stamp_last_seen(save: &mut NativeSave) {
