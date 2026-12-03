@@ -11428,50 +11428,49 @@ fn download_update_with_progress(
         .unwrap_or(0)
         .min(1_000);
 
-    let mut copy_reader =
-        |reader: &mut dyn Read, start: u64, truncate: bool| -> Result<u64, String> {
-            let mut out = if truncate {
-                std::fs::File::create(&temp)
-                    .map_err(|error| format!("创建下载临时文件失败：{error}"))?
-            } else {
-                std::fs::OpenOptions::new()
-                    .append(true)
-                    .open(&temp)
-                    .map_err(|error| format!("打开断点临时文件失败：{error}"))?
-            };
-            let mut downloaded = start;
-            let mut buffer = [0u8; 65_536];
-            loop {
-                if cancel
-                    .as_ref()
-                    .is_some_and(|cancel| cancel.load(Ordering::SeqCst))
-                {
-                    let _ = std::fs::remove_file(&temp);
-                    return Err(DOWNLOAD_CANCELLED.to_string());
-                }
-                let read = reader
-                    .read(&mut buffer)
-                    .map_err(|error| format!("读取更新包失败：{error}"))?;
-                if read == 0 {
-                    break;
-                }
-                out.write_all(&buffer[..read])
-                    .map_err(|error| format!("写入更新包失败：{error}"))?;
-                downloaded = downloaded.saturating_add(read as u64);
-                if let Some(tx) = &progress {
-                    let _ = tx.send(DownloadEvent::Progress(
-                        downloaded.min(expected_size),
-                        expected_size,
-                    ));
-                }
-                if throttle_ms > 0 {
-                    std::thread::sleep(Duration::from_millis(throttle_ms));
-                }
-            }
-            out.sync_all()
-                .map_err(|error| format!("同步更新包失败：{error}"))?;
-            Ok(downloaded)
+    let copy_reader = |reader: &mut dyn Read, start: u64, truncate: bool| -> Result<u64, String> {
+        let mut out = if truncate {
+            std::fs::File::create(&temp)
+                .map_err(|error| format!("创建下载临时文件失败：{error}"))?
+        } else {
+            std::fs::OpenOptions::new()
+                .append(true)
+                .open(&temp)
+                .map_err(|error| format!("打开断点临时文件失败：{error}"))?
         };
+        let mut downloaded = start;
+        let mut buffer = [0u8; 65_536];
+        loop {
+            if cancel
+                .as_ref()
+                .is_some_and(|cancel| cancel.load(Ordering::SeqCst))
+            {
+                let _ = std::fs::remove_file(&temp);
+                return Err(DOWNLOAD_CANCELLED.to_string());
+            }
+            let read = reader
+                .read(&mut buffer)
+                .map_err(|error| format!("读取更新包失败：{error}"))?;
+            if read == 0 {
+                break;
+            }
+            out.write_all(&buffer[..read])
+                .map_err(|error| format!("写入更新包失败：{error}"))?;
+            downloaded = downloaded.saturating_add(read as u64);
+            if let Some(tx) = &progress {
+                let _ = tx.send(DownloadEvent::Progress(
+                    downloaded.min(expected_size),
+                    expected_size,
+                ));
+            }
+            if throttle_ms > 0 {
+                std::thread::sleep(Duration::from_millis(throttle_ms));
+            }
+        }
+        out.sync_all()
+            .map_err(|error| format!("同步更新包失败：{error}"))?;
+        Ok(downloaded)
+    };
 
     let downloaded = if url.starts_with("http://") || url.starts_with("https://") {
         let agent: ureq::Agent = ureq::Agent::config_builder()
