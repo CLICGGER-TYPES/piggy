@@ -1095,6 +1095,8 @@ struct PiggyPanel {
     dialogue_reply: Option<String>,
     update_status: Option<String>,
     update_manifest: Option<piggy_core::update::UpdateManifest>,
+    scene_ping_seq: i64,
+    scene_ping_watcher_started: bool,
     recall_confirm: bool,
     startup_settled: bool,
 }
@@ -1146,6 +1148,8 @@ impl PiggyPanel {
             dialogue_reply: None,
             update_status: None,
             update_manifest: None,
+            scene_ping_seq: 0,
+            scene_ping_watcher_started: false,
             fishing_seed: std::env::var("PIGGY_FISH_SEED")
                 .ok()
                 .and_then(|value| value.parse::<u64>().ok())
@@ -2061,6 +2065,9 @@ impl PiggyPanel {
     }
 
     fn render_home(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.scene_ping_watcher_started {
+            self.start_scene_ping_watcher(cx);
+        }
         let mut grid = tile_grid();
         let page = self.home_page.min(self.home_pages().saturating_sub(1));
         for app in AppKey::ALL
@@ -2676,6 +2683,29 @@ impl PiggyPanel {
         });
         window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
+    }
+
+    fn start_scene_ping_watcher(&mut self, cx: &mut Context<Self>) {
+        self.scene_ping_watcher_started = true;
+        let mut last = self.scene_ping_seq;
+        cx.spawn(async move |this, cx| {
+            loop {
+                Timer::after(Duration::from_secs(1)).await;
+                let Some(seq) = read_scene_ping_seq() else {
+                    continue;
+                };
+                if seq == last {
+                    continue;
+                }
+                last = seq;
+                let _ = this.update(cx, |state, cx| {
+                    state.scene_ping_seq = seq;
+                    state.dialogue_reply = Some("桌宠被摸了一下，嘿嘿。".to_string());
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     fn start_update_check(&mut self, cx: &mut Context<Self>) {
@@ -8578,6 +8608,15 @@ fn download_update(manifest: &piggy_core::update::UpdateManifest) -> Result<Path
     Ok(path)
 }
 
+fn read_ping_seq_from(path: &Path) -> Option<i64> {
+    let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    value.get("seq")?.as_i64()
+}
+
+fn read_scene_ping_seq() -> Option<i64> {
+    read_ping_seq_from(&save_root()?.join("piggy.scene-ping.json"))
+}
+
 /// Per-profile data directory. `PIGGY_SAVE_DIR` overrides it for probes.
 fn save_root() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("PIGGY_SAVE_DIR") {
@@ -9609,6 +9648,25 @@ mod tests {
             scene_event_kind(&PendingChange::Skin("sakura".to_string()), &panel.view),
             Some("dressed")
         );
+    }
+
+    #[test]
+    fn scene_ping_sequence_is_read_from_json() {
+        let root = std::env::temp_dir().join(format!(
+            "piggy-ping-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("piggy.scene-ping.json");
+        std::fs::write(&path, r#"{"seq":42,"kind":"clicked"}"#).unwrap();
+        assert_eq!(read_ping_seq_from(&path), Some(42));
+        std::fs::write(&path, "not json").unwrap();
+        assert_eq!(read_ping_seq_from(&path), None);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
