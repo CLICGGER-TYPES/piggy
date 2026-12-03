@@ -207,8 +207,14 @@ enum PendingChange {
         souvenirs: Value,
     },
     Offline {
+        coins: i64,
         happiness: u8,
         satiety: u8,
+        cleanliness: u8,
+        lessons: Value,
+        intel: i32,
+        charm: i32,
+        strong: i32,
         souvenirs: Value,
         dex: Value,
         activity: Option<Value>,
@@ -1268,14 +1274,26 @@ impl PiggyPanel {
                     .unwrap_or(0);
             }
             PendingChange::Offline {
+                coins,
                 happiness,
                 satiety,
+                cleanliness,
+                lessons,
+                intel,
+                charm,
+                strong,
                 souvenirs,
                 dex,
                 activity,
             } => {
+                self.view.coins = coins;
                 self.view.happiness = happiness;
                 self.view.satiety = satiety;
+                self.view.cleanliness = cleanliness;
+                self.view.lessons = lessons;
+                self.view.intel = intel;
+                self.view.charm = charm;
+                self.view.strong = strong;
                 self.view.souvenir_list = souvenirs;
                 self.view.souvenirs = self
                     .view
@@ -1520,6 +1538,11 @@ impl PiggyPanel {
         if !report.changed {
             return;
         }
+        let coins = candidate
+            .owner
+            .get("coins")
+            .and_then(Value::as_i64)
+            .unwrap_or(self.view.coins);
         let happiness = candidate
             .pig
             .get("happiness")
@@ -1532,6 +1555,29 @@ impl PiggyPanel {
             .and_then(Value::as_u64)
             .map(|value| value.min(100) as u8)
             .unwrap_or(self.view.satiety);
+        let cleanliness = candidate
+            .pig
+            .get("cleanliness")
+            .and_then(Value::as_u64)
+            .map(|value| value.min(100) as u8)
+            .unwrap_or(self.view.cleanliness);
+        let lessons = candidate
+            .pig
+            .get("lessons")
+            .cloned()
+            .unwrap_or_else(|| self.view.lessons.clone());
+        let trait_value = |key: &str, fallback: i32| {
+            candidate
+                .pig
+                .get("traits")
+                .and_then(|traits| traits.get(key))
+                .and_then(Value::as_i64)
+                .map(|value| value.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32)
+                .unwrap_or(fallback)
+        };
+        let intel = trait_value("intel", self.view.intel);
+        let charm = trait_value("charm", self.view.charm);
+        let strong = trait_value("strong", self.view.strong);
         let souvenirs = candidate
             .owner
             .get("souvenirs")
@@ -1548,8 +1594,14 @@ impl PiggyPanel {
             .and_then(TripActivity::from_value)
             .map(|activity| activity.to_value());
         let change = PendingChange::Offline {
+            coins,
             happiness,
             satiety,
+            cleanliness,
+            lessons,
+            intel,
+            charm,
+            strong,
             souvenirs,
             dex,
             activity,
@@ -5012,6 +5064,18 @@ fn offline_notice(report: &OfflineReport) -> String {
             rarity_label(trip.rarity)
         ));
     }
+    if let Some(study) = &report.study {
+        parts.push(format!(
+            "{}上完第{}节（{}）",
+            study.subject_label, study.lesson, study.gains
+        ));
+    }
+    if let Some(work) = &report.work {
+        parts.push(format!(
+            "{}回来：+{}🪙 · 饱食{} · 清洁{}",
+            work.job_label, work.coins, work.satiety, work.cleanliness
+        ));
+    }
     if report.satiety_lost > 0 {
         parts.push(format!("饱食 -{}", report.satiety_lost));
     }
@@ -6044,15 +6108,27 @@ mod tests {
         let mut panel = PiggyPanel::new();
         panel.view.happiness = 50;
         panel.view.satiety = 50;
+        panel.view.coins = 100;
+        panel.view.cleanliness = 40;
         panel.apply_change(PendingChange::Offline {
+            coins: 140,
             happiness: 47,
             satiety: 52,
+            cleanliness: 46,
+            lessons: serde_json::json!({"chinese": 21}),
+            intel: 4,
+            charm: 2,
+            strong: 1,
             souvenirs: serde_json::json!([{"key": "ginkgo"}]),
             dex: serde_json::json!({"souvenirs": {"ginkgo": {"count": 1}}}),
             activity: None,
         });
+        assert_eq!(panel.view.coins, 140);
         assert_eq!(panel.view.happiness, 47);
         assert_eq!(panel.view.satiety, 52);
+        assert_eq!(panel.view.cleanliness, 46);
+        assert_eq!(panel.view.lessons["chinese"], 21);
+        assert_eq!(panel.view.intel, 4);
         assert_eq!(panel.view.souvenirs, 1);
         assert_eq!(panel.view.dex["souvenirs"]["ginkgo"]["count"], 1);
         assert!(panel.view.activity.is_none());
