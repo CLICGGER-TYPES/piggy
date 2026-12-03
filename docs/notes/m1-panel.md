@@ -1,7 +1,7 @@
 # M1.1 面板外壳与主屏骨架
 
 日期：2026-12-02  
-状态：M1.1 外壳与主屏、M1.2 状态页、M1.3 存档只读接入、M1.4 居民卡只读、M1.5 背包货架只读、M1.6 物品使用/照顾闭环（内存态）、M1.7 共享 TextField/居民卡编辑、M1.8 编辑写回存档、M1.9 设置页/背包写回、M1.10 状态写回/备份清理/重试、M1.11 商店/购买/音效、M1.12 六货架/购买数量、M1.13 图鉴五分区、M1.14 图鉴详情、M1.15 学习面板、M1.16 打工面板、M1.17 番茄钟骨架、M1.18 旅行面板、M1.19 皮肤面板、M1.20 钓鱼面板、M1.21 扩展页、M1.22 扩展开关写回、M1.23 番茄钟结算、M1.24 换肤写回、M1.25 学习上课写回、M1.26 打工上工写回、M1.27 旅行出发写回、M1.28 纪念品出售写回、M1.29 旅行计时/活动中状态、M1.30 旅行召回、M1.31 离线结算、M1.32 学习/打工离线结算、M1.33 兴趣课离线结算、M1.34 应用内学习计时、M1.35 应用内打工计时、M1.36 应用内兴趣课计时、M1.37 设置收尾均已在 VM 验收
+状态：M1.1 外壳与主屏、M1.2 状态页、M1.3 存档只读接入、M1.4 居民卡只读、M1.5 背包货架只读、M1.6 物品使用/照顾闭环（内存态）、M1.7 共享 TextField/居民卡编辑、M1.8 编辑写回存档、M1.9 设置页/背包写回、M1.10 状态写回/备份清理/重试、M1.11 商店/购买/音效、M1.12 六货架/购买数量、M1.13 图鉴五分区、M1.14 图鉴详情、M1.15 学习面板、M1.16 打工面板、M1.17 番茄钟骨架、M1.18 旅行面板、M1.19 皮肤面板、M1.20 钓鱼面板、M1.21 扩展页、M1.22 扩展开关写回、M1.23 番茄钟结算、M1.24 换肤写回、M1.25 学习上课写回、M1.26 打工上工写回、M1.27 旅行出发写回、M1.28 纪念品出售写回、M1.29 旅行计时/活动中状态、M1.30 旅行召回、M1.31 离线结算、M1.32 学习/打工离线结算、M1.33 兴趣课离线结算、M1.34 应用内学习计时、M1.35 应用内打工计时、M1.36 应用内兴趣课计时、M1.37 设置收尾、M1.38 自动钓鱼均已在 VM 验收
 
 ## 范围
 
@@ -398,3 +398,13 @@ M1.28：设置页收尾或纪念品出售/旅行计时。
 - VM m139：设置页初始音效「关」，存档信息 `/home/z/piggy-save-m139/piggy.save.json · schema v1 · 3.4 KB · 0 份备份`；点开关后 `pig.soundOn=true`，横幅「音效已开（旧档已备份）」，备份 1 份。截图：`m1-panel-settings.png`、`m1-panel-settings-sound-on.png`。
 - native JSON 差异：`pig.soundOn` 缺省→true；`pig.timeScale=1`、`pig.isOfflineFeedEnabled=false` 保持不变。
 - 仍缺：自动钓鱼、桌面尺寸/气泡大小、免打扰、更新入口、日志导出等旧版桌面设置；真实分钟级活动等待。
+
+## M1.38 自动钓鱼
+
+- `piggy-core::fishing` 新增 `pick_fish`（按钓点/来源 + 旧版稀有度权重）与 `catch_auto_fish`：读取 `pig.autoFish`/`autoFishAt`/`autoFishEvery`，到期按间隔结算鱼获，写入 `pig.fishing.bag`、`owner.dex.fish`、`stats.fishCaught/fishingAuto`，并把 `autoFishAt` 推到下一次。
+- 离线 `settle_offline` 复用 `catch_auto_fish`，单次最多补 8 条；`OfflineReport.fish` 供横幅显示。
+- 钓鱼页新增「自动钓鱼」开关：写 `pig.autoFish=true/false`、`autoFishAt`、`autoFishEvery`（默认 30 分钟；`PIGGY_ACTIVITY_TEST_SECONDS` 可压到 6 秒），页头显示「下一次收竿 mm:ss」；1 秒 tick 到期收竿并原子写，横幅报鱼名，开关保持开启继续下一轮。
+- 单测：按钓点选鱼、到期多轮结算/鱼篓/dex/stats、关闭或未到期不动、Offline 结算鱼获。
+- VM m140（6 秒）：开启前 4567🪙、鱼篓 0、dex 鲫鱼3/鲤鱼1；开启后 `autoFish=true`、`autoFishEvery=6000`、横幅「自动钓鱼已开启：每 00:06 收一竿」；6 秒后钓到「鳊鱼」🐟，鱼篓 1、dex 鳊鱼1、`fishCaught=1`、`fishingAuto=1`，`autoFishAt` 推到下一轮。截图：`m1-panel-autofish-active.png`、`m1-panel-autofish-done.png`。
+- native JSON 差异：`pig.autoFish` 缺省→true、新增 `autoFishAt/autoFishEvery`、`pig.fishing={bag:[鳊鱼],seq:1}`、`owner.dex.fish.fish_bream={count:1,...}`、`owner.stats.fishCaught=1`、`fishingAuto=1`；金币/饱食/心情不变。
+- 仍缺：鱼饵/鱼竿稀有度/抄网/鱼篓容量/6 小时窗口、手动抛竿搏斗、鱼获出售/喂食、真实分钟级挂机与桌面设置项。
