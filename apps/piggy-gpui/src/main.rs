@@ -11372,6 +11372,10 @@ fn part_validators_match(meta: &PartMeta, etag: Option<&str>, last_modified: Opt
     false
 }
 
+fn if_range_value(meta: &PartMeta) -> Option<&str> {
+    meta.etag.as_deref().or(meta.last_modified.as_deref())
+}
+
 fn part_meta_path(part: &Path) -> PathBuf {
     let name = part
         .file_name()
@@ -11562,6 +11566,9 @@ fn download_update_with_progress(
         let mut request = agent.get(url);
         if resume > 0 {
             request = request.header("Range", format!("bytes={resume}-"));
+            if let Some(value) = meta.as_ref().and_then(if_range_value) {
+                request = request.header("If-Range", value);
+            }
         }
         let mut response = request
             .call()
@@ -11586,9 +11593,16 @@ fn download_update_with_progress(
                 return Err("服务端文件已变化，已丢弃断点，请重试".to_string());
             }
         } else if resume > 0 && status == 200 {
+            let changed = meta.as_ref().is_some_and(|meta| {
+                !part_validators_match(meta, response_etag.as_deref(), response_modified.as_deref())
+            });
             remove_part(&temp);
             resume = 0;
-            restart_reason = Some("服务器不支持 Range，已整包重下".to_string());
+            restart_reason = Some(if changed {
+                "服务端文件已变化，已整包重下".to_string()
+            } else {
+                "服务器不支持 Range，已整包重下".to_string()
+            });
             if let Some(tx) = &progress {
                 let _ = tx.send(DownloadEvent::Restarted(restart_reason.clone().unwrap()));
             }
@@ -13411,6 +13425,22 @@ mod tests {
         write_update_json(&retry_state_path(&root), &state).unwrap();
         assert_eq!(read_update_retry_state(&root).unwrap(), state);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn if_range_prefers_etag_then_last_modified() {
+        let mut meta = PartMeta {
+            version: "0.1.1".to_string(),
+            size: 10,
+            etag: Some("\"abc\"".to_string()),
+            last_modified: Some("Wed, 01 Jan 2026 00:00:00 GMT".to_string()),
+            updated_at: 0,
+        };
+        assert_eq!(if_range_value(&meta), Some("\"abc\""));
+        meta.etag = None;
+        assert_eq!(if_range_value(&meta), Some("Wed, 01 Jan 2026 00:00:00 GMT"));
+        meta.last_modified = None;
+        assert_eq!(if_range_value(&meta), None);
     }
 
     #[test]
