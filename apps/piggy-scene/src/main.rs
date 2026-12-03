@@ -8,6 +8,8 @@ use bevy::text::{FontSize, FontSource, Justify, TextColor, TextFont, TextLayout}
 use bevy::window::{PresentMode, PrimaryWindow, WindowLevel, WindowPosition};
 use bevy::winit::WinitSettings;
 use piggy_core::dialogue::{Mood, event_line, line_for, mood_for};
+use piggy_core::save::SaveStore;
+use piggy_core::scene_actions;
 use std::fs;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -101,15 +103,55 @@ fn scale_percent_to_factor(value: &str) -> Option<f32> {
         .map(|percent| (percent / 100.0).clamp(0.5, 2.0))
 }
 
-fn publish_scene_ping(kind: &str) {
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn panel_alive(root: &std::path::Path) -> bool {
+    let path = root.join("piggy.panel-heartbeat.json");
+    fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|modified| SystemTime::now().duration_since(modified).ok())
+        .is_some_and(|age| age.as_secs() < 5)
+}
+
+fn scene_click(kind: &str) {
     let Some(root) = save_root() else {
         return;
     };
-    let _ = fs::create_dir_all(&root);
-    let seq = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_millis() as i64)
-        .unwrap_or(0);
+    if panel_alive(&root) {
+        publish_scene_ping(&root, kind);
+    } else {
+        apply_scene_action(&root, kind);
+    }
+}
+
+fn apply_scene_action(root: &std::path::Path, kind: &str) {
+    let store = SaveStore::new(root);
+    let Ok(Some(mut save)) = store.read_native() else {
+        return;
+    };
+    match kind {
+        "pet" => {
+            scene_actions::pet(&mut save, 10);
+        }
+        "feed" => {
+            if scene_actions::feed_first_food(&mut save).is_none() {
+                return;
+            }
+        }
+        _ => return,
+    }
+    let _ = store.write_native_with_backup(&save, now_ms());
+}
+
+fn publish_scene_ping(root: &std::path::Path, kind: &str) {
+    let _ = fs::create_dir_all(root);
+    let seq = now_ms();
     let path = root.join("piggy.scene-ping.json");
     let temp = path.with_extension(format!("tmp-{}", std::process::id()));
     let Ok(bytes) = serde_json::to_vec(&serde_json::json!({"seq": seq, "kind": kind})) else {
@@ -297,12 +339,12 @@ fn animate_pig(
             .map(|point| point.distance(Vec2::new(WINDOW / 2.0, WINDOW / 2.0)) < 130.0)
             .unwrap_or(false);
         if hovered && mouse.just_pressed(MouseButton::Right) {
-            publish_scene_ping("feed");
+            scene_click("feed");
             bounce.remaining = BOUNCE_SECS;
         }
         if hovered && mouse.just_pressed(MouseButton::Left) {
             bounce.remaining = BOUNCE_SECS;
-            publish_scene_ping("pet");
+            scene_click("pet");
             dialogue.index = dialogue.index.wrapping_add(1);
             dialogue.elapsed = 0.0;
             set_dialogue_text(&mut texts, &dialogue);
