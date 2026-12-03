@@ -2764,7 +2764,7 @@ impl PiggyPanel {
         let mut last_action_ms = 0i64;
         let mut replay = save_root().map(|root| {
             piggy_core::event_auth::PersistentReplayCache::open(
-                root.join("piggy.nonce-ledger-panel.json"),
+                root.join("piggy.nonce-ledger-panel.jsonl"),
                 event_window_ms(),
                 now_ms(),
             )

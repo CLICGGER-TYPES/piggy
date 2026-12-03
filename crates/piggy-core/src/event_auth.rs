@@ -144,80 +144,6 @@ impl ReplayCache {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-struct LedgerEntry {
-    nonce: String,
-    ts: i64,
-}
-
-/// Replay cache that writes accepted nonces to a per-receiver JSON ledger.
-#[derive(Debug)]
-pub struct PersistentReplayCache {
-    cache: ReplayCache,
-    path: PathBuf,
-}
-
-impl PersistentReplayCache {
-    pub fn open(path: PathBuf, window_ms: i64, now_ms: i64) -> Self {
-        let mut cache = ReplayCache::new(window_ms);
-        if let Ok(bytes) = fs::read(&path)
-            && let Ok(entries) = serde_json::from_slice::<Vec<LedgerEntry>>(&bytes)
-        {
-            for entry in entries {
-                if now_ms.saturating_sub(entry.ts) <= window_ms
-                    && now_ms.saturating_sub(entry.ts) >= -window_ms
-                {
-                    cache.seen.insert(entry.nonce, entry.ts);
-                }
-            }
-        }
-        Self { cache, path }
-    }
-
-    /// Accept once and persist before returning success.
-    pub fn accept(&mut self, nonce: &str, ts: i64, now_ms: i64) -> bool {
-        if !self.cache.accept(nonce, ts, now_ms) {
-            return false;
-        }
-        self.persist().is_ok()
-    }
-
-    fn persist(&self) -> Result<(), std::io::Error> {
-        let entries: Vec<LedgerEntry> = self
-            .cache
-            .seen
-            .iter()
-            .map(|(nonce, ts)| LedgerEntry {
-                nonce: nonce.clone(),
-                ts: *ts,
-            })
-            .collect();
-        let bytes = serde_json::to_vec(&entries)
-            .map_err(|error| std::io::Error::other(error.to_string()))?;
-        if let Some(parent) = self.path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let temp = self
-            .path
-            .with_extension(format!("tmp-{}", std::process::id()));
-        let mut options = OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let mut file = options.open(&temp)?;
-        file.write_all(&bytes)?;
-        file.sync_all()?;
-        #[cfg(windows)]
-        {
-            let _ = fs::remove_file(&self.path);
-        }
-        fs::rename(temp, &self.path)
-    }
-}
-
 fn public_key_path(root: &Path, role: Role) -> PathBuf {
     root.join(format!("piggy.event-key-{}.pub", role.label()))
 }
@@ -269,6 +195,151 @@ fn hex_value(byte: u8) -> Option<u8> {
         b'A'..=b'F' => Some(byte - b'A' + 10),
         _ => None,
     }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct LedgerEntry {
+    nonce: String,
+    ts: i64,
+    sig: String,
+}
+
+/// Append-only, signed nonce ledger for one receiver.
+pub struct PersistentReplayCache {
+    cache: ReplayCache,
+    path: PathBuf,
+    key: SigningKey,
+    tampered: bool,
+}
+
+impl PersistentReplayCache {
+    pub fn open(path: PathBuf, window_ms: i64, now_ms: i64) -> Self {
+        let key = load_or_create_ledger_key(&path.with_extension("key"));
+        let mut cache = ReplayCache::new(window_ms);
+        let mut tampered = false;
+        if let Ok(text) = fs::read_to_string(&path) {
+            for line in text.lines() {
+                if line.trim().is_empty() {
+                    continue;
+                }
+                let Ok(entry) = serde_json::from_str::<LedgerEntry>(line) else {
+                    tampered = true;
+                    break;
+                };
+                if !verify_ledger_entry(&key, &entry) {
+                    tampered = true;
+                    break;
+                }
+                if now_ms.saturating_sub(entry.ts) <= window_ms
+                    && now_ms.saturating_sub(entry.ts) >= -window_ms
+                {
+                    cache.seen.insert(entry.nonce, entry.ts);
+                }
+            }
+            if tampered {
+                cache.seen.clear();
+            }
+        }
+        Self {
+            cache,
+            path,
+            key,
+            tampered,
+        }
+    }
+
+    /// Accept once, append a signed line, and fail closed if the ledger was
+    /// previously tampered with.
+    pub fn accept(&mut self, nonce: &str, ts: i64, now_ms: i64) -> bool {
+        if self.tampered || !self.cache.accept(nonce, ts, now_ms) {
+            return false;
+        }
+        let signature = sign_ledger_entry(&self.key, nonce, ts);
+        if self.append(nonce, ts, &signature).is_err() {
+            return false;
+        }
+        true
+    }
+
+    fn append(&self, nonce: &str, ts: i64, signature: &str) -> Result<(), std::io::Error> {
+        if let Some(parent) = self.path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let entry = serde_json::to_vec(&LedgerEntry {
+            nonce: nonce.to_string(),
+            ts,
+            sig: signature.to_string(),
+        })
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
+        let mut options = OpenOptions::new();
+        options.append(true).create(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(&self.path)?;
+        file.write_all(&entry)?;
+        file.write_all(b"\n")?;
+        file.sync_all()
+    }
+}
+
+fn load_or_create_ledger_key(path: &Path) -> SigningKey {
+    if let Ok(bytes) = fs::read(path)
+        && let Some(seed) = seed_from_hex(&bytes)
+    {
+        return SigningKey::from_bytes(&seed);
+    }
+    let mut seed = [0u8; 32];
+    if getrandom::getrandom(&mut seed).is_err() {
+        return SigningKey::from_bytes(&[0u8; 32]);
+    }
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    if let Ok(mut file) = options.open(path) {
+        let _ = file.write_all(to_hex(&seed).as_bytes());
+        let _ = file.sync_all();
+    }
+    SigningKey::from_bytes(&seed)
+}
+
+fn seed_from_hex(bytes: &[u8]) -> Option<[u8; 32]> {
+    let text = std::str::from_utf8(bytes).ok()?.trim();
+    let decoded = from_hex(text)?;
+    <[u8; 32]>::try_from(decoded.as_slice()).ok()
+}
+
+fn ledger_payload(nonce: &str, ts: i64) -> String {
+    format!("{nonce}|{ts}")
+}
+
+fn sign_ledger_entry(key: &SigningKey, nonce: &str, ts: i64) -> String {
+    let signature: Signature = key.sign(ledger_payload(nonce, ts).as_bytes());
+    to_hex(&signature.to_bytes())
+}
+
+fn verify_ledger_entry(key: &SigningKey, entry: &LedgerEntry) -> bool {
+    let Some(bytes) = from_hex(&entry.sig) else {
+        return false;
+    };
+    let Ok(signature) = Signature::from_slice(&bytes) else {
+        return false;
+    };
+    key.verifying_key()
+        .verify(
+            ledger_payload(&entry.nonce, entry.ts).as_bytes(),
+            &signature,
+        )
+        .is_ok()
 }
 
 #[cfg(test)]
@@ -434,15 +505,32 @@ mod tests {
     }
 
     #[test]
-    fn persistent_ledger_survives_reopen() {
+    fn persistent_ledger_is_append_only_and_survives_reopen() {
         let root = temp_root("ledger");
-        let path = root.join("ledger.json");
+        let path = root.join("ledger.jsonl");
         let mut first = PersistentReplayCache::open(path.clone(), 1_000, 10_000);
         assert!(first.accept("n", 10_000, 10_100));
+        let before = fs::read_to_string(&path).unwrap();
         drop(first);
-        let mut second = PersistentReplayCache::open(path, 1_000, 10_200);
+        let mut second = PersistentReplayCache::open(path.clone(), 1_000, 10_200);
         assert!(!second.accept("n", 10_000, 10_300));
         assert!(second.accept("m", 10_300, 10_300));
+        let after = fs::read_to_string(&path).unwrap();
+        assert!(after.starts_with(&before));
+        assert_eq!(after.lines().count(), 2);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn tampered_ledger_fails_closed() {
+        let root = temp_root("ledger-tamper");
+        let path = root.join("ledger.jsonl");
+        let mut first = PersistentReplayCache::open(path.clone(), 1_000, 10_000);
+        assert!(first.accept("n", 10_000, 10_100));
+        let text = fs::read_to_string(&path).unwrap();
+        fs::write(&path, text.replace("\"n\"", "\"evil\"")).unwrap();
+        let mut second = PersistentReplayCache::open(path, 1_000, 10_200);
+        assert!(!second.accept("fresh", 10_200, 10_200));
         let _ = fs::remove_dir_all(&root);
     }
 }

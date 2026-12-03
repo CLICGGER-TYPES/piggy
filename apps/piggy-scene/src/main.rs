@@ -285,7 +285,7 @@ fn main() {
             signer: save_root().and_then(|root| ProcessSigner::start(&root, Role::Scene).ok()),
             replay: save_root().map(|root| {
                 PersistentReplayCache::open(
-                    root.join("piggy.nonce-ledger-scene.json"),
+                    root.join("piggy.nonce-ledger-scene.jsonl"),
                     event_window_ms(),
                     now_ms(),
                 )
