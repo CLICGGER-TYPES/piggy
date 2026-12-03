@@ -167,6 +167,10 @@ pub const SCHOOL_STAGES: &[SchoolStage] = &[
 ];
 
 /// Stage the next lesson belongs to. 0 taken → lesson 1 → primary.
+pub fn stage_by_key(key: &str) -> Option<&'static SchoolStage> {
+    SCHOOL_STAGES.iter().find(|stage| stage.key == key)
+}
+
 pub fn stage_for_next_lesson(taken: u32) -> &'static SchoolStage {
     let lesson = taken + 1;
     SCHOOL_STAGES
