@@ -2992,6 +2992,16 @@ impl PiggyPanel {
             Ok(_) => format!("{message}（已保存）"),
             Err(error) => format!("鱼获保存失败，可点重试：{error}"),
         });
+        cx.spawn(async move |this, cx| {
+            Timer::after(Duration::from_secs(3)).await;
+            let _ = this.update(cx, |state, cx| {
+                if matches!(state.fishing_phase, FishingPhase::Caught(_)) {
+                    state.fishing_phase = FishingPhase::Idle;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
         window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
