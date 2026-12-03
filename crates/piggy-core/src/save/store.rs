@@ -244,6 +244,45 @@ impl SaveStore {
         Ok(remove)
     }
 
+    /// Create a first-run native save with the demo starter state.
+    ///
+    /// Reuses the legacy import mapper so every native field gets the same
+    /// defaults as a migrated v15 save, but records first-run provenance.
+    pub fn create_first_run(&self, _now_ms: i64) -> Result<NativeSave, SaveError> {
+        let legacy = serde_json::json!({
+            "version": 15,
+            "name": "猪猪",
+            "coins": 500,
+            "xp": 180,
+            "satiety": 70,
+            "happiness": 70,
+            "cleanliness": 90,
+            "health": 5,
+            "weightG": 1200,
+            "stage": "piglet",
+            "personality": "peppy",
+            "catchphrase": "嘿嘿",
+            "motto": "今天也要元气满满！",
+            "birthday": {"month": 9, "day": 30},
+            "inventory": {
+                "apple": 3,
+                "bread": 1,
+                "soap": 2,
+                "ball": 1,
+                "bait_worm": 5
+            },
+            "traits": {"intel": 0, "charm": 0, "strong": 0}
+        });
+        let bytes = serde_json::to_vec(&legacy)?;
+        let mut save = import_legacy(&bytes)?;
+        save.provenance.legacy_version = None;
+        save.provenance.source_sha256 = None;
+        save.provenance.migrated_at = None;
+        save.provenance.migration_chain = vec!["first-run-demo->native-v1".to_string()];
+        self.write_native(&save)?;
+        Ok(save)
+    }
+
     /// Import the legacy `state.json` into a new native save.
     ///
     /// The legacy source is copied to `backups/` first and never modified.
@@ -505,6 +544,24 @@ mod tests {
 
         assert!(store.read_native_with_recovery(3000).is_err());
         assert_eq!(fs::read(store.native_path()).unwrap(), b"broken");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn first_run_creates_native_demo_save() {
+        let root = temp_root("first-run");
+        let _ = fs::remove_dir_all(&root);
+        let store = SaveStore::new(&root);
+        let save = store.create_first_run(42).unwrap();
+        assert_eq!(save.format, "piggy-save");
+        assert_eq!(save.owner["coins"], 500);
+        assert_eq!(save.pig["name"], "猪猪");
+        assert_eq!(save.owner["inventory"]["apple"], 3);
+        assert_eq!(
+            save.provenance.migration_chain,
+            vec!["first-run-demo->native-v1".to_string()]
+        );
+        assert_eq!(store.read_native().unwrap().unwrap(), save);
         let _ = fs::remove_dir_all(&root);
     }
 }

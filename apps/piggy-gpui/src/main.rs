@@ -10934,6 +10934,10 @@ fn load_startup_save(
                 ),
             }
         }
+        Ok((None, _)) if allow_import => match store.create_first_run(now) {
+            Ok(save) => (Some(save), Some("已创建新存档".to_string())),
+            Err(error) => (None, Some(format!("创建新存档失败：{error}"))),
+        },
         Ok((None, _)) => (None, None),
         Err(error) => (None, Some(format!("存档读取失败，使用演示数据：{error}"))),
     }
@@ -12507,6 +12511,27 @@ mod tests {
         assert_eq!(retry_delay_ms(1_000, 10), 600_000);
         assert_eq!(retry_delay_ms(1_000, 100), 600_000);
         assert_eq!(retry_delay_ms(1, 0), 500);
+    }
+
+    #[test]
+    fn startup_save_creates_first_run_native() {
+        let root = std::env::temp_dir().join(format!(
+            "piggy-first-run-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let store = SaveStore::new(&root);
+        let (save, notice) = load_startup_save(Some(&store), true, 1_700_000_000_000);
+        let save = save.unwrap();
+        assert_eq!(save.owner["coins"], 500);
+        assert_eq!(save.owner["inventory"]["apple"], 3);
+        assert!(notice.unwrap().contains("已创建新存档"));
+        assert!(store.native_path().exists());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
