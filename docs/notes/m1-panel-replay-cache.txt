@@ -1,0 +1,6 @@
+M1.74 VM m174
+- ping: nonce=691b9a2b02b39c9361bd3b9676cd4a28, sig=2125d772...
+- event: nonce=8597c6c986c5da138498ede400e508c6, sig=f5308ae6...
+- first click: happiness 50 -> 60
+- restart panel with same signed ping file still present: happiness stays 60 (stale seq ignored)
+- replay cache unit test: duplicate rejected; ts outside +/-60s rejected; empty nonce rejected
