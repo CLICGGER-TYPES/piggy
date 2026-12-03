@@ -995,6 +995,7 @@ enum FishingPhase {
         progress: u8,
         ends_at: Instant,
     },
+    Caught(FishingPreview),
 }
 
 struct PiggyPanel {
@@ -2985,6 +2986,7 @@ impl PiggyPanel {
             .unwrap_or(self.view.fish_bag);
         let change = PendingChange::FishCatch { dex, fish_bag };
         let message = format!("钓到「{}」{}", catch.label, catch.emoji);
+        self.fishing_phase = FishingPhase::Caught(fish);
         let result = self.save_change(candidate, change);
         self.notice = Some(match result {
             Ok(_) => format!("{message}（已保存）"),
@@ -3118,6 +3120,43 @@ impl PiggyPanel {
                     ))
                     .into_any_element()
             }
+            FishingPhase::Caught(fish) => div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(8.))
+                .py(px(7.))
+                .border_b(px(1.5))
+                .border_color(rgb(theme::BORDER_LIGHT))
+                .border_dashed()
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(theme::TEXT))
+                                .child(format!("✅ 钓到「{}」{}", fish.label, fish.emoji)),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(9.5))
+                                .text_color(rgb(theme::TEXT_2))
+                                .child("鱼已经放进鱼篓。"),
+                        ),
+                )
+                .child(
+                    mini_button("fish-again", "再来一竿", false).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            this.fishing_phase = FishingPhase::Idle;
+                            cx.notify();
+                        },
+                    )),
+                )
+                .into_any_element(),
         };
         let mut spots = div().flex().flex_col();
         for (index, spot) in SPOTS.iter().enumerate() {
