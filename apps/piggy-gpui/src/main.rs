@@ -19,6 +19,7 @@ use piggy_core::fishing::{RODS, SPOTS};
 use piggy_core::growth::level_progress;
 use piggy_core::items::{ITEMS, ItemKind, item_by_key};
 use piggy_core::jobs::{JOBS, Job, trait_label as job_trait_label};
+use piggy_core::offline::{OfflineReport, settle_offline};
 use piggy_core::profile::{
     Personality, Zodiac, personality_by_key, stage_label, valid_birthday, zodiac_for,
 };
@@ -204,6 +205,13 @@ enum PendingChange {
     SellSouvenir {
         coins: i64,
         souvenirs: Value,
+    },
+    Offline {
+        happiness: u8,
+        satiety: u8,
+        souvenirs: Value,
+        dex: Value,
+        activity: Option<Value>,
     },
 }
 
@@ -889,6 +897,7 @@ struct PiggyPanel {
     pomodoro: PomodoroState,
     travel_generation: u64,
     recall_confirm: bool,
+    startup_settled: bool,
 }
 
 impl PiggyPanel {
@@ -928,6 +937,7 @@ impl PiggyPanel {
             pomodoro: PomodoroState::default(),
             travel_generation: 0,
             recall_confirm: false,
+            startup_settled: false,
         }
     }
 
@@ -949,7 +959,14 @@ impl PiggyPanel {
 
     fn height_for(&self) -> f32 {
         match self.route {
-            Route::Home => HOME_HEIGHT,
+            Route::Home => {
+                HOME_HEIGHT
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
             Route::App(AppKey::Status) => {
                 STATUS_HEIGHT
                     + if self.notice.is_some() {
@@ -1250,14 +1267,34 @@ impl PiggyPanel {
                     .map(|entries| entries.len() as i64)
                     .unwrap_or(0);
             }
+            PendingChange::Offline {
+                happiness,
+                satiety,
+                souvenirs,
+                dex,
+                activity,
+            } => {
+                self.view.happiness = happiness;
+                self.view.satiety = satiety;
+                self.view.souvenir_list = souvenirs;
+                self.view.souvenirs = self
+                    .view
+                    .souvenir_list
+                    .as_array()
+                    .map(|entries| entries.len() as i64)
+                    .unwrap_or(0);
+                self.view.dex = dex;
+                self.view.activity = activity.as_ref().and_then(TripActivity::from_value);
+            }
         }
     }
 
     fn save_change(
         &mut self,
-        candidate: NativeSave,
+        mut candidate: NativeSave,
         change: PendingChange,
     ) -> Result<bool, String> {
+        stamp_last_seen(&mut candidate);
         match self.write_candidate(&candidate) {
             Ok(backed_up) => {
                 self.save = Some(candidate);
@@ -1471,6 +1508,61 @@ impl PiggyPanel {
         AppKey::ALL.len().div_ceil(HOME_PAGE_SIZE)
     }
 
+    fn settle_offline_once(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.startup_settled {
+            return;
+        }
+        self.startup_settled = true;
+        let Some(mut candidate) = self.save.clone() else {
+            return;
+        };
+        let report = settle_offline(&mut candidate, now_ms());
+        if !report.changed {
+            return;
+        }
+        let happiness = candidate
+            .pig
+            .get("happiness")
+            .and_then(Value::as_u64)
+            .map(|value| value.min(100) as u8)
+            .unwrap_or(self.view.happiness);
+        let satiety = candidate
+            .pig
+            .get("satiety")
+            .and_then(Value::as_u64)
+            .map(|value| value.min(100) as u8)
+            .unwrap_or(self.view.satiety);
+        let souvenirs = candidate
+            .owner
+            .get("souvenirs")
+            .cloned()
+            .unwrap_or_else(|| self.view.souvenir_list.clone());
+        let dex = candidate
+            .owner
+            .get("dex")
+            .cloned()
+            .unwrap_or_else(|| self.view.dex.clone());
+        let activity = candidate
+            .pig
+            .get("activity")
+            .and_then(TripActivity::from_value)
+            .map(|activity| activity.to_value());
+        let change = PendingChange::Offline {
+            happiness,
+            satiety,
+            souvenirs,
+            dex,
+            activity,
+        };
+        let message = offline_notice(&report);
+        self.notice = Some(match self.save_change(candidate, change) {
+            Ok(_) => format!("{message}（已保存）"),
+            Err(error) => format!("{message}；保存失败，可点重试：{error}"),
+        });
+        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        cx.notify();
+    }
+
     fn render_home(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let mut grid = tile_grid();
         let page = self.home_page.min(self.home_pages().saturating_sub(1));
@@ -1524,7 +1616,11 @@ impl PiggyPanel {
             );
         }
 
-        panel_content()
+        let mut content = panel_content();
+        if let Some(message) = self.notice.clone() {
+            content = content.child(self.notice_block(message, cx));
+        }
+        content
             .child(section_title(
                 format!(
                     "{} Lv.{}",
@@ -2694,7 +2790,7 @@ impl PiggyPanel {
     }
 
     fn start_travel_timer(&mut self, cx: &mut Context<Self>) {
-        if self.view.activity.is_none() {
+        if self.view.activity.is_none() || self.retry_save.is_some() {
             return;
         }
         self.travel_generation = self.travel_generation.wrapping_add(1);
@@ -2729,7 +2825,8 @@ impl PiggyPanel {
     }
 
     fn ensure_travel_timer(&mut self, cx: &mut Context<Self>) {
-        if self.view.activity.is_some() && self.travel_generation == 0 {
+        if self.view.activity.is_some() && self.travel_generation == 0 && self.retry_save.is_none()
+        {
             self.start_travel_timer(cx);
         }
     }
@@ -4898,6 +4995,39 @@ fn format_clock(seconds: u64) -> String {
     format!("{:02}:{:02}", seconds / 60, seconds % 60)
 }
 
+fn stamp_last_seen(save: &mut NativeSave) {
+    if let Some(pig) = save.pig.as_object_mut() {
+        pig.insert("lastSeenAt".to_string(), Value::from(now_ms()));
+    }
+}
+
+fn offline_notice(report: &OfflineReport) -> String {
+    let mut parts = Vec::new();
+    if let Some(trip) = &report.trip {
+        parts.push(format!(
+            "{} {}回来，带回「{}」{}",
+            trip.souvenir_emoji,
+            trip.trip_label,
+            trip.souvenir_label,
+            rarity_label(trip.rarity)
+        ));
+    }
+    if report.satiety_lost > 0 {
+        parts.push(format!("饱食 -{}", report.satiety_lost));
+    }
+    if report.happiness_lost > 0 {
+        parts.push(format!("心情 -{}", report.happiness_lost));
+    }
+    let lead = if report.elapsed_ms >= 60_000 {
+        format!("离开 {} 分钟", report.elapsed_ms / 60_000)
+    } else if report.elapsed_ms >= 1_000 {
+        format!("离开 {} 秒", report.elapsed_ms / 1_000)
+    } else {
+        "回来".to_string()
+    };
+    format!("{lead}：{}", parts.join(" · "))
+}
+
 fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -5553,7 +5683,8 @@ fn card_dots() -> Div {
 }
 
 impl Render for PiggyPanel {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.settle_offline_once(window, cx);
         self.ensure_travel_timer(cx);
         let content = match self.route {
             Route::Home => self.render_home(cx).into_any_element(),
@@ -5906,6 +6037,25 @@ mod tests {
         assert_eq!(panel.view.souvenir_list.as_array().unwrap().len(), 1);
         assert_eq!(panel.view.souvenirs, 1);
         assert_eq!(panel.view.dex["souvenirs"]["ginkgo"]["count"], 3);
+    }
+
+    #[test]
+    fn offline_change_applies_stats_and_souvenirs() {
+        let mut panel = PiggyPanel::new();
+        panel.view.happiness = 50;
+        panel.view.satiety = 50;
+        panel.apply_change(PendingChange::Offline {
+            happiness: 47,
+            satiety: 52,
+            souvenirs: serde_json::json!([{"key": "ginkgo"}]),
+            dex: serde_json::json!({"souvenirs": {"ginkgo": {"count": 1}}}),
+            activity: None,
+        });
+        assert_eq!(panel.view.happiness, 47);
+        assert_eq!(panel.view.satiety, 52);
+        assert_eq!(panel.view.souvenirs, 1);
+        assert_eq!(panel.view.dex["souvenirs"]["ginkgo"]["count"], 1);
+        assert!(panel.view.activity.is_none());
     }
 
     #[test]
