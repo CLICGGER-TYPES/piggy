@@ -3410,9 +3410,7 @@ impl PiggyPanel {
                                         Ok(installed) => {
                                             let version = installed.version.clone();
                                             state.update_installed = Some(installed);
-                                            format!(
-                                                "已安装 v{version}（SHA-256 校验通过），重启后生效"
-                                            )
+                                            format!("已装 v{version} · 校验通过 · 重启生效")
                                         }
                                         Err(error) => format!("安装失败：{error}"),
                                     },
@@ -3572,7 +3570,7 @@ impl PiggyPanel {
                     state.update_status = Some(status.clone());
                     if ok {
                         state.update_installed = piggy_core::update::read_installed_update(&root);
-                        state.notice = Some(format!("后台已下载稳定版 v{version}，重启后生效"));
+                        state.notice = Some(format!("后台已装稳定版 v{version} · 重启生效"));
                         state.retry_running = false;
                     }
                     cx.notify();
@@ -3923,7 +3921,7 @@ impl PiggyPanel {
                     .text_size(px(9.5))
                     .line_height(px(14.))
                     .text_color(rgb(theme::TEXT_2))
-                    .child("开关、安装与移除会写回 piggy.save.json。"),
+                    .child("开关/安装/移除写入 piggy.save.json。"),
             )
             .child(section_title(
                 "已安装",
@@ -8833,48 +8831,48 @@ impl PiggyPanel {
             .child(app_header("⚙️", "设置", None, on_back))
             .child(setting_switch_block(
                 "音效",
-                "开关写入 piggy.save.json；点击时播放提示音",
+                "播放提示音；写入 piggy.save.json",
                 sound,
             ))
             .child(setting_body_block(
                 "时间倍率",
-                "小猪时间流逝速度；写入 piggy.save.json",
+                "小猪时间流速；写入 piggy.save.json",
                 time_control,
             ))
             .child(setting_switch_block(
                 "离线自动照顾",
-                "关掉后离线不再自动喂食/洗澡；写入 piggy.save.json",
+                "关闭后不自动喂食/洗澡；写入 piggy.save.json",
                 offline,
             ))
             .child(setting_body_block(
                 "面板尺寸",
-                "窗口宽度即时生效；写入 pig.panelScale",
+                "宽度即时生效；写入 pig.panelScale",
                 panel_control,
             ))
             .child(setting_body_block(
                 "气泡大小",
-                "对话/状态/Home 气泡字号；写入 pig.bubbleScale",
+                "各页气泡字号；写入 pig.bubbleScale",
                 bubble_control,
             ))
             .child(setting_body_block(
                 "小猪尺寸",
-                "桌宠场景里的小猪缩放；写入 pig.sceneScale，场景 5 秒内跟随",
+                "场景小猪缩放；写入 pig.sceneScale，5 秒内跟随",
                 scene_control,
             ))
             .child(setting_body_block(
                 "鱼篓容量",
-                "钓鱼鱼篓上限；写入 pig.fishBagCap",
+                "鱼篓上限；写入 pig.fishBagCap",
                 fish_cap_control,
             ))
             .child(setting_switch_block(
                 "免打扰",
-                "开启后不主动说话/弹气泡；写入 pig.quiet",
+                "不主动弹气泡；写入 pig.quiet",
                 quiet,
             ))
             .child(setting_body_block(
                 "窗口位置",
                 format!(
-                    "当前记录 ({}, {})；写入 pig.windowX / pig.windowY，下次启动恢复",
+                    "记录 ({}, {})；写入 pig.windowX/Y，下次恢复",
                     self.view.window_x, self.view.window_y
                 ),
                 remember_window,
@@ -10749,7 +10747,7 @@ fn run_update_retry(root: PathBuf, failed_version: String, mut attempts: u32, mu
                                 at: now_ms(),
                                 attempts,
                                 status: format!(
-                                    "后台已下载稳定版 v{}（SHA-256 校验通过），重启后生效",
+                                    "后台已装稳定版 v{} · 校验通过 · 重启生效",
                                     installed.version
                                 ),
                             },
