@@ -2941,7 +2941,7 @@ impl PiggyPanel {
             cx.notify();
             return;
         }
-        let next = progress.saturating_add(20);
+        let next = progress.saturating_add(35);
         if next >= 100 {
             self.fishing_phase = FishingPhase::Idle;
             self.fishing_fight_generation = self.fishing_fight_generation.wrapping_add(1);
@@ -2993,7 +2993,7 @@ impl PiggyPanel {
             Err(error) => format!("鱼获保存失败，可点重试：{error}"),
         });
         cx.spawn(async move |this, cx| {
-            Timer::after(Duration::from_secs(3)).await;
+            Timer::after(Duration::from_secs(5)).await;
             let _ = this.update(cx, |state, cx| {
                 if matches!(state.fishing_phase, FishingPhase::Caught(_)) {
                     state.fishing_phase = FishingPhase::Idle;
