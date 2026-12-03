@@ -10996,6 +10996,11 @@ fn main() {
                     async {}
                 })
                 .detach();
+                cx.on_window_closed(|cx| {
+                    mark_update_clean_exit();
+                    cx.quit();
+                })
+                .detach();
                 if let Some((x, y)) = restore_position {
                     restore_window_position(x, y);
                 }
