@@ -11,7 +11,7 @@ use piggy_core::dialogue::{Mood, event_line, line_for, mood_for};
 use piggy_core::save::SaveStore;
 use piggy_core::scene_actions;
 use std::fs;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const WINDOW: f32 = 512.0;
 const BOUNCE_SECS: f32 = 0.45;
@@ -35,6 +35,26 @@ struct BubblePop {
     elapsed: f32,
     duration: f32,
     base: Vec3,
+}
+
+#[derive(Resource)]
+struct ActionCooldown {
+    last: Option<Instant>,
+    window: Duration,
+}
+
+fn cooldown_ready(last: Option<Instant>, now: Instant, window: Duration) -> bool {
+    last.is_none_or(|last| now.duration_since(last) >= window)
+}
+
+impl ActionCooldown {
+    fn ready(&self, now: Instant) -> bool {
+        cooldown_ready(self.last, now, self.window)
+    }
+
+    fn mark(&mut self, now: Instant) {
+        self.last = Some(now);
+    }
 }
 
 #[derive(Resource)]
@@ -214,6 +234,15 @@ fn main() {
             deltas: Vec::new(),
             limit: frames,
         })
+        .insert_resource(ActionCooldown {
+            last: None,
+            window: Duration::from_millis(
+                std::env::var("PIGGY_ACTION_COOLDOWN_MS")
+                    .ok()
+                    .and_then(|value| value.parse::<u64>().ok())
+                    .unwrap_or(800),
+            ),
+        })
         .insert_resource(DialogueState {
             mood: match std::env::var("PIGGY_DIALOGUE_MOOD").as_deref() {
                 Ok("hungry") => Some(Mood::Hungry),
@@ -319,6 +348,7 @@ fn setup(mut commands: Commands, asset_server: Res<AssetServer>, dialogue: Res<D
     ));
 }
 
+#[allow(clippy::too_many_arguments)]
 fn animate_pig(
     time: Res<Time>,
     windows: Query<&Window, With<PrimaryWindow>>,
@@ -327,23 +357,28 @@ fn animate_pig(
     mut dialogue: ResMut<DialogueState>,
     mut texts: Query<&mut Text2d, With<DialogueText>>,
     mut bubbles: Query<&mut BubblePop>,
+    mut cooldown: ResMut<ActionCooldown>,
 ) {
     let cursor = windows.single().ok().and_then(Window::cursor_position);
     for (mut transform, pig, mut bounce) in &mut pigs {
         let hovered = cursor
             .map(|point| point.distance(Vec2::new(WINDOW / 2.0, WINDOW / 2.0)) < 130.0)
             .unwrap_or(false);
-        if hovered && mouse.just_pressed(MouseButton::Right) {
-            scene_click("feed");
+        let now = Instant::now();
+        let left = mouse.just_pressed(MouseButton::Left);
+        let right = mouse.just_pressed(MouseButton::Right);
+        if hovered && (left || right) && cooldown.ready(now) {
+            cooldown.mark(now);
             bounce.remaining = BOUNCE_SECS;
-        }
-        if hovered && mouse.just_pressed(MouseButton::Left) {
-            bounce.remaining = BOUNCE_SECS;
-            scene_click("pet");
-            dialogue.index = dialogue.index.wrapping_add(1);
-            dialogue.elapsed = 0.0;
-            set_dialogue_text(&mut texts, &dialogue);
-            reset_bubble_anims(&mut bubbles);
+            if right {
+                scene_click("feed");
+            } else {
+                scene_click("pet");
+                dialogue.index = dialogue.index.wrapping_add(1);
+                dialogue.elapsed = 0.0;
+                set_dialogue_text(&mut texts, &dialogue);
+                reset_bubble_anims(&mut bubbles);
+            }
         }
 
         let mut y = pig.base_y + (time.elapsed_secs() * 2.0).sin() * 3.0;
@@ -488,7 +523,25 @@ fn report_frames(mut log: ResMut<FrameLog>, mut exit: MessageWriter<AppExit>) {
 
 #[cfg(test)]
 mod tests {
-    use super::scale_percent_to_factor;
+    use super::{cooldown_ready, scale_percent_to_factor};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn cooldown_blocks_rapid_actions() {
+        let start = Instant::now();
+        let window = Duration::from_millis(800);
+        assert!(cooldown_ready(None, start, window));
+        assert!(!cooldown_ready(
+            Some(start),
+            start + Duration::from_millis(500),
+            window
+        ));
+        assert!(cooldown_ready(
+            Some(start),
+            start + Duration::from_millis(900),
+            window
+        ));
+    }
 
     #[test]
     fn scene_scale_is_clamped() {
