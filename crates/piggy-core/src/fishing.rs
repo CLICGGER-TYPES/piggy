@@ -6,6 +6,723 @@ use crate::dex_catalog::{DexEntry, FISH};
 use crate::items::{ItemKind, item_by_key};
 use crate::save::NativeSave;
 
+/// Per-fish fight/size data from the old `data/fish.js`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FishSpec {
+    pub key: &'static str,
+    pub difficulty: u8,
+    pub min_cm: u16,
+    pub max_cm: u16,
+    pub price: i64,
+}
+
+pub const FISH_SPECS: &[FishSpec] = &[
+    FishSpec {
+        key: "fish_crucian",
+        difficulty: 12,
+        min_cm: 12,
+        max_cm: 32,
+        price: 8,
+    },
+    FishSpec {
+        key: "fish_carp",
+        difficulty: 18,
+        min_cm: 20,
+        max_cm: 55,
+        price: 12,
+    },
+    FishSpec {
+        key: "fish_sardine",
+        difficulty: 22,
+        min_cm: 10,
+        max_cm: 26,
+        price: 14,
+    },
+    FishSpec {
+        key: "fish_anchovy",
+        difficulty: 25,
+        min_cm: 8,
+        max_cm: 22,
+        price: 16,
+    },
+    FishSpec {
+        key: "fish_perch",
+        difficulty: 28,
+        min_cm: 16,
+        max_cm: 38,
+        price: 18,
+    },
+    FishSpec {
+        key: "fish_bream",
+        difficulty: 30,
+        min_cm: 18,
+        max_cm: 42,
+        price: 20,
+    },
+    FishSpec {
+        key: "fish_catfish",
+        difficulty: 34,
+        min_cm: 24,
+        max_cm: 68,
+        price: 24,
+    },
+    FishSpec {
+        key: "fish_mackerel",
+        difficulty: 38,
+        min_cm: 22,
+        max_cm: 48,
+        price: 28,
+    },
+    FishSpec {
+        key: "fish_salmon",
+        difficulty: 48,
+        min_cm: 38,
+        max_cm: 92,
+        price: 48,
+    },
+    FishSpec {
+        key: "fish_puffer",
+        difficulty: 55,
+        min_cm: 18,
+        max_cm: 40,
+        price: 62,
+    },
+    FishSpec {
+        key: "fish_eel",
+        difficulty: 61,
+        min_cm: 42,
+        max_cm: 110,
+        price: 78,
+    },
+    FishSpec {
+        key: "fish_tuna",
+        difficulty: 66,
+        min_cm: 70,
+        max_cm: 180,
+        price: 96,
+    },
+    FishSpec {
+        key: "fish_sturgeon",
+        difficulty: 78,
+        min_cm: 85,
+        max_cm: 220,
+        price: 160,
+    },
+    FishSpec {
+        key: "fish_koi",
+        difficulty: 86,
+        min_cm: 30,
+        max_cm: 88,
+        price: 220,
+    },
+    FishSpec {
+        key: "fish_moon",
+        difficulty: 100,
+        min_cm: 60,
+        max_cm: 160,
+        price: 300,
+    },
+    FishSpec {
+        key: "fish_loach",
+        difficulty: 8,
+        min_cm: 8,
+        max_cm: 20,
+        price: 6,
+    },
+    FishSpec {
+        key: "fish_crayfish",
+        difficulty: 14,
+        min_cm: 8,
+        max_cm: 15,
+        price: 10,
+    },
+    FishSpec {
+        key: "fish_ricefield_eel",
+        difficulty: 45,
+        min_cm: 25,
+        max_cm: 70,
+        price: 40,
+    },
+    FishSpec {
+        key: "fish_goldfish",
+        difficulty: 10,
+        min_cm: 5,
+        max_cm: 15,
+        price: 6,
+    },
+    FishSpec {
+        key: "fish_grass_carp",
+        difficulty: 20,
+        min_cm: 30,
+        max_cm: 90,
+        price: 10,
+    },
+    FishSpec {
+        key: "fish_silver_carp",
+        difficulty: 24,
+        min_cm: 30,
+        max_cm: 80,
+        price: 12,
+    },
+    FishSpec {
+        key: "fish_icefish",
+        difficulty: 26,
+        min_cm: 5,
+        max_cm: 12,
+        price: 14,
+    },
+    FishSpec {
+        key: "fish_trout",
+        difficulty: 44,
+        min_cm: 30,
+        max_cm: 70,
+        price: 40,
+    },
+    FishSpec {
+        key: "fish_crab",
+        difficulty: 48,
+        min_cm: 8,
+        max_cm: 15,
+        price: 45,
+    },
+    FishSpec {
+        key: "fish_mandarin",
+        difficulty: 54,
+        min_cm: 25,
+        max_cm: 60,
+        price: 50,
+    },
+    FishSpec {
+        key: "fish_pike",
+        difficulty: 62,
+        min_cm: 40,
+        max_cm: 120,
+        price: 60,
+    },
+    FishSpec {
+        key: "fish_paddlefish",
+        difficulty: 82,
+        min_cm: 100,
+        max_cm: 300,
+        price: 200,
+    },
+    FishSpec {
+        key: "fish_lake_shadow",
+        difficulty: 98,
+        min_cm: 200,
+        max_cm: 500,
+        price: 600,
+    },
+    FishSpec {
+        key: "fish_ribbonfish",
+        difficulty: 30,
+        min_cm: 50,
+        max_cm: 120,
+        price: 16,
+    },
+    FishSpec {
+        key: "fish_croaker",
+        difficulty: 32,
+        min_cm: 20,
+        max_cm: 45,
+        price: 18,
+    },
+    FishSpec {
+        key: "fish_flounder",
+        difficulty: 46,
+        min_cm: 25,
+        max_cm: 60,
+        price: 50,
+    },
+    FishSpec {
+        key: "fish_octopus",
+        difficulty: 58,
+        min_cm: 30,
+        max_cm: 90,
+        price: 60,
+    },
+    FishSpec {
+        key: "fish_swordfish",
+        difficulty: 84,
+        min_cm: 150,
+        max_cm: 300,
+        price: 220,
+    },
+    FishSpec {
+        key: "fish_whale_shark",
+        difficulty: 95,
+        min_cm: 300,
+        max_cm: 600,
+        price: 700,
+    },
+    FishSpec {
+        key: "fish_firefly",
+        difficulty: 28,
+        min_cm: 5,
+        max_cm: 15,
+        price: 10,
+    },
+    FishSpec {
+        key: "fish_lantern",
+        difficulty: 34,
+        min_cm: 6,
+        max_cm: 18,
+        price: 12,
+    },
+    FishSpec {
+        key: "fish_ghost",
+        difficulty: 60,
+        min_cm: 20,
+        max_cm: 50,
+        price: 55,
+    },
+    FishSpec {
+        key: "fish_star_ray",
+        difficulty: 80,
+        min_cm: 60,
+        max_cm: 150,
+        price: 160,
+    },
+    FishSpec {
+        key: "fish_arowana",
+        difficulty: 88,
+        min_cm: 60,
+        max_cm: 120,
+        price: 200,
+    },
+    FishSpec {
+        key: "fish_night_whale",
+        difficulty: 100,
+        min_cm: 400,
+        max_cm: 900,
+        price: 600,
+    },
+    FishSpec {
+        key: "fish_white_stripe",
+        difficulty: 15,
+        min_cm: 8,
+        max_cm: 24,
+        price: 10,
+    },
+    FishSpec {
+        key: "fish_moroko",
+        difficulty: 10,
+        min_cm: 5,
+        max_cm: 15,
+        price: 9,
+    },
+    FishSpec {
+        key: "fish_bitterling",
+        difficulty: 12,
+        min_cm: 5,
+        max_cm: 12,
+        price: 11,
+    },
+    FishSpec {
+        key: "fish_opsariichthys",
+        difficulty: 20,
+        min_cm: 10,
+        max_cm: 28,
+        price: 12,
+    },
+    FishSpec {
+        key: "fish_yellow_catfish",
+        difficulty: 26,
+        min_cm: 12,
+        max_cm: 30,
+        price: 15,
+    },
+    FishSpec {
+        key: "fish_snakehead",
+        difficulty: 50,
+        min_cm: 30,
+        max_cm: 70,
+        price: 45,
+    },
+    FishSpec {
+        key: "fish_yellowcheek",
+        difficulty: 58,
+        min_cm: 50,
+        max_cm: 120,
+        price: 55,
+    },
+    FishSpec {
+        key: "fish_topmouth_culter",
+        difficulty: 46,
+        min_cm: 30,
+        max_cm: 80,
+        price: 48,
+    },
+    FishSpec {
+        key: "fish_tilapia",
+        difficulty: 42,
+        min_cm: 20,
+        max_cm: 45,
+        price: 40,
+    },
+    FishSpec {
+        key: "fish_mud_carp",
+        difficulty: 44,
+        min_cm: 20,
+        max_cm: 50,
+        price: 42,
+    },
+    FishSpec {
+        key: "fish_chinese_sucker",
+        difficulty: 72,
+        min_cm: 40,
+        max_cm: 100,
+        price: 170,
+    },
+    FishSpec {
+        key: "fish_ochetobius",
+        difficulty: 76,
+        min_cm: 60,
+        max_cm: 150,
+        price: 190,
+    },
+    FishSpec {
+        key: "fish_river_spirit",
+        difficulty: 92,
+        min_cm: 80,
+        max_cm: 200,
+        price: 320,
+    },
+    FishSpec {
+        key: "fish_black_carp",
+        difficulty: 24,
+        min_cm: 40,
+        max_cm: 100,
+        price: 18,
+    },
+    FishSpec {
+        key: "fish_bighead_carp",
+        difficulty: 22,
+        min_cm: 35,
+        max_cm: 90,
+        price: 16,
+    },
+    FishSpec {
+        key: "fish_wuchang_bream",
+        difficulty: 18,
+        min_cm: 20,
+        max_cm: 50,
+        price: 14,
+    },
+    FishSpec {
+        key: "fish_silver_crucian",
+        difficulty: 14,
+        min_cm: 10,
+        max_cm: 30,
+        price: 12,
+    },
+    FishSpec {
+        key: "fish_walking_catfish",
+        difficulty: 28,
+        min_cm: 15,
+        max_cm: 40,
+        price: 19,
+    },
+    FishSpec {
+        key: "fish_sunfish",
+        difficulty: 16,
+        min_cm: 8,
+        max_cm: 20,
+        price: 13,
+    },
+    FishSpec {
+        key: "fish_sharpbelly",
+        difficulty: 12,
+        min_cm: 6,
+        max_cm: 18,
+        price: 11,
+    },
+    FishSpec {
+        key: "fish_lake_bass",
+        difficulty: 48,
+        min_cm: 25,
+        max_cm: 60,
+        price: 46,
+    },
+    FishSpec {
+        key: "fish_longsnout_catfish",
+        difficulty: 52,
+        min_cm: 30,
+        max_cm: 80,
+        price: 50,
+    },
+    FishSpec {
+        key: "fish_zander",
+        difficulty: 58,
+        min_cm: 40,
+        max_cm: 90,
+        price: 56,
+    },
+    FishSpec {
+        key: "fish_tench",
+        difficulty: 44,
+        min_cm: 20,
+        max_cm: 50,
+        price: 42,
+    },
+    FishSpec {
+        key: "fish_kaluga",
+        difficulty: 80,
+        min_cm: 100,
+        max_cm: 300,
+        price: 210,
+    },
+    FishSpec {
+        key: "fish_arapaima",
+        difficulty: 82,
+        min_cm: 120,
+        max_cm: 300,
+        price: 220,
+    },
+    FishSpec {
+        key: "fish_golden_barbel",
+        difficulty: 74,
+        min_cm: 30,
+        max_cm: 80,
+        price: 180,
+    },
+    FishSpec {
+        key: "fish_lake_moon",
+        difficulty: 96,
+        min_cm: 100,
+        max_cm: 400,
+        price: 480,
+    },
+    FishSpec {
+        key: "fish_pomfret",
+        difficulty: 18,
+        min_cm: 15,
+        max_cm: 40,
+        price: 15,
+    },
+    FishSpec {
+        key: "fish_seabream",
+        difficulty: 20,
+        min_cm: 15,
+        max_cm: 45,
+        price: 18,
+    },
+    FishSpec {
+        key: "fish_sea_bass",
+        difficulty: 24,
+        min_cm: 20,
+        max_cm: 60,
+        price: 20,
+    },
+    FishSpec {
+        key: "fish_cod",
+        difficulty: 26,
+        min_cm: 30,
+        max_cm: 80,
+        price: 23,
+    },
+    FishSpec {
+        key: "fish_herring",
+        difficulty: 16,
+        min_cm: 10,
+        max_cm: 30,
+        price: 13,
+    },
+    FishSpec {
+        key: "fish_mullet",
+        difficulty: 22,
+        min_cm: 20,
+        max_cm: 50,
+        price: 15,
+    },
+    FishSpec {
+        key: "fish_sea_crucian",
+        difficulty: 14,
+        min_cm: 10,
+        max_cm: 25,
+        price: 11,
+    },
+    FishSpec {
+        key: "fish_grouper",
+        difficulty: 52,
+        min_cm: 30,
+        max_cm: 90,
+        price: 56,
+    },
+    FishSpec {
+        key: "fish_lionfish",
+        difficulty: 60,
+        min_cm: 20,
+        max_cm: 40,
+        price: 60,
+    },
+    FishSpec {
+        key: "fish_conger",
+        difficulty: 50,
+        min_cm: 50,
+        max_cm: 120,
+        price: 52,
+    },
+    FishSpec {
+        key: "fish_blue_marlin",
+        difficulty: 86,
+        min_cm: 150,
+        max_cm: 350,
+        price: 210,
+    },
+    FishSpec {
+        key: "fish_tiger_shark",
+        difficulty: 84,
+        min_cm: 100,
+        max_cm: 300,
+        price: 200,
+    },
+    FishSpec {
+        key: "fish_manta",
+        difficulty: 78,
+        min_cm: 100,
+        max_cm: 250,
+        price: 190,
+    },
+    FishSpec {
+        key: "fish_ocean_whale",
+        difficulty: 98,
+        min_cm: 300,
+        max_cm: 900,
+        price: 650,
+    },
+    FishSpec {
+        key: "fish_sleepwalker",
+        difficulty: 20,
+        min_cm: 8,
+        max_cm: 20,
+        price: 10,
+    },
+    FishSpec {
+        key: "fish_stardust",
+        difficulty: 25,
+        min_cm: 5,
+        max_cm: 15,
+        price: 12,
+    },
+    FishSpec {
+        key: "fish_crescent",
+        difficulty: 18,
+        min_cm: 6,
+        max_cm: 18,
+        price: 10,
+    },
+    FishSpec {
+        key: "fish_night_curl",
+        difficulty: 22,
+        min_cm: 5,
+        max_cm: 12,
+        price: 9,
+    },
+    FishSpec {
+        key: "fish_black_current",
+        difficulty: 30,
+        min_cm: 10,
+        max_cm: 30,
+        price: 15,
+    },
+    FishSpec {
+        key: "fish_silver_moon",
+        difficulty: 26,
+        min_cm: 8,
+        max_cm: 24,
+        price: 12,
+    },
+    FishSpec {
+        key: "fish_dark_reef",
+        difficulty: 28,
+        min_cm: 10,
+        max_cm: 28,
+        price: 13,
+    },
+    FishSpec {
+        key: "fish_starfin",
+        difficulty: 24,
+        min_cm: 8,
+        max_cm: 20,
+        price: 11,
+    },
+    FishSpec {
+        key: "fish_ghost_shark",
+        difficulty: 58,
+        min_cm: 30,
+        max_cm: 80,
+        price: 55,
+    },
+    FishSpec {
+        key: "fish_night_butterfly",
+        difficulty: 46,
+        min_cm: 15,
+        max_cm: 40,
+        price: 48,
+    },
+    FishSpec {
+        key: "fish_abyss",
+        difficulty: 62,
+        min_cm: 40,
+        max_cm: 100,
+        price: 60,
+    },
+    FishSpec {
+        key: "fish_aurora",
+        difficulty: 54,
+        min_cm: 20,
+        max_cm: 60,
+        price: 52,
+    },
+    FishSpec {
+        key: "fish_phantom",
+        difficulty: 56,
+        min_cm: 25,
+        max_cm: 70,
+        price: 54,
+    },
+    FishSpec {
+        key: "fish_galaxy",
+        difficulty: 50,
+        min_cm: 20,
+        max_cm: 50,
+        price: 50,
+    },
+    FishSpec {
+        key: "fish_nightmare",
+        difficulty: 84,
+        min_cm: 50,
+        max_cm: 150,
+        price: 190,
+    },
+    FishSpec {
+        key: "fish_night_sky",
+        difficulty: 80,
+        min_cm: 60,
+        max_cm: 180,
+        price: 200,
+    },
+    FishSpec {
+        key: "fish_moon_arowana",
+        difficulty: 86,
+        min_cm: 60,
+        max_cm: 140,
+        price: 210,
+    },
+    FishSpec {
+        key: "fish_abyss_king",
+        difficulty: 99,
+        min_cm: 200,
+        max_cm: 600,
+        price: 620,
+    },
+];
+
+pub fn fish_spec(key: &str) -> Option<&'static FishSpec> {
+    FISH_SPECS.iter().find(|fish| fish.key == key)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Spot {
     pub key: &'static str,
@@ -332,17 +1049,22 @@ pub fn bait_boost(bait_key: &str) -> f64 {
 
 /// Rod/fish difficulty for the manual fight: progress per pull, decay per
 /// half-second, and the total time window.
-pub fn fish_fight_params(rarity: &str, rod: &Rod) -> (u8, u8, u64) {
-    let rarity_factor = match rarity {
-        "uncommon" => 1.1,
-        "rare" => 1.25,
-        "legend" => 1.4,
-        _ => 1.0,
-    };
-    let gain = (55. / f64::from(rod.difficulty) / rarity_factor)
+pub fn fish_fight_params(key: &str, rarity: &str, rod: &Rod) -> (u8, u8, u64) {
+    let difficulty = fish_spec(key)
+        .map(|fish| f64::from(fish.difficulty))
+        .unwrap_or_else(|| match rarity {
+            "uncommon" => 45.,
+            "rare" => 65.,
+            "legend" => 90.,
+            _ => 30.,
+        });
+    let fish_factor = 0.8 + difficulty / 100.;
+    let gain = (55. / f64::from(rod.difficulty) / fish_factor)
         .round()
         .clamp(10., 100.) as u8;
-    let decay = (4. * f64::from(rod.difficulty)).round().clamp(2., 20.) as u8;
+    let decay = (4. * f64::from(rod.difficulty) * (0.9 + difficulty / 200.))
+        .round()
+        .clamp(2., 24.) as u8;
     let seconds = 7 + u64::from(rod.level);
     (gain, decay, seconds)
 }
@@ -409,23 +1131,26 @@ pub fn fish_feed_gain(rarity: &str) -> (i64, i64) {
 }
 
 /// Deterministic size and price for a catch. Bigger fish are worth more.
-pub fn fish_measure(rarity: &str, seed: u64) -> (i64, i64) {
-    let (min_cm, max_cm): (i64, i64) = match rarity {
-        "uncommon" => (15, 40),
-        "rare" => (30, 80),
-        "legend" => (60, 150),
-        _ => (8, 25),
+pub fn fish_measure(key: &str, rarity: &str, seed: u64) -> (i64, i64) {
+    let (min_cm, max_cm, base_price) = if let Some(spec) = fish_spec(key) {
+        (i64::from(spec.min_cm), i64::from(spec.max_cm), spec.price)
+    } else {
+        let (min_cm, max_cm) = match rarity {
+            "uncommon" => (15, 40),
+            "rare" => (30, 80),
+            "legend" => (60, 150),
+            _ => (8, 25),
+        };
+        (min_cm, max_cm, fish_price(rarity))
     };
     let mut x = seed
         .wrapping_mul(6364136223846793005)
         .wrapping_add(1442695040888963407);
     x ^= x >> 33;
-    let span = (max_cm - min_cm) as u64;
+    let span = (max_cm - min_cm).max(1) as u64;
     let size = min_cm + ((x % (span + 1)) as i64);
-    let ratio = (size - min_cm) as f64 / span.max(1) as f64;
-    let price = ((fish_price(rarity) as f64) * (0.7 + 0.6 * ratio))
-        .round()
-        .max(1.) as i64;
+    let ratio = (size - min_cm) as f64 / span as f64;
+    let price = ((base_price as f64) * (0.7 + 0.6 * ratio)).round().max(1.) as i64;
     (size, price)
 }
 
@@ -440,7 +1165,8 @@ pub fn fish_entry_measure(entry: &Value, index: u64) -> (i64, i64) {
         .and_then(Value::as_u64)
         .unwrap_or(index)
         .wrapping_add(index);
-    let (default_size, default_price) = fish_measure(rarity, seed);
+    let key = entry.get("key").and_then(Value::as_str).unwrap_or("");
+    let (default_size, default_price) = fish_measure(key, rarity, seed);
     (
         entry
             .get("sizeCm")
@@ -580,7 +1306,7 @@ pub fn award_manual_fish(
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        let (size_cm, price) = fish_measure(fish.rarity, now_ms as u64);
+        let (size_cm, price) = fish_measure(fish.key, fish.rarity, now_ms as u64);
         bag.push(json!({
             "key": fish.key,
             "emoji": fish.emoji,
@@ -700,7 +1426,7 @@ pub fn catch_auto_fish(save: &mut NativeSave, now_ms: i64, limit: u32) -> Option
         let seq = fishing.get("seq").and_then(Value::as_i64).unwrap_or(0);
         for (index, fish) in caught.iter().enumerate() {
             let at = now_ms + i64::from(index as u32);
-            let (size_cm, price) = fish_measure(fish.rarity, at as u64);
+            let (size_cm, price) = fish_measure(fish.key, fish.rarity, at as u64);
             bag.push(json!({
                 "key": fish.key,
                 "emoji": fish.emoji,
@@ -885,13 +1611,14 @@ mod tests {
     fn rod_and_bait_change_fight_and_rarity_weights() {
         let bamboo = &RODS[0];
         let legend = &RODS[3];
-        let (gain, decay, seconds) = fish_fight_params("common", bamboo);
-        assert_eq!(gain, 34);
+        let (gain, decay, seconds) = fish_fight_params("fish_crucian", "common", bamboo);
+        assert_eq!(gain, 37);
         assert_eq!(decay, 6);
         assert_eq!(seconds, 8);
-        let (legend_gain, legend_decay, legend_seconds) = fish_fight_params("legend", legend);
-        assert!(legend_gain >= 30);
-        assert!(legend_decay < decay);
+        let (legend_gain, legend_decay, legend_seconds) =
+            fish_fight_params("fish_abyss_king", "legend", legend);
+        assert!(legend_gain >= 25);
+        assert!(legend_decay <= 8);
         assert!(legend_seconds > seconds);
         assert!(bait_boost("bait_glow") > bait_boost("bait_shrimp"));
         assert!(pick_fish_with_boost("river", 9, 1.5).is_some());
@@ -899,13 +1626,16 @@ mod tests {
 
     #[test]
     fn fish_measure_is_deterministic_and_rarity_scaled() {
-        let (small, cheap) = fish_measure("common", 7);
-        let (large, expensive) = fish_measure("legend", 7);
-        assert!((8..=25).contains(&small));
-        assert!((60..=150).contains(&large));
-        assert!(cheap >= 14);
+        let (small, cheap) = fish_measure("fish_crucian", "common", 7);
+        let (large, expensive) = fish_measure("fish_abyss_king", "legend", 7);
+        assert!((12..=32).contains(&small));
+        assert!((200..=600).contains(&large));
+        assert!(cheap >= 5);
         assert!(expensive > cheap);
-        assert_eq!(fish_measure("rare", 99), fish_measure("rare", 99));
+        assert_eq!(
+            fish_measure("fish_sturgeon", "rare", 99),
+            fish_measure("fish_sturgeon", "rare", 99)
+        );
     }
 
     #[test]
