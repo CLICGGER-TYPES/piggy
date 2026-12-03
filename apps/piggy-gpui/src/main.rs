@@ -599,6 +599,31 @@ impl AppKey {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StatsRange {
+    Day,
+    Week,
+    Month,
+}
+
+impl StatsRange {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Day => "日",
+            Self::Week => "周",
+            Self::Month => "月",
+        }
+    }
+
+    fn title(self) -> &'static str {
+        match self {
+            Self::Day => "近 7 天金币",
+            Self::Week => "近 8 周金币",
+            Self::Month => "近 6 月金币",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 struct PanelView {
     name: String,
@@ -1122,6 +1147,7 @@ struct PiggyPanel {
     window_watch_since: Option<Instant>,
     window_save_pending: Option<(i32, i32)>,
     window_save_generation: u64,
+    stats_range: StatsRange,
     recall_confirm: bool,
     startup_settled: bool,
 }
@@ -1216,6 +1242,7 @@ impl PiggyPanel {
             window_watch_since: None,
             window_save_pending: None,
             window_save_generation: 0,
+            stats_range: StatsRange::Day,
             fishing_seed: std::env::var("PIGGY_FISH_SEED")
                 .ok()
                 .and_then(|value| value.parse::<u64>().ok())
@@ -7383,7 +7410,23 @@ impl PiggyPanel {
                     .unwrap_or(0),
                 ..Default::default()
             });
-        let coin_history = coin_history_days(&self.save, 7);
+        let coin_history = coin_history_buckets(&self.save, self.stats_range, now_ms());
+        let range_income: i64 = coin_history.iter().map(|(_, income, _)| *income).sum();
+        let range_expense: i64 = coin_history.iter().map(|(_, _, expense)| *expense).sum();
+        let mut range_control = segmented_control();
+        for range in [StatsRange::Day, StatsRange::Week, StatsRange::Month] {
+            range_control = range_control.child(
+                segment_button(
+                    gpui::SharedString::from(format!("stats-range-{}", range.label())),
+                    range.label(),
+                    self.stats_range == range,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.stats_range = range;
+                    cx.notify();
+                })),
+            );
+        }
         let mut content = panel_content();
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
@@ -7391,8 +7434,12 @@ impl PiggyPanel {
         content
             .child(app_header("📊", "统计", None, on_back))
             .child(key_value_row("🪙 当前金币", format!("{} 🪙", coin.coins)))
-            .child(key_value_row("📈 累计收入", format!("{} 🪙", coin.income)))
-            .child(key_value_row("📉 累计支出", format!("{} 🪙", coin.expense)))
+            .child(range_control)
+            .child(key_value_row("📈 区间收入", format!("{} 🪙", range_income)))
+            .child(key_value_row(
+                "📉 区间支出",
+                format!("{} 🪙", range_expense),
+            ))
             .child(key_value_row("🐟 钓获总数", format!("{} 条", fish.caught)))
             .child(key_value_row("📏 最大尺寸", format!("{} cm", fish.max_cm)))
             .child(
@@ -7410,7 +7457,10 @@ impl PiggyPanel {
             .child(
                 div()
                     .mt(px(8.))
-                    .child(section_title("近 7 天金币", Some("收入/支出".into())))
+                    .child(section_title(
+                        self.stats_range.title(),
+                        Some("收入/支出".into()),
+                    ))
                     .child(if coin_history.is_empty() {
                         empty_state("暂无按天记录")
                     } else {
@@ -8832,7 +8882,14 @@ fn scene_event_kind(change: &PendingChange, view: &PanelView) -> Option<&'static
     }
 }
 
-fn coin_history_days(save: &Option<NativeSave>, days: i64) -> Vec<(String, i64, i64)> {
+fn coin_history_buckets(
+    save: &Option<NativeSave>,
+    range: StatsRange,
+    now_ms: i64,
+) -> Vec<(String, i64, i64)> {
+    let now = chrono::DateTime::from_timestamp_millis(now_ms)
+        .map(|time| time.with_timezone(&Local).date_naive())
+        .unwrap_or_else(|| Local::now().date_naive());
     let mut map: std::collections::HashMap<chrono::NaiveDate, (i64, i64)> =
         std::collections::HashMap::new();
     if let Some(save) = save
@@ -8842,7 +8899,6 @@ fn coin_history_days(save: &Option<NativeSave>, days: i64) -> Vec<(String, i64, 
             .and_then(|stats| stats.get("coinHistory"))
             .and_then(Value::as_array)
     {
-        let today = Local::now().date_naive();
         for entry in history {
             let Some(at) = entry.get("at").and_then(Value::as_i64) else {
                 continue;
@@ -8854,10 +8910,16 @@ fn coin_history_days(save: &Option<NativeSave>, days: i64) -> Vec<(String, i64, 
                 continue;
             };
             let date = time.with_timezone(&Local).date_naive();
-            if date < today - chrono::Duration::days(days.saturating_sub(1)) {
-                continue;
-            }
-            let slot = map.entry(date).or_default();
+            let bucket = match range {
+                StatsRange::Day => date,
+                StatsRange::Week => {
+                    date - chrono::Duration::days(i64::from(date.weekday().num_days_from_monday()))
+                }
+                StatsRange::Month => {
+                    chrono::NaiveDate::from_ymd_opt(date.year(), date.month(), 1).unwrap_or(date)
+                }
+            };
+            let slot = map.entry(bucket).or_default();
             if delta >= 0 {
                 slot.0 += delta;
             } else {
@@ -8865,12 +8927,41 @@ fn coin_history_days(save: &Option<NativeSave>, days: i64) -> Vec<(String, i64, 
             }
         }
     }
-    let today = Local::now().date_naive();
     let mut out = Vec::new();
-    for offset in (0..days).rev() {
-        let date = today - chrono::Duration::days(offset);
-        let (income, expense) = map.get(&date).copied().unwrap_or((0, 0));
-        out.push((date.format("%m-%d").to_string(), income, expense));
+    match range {
+        StatsRange::Day => {
+            for offset in (0..7).rev() {
+                let date = now - chrono::Duration::days(offset);
+                let (income, expense) = map.get(&date).copied().unwrap_or((0, 0));
+                out.push((date.format("%m-%d").to_string(), income, expense));
+            }
+        }
+        StatsRange::Week => {
+            let this_week =
+                now - chrono::Duration::days(i64::from(now.weekday().num_days_from_monday()));
+            for offset in (0..8).rev() {
+                let week = this_week - chrono::Duration::weeks(offset);
+                let (income, expense) = map.get(&week).copied().unwrap_or((0, 0));
+                out.push((week.format("%m-%d").to_string(), income, expense));
+            }
+        }
+        StatsRange::Month => {
+            let mut months = Vec::new();
+            let mut year = now.year();
+            let mut month = now.month() as i32;
+            for _ in 0..6 {
+                months.push(chrono::NaiveDate::from_ymd_opt(year, month as u32, 1).unwrap_or(now));
+                month -= 1;
+                if month == 0 {
+                    month = 12;
+                    year -= 1;
+                }
+            }
+            for date in months.into_iter().rev() {
+                let (income, expense) = map.get(&date).copied().unwrap_or((0, 0));
+                out.push((date.format("%m月").to_string(), income, expense));
+            }
+        }
     }
     out
 }
@@ -10363,6 +10454,35 @@ mod tests {
         assert!(verify_sha256(b"hello", digest));
         assert!(verify_sha256(b"hello", &digest.to_uppercase()));
         assert!(!verify_sha256(b"hello!", digest));
+    }
+
+    #[test]
+    fn coin_history_buckets_switch_day_week_month() {
+        let now = 1_700_000_000_000i64;
+        let day = 86_400_000i64;
+        let mut save = piggy_core::save::NativeSave::empty();
+        save.owner = serde_json::json!({
+            "coins": 0,
+            "stats": {"coinHistory": [
+                {"at": now, "delta": 100},
+                {"at": now, "delta": -20},
+                {"at": now - 8 * day, "delta": 200},
+                {"at": now - 40 * day, "delta": 300},
+                {"at": now - 100 * day, "delta": 400}
+            ]}
+        });
+        let daily = coin_history_buckets(&Some(save.clone()), StatsRange::Day, now);
+        assert_eq!(daily.len(), 7);
+        assert_eq!(daily.iter().map(|(_, i, _)| i).sum::<i64>(), 100);
+        assert_eq!(daily.iter().map(|(_, _, e)| e).sum::<i64>(), 20);
+
+        let weekly = coin_history_buckets(&Some(save.clone()), StatsRange::Week, now);
+        assert_eq!(weekly.len(), 8);
+        assert_eq!(weekly.iter().map(|(_, i, _)| i).sum::<i64>(), 600);
+
+        let monthly = coin_history_buckets(&Some(save.clone()), StatsRange::Month, now);
+        assert_eq!(monthly.len(), 6);
+        assert_eq!(monthly.iter().map(|(_, i, _)| i).sum::<i64>(), 1000);
     }
 
     #[test]
