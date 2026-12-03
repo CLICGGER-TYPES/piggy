@@ -1,5 +1,7 @@
 //! Job table frozen from the old `data/jobs.js`.
 
+use serde_json::{Value, json};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Job {
     pub key: &'static str,
@@ -568,6 +570,63 @@ pub fn trait_label(key: &str) -> &'static str {
     }
 }
 
+pub fn job_by_key(key: &str) -> Option<&'static Job> {
+    JOBS.iter().find(|job| job.key == key)
+}
+
+/// A shift in progress, stored in `pig.activity`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkActivity {
+    pub job_key: String,
+    pub started_at: i64,
+    pub ends_at: i64,
+}
+
+impl WorkActivity {
+    pub fn start(job: &'static Job, started_at: i64, duration_seconds: u64) -> Self {
+        Self {
+            job_key: job.key.to_string(),
+            started_at,
+            ends_at: started_at + (duration_seconds.max(1) as i64) * 1_000,
+        }
+    }
+
+    pub fn from_value(value: &Value) -> Option<Self> {
+        if value.get("kind").and_then(Value::as_str) != Some("work") {
+            return None;
+        }
+        let job_key = value.get("key").and_then(Value::as_str)?;
+        job_by_key(job_key)?;
+        Some(Self {
+            job_key: job_key.to_string(),
+            started_at: value.get("startedAt").and_then(Value::as_i64).unwrap_or(0),
+            ends_at: value.get("endsAt").and_then(Value::as_i64)?,
+        })
+    }
+
+    pub fn to_value(&self) -> Value {
+        let job = job_by_key(&self.job_key);
+        json!({
+            "kind": "work",
+            "key": self.job_key,
+            "label": job.map(|job| job.label).unwrap_or(""),
+            "emoji": job.map(|job| job.emoji).unwrap_or(""),
+            "minutes": job.map(|job| job.minutes).unwrap_or(0),
+            "startedAt": self.started_at,
+            "endsAt": self.ends_at,
+        })
+    }
+
+    pub fn seconds_left(&self, now_ms: i64) -> u64 {
+        let remaining = (self.ends_at - now_ms).max(0) as u64;
+        remaining.div_ceil(1_000)
+    }
+
+    pub fn is_due(&self, now_ms: i64) -> bool {
+        now_ms >= self.ends_at
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -588,5 +647,19 @@ mod tests {
                 .certificate,
             None
         );
+    }
+    #[test]
+    fn work_activity_round_trips() {
+        let job = job_by_key("bricks").unwrap();
+        let activity = WorkActivity::start(job, 1_000, 4);
+        assert_eq!(activity.ends_at, 5_000);
+        assert_eq!(activity.seconds_left(3_000), 2);
+        assert!(!activity.is_due(4_999));
+        assert!(activity.is_due(5_000));
+        assert_eq!(
+            WorkActivity::from_value(&activity.to_value()),
+            Some(activity)
+        );
+        assert!(job_by_key("missing").is_none());
     }
 }
