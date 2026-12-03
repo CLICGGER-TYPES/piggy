@@ -40,13 +40,15 @@ pub const SPOTS: &[Spot] = &[
     },
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rod {
     pub level: u8,
     pub key: &'static str,
     pub label: &'static str,
     pub emoji: &'static str,
     pub price: i64,
+    pub difficulty: f32,
+    pub rare: f32,
 }
 
 pub const RODS: &[Rod] = &[
@@ -56,6 +58,8 @@ pub const RODS: &[Rod] = &[
         label: "竹竿",
         emoji: "🎋",
         price: 0,
+        difficulty: 1.6,
+        rare: 0.8,
     },
     Rod {
         level: 2,
@@ -63,6 +67,8 @@ pub const RODS: &[Rod] = &[
         label: "碳素竿",
         emoji: "🎣",
         price: 800,
+        difficulty: 1.4,
+        rare: 1.0,
     },
     Rod {
         level: 3,
@@ -70,6 +76,8 @@ pub const RODS: &[Rod] = &[
         label: "专业竿",
         emoji: "🪝",
         price: 2500,
+        difficulty: 1.25,
+        rare: 1.3,
     },
     Rod {
         level: 4,
@@ -77,6 +85,8 @@ pub const RODS: &[Rod] = &[
         label: "传说竿",
         emoji: "🔱",
         price: 7000,
+        difficulty: 1.1,
+        rare: 1.5,
     },
 ];
 
@@ -100,22 +110,61 @@ fn fish_weight(rarity: &str) -> u64 {
     }
 }
 
+pub fn bait_boost(bait_key: &str) -> f64 {
+    match bait_key {
+        "bait_shrimp" => 0.6,
+        "bait_glow" => 1.5,
+        _ => 0.0,
+    }
+}
+
+/// Rod/fish difficulty for the manual fight: progress per pull, decay per
+/// half-second, and the total time window.
+pub fn fish_fight_params(rarity: &str, rod: &Rod) -> (u8, u8, u64) {
+    let rarity_factor = match rarity {
+        "uncommon" => 1.1,
+        "rare" => 1.25,
+        "legend" => 1.4,
+        _ => 1.0,
+    };
+    let gain = (55. / f64::from(rod.difficulty) / rarity_factor)
+        .round()
+        .clamp(10., 100.) as u8;
+    let decay = (4. * f64::from(rod.difficulty)).round().clamp(2., 20.) as u8;
+    let seconds = 7 + u64::from(rod.level);
+    (gain, decay, seconds)
+}
+
 /// Pick one fish available at this spot. Weights follow the old rarity ladder.
 pub fn pick_fish(spot_key: &str, seed: u64) -> Option<&'static DexEntry> {
+    pick_fish_with_boost(spot_key, seed, 0.)
+}
+
+pub fn pick_fish_with_boost(spot_key: &str, seed: u64, boost: f64) -> Option<&'static DexEntry> {
     let source = spot_source(spot_key);
     let candidates: Vec<&'static DexEntry> =
         FISH.iter().filter(|fish| fish.source == source).collect();
     if candidates.is_empty() {
         return None;
     }
-    let total: u64 = candidates.iter().map(|fish| fish_weight(fish.rarity)).sum();
+    let weighted = |fish: &DexEntry| {
+        let base = fish_weight(fish.rarity) as f64;
+        let factor = match fish.rarity {
+            "legend" => 1.0 + boost * 3.0,
+            "rare" => 1.0 + boost * 2.0,
+            "uncommon" => 1.0 + boost,
+            _ => 1.0,
+        };
+        (base * factor).round().max(1.) as u64
+    };
+    let total: u64 = candidates.iter().map(|fish| weighted(fish)).sum();
     let mut x = seed
         .wrapping_mul(6364136223846793005)
         .wrapping_add(1442695040888963407);
     x ^= x >> 33;
     let mut roll = x % total;
     for fish in candidates {
-        let weight = fish_weight(fish.rarity);
+        let weight = weighted(fish);
         if roll < weight {
             return Some(fish);
         }
@@ -570,6 +619,22 @@ mod tests {
         assert_eq!(save.pig["fishing"]["bag"].as_array().unwrap().len(), 0);
         assert_eq!(save.owner["stats"]["fishFed"], 1);
         assert!(sell_fish(&mut save, 0, 1_000).is_err());
+    }
+
+    #[test]
+    fn rod_and_bait_change_fight_and_rarity_weights() {
+        let bamboo = &RODS[0];
+        let legend = &RODS[3];
+        let (gain, decay, seconds) = fish_fight_params("common", bamboo);
+        assert_eq!(gain, 34);
+        assert_eq!(decay, 6);
+        assert_eq!(seconds, 8);
+        let (legend_gain, legend_decay, legend_seconds) = fish_fight_params("legend", legend);
+        assert!(legend_gain >= 30);
+        assert!(legend_decay < decay);
+        assert!(legend_seconds > seconds);
+        assert!(bait_boost("bait_glow") > bait_boost("bait_shrimp"));
+        assert!(pick_fish_with_boost("river", 9, 1.5).is_some());
     }
 
     #[test]
