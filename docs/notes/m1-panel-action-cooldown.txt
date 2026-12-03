@@ -1,0 +1,5 @@
+M1.70 VM m170 (PIGGY_ACTION_COOLDOWN_MS=3000)
+- 5 rapid left clicks -> happiness 50 -> 60, backups 1
+- wait 3.2s, 1 left click -> happiness 70, backups 2
+- wait 3.2s, 1 right click -> happiness 73, satiety 72, apple 3 -> 2, backups 3
+- no panel running; scene wrote save directly
