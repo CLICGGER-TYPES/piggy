@@ -1047,6 +1047,30 @@ pub fn bait_boost(bait_key: &str) -> f64 {
     }
 }
 
+/// Per-pull escape risk. Based on the old catch formula
+/// `0.95 - difficulty * rod.difficulty * 0.0075`, then bait improves it and
+/// repeated pulls make the fish more likely to shake free.
+pub fn fish_escape_chance(key: &str, rod: &Rod, bait_key: &str, pulls: u32) -> f64 {
+    let difficulty = fish_spec(key)
+        .map(|fish| f64::from(fish.difficulty))
+        .unwrap_or(30.);
+    let catch = (0.95 - difficulty * f64::from(rod.difficulty) * 0.0075).max(0.2);
+    let bait_bonus = bait_boost(bait_key).min(1.5) * 0.04;
+    let base = (1.0 - catch - bait_bonus).max(0.02);
+    (base * (1.0 + f64::from(pulls) * 0.12)).clamp(0.02, 0.9)
+}
+
+/// Deterministic roll in [0,1) for the panel's fixed-seed probes.
+pub fn fishing_roll(seed: u64) -> (u64, f64) {
+    let mut x = seed
+        .wrapping_mul(6364136223846793005)
+        .wrapping_add(1442695040888963407);
+    x ^= x >> 33;
+    x = x.wrapping_mul(0xff51afd7ed558ccd);
+    x ^= x >> 33;
+    (x, (x % 10_000) as f64 / 10_000.)
+}
+
 /// Rod/fish difficulty for the manual fight: progress per pull, decay per
 /// half-second, and the total time window.
 pub fn fish_fight_params(key: &str, rarity: &str, rod: &Rod) -> (u8, u8, u64) {
@@ -1605,6 +1629,26 @@ mod tests {
         assert!(buy_rod(&mut save, 2, 1_000).is_err());
         assert!(switch_rod(&mut save, 4).is_err());
         assert!(select_bait(&mut save, "nope").is_err());
+    }
+
+    #[test]
+    fn escape_chance_covers_all_fish_and_inputs() {
+        let bamboo = &RODS[0];
+        let legend = &RODS[3];
+        for fish in FISH {
+            let chance = fish_escape_chance(fish.key, bamboo, "bait_worm", 0);
+            assert!((0.02..=0.9).contains(&chance));
+        }
+        let easy = fish_escape_chance("fish_crucian", bamboo, "bait_worm", 0);
+        let hard = fish_escape_chance("fish_abyss_king", bamboo, "bait_worm", 0);
+        assert!(hard > easy);
+        assert!(fish_escape_chance("fish_crucian", legend, "bait_worm", 0) <= easy);
+        assert!(fish_escape_chance("fish_crucian", bamboo, "bait_glow", 0) < easy);
+        assert!(fish_escape_chance("fish_crucian", bamboo, "bait_worm", 3) > easy);
+        let (seed, roll) = fishing_roll(7);
+        assert_ne!(seed, 0);
+        assert!((0.0..1.0).contains(&roll));
+        assert_eq!(fishing_roll(7), (seed, roll));
     }
 
     #[test]
