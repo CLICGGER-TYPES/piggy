@@ -11449,6 +11449,7 @@ fn download_update_with_progress(
                 .map_err(|error| format!("打开断点临时文件失败：{error}"))?
         };
         let mut downloaded = start;
+        let mut chunks = 0u64;
         let mut buffer = [0u8; 65_536];
         loop {
             if cancel
@@ -11467,7 +11468,10 @@ fn download_update_with_progress(
             out.write_all(&buffer[..read])
                 .map_err(|error| format!("写入更新包失败：{error}"))?;
             downloaded = downloaded.saturating_add(read as u64);
-            if let Some(tx) = &progress {
+            chunks = chunks.saturating_add(1);
+            if let Some(tx) = &progress
+                && (chunks.is_multiple_of(32) || downloaded >= expected_size)
+            {
                 let _ = tx.send(DownloadEvent::Progress(
                     downloaded.min(expected_size),
                     expected_size,
@@ -11479,6 +11483,12 @@ fn download_update_with_progress(
         }
         out.sync_all()
             .map_err(|error| format!("同步更新包失败：{error}"))?;
+        if let Some(tx) = &progress {
+            let _ = tx.send(DownloadEvent::Progress(
+                downloaded.min(expected_size),
+                expected_size,
+            ));
+        }
         Ok(downloaded)
     };
 
