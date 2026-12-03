@@ -2709,6 +2709,7 @@ impl PiggyPanel {
 
     fn start_scene_ping_watcher(&mut self, cx: &mut Context<Self>) {
         self.scene_ping_watcher_started = true;
+        write_panel_heartbeat();
         // Ignore a ping left over from the previous run; only react to new clicks.
         let mut last = read_scene_ping()
             .map(|(seq, _)| seq)
@@ -2716,6 +2717,7 @@ impl PiggyPanel {
         cx.spawn(async move |this, cx| {
             loop {
                 Timer::after(Duration::from_secs(1)).await;
+                write_panel_heartbeat();
                 let Some((seq, kind)) = read_scene_ping() else {
                     continue;
                 };
@@ -8650,6 +8652,18 @@ fn download_update(manifest: &piggy_core::update::UpdateManifest) -> Result<Path
     std::fs::write(&temp, bytes).map_err(|error| format!("写入更新包失败：{error}"))?;
     std::fs::rename(&temp, &path).map_err(|error| format!("落盘更新包失败：{error}"))?;
     Ok(path)
+}
+
+fn write_panel_heartbeat() {
+    let Some(root) = save_root() else {
+        return;
+    };
+    let _ = std::fs::create_dir_all(&root);
+    let path = root.join("piggy.panel-heartbeat.json");
+    let temp = path.with_extension(format!("tmp-{}", std::process::id()));
+    if std::fs::write(&temp, now_ms().to_string()).is_ok() {
+        let _ = std::fs::rename(&temp, &path);
+    }
 }
 
 fn read_ping_from(path: &Path) -> Option<(i64, String)> {
