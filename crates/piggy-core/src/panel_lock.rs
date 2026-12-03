@@ -89,8 +89,7 @@ impl PanelLock {
     /// handler before exiting; `Drop` also handles normal shutdown.
     pub fn cleanup(&self) {
         if self.owned {
-            remove_if_owned(&self.root, self.owner_pid.unwrap_or(0));
-            let _ = fs::remove_file(guard_path(&self.root));
+            cleanup_if_owned(&self.root, self.owner_pid.unwrap_or(0));
         }
     }
 }
@@ -100,8 +99,7 @@ impl Drop for PanelLock {
         if self.owned {
             // Close the guard first so Windows lets us remove the files.
             self.guard.take();
-            remove_if_owned(&self.root, self.owner_pid.unwrap_or(0));
-            let _ = fs::remove_file(guard_path(&self.root));
+            cleanup_if_owned(&self.root, self.owner_pid.unwrap_or(0));
         }
     }
 }
@@ -152,7 +150,16 @@ pub fn active_panel_pid(root: &Path, now_ms: i64) -> Option<u32> {
     (pid_alive(pid) && now_ms.saturating_sub(at) < LOCK_TTL_MS).then_some(pid)
 }
 
-/// Remove the lock file only if its metadata still names `pid`.
+/// Remove the metadata and guard files if metadata still names `pid`.
+pub fn cleanup_if_owned(root: &Path, pid: u32) {
+    let path = lock_path(root);
+    if read_lock(&path).is_some_and(|(owner, _)| owner == pid) {
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(guard_path(root));
+    }
+}
+
+/// Remove the metadata file only if it still names `pid`.
 pub fn remove_if_owned(root: &Path, pid: u32) {
     let path = lock_path(root);
     if read_lock(&path).is_some_and(|(owner, _)| owner == pid) {

@@ -8715,7 +8715,7 @@ fn install_sigterm_cleanup(root: PathBuf) {
             if let Ok(mut signals) = signal_hook::iterator::Signals::new([SIGTERM, SIGINT]) {
                 std::thread::spawn(move || {
                     if let Some(signal) = signals.forever().next() {
-                        piggy_core::panel_lock::remove_if_owned(&root, std::process::id());
+                        piggy_core::panel_lock::cleanup_if_owned(&root, std::process::id());
                         std::process::exit(128 + signal);
                     }
                 });
