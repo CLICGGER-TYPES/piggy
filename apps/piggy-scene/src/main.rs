@@ -31,6 +31,7 @@ struct DialogueText;
 struct BubblePop {
     elapsed: f32,
     duration: f32,
+    base: Vec3,
 }
 
 #[derive(Resource)]
@@ -179,6 +180,7 @@ fn setup(mut commands: Commands, asset_server: Res<AssetServer>, dialogue: Res<D
         BubblePop {
             elapsed: 0.0,
             duration: bubble_pops,
+            base: Vec3::new(6.0, 164.0, 0.5),
         },
     ));
     commands.spawn((
@@ -187,6 +189,7 @@ fn setup(mut commands: Commands, asset_server: Res<AssetServer>, dialogue: Res<D
         BubblePop {
             elapsed: 0.0,
             duration: bubble_pops,
+            base: Vec3::new(0.0, 170.0, 1.0),
         },
     ));
     commands.spawn((
@@ -220,6 +223,7 @@ fn animate_pig(
     mut pigs: Query<(&mut Transform, &Pig, &mut Bounce)>,
     mut dialogue: ResMut<DialogueState>,
     mut texts: Query<&mut Text2d, With<DialogueText>>,
+    mut bubbles: Query<&mut BubblePop>,
 ) {
     let cursor = windows.single().ok().and_then(Window::cursor_position);
     for (mut transform, pig, mut bounce) in &mut pigs {
@@ -231,6 +235,7 @@ fn animate_pig(
             dialogue.index = dialogue.index.wrapping_add(1);
             dialogue.elapsed = 0.0;
             set_dialogue_text(&mut texts, &dialogue);
+            reset_bubble_anims(&mut bubbles);
         }
 
         let mut y = pig.base_y + (time.elapsed_secs() * 2.0).sin() * 3.0;
@@ -247,11 +252,19 @@ fn animate_pig(
     }
 }
 
+fn reset_bubble_anims(bubbles: &mut Query<&mut BubblePop>) {
+    for mut pop in bubbles {
+        pop.elapsed = 0.0;
+    }
+}
+
 fn animate_bubble(time: Res<Time>, mut bubbles: Query<(&mut Transform, &mut BubblePop)>) {
+    let bob = (time.elapsed_secs() * 1.8).sin() * 2.0;
     for (mut transform, mut pop) in &mut bubbles {
         pop.elapsed += time.delta_secs();
         let progress = (pop.elapsed / pop.duration).min(1.0);
         let eased = 1.0 - (1.0 - progress).powi(3);
+        transform.translation = Vec3::new(pop.base.x, pop.base.y + bob, pop.base.z);
         transform.scale = Vec3::splat(0.65 + 0.35 * eased);
     }
 }
@@ -260,6 +273,7 @@ fn refresh_dialogue_mood(
     time: Res<Time>,
     mut dialogue: ResMut<DialogueState>,
     mut texts: Query<&mut Text2d, With<DialogueText>>,
+    mut bubbles: Query<&mut BubblePop>,
 ) {
     if dialogue.pinned {
         return;
@@ -276,6 +290,7 @@ fn refresh_dialogue_mood(
         dialogue.index = 0;
         dialogue.elapsed = 0.0;
         set_dialogue_text(&mut texts, &dialogue);
+        reset_bubble_anims(&mut bubbles);
     }
 }
 
@@ -283,12 +298,14 @@ fn auto_advance_dialogue(
     time: Res<Time>,
     mut dialogue: ResMut<DialogueState>,
     mut texts: Query<&mut Text2d, With<DialogueText>>,
+    mut bubbles: Query<&mut BubblePop>,
 ) {
     dialogue.elapsed += time.delta_secs();
     if dialogue.elapsed >= dialogue.cycle_secs {
         dialogue.elapsed = 0.0;
         dialogue.index = dialogue.index.wrapping_add(1);
         set_dialogue_text(&mut texts, &dialogue);
+        reset_bubble_anims(&mut bubbles);
     }
 }
 
