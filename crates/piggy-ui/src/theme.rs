@@ -14,6 +14,12 @@ pub const CONTENT_PAD_X: f32 = 13.0;
 pub const CONTENT_PAD_TOP: f32 = 12.0;
 pub const CONTENT_PAD_BOTTOM: f32 = 13.0;
 
+const _: () = {
+    assert!(CONTENT_PAD_X >= 12.0);
+    assert!(CONTENT_PAD_TOP >= 12.0);
+    assert!(CONTENT_PAD_BOTTOM >= 12.0);
+};
+
 /// Card radius (old `--ac-radius-card`).
 pub const RADIUS_CARD: f32 = 20.0;
 /// Small controls and inset cards (old `--ac-radius-sm`).
@@ -130,13 +136,6 @@ mod tests {
         assert_eq!(RADIUS_CARD, 20.0);
         assert_eq!(RADIUS_SM, 12.0);
         assert_eq!(RADIUS_TILE, 15.0);
-    }
-
-    #[test]
-    fn content_padding_keeps_cards_off_edges() {
-        assert!(CONTENT_PAD_X >= 12.0);
-        assert!(CONTENT_PAD_TOP >= 12.0);
-        assert!(CONTENT_PAD_BOTTOM >= 12.0);
     }
 
     #[test]
