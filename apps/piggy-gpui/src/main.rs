@@ -16,7 +16,7 @@ use gpui::{
 use piggy_core::dex_catalog::{DexEntry, FISH, FORMS, SKINS};
 use piggy_core::extensions::EXTENSIONS;
 use piggy_core::fishing::{
-    RODS, SPOTS, award_manual_fish, catch_auto_fish, feed_fish, fish_feed_gain, fish_price,
+    RODS, SPOTS, award_manual_fish, catch_auto_fish, feed_fish, fish_entry_measure, fish_feed_gain,
     pick_fish, sell_fish,
 };
 use piggy_core::growth::level_progress;
@@ -3466,7 +3466,7 @@ impl PiggyPanel {
                     .get("rarity")
                     .and_then(Value::as_str)
                     .unwrap_or("common");
-                let price = fish_price(rarity);
+                let (size_cm, price) = fish_entry_measure(entry, index as u64);
                 let (satiety_gain, _) = fish_feed_gain(rarity);
                 fish_rows = fish_rows.child(
                     div()
@@ -3502,7 +3502,12 @@ impl PiggyPanel {
                                         .text_size(px(9.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(rgb(theme::TEXT_2))
-                                        .child(rarity_label(rarity)),
+                                        .child(format!(
+                                            "{} · {} cm · 值{}🪙",
+                                            rarity_label(rarity),
+                                            size_cm,
+                                            price
+                                        )),
                                 ),
                         )
                         .child(
