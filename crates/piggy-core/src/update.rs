@@ -228,6 +228,8 @@ pub fn install_panel_binary(
     fs::rename(&temp, &binary).map_err(|error| format!("替换更新二进制失败：{error}"))?;
     let _ = fs::remove_file(attempt_path(root));
     let _ = fs::remove_file(health_path(root));
+    let _ = fs::remove_file(heartbeat_path(root));
+    let _ = fs::remove_file(clean_exit_path(root));
     let installed = InstalledUpdate {
         version: version.to_string(),
         binary,
@@ -265,6 +267,22 @@ pub struct UpdateHealth {
     pub healthy_at: i64,
 }
 
+/// Foreground heartbeat from the updated panel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateHeartbeat {
+    pub version: String,
+    pub binary: PathBuf,
+    pub at: i64,
+}
+
+/// Written when the updated panel exits cleanly.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateCleanExit {
+    pub version: String,
+    pub binary: PathBuf,
+    pub at: i64,
+}
+
 /// Written after a failed launch so the old binary can explain the rollback.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateRollback {
@@ -285,6 +303,14 @@ fn rollback_path(root: &Path) -> PathBuf {
     root.join("updates").join("rollback.json")
 }
 
+fn heartbeat_path(root: &Path) -> PathBuf {
+    root.join("updates").join("heartbeat.json")
+}
+
+fn clean_exit_path(root: &Path) -> PathBuf {
+    root.join("updates").join("clean-exit.json")
+}
+
 pub fn read_attempt(root: &Path) -> Option<UpdateAttempt> {
     let bytes = fs::read(attempt_path(root)).ok()?;
     serde_json::from_slice(&bytes).ok()
@@ -292,6 +318,16 @@ pub fn read_attempt(root: &Path) -> Option<UpdateAttempt> {
 
 pub fn read_health(root: &Path) -> Option<UpdateHealth> {
     let bytes = fs::read(health_path(root)).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+pub fn read_heartbeat(root: &Path) -> Option<UpdateHeartbeat> {
+    let bytes = fs::read(heartbeat_path(root)).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+pub fn read_clean_exit(root: &Path) -> Option<UpdateCleanExit> {
+    let bytes = fs::read(clean_exit_path(root)).ok()?;
     serde_json::from_slice(&bytes).ok()
 }
 
@@ -327,6 +363,44 @@ pub fn write_attempt(root: &Path, installed: &InstalledUpdate, now_ms: i64) -> R
             at: now_ms,
         },
     )
+}
+
+pub fn write_heartbeat(
+    root: &Path,
+    installed: &InstalledUpdate,
+    now_ms: i64,
+) -> Result<(), String> {
+    write_json(
+        &heartbeat_path(root),
+        &UpdateHeartbeat {
+            version: installed.version.clone(),
+            binary: installed.binary.clone(),
+            at: now_ms,
+        },
+    )
+}
+
+pub fn mark_clean_exit(
+    root: &Path,
+    installed: &InstalledUpdate,
+    now_ms: i64,
+) -> Result<(), String> {
+    write_json(
+        &clean_exit_path(root),
+        &UpdateCleanExit {
+            version: installed.version.clone(),
+            binary: installed.binary.clone(),
+            at: now_ms,
+        },
+    )
+}
+
+pub fn clean_exit_matches(
+    installed: &InstalledUpdate,
+    clean: &UpdateCleanExit,
+    since_ms: i64,
+) -> bool {
+    installed.version == clean.version && installed.binary == clean.binary && clean.at >= since_ms
 }
 
 pub fn mark_healthy(root: &Path, installed: &InstalledUpdate, now_ms: i64) -> Result<(), String> {
@@ -387,6 +461,8 @@ pub fn rollback_installed(
     let _ = fs::remove_file(installed_update_path(root));
     let _ = fs::remove_file(attempt_path(root));
     let _ = fs::remove_file(health_path(root));
+    let _ = fs::remove_file(heartbeat_path(root));
+    let _ = fs::remove_file(clean_exit_path(root));
     let rollback = UpdateRollback {
         version: installed.version.clone(),
         at: now_ms,
@@ -649,6 +725,44 @@ mod tests {
             20_000,
             10_000
         ));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn heartbeat_and_clean_exit_round_trip() {
+        let root = std::env::temp_dir().join(format!("piggy-update-hb-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let payload = root.join("payload.bin");
+        fs::write(&payload, b"new-panel").unwrap();
+        let installed = install_panel_binary(&root, &payload, "0.1.3", 10).unwrap();
+        write_heartbeat(&root, &installed, 20).unwrap();
+        assert_eq!(read_heartbeat(&root).unwrap().at, 20);
+        mark_clean_exit(&root, &installed, 30).unwrap();
+        let clean = read_clean_exit(&root).unwrap();
+        assert!(clean_exit_matches(&installed, &clean, 10));
+        assert!(!clean_exit_matches(&installed, &clean, 31));
+
+        rollback_installed(&root, &installed, 40, "崩溃").unwrap();
+        assert!(read_heartbeat(&root).is_none());
+        assert!(read_clean_exit(&root).is_none());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn install_clears_previous_heartbeat_and_clean_marker() {
+        let root = std::env::temp_dir().join(format!("piggy-update-clear-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let payload = root.join("payload.bin");
+        fs::write(&payload, b"v1").unwrap();
+        let old = install_panel_binary(&root, &payload, "0.1.3", 10).unwrap();
+        write_heartbeat(&root, &old, 20).unwrap();
+        mark_clean_exit(&root, &old, 21).unwrap();
+        fs::write(&payload, b"v2").unwrap();
+        let _ = install_panel_binary(&root, &payload, "0.1.3", 30).unwrap();
+        assert!(read_heartbeat(&root).is_none());
+        assert!(read_clean_exit(&root).is_none());
         let _ = fs::remove_dir_all(&root);
     }
 }

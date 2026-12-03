@@ -3428,6 +3428,39 @@ impl PiggyPanel {
         .detach();
     }
 
+    fn start_update_heartbeat(&mut self, cx: &mut Context<Self>) {
+        let Some(root) = save_root() else {
+            return;
+        };
+        let Some(installed) = piggy_core::update::read_installed_update(&root) else {
+            return;
+        };
+        let Ok(current) = std::env::current_exe() else {
+            return;
+        };
+        if current != installed.binary || installed.version != piggy_core::VERSION {
+            return;
+        }
+        cx.spawn(async move |_this, _cx| {
+            loop {
+                let Some(root) = save_root() else {
+                    return;
+                };
+                let Some(current) = piggy_core::update::read_installed_update(&root) else {
+                    return;
+                };
+                if current.binary != installed.binary {
+                    return;
+                }
+                if piggy_core::update::write_heartbeat(&root, &installed, now_ms()).is_err() {
+                    return;
+                }
+                Timer::after(Duration::from_millis(1_000)).await;
+            }
+        })
+        .detach();
+    }
+
     fn restart_for_update(&mut self, cx: &mut Context<Self>) {
         let Some(installed) = self.update_installed.clone() else {
             self.notice = Some("没有已安装的更新。".to_string());
@@ -3436,6 +3469,9 @@ impl PiggyPanel {
         };
         if let Some(root) = save_root() {
             let _ = piggy_core::update::write_attempt(&root, &installed, now_ms());
+            if let Ok(current) = std::env::current_exe() {
+                spawn_update_watchdog(&root, &installed, &current);
+            }
         }
         #[cfg(unix)]
         {
@@ -10665,6 +10701,160 @@ fn mark_update_healthy(root: &Path) {
     }
 }
 
+fn update_watchdog_ms(name: &str, default: i64, minimum: i64) -> i64 {
+    std::env::var(name)
+        .ok()
+        .and_then(|value| value.parse::<i64>().ok())
+        .unwrap_or(default)
+        .max(minimum)
+}
+
+#[cfg(target_os = "linux")]
+fn process_alive(pid: u32) -> bool {
+    std::path::Path::new(&format!("/proc/{pid}")).exists()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn process_alive(_pid: u32) -> bool {
+    true
+}
+
+#[cfg(unix)]
+fn kill_process(pid: u32) {
+    unsafe {
+        libc::kill(pid as i32, libc::SIGKILL);
+    }
+}
+
+#[cfg(not(unix))]
+fn kill_process(_pid: u32) {}
+
+fn rollback_and_relaunch(
+    root: &Path,
+    installed: &piggy_core::update::InstalledUpdate,
+    old_binary: &Path,
+    reason: &str,
+    pid: u32,
+) {
+    kill_process(pid);
+    let _ = piggy_core::update::rollback_installed(root, installed, now_ms(), reason);
+    if old_binary.exists() {
+        let _ = std::process::Command::new(old_binary)
+            .env_remove("PIGGY_UPDATE_WATCHDOG")
+            .env("PIGGY_NO_UPDATE_EXEC", "1")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+    }
+}
+
+/// Child process that watches the exec'd update until it proves responsive.
+fn run_update_watchdog() -> ! {
+    let Some(root) = std::env::var_os("PIGGY_UPDATE_ROOT").map(PathBuf::from) else {
+        std::process::exit(1);
+    };
+    let Some(version) = std::env::var_os("PIGGY_UPDATE_VERSION") else {
+        std::process::exit(1);
+    };
+    let Some(binary) = std::env::var_os("PIGGY_UPDATE_BINARY").map(PathBuf::from) else {
+        std::process::exit(1);
+    };
+    let Some(old_binary) = std::env::var_os("PIGGY_UPDATE_OLD_BINARY").map(PathBuf::from) else {
+        std::process::exit(1);
+    };
+    let pid = std::env::var("PIGGY_UPDATE_TARGET_PID")
+        .ok()
+        .and_then(|value| value.parse::<u32>().ok())
+        .unwrap_or(0);
+    let started = std::env::var("PIGGY_UPDATE_STARTED_AT")
+        .ok()
+        .and_then(|value| value.parse::<i64>().ok())
+        .unwrap_or_else(now_ms);
+    let installed = piggy_core::update::InstalledUpdate {
+        version: version.to_string_lossy().to_string(),
+        binary,
+        installed_at: started,
+    };
+    let window = update_watchdog_ms("PIGGY_UPDATE_WATCHDOG_MS", 30_000, 2_000);
+    let grace = update_watchdog_ms("PIGGY_UPDATE_STARTUP_GRACE_MS", 4_000, 500);
+    let heartbeat_timeout = update_watchdog_ms("PIGGY_UPDATE_HEARTBEAT_MS", 4_000, 500);
+    let deadline = started.saturating_add(window);
+    let grace_end = started.saturating_add(grace);
+    loop {
+        let now = now_ms();
+        if now >= deadline {
+            std::process::exit(0);
+        }
+        if pid == 0 || !process_alive(pid) {
+            let clean = piggy_core::update::read_clean_exit(&root);
+            if clean.is_some_and(|clean| {
+                piggy_core::update::clean_exit_matches(&installed, &clean, started)
+            }) {
+                std::process::exit(0);
+            }
+            rollback_and_relaunch(&root, &installed, &old_binary, "启动后崩溃", pid);
+            std::process::exit(0);
+        }
+        if now >= grace_end {
+            let heartbeat = piggy_core::update::read_heartbeat(&root);
+            let stale = heartbeat.is_none_or(|heartbeat| {
+                heartbeat.version != installed.version
+                    || heartbeat.binary != installed.binary
+                    || now.saturating_sub(heartbeat.at) > heartbeat_timeout
+            });
+            if stale {
+                rollback_and_relaunch(&root, &installed, &old_binary, "心跳超时", pid);
+                std::process::exit(0);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn spawn_update_watchdog(
+    root: &Path,
+    installed: &piggy_core::update::InstalledUpdate,
+    old_binary: &Path,
+) {
+    let _ = std::process::Command::new(old_binary)
+        .env("PIGGY_UPDATE_WATCHDOG", "1")
+        .env("PIGGY_UPDATE_ROOT", root)
+        .env("PIGGY_UPDATE_VERSION", &installed.version)
+        .env("PIGGY_UPDATE_BINARY", &installed.binary)
+        .env("PIGGY_UPDATE_OLD_BINARY", old_binary)
+        .env("PIGGY_UPDATE_TARGET_PID", std::process::id().to_string())
+        .env("PIGGY_UPDATE_STARTED_AT", now_ms().to_string())
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+}
+
+#[cfg(not(target_os = "linux"))]
+fn spawn_update_watchdog(
+    _root: &Path,
+    _installed: &piggy_core::update::InstalledUpdate,
+    _old_binary: &Path,
+) {
+}
+
+fn mark_update_clean_exit() {
+    let Some(root) = save_root() else {
+        return;
+    };
+    let Some(installed) = piggy_core::update::read_installed_update(&root) else {
+        return;
+    };
+    let Ok(current) = std::env::current_exe() else {
+        return;
+    };
+    if current == installed.binary && installed.version == piggy_core::VERSION {
+        let _ = piggy_core::update::mark_clean_exit(&root, &installed, now_ms());
+    }
+}
+
 fn maybe_exec_installed_update() {
     if std::env::var_os("PIGGY_NO_UPDATE_EXEC").is_some() {
         return;
@@ -10695,6 +10885,7 @@ fn maybe_exec_installed_update() {
         return;
     }
     let _ = piggy_core::update::write_attempt(&root, &installed, now);
+    spawn_update_watchdog(&root, &installed, &current);
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -10725,6 +10916,9 @@ fn maybe_exec_installed_update() {
 }
 
 fn main() {
+    if std::env::var("PIGGY_UPDATE_WATCHDOG").as_deref() == Ok("1") {
+        run_update_watchdog();
+    }
     maybe_exec_installed_update();
     let saved_position = save_root()
         .map(|root| root.join("piggy.save.json"))
@@ -10793,7 +10987,15 @@ fn main() {
             |window, cx| {
                 window.request_decorations(WindowDecorations::Client);
                 let panel = cx.new(|_| PiggyPanel::new());
-                panel.update(cx, |panel, cx| panel.watch_window_bounds(window, cx));
+                panel.update(cx, |panel, cx| {
+                    panel.watch_window_bounds(window, cx);
+                    panel.start_update_heartbeat(cx);
+                });
+                cx.on_app_quit(|_| {
+                    mark_update_clean_exit();
+                    async {}
+                })
+                .detach();
                 if let Some((x, y)) = restore_position {
                     restore_window_position(x, y);
                 }
