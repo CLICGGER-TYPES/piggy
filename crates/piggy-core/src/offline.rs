@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 
+use crate::fishing::{AutoFishCatch, catch_auto_fish};
 use crate::interests::{CERTIFICATE_AFTER, interest_by_key};
 use crate::jobs::JOBS;
 use crate::save::NativeSave;
@@ -56,6 +57,7 @@ pub struct OfflineReport {
     pub study: Option<OfflineStudy>,
     pub interest: Option<OfflineInterest>,
     pub work: Option<OfflineWork>,
+    pub fish: Option<AutoFishCatch>,
     pub changed: bool,
 }
 
@@ -386,6 +388,7 @@ pub fn settle_due_activity(save: &mut NativeSave, now_ms: i64) -> OfflineReport 
 
 pub fn settle_offline(save: &mut NativeSave, now_ms: i64) -> OfflineReport {
     let mut report = settle_due_activity(save, now_ms);
+    report.fish = catch_auto_fish(save, now_ms, 8);
 
     let last_seen = save
         .pig
@@ -683,6 +686,24 @@ mod tests {
         assert_eq!(save.pig["activity"]["kind"], "study");
         assert_eq!(save.pig["satiety"], 50);
         assert_eq!(save.pig["happiness"], 50);
+    }
+
+    #[test]
+    fn offline_settles_due_auto_fishing() {
+        let now = 10_000_000;
+        let mut save = save_with(Value::Null, Some(now - 60_000), false, 1, 50, 50);
+        save.pig["autoFish"] = json!(true);
+        save.pig["autoFishAt"] = json!(now - 1_000);
+        save.pig["autoFishEvery"] = json!(6_000);
+        save.pig["fishing"] = json!({"spot": "river", "seq": 0, "bag": []});
+        save.owner["dex"] = json!({});
+        save.owner["stats"] = json!({});
+        let report = settle_offline(&mut save, now);
+        let fish = report.fish.unwrap();
+        assert_eq!(fish.count, 1);
+        assert_eq!(save.pig["fishing"]["bag"].as_array().unwrap().len(), 1);
+        assert_eq!(save.owner["stats"]["fishCaught"], 1);
+        assert_eq!(save.pig["autoFishAt"], now + 6_000);
     }
 
     #[test]
