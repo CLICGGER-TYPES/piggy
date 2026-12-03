@@ -3930,10 +3930,16 @@ impl PiggyPanel {
                         )
                         .child(
                             div()
+                                .id(gpui::SharedString::from(format!("fish-name-{index}")))
                                 .flex()
                                 .flex_1()
                                 .min_w_0()
                                 .flex_col()
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.selected_fish = Some(index);
+                                    cx.notify();
+                                }))
                                 .child(
                                     div()
                                         .truncate()
@@ -3954,19 +3960,6 @@ impl PiggyPanel {
                                             price
                                         )),
                                 ),
-                        )
-                        .child(
-                            mini_button(
-                                gpui::SharedString::from(format!("fish-info-{index}")),
-                                "详",
-                                false,
-                            )
-                            .on_click(cx.listener(
-                                move |this, _, _, cx| {
-                                    this.selected_fish = Some(index);
-                                    cx.notify();
-                                },
-                            )),
                         )
                         .child(
                             mini_button(
