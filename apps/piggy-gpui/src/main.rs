@@ -18,7 +18,7 @@ use piggy_core::extensions::EXTENSIONS;
 use piggy_core::fishing::{RODS, SPOTS};
 use piggy_core::growth::level_progress;
 use piggy_core::items::{ITEMS, ItemKind, item_by_key};
-use piggy_core::jobs::{JOBS, Job, trait_label as job_trait_label};
+use piggy_core::jobs::{JOBS, Job, WorkActivity, trait_label as job_trait_label};
 use piggy_core::offline::{OfflineReport, settle_due_activity, settle_offline};
 use piggy_core::profile::{
     Personality, Zodiac, personality_by_key, stage_label, valid_birthday, zodiac_for,
@@ -186,10 +186,8 @@ enum PendingChange {
         coins: i64,
         activity: Value,
     },
-    Work {
-        coins: i64,
-        satiety: u8,
-        cleanliness: u8,
+    WorkStart {
+        activity: Value,
     },
     Travel {
         coins: i64,
@@ -569,6 +567,7 @@ struct PanelView {
     souvenir_list: Value,
     activity: Option<TripActivity>,
     study_activity: Option<StudyActivity>,
+    work_activity: Option<WorkActivity>,
 }
 
 impl PanelView {
@@ -678,6 +677,7 @@ impl PanelView {
             .unwrap_or_else(|| Value::Array(Vec::new()));
         let activity = pig.get("activity").and_then(TripActivity::from_value);
         let study_activity = pig.get("activity").and_then(StudyActivity::from_value);
+        let work_activity = pig.get("activity").and_then(WorkActivity::from_value);
         let interests = owner
             .get("interests")
             .cloned()
@@ -811,6 +811,7 @@ impl PanelView {
             souvenir_list,
             activity,
             study_activity,
+            work_activity,
         }
     }
 
@@ -880,6 +881,7 @@ impl PanelView {
             souvenir_list: Value::Array(Vec::new()),
             activity: None,
             study_activity: None,
+            work_activity: None,
         }
     }
 }
@@ -904,6 +906,7 @@ struct PiggyPanel {
     pomodoro: PomodoroState,
     travel_generation: u64,
     study_generation: u64,
+    work_generation: u64,
     recall_confirm: bool,
     startup_settled: bool,
 }
@@ -945,6 +948,7 @@ impl PiggyPanel {
             pomodoro: PomodoroState::default(),
             travel_generation: 0,
             study_generation: 0,
+            work_generation: 0,
             recall_confirm: false,
             startup_settled: false,
         }
@@ -1033,6 +1037,11 @@ impl PiggyPanel {
             Route::App(AppKey::Pomodoro) => POMODORO_HEIGHT,
             Route::App(AppKey::Work) => {
                 WORK_HEIGHT
+                    + if self.view.work_activity.is_some() {
+                        30.
+                    } else {
+                        0.
+                    }
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -1232,14 +1241,8 @@ impl PiggyPanel {
                 self.view.coins = coins;
                 self.view.study_activity = StudyActivity::from_value(&activity);
             }
-            PendingChange::Work {
-                coins,
-                satiety,
-                cleanliness,
-            } => {
-                self.view.coins = coins;
-                self.view.satiety = satiety;
-                self.view.cleanliness = cleanliness;
+            PendingChange::WorkStart { activity } => {
+                self.view.work_activity = WorkActivity::from_value(&activity);
             }
             PendingChange::Travel {
                 coins,
@@ -1262,6 +1265,7 @@ impl PiggyPanel {
                 self.view.dex = dex;
                 self.view.activity = activity.as_ref().and_then(TripActivity::from_value);
                 self.view.study_activity = activity.as_ref().and_then(StudyActivity::from_value);
+                self.view.work_activity = activity.as_ref().and_then(WorkActivity::from_value);
             }
             PendingChange::SellSouvenir { coins, souvenirs } => {
                 self.view.coins = coins;
@@ -1304,6 +1308,7 @@ impl PiggyPanel {
                 self.view.dex = dex;
                 self.view.activity = activity.as_ref().and_then(TripActivity::from_value);
                 self.view.study_activity = activity.as_ref().and_then(StudyActivity::from_value);
+                self.view.work_activity = activity.as_ref().and_then(WorkActivity::from_value);
             }
         }
     }
@@ -1342,6 +1347,9 @@ impl PiggyPanel {
                 }
                 if self.view.study_activity.is_some() {
                     self.start_study_timer(cx);
+                }
+                if self.view.work_activity.is_some() {
+                    self.start_work_timer(cx);
                 }
             }
             Err(error) => {
@@ -2788,6 +2796,11 @@ impl PiggyPanel {
             cx.notify();
             return;
         }
+        if self.view.work_activity.is_some() {
+            self.notice = Some("打工中，不能出发。".to_string());
+            cx.notify();
+            return;
+        }
         let astronaut_unlocked = self.dex_acquired(DexSection::Skins, "astronaut").is_some();
         if let Some(reason) = travel_block_reason(
             trip,
@@ -3578,6 +3591,14 @@ impl PiggyPanel {
     }
 
     fn apply_work_job(&mut self, job: &'static Job, window: &mut Window, cx: &mut Context<Self>) {
+        if self.view.activity.is_some()
+            || self.view.study_activity.is_some()
+            || self.view.work_activity.is_some()
+        {
+            self.notice = Some("活动中，先结束当前活动。".to_string());
+            cx.notify();
+            return;
+        }
         let level = piggy_core::growth::level_for(self.view.xp);
         if let Some(reason) = work_block_reason(
             job,
@@ -3591,23 +3612,15 @@ impl PiggyPanel {
             cx.notify();
             return;
         }
-        let coins = self.view.coins + job.coins;
-        let satiety = (i64::from(self.view.satiety) + job.satiety).clamp(0, 100) as u8;
-        let cleanliness = (i64::from(self.view.cleanliness) + job.cleanliness).clamp(0, 100) as u8;
-        let change = PendingChange::Work {
-            coins,
-            satiety,
-            cleanliness,
+        let now = now_ms();
+        let activity = WorkActivity::start(job, now, activity_duration_seconds(job.minutes));
+        let activity_value = activity.to_value();
+        let change = PendingChange::WorkStart {
+            activity: activity_value.clone(),
         };
         let mut candidate = self.save.clone();
-        if let Some(save) = candidate.as_mut() {
-            if let Some(owner) = save.owner.as_object_mut() {
-                owner.insert("coins".to_string(), Value::from(coins));
-            }
-            if let Some(pig) = save.pig.as_object_mut() {
-                pig.insert("satiety".to_string(), Value::from(satiety));
-                pig.insert("cleanliness".to_string(), Value::from(cleanliness));
-            }
+        if let Some(pig) = candidate.as_mut().and_then(|save| save.pig.as_object_mut()) {
+            pig.insert("activity".to_string(), activity_value);
         }
         let has_save = candidate.is_some();
         let result = match candidate {
@@ -3617,18 +3630,92 @@ impl PiggyPanel {
                 Ok(false)
             }
         };
+        let succeeded = result.is_ok();
+        let left = format_clock(activity.seconds_left(now));
         self.notice = Some(match result {
             Ok(_) if has_save => format!(
-                "上工{}：+{}🪙 · 饱食{} · 清洁{}（已保存）",
-                job.label, job.coins, job.satiety, job.cleanliness
+                "开始{}：{} 后收工 · 预计 +{}🪙 · 饱食{} · 清洁{}（已保存）",
+                job.label, left, job.coins, job.satiety, job.cleanliness
             ),
             Ok(_) => format!(
-                "上工{}：+{}🪙 · 饱食{} · 清洁{}（未找到可写入的存档）",
-                job.label, job.coins, job.satiety, job.cleanliness
+                "开始{}：{} 后收工 · 预计 +{}🪙 · 饱食{} · 清洁{}（未找到可写入的存档）",
+                job.label, left, job.coins, job.satiety, job.cleanliness
             ),
             Err(error) => format!("上工保存失败，可点重试：{error}"),
         });
+        if succeeded {
+            self.start_work_timer(cx);
+        }
         window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        cx.notify();
+    }
+
+    fn start_work_timer(&mut self, cx: &mut Context<Self>) {
+        if self.view.work_activity.is_none() || self.retry_save.is_some() {
+            return;
+        }
+        self.work_generation = self.work_generation.wrapping_add(1);
+        let generation = self.work_generation;
+        cx.spawn(async move |this, cx| {
+            loop {
+                Timer::after(Duration::from_secs(1)).await;
+                let keep_going = this
+                    .update(cx, |state, cx| {
+                        if state.work_generation != generation {
+                            return false;
+                        }
+                        let Some(activity) = state.view.work_activity.clone() else {
+                            return false;
+                        };
+                        if activity.is_due(now_ms()) {
+                            state.settle_work_now(cx);
+                            cx.notify();
+                            false
+                        } else {
+                            cx.notify();
+                            true
+                        }
+                    })
+                    .unwrap_or(false);
+                if !keep_going {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn ensure_work_timer(&mut self, cx: &mut Context<Self>) {
+        if self.view.work_activity.is_some()
+            && self.work_generation == 0
+            && self.retry_save.is_none()
+        {
+            self.start_work_timer(cx);
+        }
+    }
+
+    fn settle_work_now(&mut self, cx: &mut Context<Self>) {
+        self.work_generation = self.work_generation.wrapping_add(1);
+        let Some(mut candidate) = self.save.clone() else {
+            self.notice = Some("没有可写入的存档。".to_string());
+            cx.notify();
+            return;
+        };
+        let report = settle_due_activity(&mut candidate, now_ms());
+        let Some(work) = report.work.clone() else {
+            self.notice = Some("没有到期的班次。".to_string());
+            cx.notify();
+            return;
+        };
+        let change = self.offline_change_from_candidate(&candidate);
+        let message = format!(
+            "{}收工：+{}🪙 · 饱食{} · 清洁{}",
+            work.job_label, work.coins, work.satiety, work.cleanliness
+        );
+        self.notice = Some(match self.save_change(candidate, change) {
+            Ok(_) => format!("{message}（已保存）"),
+            Err(error) => format!("收工结算保存失败，可点重试：{error}"),
+        });
         cx.notify();
     }
 
@@ -3682,14 +3769,21 @@ impl PiggyPanel {
                 "charm" => TileColor::Pink,
                 _ => TileColor::Orange,
             };
-            let control = if let Some(reason) = work_block_reason(
-                job,
-                level,
-                &self.view.lessons,
-                &self.view.interests,
-                self.view.satiety,
-                self.view.health,
-            ) {
+            let blocked = if self.view.work_activity.is_some() {
+                Some("打工中".to_string())
+            } else if self.view.study_activity.is_some() || self.view.activity.is_some() {
+                Some("活动中".to_string())
+            } else {
+                work_block_reason(
+                    job,
+                    level,
+                    &self.view.lessons,
+                    &self.view.interests,
+                    self.view.satiety,
+                    self.view.health,
+                )
+            };
+            let control = if let Some(reason) = blocked {
                 div()
                     .flex_none()
                     .max_w(px(76.))
@@ -3793,6 +3887,31 @@ impl PiggyPanel {
             );
         }
 
+        let active_banner: AnyElement = if let Some(activity) = self.view.work_activity.clone() {
+            let job = JOBS.iter().find(|job| job.key == activity.job_key);
+            let label = job.map(|job| job.label).unwrap_or("班次");
+            let left = activity.seconds_left(now_ms());
+            let status = if left == 0 {
+                "结算中…".to_string()
+            } else {
+                format!("{} 后收工", format_clock(left))
+            };
+            div()
+                .mb(px(6.))
+                .px(px(9.))
+                .py(px(7.))
+                .rounded(px(12.))
+                .border_2()
+                .border_color(rgb(theme::PRIMARY))
+                .bg(rgb(theme::PRIMARY_SOFT))
+                .text_size(px(10.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(rgb(theme::TEXT))
+                .child(format!("💼 打工中 · {label} · {status}"))
+                .into_any_element()
+        } else {
+            div().into_any_element()
+        };
         let mut content = panel_content();
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
@@ -3804,6 +3923,7 @@ impl PiggyPanel {
                 Some(format!("{} 职业 · {}🪙", JOBS.len(), self.view.coins).into()),
                 on_back,
             ))
+            .child(active_banner)
             .child(chips)
             .child(
                 div()
@@ -3811,7 +3931,7 @@ impl PiggyPanel {
                     .text_size(px(9.5))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(theme::TEXT_2))
-                    .child("上工会写回金币 / 饱食 / 清洁。"),
+                    .child("上工计时收工后写回金币 / 饱食 / 清洁。"),
             )
             .child(list)
     }
@@ -3824,6 +3944,11 @@ impl PiggyPanel {
     ) {
         if self.view.activity.is_some() {
             self.notice = Some("旅途中，先回来再上课。".to_string());
+            cx.notify();
+            return;
+        }
+        if self.view.work_activity.is_some() {
+            self.notice = Some("打工中，先收工再上课。".to_string());
             cx.notify();
             return;
         }
@@ -5853,6 +5978,7 @@ impl Render for PiggyPanel {
         self.settle_offline_once(window, cx);
         self.ensure_travel_timer(cx);
         self.ensure_study_timer(cx);
+        self.ensure_work_timer(cx);
         let content = match self.route {
             Route::Home => self.render_home(cx).into_any_element(),
             Route::App(AppKey::Status) => self.render_status(cx).into_any_element(),
@@ -6348,16 +6474,51 @@ mod tests {
     }
 
     #[test]
-    fn work_change_updates_coins_satiety_and_cleanliness() {
+    fn work_start_records_the_shift_without_paying_early() {
+        let activity = WorkActivity::start(&JOBS[0], 1_000, 4);
         let mut panel = PiggyPanel::new();
-        panel.apply_change(PendingChange::Work {
-            coins: 4301,
-            satiety: 49,
-            cleanliness: 73,
+        panel.view.coins = 4_607;
+        panel.view.satiety = 50;
+        panel.view.cleanliness = 70;
+        panel.apply_change(PendingChange::WorkStart {
+            activity: activity.to_value(),
         });
-        assert_eq!(panel.view.coins, 4301);
-        assert_eq!(panel.view.satiety, 49);
-        assert_eq!(panel.view.cleanliness, 73);
+        assert_eq!(panel.view.coins, 4_607);
+        assert_eq!(panel.view.satiety, 50);
+        assert_eq!(panel.view.cleanliness, 70);
+        assert_eq!(
+            panel
+                .view
+                .work_activity
+                .as_ref()
+                .map(|activity| activity.job_key.as_str()),
+            Some(JOBS[0].key)
+        );
+        assert_eq!(panel.view.work_activity.as_ref().unwrap().ends_at, 5_000);
+    }
+
+    #[test]
+    fn offline_change_clears_work_activity_and_applies_pay() {
+        let activity = WorkActivity::start(&JOBS[0], 1_000, 4);
+        let mut panel = PiggyPanel::new();
+        panel.view.work_activity = Some(activity);
+        panel.apply_change(PendingChange::Offline {
+            coins: 4_647,
+            happiness: 79,
+            satiety: 44,
+            cleanliness: 66,
+            lessons: serde_json::json!({}),
+            intel: 9,
+            charm: 4,
+            strong: 1,
+            souvenirs: serde_json::json!([]),
+            dex: serde_json::json!({}),
+            activity: None,
+        });
+        assert!(panel.view.work_activity.is_none());
+        assert_eq!(panel.view.coins, 4_647);
+        assert_eq!(panel.view.satiety, 44);
+        assert_eq!(panel.view.cleanliness, 66);
     }
 
     #[test]
