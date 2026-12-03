@@ -1,0 +1,7 @@
+M1.72 VM m172
+- key: piggy.event.key, 64 hex bytes, mode 600
+- signed scene click: happiness 50 -> 60
+  ping: {"seq":...,"kind":"pet","ts":...,"sig":"acf3514c..."}
+  panel event: {"seq":...,"kind":"petted","ts":...,"sig":"c2d81e39..."}
+- unsigned forged ping {seq,kind:"pet"} -> happiness stays 60
+- unsigned event file {seq,kind:"petted"} -> scene bubble stays "今天心情超好！"
