@@ -8966,20 +8966,34 @@ fn save_root() -> Option<PathBuf> {
 }
 
 #[cfg(target_os = "linux")]
-fn restore_window_position(x: i32, y: i32) {
-    // Mutter ignores the initial WindowPosition hint on XWayland; wmctrl is
-    // the pragmatic fallback when it is installed.
+fn restore_window_position(window: &Window, x: i32, y: i32) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use x11rb::connection::Connection;
+    use x11rb::protocol::xproto::{ConfigureWindowAux, ConnectionExt};
+
+    let Ok(handle) = HasWindowHandle::window_handle(window) else {
+        return;
+    };
+    let window_id = match handle.as_raw() {
+        RawWindowHandle::Xlib(handle) => Some(handle.window as u32),
+        RawWindowHandle::Xcb(handle) => Some(handle.window.get()),
+        _ => None,
+    };
+    let Some(window_id) = window_id else {
+        return;
+    };
     std::thread::spawn(move || {
-        let geometry = format!("0,{x},{y},-1,-1");
-        for _ in 0..12 {
-            std::thread::sleep(Duration::from_millis(250));
-            let result = std::process::Command::new("wmctrl")
-                .args(["-x", "-r", "piggy-panel.piggy-panel", "-e", &geometry])
-                .status();
-            match result {
-                Ok(status) if status.success() => break,
-                Ok(_) => continue,
-                Err(_) => break,
+        // Mutter may apply its own placement after mapping; retry briefly.
+        for _ in 0..8 {
+            std::thread::sleep(Duration::from_millis(200));
+            let Ok((connection, screen)) = x11rb::connect(None) else {
+                return;
+            };
+            let root = connection.setup().roots[screen].root;
+            let _ = root;
+            let aux = ConfigureWindowAux::new().x(x).y(y);
+            if connection.configure_window(window_id, &aux).is_ok() && connection.flush().is_ok() {
+                // Keep retrying a little in case the WM re-applies placement.
             }
         }
     });
@@ -9001,13 +9015,11 @@ fn main() {
     let y = env_y
         .or(saved_position.map(|position| position.1))
         .unwrap_or(100.0);
-    #[cfg(target_os = "linux")]
-    if env_x.is_none()
-        && env_y.is_none()
-        && let Some((saved_x, saved_y)) = saved_position
-    {
-        restore_window_position(saved_x.round() as i32, saved_y.round() as i32);
-    }
+    let restore_position = if env_x.is_none() && env_y.is_none() {
+        saved_position.map(|(saved_x, saved_y)| (saved_x.round() as i32, saved_y.round() as i32))
+    } else {
+        None
+    };
 
     Application::new().run(move |cx: &mut App| {
         cx.bind_keys([
@@ -9056,6 +9068,9 @@ fn main() {
                 window.request_decorations(WindowDecorations::Client);
                 let panel = cx.new(|_| PiggyPanel::new());
                 panel.update(cx, |panel, cx| panel.watch_window_bounds(window, cx));
+                if let Some((x, y)) = restore_position {
+                    restore_window_position(window, x, y);
+                }
                 panel
             },
         )

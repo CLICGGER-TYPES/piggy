@@ -3890,10 +3890,12 @@ dependencies = [
  "gpui",
  "piggy-core",
  "piggy-ui",
+ "raw-window-handle",
  "serde_json",
  "sha2 0.10.9",
  "signal-hook",
  "ureq",
+ "x11rb",
 ]
 
 [[package]]
