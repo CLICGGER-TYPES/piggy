@@ -10,7 +10,7 @@ pub const PANEL_WIDTH: f32 = 292.0;
 /// Panel card height used by the G0 two-window layout.
 pub const PANEL_HEIGHT: f32 = 520.0;
 /// Content padding from `.dp-content`.
-pub const CONTENT_PAD_X: f32 = 13.0;
+pub const CONTENT_PAD_X: f32 = 15.0;
 pub const CONTENT_PAD_TOP: f32 = 12.0;
 pub const CONTENT_PAD_BOTTOM: f32 = 13.0;
 
