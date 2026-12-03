@@ -1,0 +1,8 @@
+M1.79 VM m179
+- platform: X11/XWayland (GNOME Mutter)
+- start without wmctrl: native x11rb finds WM_CLASS piggy-panel and moves
+  - initial saved 420,220 -> xwininfo 292x416+420+220
+- move to 460,260 via wmctrl (test harness only); after ~2s:
+  - save auto-updates windowX=460, windowY=260
+- restart without PIGGY_X/Y: xwininfo 292x416+460+260
+- app restore path no longer spawns wmctrl
