@@ -1181,6 +1181,7 @@ struct PiggyPanel {
     update_error: Option<String>,
     update_failures: u32,
     update_progress: Option<(u64, u64)>,
+    update_fallback: bool,
     update_cancel: Option<Arc<AtomicBool>>,
     update_rollback: Option<piggy_core::update::UpdateRollback>,
     retry_state: Option<UpdateRetryState>,
@@ -1337,6 +1338,7 @@ impl PiggyPanel {
             update_error: None,
             update_failures,
             update_progress: None,
+            update_fallback: false,
             update_cancel: None,
             update_rollback,
             retry_state,
@@ -3753,6 +3755,7 @@ impl PiggyPanel {
         self.update_error = None;
         let total = manifest.size.unwrap_or(0);
         self.update_progress = Some((0, total));
+        self.update_fallback = false;
         let cancel = Arc::new(AtomicBool::new(false));
         self.update_cancel = Some(cancel.clone());
         cleanup_update_temps();
@@ -3790,6 +3793,7 @@ impl PiggyPanel {
                         let _ = this.update(cx, |state, cx| {
                             state.update_progress = None;
                             state.update_cancel = None;
+                            state.update_fallback = false;
                             match save_root() {
                                 Some(root) => match piggy_core::update::install_panel_binary(
                                     &root,
@@ -3833,6 +3837,7 @@ impl PiggyPanel {
                         let _ = this.update(cx, |state, cx| {
                             state.update_progress = None;
                             state.update_cancel = None;
+                            state.update_fallback = false;
                             state.update_error = Some("下载已取消".to_string());
                             state.update_status = Some("已取消下载，可重新下载安装".to_string());
                             cx.notify();
@@ -3843,6 +3848,7 @@ impl PiggyPanel {
                         let _ = this.update(cx, |state, cx| {
                             state.update_progress = None;
                             state.update_cancel = None;
+                            state.update_fallback = false;
                             state.update_failures = state.update_failures.saturating_add(1);
                             state.update_error = Some(error.clone());
                             let count = state.update_failures;
