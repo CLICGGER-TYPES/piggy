@@ -16,8 +16,9 @@ use gpui::{
 use piggy_core::dex_catalog::{DexEntry, FISH, FORMS, SKINS};
 use piggy_core::extensions::EXTENSIONS;
 use piggy_core::fishing::{
-    RODS, SPOTS, award_manual_fish, bait_boost, catch_auto_fish, feed_fish, fish_entry_measure,
-    fish_feed_gain, fish_fight_params, pick_fish_with_boost, sell_fish,
+    RODS, SPOTS, award_manual_fish, bait_boost, buy_rod, catch_auto_fish, feed_fish,
+    fish_entry_measure, fish_feed_gain, fish_fight_params, owned_rods, pick_fish_with_boost,
+    select_bait, sell_fish, switch_rod,
 };
 use piggy_core::growth::level_progress;
 use piggy_core::interests::{CERTIFICATE_AFTER, INTERESTS, Interest, InterestActivity};
@@ -69,7 +70,7 @@ const TRAVEL_HEIGHT: f32 = 500.0;
 /// Skins page height with a scrolling skin list.
 const SKINS_HEIGHT: f32 = 500.0;
 /// Fishing page height (spots + rods).
-const FISHING_HEIGHT: f32 = 740.0;
+const FISHING_HEIGHT: f32 = 780.0;
 /// Extensions page height (installed + not installed).
 const EXTENSIONS_HEIGHT: f32 = 360.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
@@ -226,6 +227,12 @@ enum PendingChange {
     BaitUsed {
         inventory: Vec<(String, i64)>,
     },
+    Rod {
+        level: u8,
+        coins: i64,
+        owned: Vec<u8>,
+    },
+    BaitSelect(String),
     Travel {
         coins: i64,
         happiness: u8,
@@ -608,6 +615,8 @@ struct PanelView {
     custom_skins: Vec<CustomSkin>,
     fishing_spot: String,
     fishing_rod: u8,
+    fishing_bait: String,
+    owned_rods: Vec<u8>,
     extensions: Value,
     extensions_removed: Vec<String>,
     interests: Value,
@@ -797,6 +806,12 @@ impl PanelView {
             .and_then(Value::as_u64)
             .unwrap_or(1)
             .clamp(1, 4) as u8;
+        let fishing_bait = fishing
+            .and_then(|fishing| fishing.get("bait"))
+            .and_then(Value::as_str)
+            .unwrap_or("bait_worm")
+            .to_string();
+        let owned_rods = owned_rods(save);
         let current_skin = pig
             .get("skin")
             .and_then(Value::as_str)
@@ -898,6 +913,8 @@ impl PanelView {
             custom_skins,
             fishing_spot,
             fishing_rod,
+            fishing_bait,
+            owned_rods,
             extensions,
             extensions_removed,
             interests,
@@ -979,6 +996,8 @@ impl PanelView {
             custom_skins: Vec::new(),
             fishing_spot: "river".to_string(),
             fishing_rod: 1,
+            fishing_bait: "bait_worm".to_string(),
+            owned_rods: vec![1],
             extensions: Value::Object(Default::default()),
             extensions_removed: Vec::new(),
             interests: Value::Object(Default::default()),
@@ -1436,6 +1455,18 @@ impl PiggyPanel {
             }
             PendingChange::BaitUsed { inventory } => {
                 self.view.inventory = inventory;
+            }
+            PendingChange::Rod {
+                level,
+                coins,
+                owned,
+            } => {
+                self.view.fishing_rod = level;
+                self.view.owned_rods = owned;
+                self.view.coins = coins;
+            }
+            PendingChange::BaitSelect(key) => {
+                self.view.fishing_bait = key;
             }
             PendingChange::FishAction {
                 coins,
@@ -2892,17 +2923,86 @@ impl PiggyPanel {
         cx.notify();
     }
 
-    fn best_fishing_bait(&self) -> Option<(&'static str, i64)> {
-        ["bait_glow", "bait_shrimp", "bait_worm"]
-            .into_iter()
-            .find_map(|key| {
-                self.view
-                    .inventory
-                    .iter()
-                    .find(|(inventory_key, _)| inventory_key == key)
-                    .filter(|(_, count)| *count > 0)
-                    .map(|(_, count)| (key, *count))
-            })
+    fn selected_fishing_bait(&self) -> Option<(&str, i64)> {
+        let key = self.view.fishing_bait.as_str();
+        self.view
+            .inventory
+            .iter()
+            .find(|(inventory_key, _)| inventory_key == key)
+            .filter(|(_, count)| *count > 0)
+            .map(|(_, count)| (key, *count))
+    }
+
+    fn apply_fishing_rod(&mut self, level: u8, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut candidate) = self.save.clone() else {
+            self.notice = Some("没有可写入的存档。".to_string());
+            cx.notify();
+            return;
+        };
+        let already_owned = self.view.owned_rods.contains(&level);
+        let result = if already_owned {
+            switch_rod(&mut candidate, level)
+        } else {
+            buy_rod(&mut candidate, level, now_ms())
+        };
+        let rod = match result {
+            Ok(rod) => rod,
+            Err(reason) => {
+                self.notice = Some(reason);
+                cx.notify();
+                return;
+            }
+        };
+        let coins = candidate
+            .owner
+            .get("coins")
+            .and_then(Value::as_i64)
+            .unwrap_or(self.view.coins);
+        let owned = owned_rods(&candidate);
+        let change = PendingChange::Rod {
+            level,
+            coins,
+            owned: owned.clone(),
+        };
+        let message = if !already_owned {
+            format!("购买并换上了{}：-{}🪙", rod.label, rod.price)
+        } else {
+            format!("已换上{}", rod.label)
+        };
+        self.notice = Some(match self.save_change(candidate, change) {
+            Ok(_) => format!("{message}（已保存）"),
+            Err(error) => format!("鱼竿保存失败，可点重试：{error}"),
+        });
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
+    fn apply_fishing_bait(
+        &mut self,
+        key: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(mut candidate) = self.save.clone() else {
+            self.notice = Some("没有可写入的存档。".to_string());
+            cx.notify();
+            return;
+        };
+        if let Err(reason) = select_bait(&mut candidate, key) {
+            self.notice = Some(reason);
+            cx.notify();
+            return;
+        }
+        let change = PendingChange::BaitSelect(key.to_string());
+        self.notice = Some(match self.save_change(candidate, change) {
+            Ok(_) => {
+                let label = item_by_key(key).map(|item| item.label).unwrap_or("鱼饵");
+                format!("鱼饵已选：{label}（已保存）")
+            }
+            Err(error) => format!("鱼饵保存失败，可点重试：{error}"),
+        });
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
     }
 
     fn cast_fishing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -2914,15 +3014,16 @@ impl PiggyPanel {
             cx.notify();
             return;
         }
-        let Some((bait_key, _)) = self.best_fishing_bait() else {
+        let Some((bait_key, _)) = self.selected_fishing_bait() else {
             self.notice = Some("没有鱼饵，先去商店买一点。".to_string());
             cx.notify();
             return;
         };
+        let bait_key = bait_key.to_string();
         let Some(fish) = pick_fish_with_boost(
             &self.view.fishing_spot,
             now_ms() as u64,
-            bait_boost(bait_key),
+            bait_boost(&bait_key),
         ) else {
             self.notice = Some("这个钓点现在没有鱼。".to_string());
             cx.notify();
@@ -2931,7 +3032,7 @@ impl PiggyPanel {
         let mut inventory = self.view.inventory.clone();
         if let Some((_, count)) = inventory
             .iter_mut()
-            .find(|(inventory_key, _)| inventory_key == bait_key)
+            .find(|(inventory_key, _)| inventory_key == &bait_key)
         {
             *count = (*count - 1).max(0);
         }
@@ -2966,7 +3067,7 @@ impl PiggyPanel {
             emoji: fish.emoji,
             rarity: fish.rarity,
         };
-        let bait_label = item_by_key(bait_key)
+        let bait_label = item_by_key(&bait_key)
             .map(|item| item.label)
             .unwrap_or("鱼饵");
         self.notice = Some(format!(
@@ -3237,7 +3338,7 @@ impl PiggyPanel {
             cx.notify();
         });
 
-        let has_bait = self.best_fishing_bait().is_some();
+        let has_bait = self.selected_fishing_bait().is_some();
         let bait_note = ["bait_worm", "bait_shrimp", "bait_glow"]
             .into_iter()
             .filter_map(|key| {
@@ -3489,6 +3590,52 @@ impl PiggyPanel {
         let mut rods = div().flex().flex_col();
         for rod in RODS {
             let current = self.view.fishing_rod == rod.level;
+            let owned = self.view.owned_rods.contains(&rod.level);
+            let rod_control = if current {
+                div()
+                    .flex_none()
+                    .px(px(6.))
+                    .py(px(2.))
+                    .rounded(px(50.))
+                    .bg(rgb(theme::PRIMARY))
+                    .text_size(px(9.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(gpui::white())
+                    .child("使用中")
+                    .into_any_element()
+            } else if owned {
+                mini_button(
+                    gpui::SharedString::from(format!("rod-{}", rod.level)),
+                    "切换",
+                    false,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_fishing_rod(rod.level, window, cx);
+                }))
+                .into_any_element()
+            } else if self.view.coins >= rod.price {
+                mini_button(
+                    gpui::SharedString::from(format!("rod-{}", rod.level)),
+                    format!("{}🪙", rod.price),
+                    true,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_fishing_rod(rod.level, window, cx);
+                }))
+                .into_any_element()
+            } else {
+                div()
+                    .flex_none()
+                    .px(px(6.))
+                    .py(px(2.))
+                    .rounded(px(50.))
+                    .bg(rgb(theme::BG_DISABLED))
+                    .text_size(px(9.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(theme::TEXT_DISABLED))
+                    .child("金币不足")
+                    .into_any_element()
+            };
             rods = rods.child(
                 div()
                     .flex()
@@ -3529,26 +3676,7 @@ impl PiggyPanel {
                                 format!("{}🪙", rod.price)
                             }),
                     )
-                    .child(
-                        div()
-                            .flex_none()
-                            .px(px(6.))
-                            .py(px(2.))
-                            .rounded(px(50.))
-                            .bg(if current {
-                                rgb(theme::PRIMARY)
-                            } else {
-                                rgb(theme::BG_CONTENT)
-                            })
-                            .text_size(px(9.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(if current {
-                                gpui::white()
-                            } else {
-                                gpui::Hsla::from(rgb(theme::TEXT_2))
-                            })
-                            .child(if current { "当前" } else { "—" }),
-                    ),
+                    .child(rod_control),
             );
         }
 
@@ -3650,6 +3778,32 @@ impl PiggyPanel {
                 );
             }
         }
+        let mut bait_chips = div().flex().gap(px(4.)).mb(px(4.));
+        for (key, emoji, label) in [
+            ("bait_worm", "🪱", "蚯蚓"),
+            ("bait_shrimp", "🦐", "鲜虾"),
+            ("bait_glow", "✨", "夜光"),
+        ] {
+            let count = self
+                .view
+                .inventory
+                .iter()
+                .find(|(inventory_key, _)| inventory_key == key)
+                .map(|(_, count)| *count)
+                .unwrap_or(0);
+            bait_chips = bait_chips.child(
+                filter_chip(
+                    gpui::SharedString::from(format!("bait-{key}")),
+                    emoji,
+                    label,
+                    Some(count),
+                    self.view.fishing_bait == key,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_fishing_bait(key, window, cx);
+                })),
+            );
+        }
         let mut content = panel_content();
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
@@ -3668,6 +3822,7 @@ impl PiggyPanel {
                 ),
                 on_back,
             ))
+            .child(bait_chips)
             .child(manual)
             .child(
                 div()
@@ -8039,6 +8194,22 @@ mod tests {
         });
         assert_eq!(panel.view.fish_bag, 1);
         assert_eq!(panel.view.dex["fish"]["fish_crucian"]["count"], 4);
+    }
+
+    #[test]
+    fn rod_and_bait_selection_update_view() {
+        let mut panel = PiggyPanel::new();
+        panel.view.coins = 1_000;
+        panel.apply_change(PendingChange::Rod {
+            level: 2,
+            coins: 200,
+            owned: vec![1, 2],
+        });
+        assert_eq!(panel.view.fishing_rod, 2);
+        assert_eq!(panel.view.coins, 200);
+        assert_eq!(panel.view.owned_rods, vec![1, 2]);
+        panel.apply_change(PendingChange::BaitSelect("bait_shrimp".to_string()));
+        assert_eq!(panel.view.fishing_bait, "bait_shrimp");
     }
 
     #[test]
