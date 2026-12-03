@@ -41,6 +41,47 @@ pub fn coin_stats(save: &NativeSave) -> CoinStats {
     }
 }
 
+pub fn has_fish_history(save: &NativeSave) -> bool {
+    save.owner
+        .get("stats")
+        .and_then(|stats| stats.get("fishHistory"))
+        .and_then(Value::as_array)
+        .is_some_and(|history| !history.is_empty())
+}
+
+/// Fishing stats for catches at or after `since_ms`; falls back to all-time
+/// stats for saves that predate `fishHistory`.
+pub fn fishing_stats_since(save: &NativeSave, since_ms: i64) -> FishingStats {
+    let Some(history) = save
+        .owner
+        .get("stats")
+        .and_then(|stats| stats.get("fishHistory"))
+        .and_then(Value::as_array)
+        .filter(|history| !history.is_empty())
+    else {
+        return fishing_stats(save);
+    };
+    let mut out = FishingStats::default();
+    for entry in history {
+        let Some(at) = entry.get("at").and_then(Value::as_i64) else {
+            continue;
+        };
+        if at < since_ms {
+            continue;
+        }
+        let rarity = entry
+            .get("rarity")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown");
+        let size = entry.get("sizeCm").and_then(Value::as_i64).unwrap_or(0);
+        out.caught += 1;
+        out.max_cm = out.max_cm.max(size);
+        out.add_rarity(rarity, 1);
+        out.size_buckets[size_bucket(size)] += 1;
+    }
+    out
+}
+
 pub fn fishing_stats(save: &NativeSave) -> FishingStats {
     let mut out = FishingStats::default();
     let stats = save.owner.get("stats");
@@ -180,5 +221,24 @@ mod tests {
         assert_eq!(stats.rare, 2);
         assert_eq!(stats.legend, 2);
         assert_eq!(stats.size_buckets, [1, 2, 3, 4, 5, 6]);
+    }
+
+    #[test]
+    fn fishing_stats_since_filters_history() {
+        let mut save = NativeSave::empty();
+        save.owner = serde_json::json!({
+            "stats": {"fishHistory": [
+                {"at": 100, "rarity": "common", "sizeCm": 12},
+                {"at": 200, "rarity": "rare", "sizeCm": 55},
+                {"at": 300, "rarity": "legend", "sizeCm": 120}
+            ]}
+        });
+        assert!(has_fish_history(&save));
+        let recent = fishing_stats_since(&save, 150);
+        assert_eq!(recent.caught, 2);
+        assert_eq!(recent.max_cm, 120);
+        assert_eq!(recent.rare, 1);
+        assert_eq!(recent.legend, 1);
+        assert_eq!(recent.size_buckets, [0, 0, 1, 0, 0, 1]);
     }
 }

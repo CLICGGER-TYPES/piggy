@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 mod sound;
 
-use chrono::{Datelike, Local};
+use chrono::{Datelike, Local, TimeZone};
 use gpui::{
     AnyElement, App, Application, Bounds, Context, Div, Entity, Focusable, FontWeight, KeyBinding,
     Render, Timer, Window, WindowBackgroundAppearance, WindowBounds, WindowDecorations,
@@ -7397,10 +7397,19 @@ impl PiggyPanel {
                 income: 0,
                 expense: 0,
             });
+        let fish_has_history = self
+            .save
+            .as_ref()
+            .is_some_and(piggy_core::stats::has_fish_history);
         let fish = self
             .save
             .as_ref()
-            .map(piggy_core::stats::fishing_stats)
+            .map(|save| {
+                piggy_core::stats::fishing_stats_since(
+                    save,
+                    stats_since_ms(self.stats_range, now_ms()),
+                )
+            })
             .unwrap_or_else(|| piggy_core::stats::FishingStats {
                 caught: self
                     .view
@@ -7439,6 +7448,10 @@ impl PiggyPanel {
             .child(key_value_row(
                 "📉 区间支出",
                 format!("{} 🪙", range_expense),
+            ))
+            .child(section_title(
+                "钓鱼战绩",
+                Some(if fish_has_history { "区间" } else { "全期" }.into()),
             ))
             .child(key_value_row("🐟 钓获总数", format!("{} 条", fish.caught)))
             .child(key_value_row("📏 最大尺寸", format!("{} cm", fish.max_cm)))
@@ -8880,6 +8893,35 @@ fn scene_event_kind(change: &PendingChange, view: &PanelView) -> Option<&'static
         PendingChange::Skin(_) => Some("dressed"),
         _ => None,
     }
+}
+
+fn stats_since_ms(range: StatsRange, now_ms: i64) -> i64 {
+    let now = chrono::DateTime::from_timestamp_millis(now_ms)
+        .map(|time| time.with_timezone(&Local))
+        .unwrap_or_else(Local::now);
+    let start = match range {
+        StatsRange::Day => now.date_naive() - chrono::Duration::days(6),
+        StatsRange::Week => {
+            let week_start = now.date_naive()
+                - chrono::Duration::days(i64::from(now.weekday().num_days_from_monday()));
+            week_start - chrono::Duration::weeks(7)
+        }
+        StatsRange::Month => {
+            let mut year = now.year();
+            let mut month = now.month() as i32 - 5;
+            while month <= 0 {
+                month += 12;
+                year -= 1;
+            }
+            chrono::NaiveDate::from_ymd_opt(year, month as u32, 1)
+                .unwrap_or_else(|| now.date_naive())
+        }
+    };
+    Local
+        .from_local_datetime(&start.and_hms_opt(0, 0, 0).unwrap())
+        .single()
+        .map(|time| time.timestamp_millis())
+        .unwrap_or(now_ms)
 }
 
 fn coin_history_buckets(

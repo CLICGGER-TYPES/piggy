@@ -1446,6 +1446,7 @@ pub fn catch_auto_fish(save: &mut NativeSave, now_ms: i64, limit: u32) -> Option
     let mut caught = Vec::new();
     let mut max_size = 0i64;
     let mut size_buckets = [0i64; 6];
+    let mut caught_history = Vec::new();
     for index in 0..count {
         if let Some(fish) = pick_fish(
             spot,
@@ -1474,6 +1475,12 @@ pub fn catch_auto_fish(save: &mut NativeSave, now_ms: i64, limit: u32) -> Option
             let (size_cm, price) = fish_measure(fish.key, fish.rarity, at as u64);
             max_size = max_size.max(size_cm);
             size_buckets[crate::stats::size_bucket(size_cm)] += 1;
+            caught_history.push(json!({
+                "at": at,
+                "key": fish.key,
+                "rarity": fish.rarity,
+                "sizeCm": size_cm,
+            }));
             bag.push(json!({
                 "key": fish.key,
                 "emoji": fish.emoji,
