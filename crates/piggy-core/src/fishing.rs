@@ -133,6 +133,84 @@ pub struct AutoFishCatch {
     pub next_at: i64,
 }
 
+/// Record one manually caught fish. Uses the same save fields as automatic
+/// catches, but does not touch the auto-fishing clock or trip counters.
+pub fn award_manual_fish(
+    save: &mut NativeSave,
+    fish_key: &str,
+    now_ms: i64,
+) -> Option<AutoFishCatch> {
+    let fish = FISH.iter().find(|fish| fish.key == fish_key)?;
+    if let Some(pig) = save.pig.as_object_mut() {
+        let mut fishing = pig
+            .get("fishing")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        let mut bag = fishing
+            .get("bag")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        bag.push(json!({
+            "key": fish.key,
+            "emoji": fish.emoji,
+            "label": fish.label,
+            "rarity": fish.rarity,
+            "caughtAt": now_ms,
+        }));
+        let seq = fishing.get("seq").and_then(Value::as_i64).unwrap_or(0) + 1;
+        fishing.insert("bag".to_string(), Value::Array(bag));
+        fishing.insert("seq".to_string(), Value::from(seq));
+        pig.insert("fishing".to_string(), Value::Object(fishing));
+    }
+    if let Some(owner) = save.owner.as_object_mut() {
+        let mut dex = owner
+            .get("dex")
+            .cloned()
+            .filter(Value::is_object)
+            .unwrap_or_else(|| json!({}));
+        if let Some(root) = dex.as_object_mut() {
+            let mut fish_section = root
+                .get("fish")
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default();
+            let mut record = fish_section
+                .get(fish.key)
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default();
+            let count = record.get("count").and_then(Value::as_i64).unwrap_or(0) + 1;
+            record.insert("count".to_string(), Value::from(count));
+            record.insert("label".to_string(), Value::from(fish.label));
+            record.insert("emoji".to_string(), Value::from(fish.emoji));
+            record.insert("rarity".to_string(), Value::from(fish.rarity));
+            record
+                .entry("firstAt".to_string())
+                .or_insert(Value::from(now_ms));
+            fish_section.insert(fish.key.to_string(), Value::Object(record));
+            root.insert("fish".to_string(), Value::Object(fish_section));
+        }
+        owner.insert("dex".to_string(), dex);
+        let mut stats = owner
+            .get("stats")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        let caught = stats.get("fishCaught").and_then(Value::as_i64).unwrap_or(0) + 1;
+        stats.insert("fishCaught".to_string(), Value::from(caught));
+        owner.insert("stats".to_string(), Value::Object(stats));
+    }
+    Some(AutoFishCatch {
+        label: fish.label.to_string(),
+        emoji: fish.emoji,
+        rarity: fish.rarity,
+        count: 1,
+        next_at: 0,
+    })
+}
+
 /// Settle automatic fishing that became due at or before `now_ms`.
 /// `limit` caps catch-up after a long offline gap.
 pub fn catch_auto_fish(save: &mut NativeSave, now_ms: i64, limit: u32) -> Option<AutoFishCatch> {
@@ -286,6 +364,21 @@ mod tests {
             };
             assert_eq!(fish.source, source);
         }
+    }
+
+    #[test]
+    fn manual_fish_records_the_same_bag_and_dex_fields() {
+        let mut save = NativeSave::empty();
+        save.pig = json!({"fishing": {"spot": "river", "seq": 0, "bag": []}});
+        save.owner = json!({"dex": {}, "stats": {}});
+        let catch = award_manual_fish(&mut save, "fish_crucian", 1_000).unwrap();
+        assert_eq!(catch.label, "鲫鱼");
+        assert_eq!(save.pig["fishing"]["bag"].as_array().unwrap().len(), 1);
+        assert_eq!(save.pig["fishing"]["seq"], 1);
+        assert_eq!(save.owner["dex"]["fish"]["fish_crucian"]["count"], 1);
+        assert_eq!(save.owner["stats"]["fishCaught"], 1);
+        assert!(save.pig.get("autoFishAt").is_none());
+        assert!(award_manual_fish(&mut save, "missing", 1_000).is_none());
     }
 
     #[test]
