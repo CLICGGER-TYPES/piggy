@@ -45,6 +45,7 @@ use piggy_ui::components::{
     section_title, segment_button, segmented_control, switch, tile, tile_grid,
 };
 use piggy_ui::theme::{self, TileColor};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 const HOME_PAGE_SIZE: usize = 9;
@@ -1099,6 +1100,7 @@ impl PanelView {
     }
 }
 
+#[derive(Serialize, Deserialize)]
 struct FishSaleUndo {
     snapshot: NativeSave,
     at: i64,
@@ -1231,6 +1233,19 @@ impl PiggyPanel {
                 .filter(|_| !panel_lock_owned)
                 .map(|pid| format!("已有面板实例运行（PID {pid}），本窗口只读。"))
         });
+        let fish_sale_undo = match save_root() {
+            Some(root) => {
+                let path = root.join("piggy.fish-undo.json");
+                let stack = read_fish_undo_stack(&path, now_ms());
+                if stack.is_empty() {
+                    let _ = std::fs::remove_file(&path);
+                } else {
+                    let _ = write_fish_undo_stack(&path, &stack);
+                }
+                stack
+            }
+            None => Vec::new(),
+        };
         Self {
             route: Route::Home,
             home_page: 0,
@@ -1277,7 +1292,7 @@ impl PiggyPanel {
             bag_hold_generation: 0,
             fish_sell_confirm: None,
             fish_selected: Vec::new(),
-            fish_sale_undo: Vec::new(),
+            fish_sale_undo,
             undo_tick_running: false,
             fishing_seed: std::env::var("PIGGY_FISH_SEED")
                 .ok()
@@ -1904,6 +1919,7 @@ impl PiggyPanel {
         change: PendingChange,
     ) -> Result<bool, String> {
         self.fish_sale_undo.clear();
+        self.persist_fish_undo();
         stamp_last_seen(&mut candidate);
         record_coin_stats(&mut candidate, &self.save, self.view.coins, now_ms());
         record_status_sample(&mut candidate, now_ms());
@@ -2379,6 +2395,9 @@ impl PiggyPanel {
     }
 
     fn render_home(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.fish_sale_undo.is_empty() {
+            self.ensure_undo_timer(cx);
+        }
         if !self.scene_ping_watcher_started {
             self.start_scene_ping_watcher(cx);
         }
@@ -4319,8 +4338,19 @@ impl PiggyPanel {
 
     fn prune_fish_undo(&mut self) {
         let now = now_ms();
+        let before = self.fish_sale_undo.len();
         self.fish_sale_undo
             .retain(|undo| fish_undo_available(undo.at, now));
+        if self.fish_sale_undo.len() != before {
+            self.persist_fish_undo();
+        }
+    }
+
+    fn persist_fish_undo(&self) {
+        let Some(root) = save_root() else {
+            return;
+        };
+        let _ = write_fish_undo_stack(&root.join("piggy.fish-undo.json"), &self.fish_sale_undo);
     }
 
     fn ensure_undo_timer(&mut self, cx: &mut Context<Self>) {
@@ -4370,10 +4400,12 @@ impl PiggyPanel {
                     "已撤销卖鱼：退回 {} 条鱼 / -{}🪙",
                     undo.count, undo.coins
                 ));
+                self.persist_fish_undo();
                 self.ensure_undo_timer(cx);
             }
             Err(error) => {
                 self.fish_sale_undo.push(undo);
+                self.persist_fish_undo();
                 self.notice = Some(format!("撤销失败，可重试：{error}"));
             }
         }
@@ -4440,9 +4472,11 @@ impl PiggyPanel {
                 undo_stack.remove(0);
             }
             self.fish_sale_undo = undo_stack;
+            self.persist_fish_undo();
             self.ensure_undo_timer(cx);
         } else if result.is_err() {
             self.fish_sale_undo = undo_stack;
+            self.persist_fish_undo();
         }
         self.notice = Some(match result {
             Ok(_) => format!("{message}（已保存）"),
@@ -4503,9 +4537,11 @@ impl PiggyPanel {
                 undo_stack.remove(0);
             }
             self.fish_sale_undo = undo_stack;
+            self.persist_fish_undo();
             self.ensure_undo_timer(cx);
         } else if result.is_err() {
             self.fish_sale_undo = undo_stack;
+            self.persist_fish_undo();
         }
         self.notice = Some(match result {
             Ok(_) => format!("{message}（已保存）"),
@@ -8905,6 +8941,31 @@ fn fish_undo_available(at: i64, now: i64) -> bool {
     now.saturating_sub(at) <= FISH_UNDO_MS
 }
 
+fn read_fish_undo_stack(path: &Path, now: i64) -> Vec<FishSaleUndo> {
+    let Ok(bytes) = std::fs::read(path) else {
+        return Vec::new();
+    };
+    let Ok(mut stack) = serde_json::from_slice::<Vec<FishSaleUndo>>(&bytes) else {
+        return Vec::new();
+    };
+    stack.retain(|undo| fish_undo_available(undo.at, now));
+    if stack.len() > 5 {
+        let excess = stack.len() - 5;
+        stack.drain(0..excess);
+    }
+    stack
+}
+
+fn write_fish_undo_stack(path: &Path, stack: &[FishSaleUndo]) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    let bytes = serde_json::to_vec_pretty(stack).map_err(|error| error.to_string())?;
+    let temp = path.with_extension("json.tmp");
+    std::fs::write(&temp, bytes).map_err(|error| error.to_string())?;
+    std::fs::rename(&temp, path).map_err(|error| error.to_string())
+}
+
 fn status_sparkline(history: &[[u8; 3]], index: usize, color: TileColor) -> Div {
     let mut bars = div().flex().items_end().gap(px(1.)).h(px(26.));
     for values in history {
@@ -11482,6 +11543,35 @@ mod tests {
         assert_eq!(panel.view.satiety, 76);
         assert_eq!(panel.view.happiness, 19);
         assert!(panel.view.inventory.iter().all(|(key, _)| key != "apple"));
+    }
+
+    #[test]
+    fn fish_undo_stack_round_trips_and_prunes_expired() {
+        let dir = std::env::temp_dir().join(format!("piggy-undo-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("undo.json");
+        let now = now_ms();
+        let snapshot = NativeSave::empty();
+        let stack = vec![
+            FishSaleUndo {
+                snapshot: snapshot.clone(),
+                at: now - 40_000,
+                count: 1,
+                coins: 2,
+            },
+            FishSaleUndo {
+                snapshot,
+                at: now - 1_000,
+                count: 2,
+                coins: 4,
+            },
+        ];
+        write_fish_undo_stack(&path, &stack).unwrap();
+        let loaded = read_fish_undo_stack(&path, now);
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].count, 2);
+        assert_eq!(loaded[0].coins, 4);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
