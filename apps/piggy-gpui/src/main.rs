@@ -8966,34 +8966,49 @@ fn save_root() -> Option<PathBuf> {
 }
 
 #[cfg(target_os = "linux")]
-fn restore_window_position(window: &Window, x: i32, y: i32) {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+fn restore_window_position(x: i32, y: i32) {
     use x11rb::connection::Connection;
-    use x11rb::protocol::xproto::{ConfigureWindowAux, ConnectionExt};
+    use x11rb::protocol::xproto::{AtomEnum, ConfigureWindowAux, ConnectionExt};
 
-    let Ok(handle) = HasWindowHandle::window_handle(window) else {
-        return;
-    };
-    let window_id = match handle.as_raw() {
-        RawWindowHandle::Xlib(handle) => Some(handle.window as u32),
-        RawWindowHandle::Xcb(handle) => Some(handle.window.get()),
-        _ => None,
-    };
-    let Some(window_id) = window_id else {
-        return;
-    };
     std::thread::spawn(move || {
-        // Mutter may apply its own placement after mapping; retry briefly.
-        for _ in 0..8 {
+        for _ in 0..10 {
             std::thread::sleep(Duration::from_millis(200));
             let Ok((connection, screen)) = x11rb::connect(None) else {
                 return;
             };
             let root = connection.setup().roots[screen].root;
-            let _ = root;
-            let aux = ConfigureWindowAux::new().x(x).y(y);
-            if connection.configure_window(window_id, &aux).is_ok() && connection.flush().is_ok() {
-                // Keep retrying a little in case the WM re-applies placement.
+            let tree = match connection.query_tree(root) {
+                Ok(cookie) => match cookie.reply() {
+                    Ok(reply) => reply,
+                    Err(_) => continue,
+                },
+                Err(_) => continue,
+            };
+            for window in tree.children {
+                let property = match connection.get_property(
+                    false,
+                    window,
+                    AtomEnum::WM_CLASS,
+                    AtomEnum::STRING,
+                    0,
+                    1024,
+                ) {
+                    Ok(cookie) => match cookie.reply() {
+                        Ok(reply) => reply,
+                        Err(_) => continue,
+                    },
+                    Err(_) => continue,
+                };
+                if !property
+                    .value
+                    .split(|byte| *byte == 0)
+                    .any(|part| part == b"piggy-panel")
+                {
+                    continue;
+                }
+                let aux = ConfigureWindowAux::new().x(x).y(y);
+                let _ = connection.configure_window(window, &aux);
+                let _ = connection.flush();
             }
         }
     });
@@ -9069,7 +9084,7 @@ fn main() {
                 let panel = cx.new(|_| PiggyPanel::new());
                 panel.update(cx, |panel, cx| panel.watch_window_bounds(window, cx));
                 if let Some((x, y)) = restore_position {
-                    restore_window_position(window, x, y);
+                    restore_window_position(x, y);
                 }
                 panel
             },
