@@ -5066,10 +5066,11 @@ impl PiggyPanel {
                     selected,
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    if this
-                        .fish_selected
-                        .iter()
-                        .all(|index| indices.contains(index))
+                    if !this.fish_selected.is_empty()
+                        && this
+                            .fish_selected
+                            .iter()
+                            .all(|index| indices.contains(index))
                         && !indices.is_empty()
                     {
                         this.fish_selected.clear();
@@ -5138,15 +5139,7 @@ impl PiggyPanel {
             .child(app_header(
                 "🎣",
                 "钓鱼",
-                Some(
-                    format!(
-                        "{} / 100 鱼类 · 鱼篓 {}/{}",
-                        self.dex_got(DexSection::Fish),
-                        self.view.fish_bag,
-                        FISH_BAG_CAP
-                    )
-                    .into(),
-                ),
+                Some(format!("鱼篓 {}/{}", self.view.fish_bag, FISH_BAG_CAP).into()),
                 on_back,
             ))
             .child(bait_chips)
