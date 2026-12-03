@@ -1,7 +1,7 @@
 //! Shared domain core for the GPUI native shell and the future DSH WASM shell.
 
-/// Workspace version inherited from the package metadata.
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Version from the repository VERSION file, injected by build.rs.
+pub const VERSION: &str = env!("PIGGY_VERSION");
 
 #[cfg(test)]
 mod tests {

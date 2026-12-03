@@ -2,7 +2,6 @@
 # Publish a stable Piggy update channel locally.
 #
 # Required env:
-#   VERSION=0.1.1
 #   PANEL_BIN=/path/to/piggy-gpui
 #   SCENE_BIN=/path/to/piggy-scene
 #   SCENE_ASSETS=/path/to/assets
@@ -10,6 +9,7 @@
 #   PIGGY_RELEASE_PUBKEY_HEX=<64 hex chars>
 #
 # Optional:
+#   VERSION=0.1.1 (default: repository VERSION file; must match it)
 #   TAG=v0.1.1 (default v$VERSION)
 #   STABLE_DIR=... (default ../../output/releases/$TAG)
 #   PIGGY_RELEASE_URL_BASE=... (default STABLE_DIR)
@@ -18,7 +18,12 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${VERSION:?set VERSION, e.g. 0.1.1}"
+SOURCE_VERSION="$("$ROOT/scripts/version.sh")"
+VERSION="${VERSION:-$SOURCE_VERSION}"
+if [ "$VERSION" != "$SOURCE_VERSION" ]; then
+    echo "piggy: VERSION=$VERSION 与 $ROOT/VERSION ($SOURCE_VERSION) 不一致" >&2
+    exit 1
+fi
 TAG="${TAG:-v$VERSION}"
 CHANNEL=stable
 PANEL_BIN="${PANEL_BIN:?set PANEL_BIN}"

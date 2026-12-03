@@ -24,6 +24,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev \
             libwayland-dev libfontconfig1-dev libfreetype6-dev
+      - name: Version consistency
+        run: scripts/check-version.sh
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy

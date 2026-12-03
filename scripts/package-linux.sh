@@ -3,7 +3,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/Cargo.toml" | head -1)"
+VERSION="$("$ROOT/scripts/version.sh")"
 PANEL_BIN="${PANEL_BIN:-$ROOT/target/release/piggy-gpui}"
 SCENE_BIN="${SCENE_BIN:-$ROOT/apps/piggy-scene/target/release/piggy-scene}"
 SCENE_ASSETS="${SCENE_ASSETS:-$ROOT/apps/piggy-scene/assets}"

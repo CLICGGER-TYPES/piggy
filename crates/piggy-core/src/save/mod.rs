@@ -40,7 +40,7 @@ impl Default for Provenance {
             source_sha256: None,
             migrated_at: None,
             migration_chain: Vec::new(),
-            app_version: env!("CARGO_PKG_VERSION").to_string(),
+            app_version: crate::VERSION.to_string(),
         }
     }
 }
