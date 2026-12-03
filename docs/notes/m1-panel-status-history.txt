@@ -1,0 +1,6 @@
+M1.88 VM m188
+- stats.statusHistory: 24 hourly samples
+- satiety 11%, happiness 24%, cleanliness 26% latest
+- status page shows three 24-bar sparklines, labels + latest %
+- history row height +112; window 661px
+- hints still show below 30%
