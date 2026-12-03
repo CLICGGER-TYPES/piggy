@@ -1,7 +1,7 @@
 # M1.1 面板外壳与主屏骨架
 
 日期：2026-12-02  
-状态：M1.1 外壳与主屏、M1.2 状态页、M1.3 存档只读接入、M1.4 居民卡只读、M1.5 背包货架只读、M1.6 物品使用/照顾闭环（内存态）、M1.7 共享 TextField/居民卡编辑、M1.8 编辑写回存档、M1.9 设置页/背包写回、M1.10 状态写回/备份清理/重试、M1.11 商店/购买/音效、M1.12 六货架/购买数量、M1.13 图鉴五分区、M1.14 图鉴详情、M1.15 学习面板、M1.16 打工面板、M1.17 番茄钟骨架、M1.18 旅行面板、M1.19 皮肤面板、M1.20 钓鱼面板、M1.21 扩展页、M1.22 扩展开关写回、M1.23 番茄钟结算、M1.24 换肤写回、M1.25 学习上课写回、M1.26 打工上工写回、M1.27 旅行出发写回、M1.28 纪念品出售写回、M1.29 旅行计时/活动中状态、M1.30 旅行召回、M1.31 离线结算、M1.32 学习/打工离线结算、M1.33 兴趣课离线结算、M1.34 应用内学习计时、M1.35 应用内打工计时均已在 VM 验收
+状态：M1.1 外壳与主屏、M1.2 状态页、M1.3 存档只读接入、M1.4 居民卡只读、M1.5 背包货架只读、M1.6 物品使用/照顾闭环（内存态）、M1.7 共享 TextField/居民卡编辑、M1.8 编辑写回存档、M1.9 设置页/背包写回、M1.10 状态写回/备份清理/重试、M1.11 商店/购买/音效、M1.12 六货架/购买数量、M1.13 图鉴五分区、M1.14 图鉴详情、M1.15 学习面板、M1.16 打工面板、M1.17 番茄钟骨架、M1.18 旅行面板、M1.19 皮肤面板、M1.20 钓鱼面板、M1.21 扩展页、M1.22 扩展开关写回、M1.23 番茄钟结算、M1.24 换肤写回、M1.25 学习上课写回、M1.26 打工上工写回、M1.27 旅行出发写回、M1.28 纪念品出售写回、M1.29 旅行计时/活动中状态、M1.30 旅行召回、M1.31 离线结算、M1.32 学习/打工离线结算、M1.33 兴趣课离线结算、M1.34 应用内学习计时、M1.35 应用内打工计时、M1.36 应用内兴趣课计时均已在 VM 验收
 
 ## 范围
 
@@ -376,3 +376,15 @@ M1.28：设置页收尾或纪念品出售/旅行计时。
 - VM m137：搬砖前金币 4607、饱食17、清洁69、心情79、`stats.jobs=1`；上工后金币/四维不变、`activity=work bricks` 6 秒、按钮全禁用；6 秒后金币 4647、饱食11、清洁65、心情79、`stats.jobs=2`、`coinsEarned=80`、`activity=null`。截图：`m1-panel-work-activity-active.png`、`m1-panel-work-activity-done.png`。
 - native JSON 差异：开始 `pig.activity null→work object`（金币/饱食/清洁不变）；到期 `owner.coins 4607→4647`、`pig.satiety 17→11`、`pig.cleanliness 69→65`、`owner.stats.jobs 1→2`、`coinsEarned 40→80`、`pig.activity object→null`。
 - 仍缺：应用内兴趣课计时（M1.36）、打工属性加成/短班/职业外观/掉落、真实分钟级等待、自动钓鱼。
+
+## M1.36 应用内兴趣课计时
+
+- `piggy-core::interests::InterestActivity`（interest/startedAt/endsAt），到期复用 `settle_due_activity` 的 interest 分支。
+- 学习页新增「🎯 16 门兴趣课」入口，进入 `Route::Interests`；16 门课程列表显示花费/时长/属性/进度（x/5、已拿证）。
+- 兴趣课页「开班」：检查健康/饱食/金币，扣学费并写 `pig.activity={kind:"interest", key, startedAt, endsAt}`；页头显示「🎨 兴趣课中 · 摄影 · mm:ss 后下课」，所有「开班」按钮禁用并显示「学习中」。
+- 1 秒 tick 到期走 `settle_due_activity` → `PendingChange::Offline` 原子写，清 activity；横幅「摄影下课：魅力 +2，拿到摄影证（已保存）」。
+- 重启读到未完成兴趣课继续计时；`PIGGY_ACTIVITY_TEST_SECONDS` 同样适用。
+- 单测：`InterestActivity` round-trip/到期、开班扣学费写活动、Offline 清活动并应用 counts/属性、兴趣课金币/饥饿/学习中门槛。
+- VM m138：摄影课前金币 4607、饱食17、心情79、魅力4、`pig.interests.photography=4`；开班后金币 4567、activity=interest photography 6 秒、按钮全禁用；6 秒后金币 4567、饱食13、心情82、魅力6、`photography=5`、`stats.interests=1`、`activity=null`，横幅提示拿到摄影证。截图：`m1-panel-interest-activity-active.png`、`m1-panel-interest-activity-done.png`。
+- native JSON 差异：开始 `owner.coins 4607→4567`、`pig.activity null→interest object`；到期 `pig.traits.charm 4→6`、`pig.interests.photography 4→5`、`pig.satiety 17→13`、`pig.happiness 79→82`、`owner.stats.interests 0→1`、`pig.activity object→null`；金币不再变化。
+- 仍缺：自动钓鱼、真实分钟级等待、旧版兴趣课成长/掉落、`owner.interests` 证书兼容映射、打工/学习活动与兴趣课互斥的更多入口提示。
