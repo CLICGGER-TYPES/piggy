@@ -17,6 +17,7 @@ const BOUNCE_SECS: f32 = 0.45;
 #[derive(Component)]
 struct Pig {
     base_y: f32,
+    scale: f32,
 }
 
 #[derive(Component, Default)]
@@ -84,6 +85,20 @@ fn mood_from_save() -> Option<Mood> {
         .and_then(serde_json::Value::as_u64)
         .unwrap_or(5) as u8;
     Some(mood_for(satiety, happiness, health))
+}
+
+fn scene_scale_from_save() -> Option<f32> {
+    let path = save_root()?.join("piggy.save.json");
+    let save: serde_json::Value = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
+    let percent = save.get("pig")?.get("sceneScale")?.as_f64()? as f32;
+    Some((percent / 100.0).clamp(0.5, 2.0))
+}
+
+fn scale_percent_to_factor(value: &str) -> Option<f32> {
+    value
+        .parse::<f32>()
+        .ok()
+        .map(|percent| (percent / 100.0).clamp(0.5, 2.0))
 }
 
 fn set_dialogue_text(texts: &mut Query<&mut Text2d, With<DialogueText>>, state: &DialogueState) {
@@ -189,6 +204,11 @@ fn main() {
 fn setup(mut commands: Commands, asset_server: Res<AssetServer>, dialogue: Res<DialogueState>) {
     commands.spawn(Camera2d);
     let line = line_for(dialogue.mood, dialogue.index);
+    let scene_scale = std::env::var("PIGGY_SCENE_SCALE")
+        .ok()
+        .and_then(|value| scale_percent_to_factor(&value))
+        .or_else(scene_scale_from_save)
+        .unwrap_or(1.0);
     let bubble_pops = std::env::var("PIGGY_BUBBLE_POP_SECS")
         .ok()
         .and_then(|value| value.parse::<f32>().ok())
@@ -234,8 +254,11 @@ fn setup(mut commands: Commands, asset_server: Res<AssetServer>, dialogue: Res<D
     ));
     commands.spawn((
         Sprite::from_image(asset_server.load("pig.png")),
-        Transform::from_xyz(0.0, 0.0, 0.0).with_scale(Vec3::splat(1.35)),
-        Pig { base_y: 0.0 },
+        Transform::from_xyz(0.0, 0.0, 0.0).with_scale(Vec3::splat(1.35 * scene_scale)),
+        Pig {
+            base_y: 0.0,
+            scale: scene_scale,
+        },
         Bounce::default(),
     ));
 }
@@ -272,7 +295,7 @@ fn animate_pig(
             scale += arc * 0.08;
         }
         transform.translation.y = y;
-        transform.scale = Vec3::splat(scale);
+        transform.scale = Vec3::splat(1.35 * pig.scale * scale);
     }
 }
 
@@ -323,15 +346,23 @@ fn refresh_dialogue_mood(
     mut dialogue: ResMut<DialogueState>,
     mut texts: Query<&mut Text2d, With<DialogueText>>,
     mut bubbles: Query<&mut BubblePop>,
+    mut pigs: Query<&mut Pig>,
 ) {
-    if dialogue.pinned {
-        return;
-    }
     dialogue.poll_elapsed += time.delta_secs();
     if dialogue.poll_elapsed < 5.0 {
         return;
     }
     dialogue.poll_elapsed = 0.0;
+    if std::env::var_os("PIGGY_SCENE_SCALE").is_none()
+        && let Some(scale) = scene_scale_from_save()
+    {
+        for mut pig in &mut pigs {
+            pig.scale = scale;
+        }
+    }
+    if dialogue.pinned {
+        return;
+    }
     if let Some(mood) = mood_from_save()
         && mood != dialogue.mood
     {
@@ -392,4 +423,17 @@ fn report_frames(mut log: ResMut<FrameLog>, mut exit: MessageWriter<AppExit>) {
         values[0]
     );
     exit.write(AppExit::Success);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scale_percent_to_factor;
+
+    #[test]
+    fn scene_scale_is_clamped() {
+        assert_eq!(scale_percent_to_factor("130"), Some(1.3));
+        assert_eq!(scale_percent_to_factor("10"), Some(0.5));
+        assert_eq!(scale_percent_to_factor("300"), Some(2.0));
+        assert_eq!(scale_percent_to_factor("nope"), None);
+    }
 }
