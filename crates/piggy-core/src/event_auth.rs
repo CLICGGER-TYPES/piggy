@@ -1,74 +1,88 @@
-//! Local HMAC authentication for panel <-> scene event files.
+//! Per-process Ed25519 signatures for panel <-> scene event files.
 //!
-//! The key lives next to the save with 0600 permissions. This stops accidental
-//! or other-user injection of event files, but it is not a boundary against a
-//! process running as the same user (it can read the key) or root.
+//! Each process keeps its secret key in memory and publishes only the public
+//! key next to the save. This stops reading the shared secret from disk, but a
+//! same-user process can still replace the public key file and sign with its
+//! own key. It is event-integrity, not process authentication.
 
-use hmac::{Hmac, Mac};
-use sha2::Sha256;
+use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::path::Path;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
 
-/// Key file name in the per-profile save directory.
-pub const KEY_FILE: &str = "piggy.event.key";
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Panel,
+    Scene,
+}
 
-#[derive(Clone)]
-pub struct EventKey([u8; 32]);
-
-impl EventKey {
-    /// Read the shared key, creating it with restrictive permissions if missing.
-    pub fn load_or_create(root: &Path) -> Result<Self, std::io::Error> {
-        fs::create_dir_all(root)?;
-        let path = root.join(KEY_FILE);
-        for _ in 0..5 {
-            if let Ok(bytes) = fs::read(&path)
-                && let Some(key) = Self::from_hex(&bytes)
-            {
-                return Ok(key);
-            }
-            match create_key_file(&path) {
-                Ok(()) => {}
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-                Err(error) => return Err(error),
-            }
-            std::thread::sleep(Duration::from_millis(20));
+impl Role {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Panel => "panel",
+            Self::Scene => "scene",
         }
-        Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "event key file is not readable",
-        ))
+    }
+}
+
+/// A process-local signing key plus the role whose public key it publishes.
+pub struct ProcessSigner {
+    key: SigningKey,
+    role: Role,
+}
+
+impl ProcessSigner {
+    /// Generate a fresh keypair and publish the public key for this role.
+    pub fn start(root: &Path, role: Role) -> Result<Self, std::io::Error> {
+        fs::create_dir_all(root)?;
+        let mut seed = [0u8; 32];
+        getrandom::getrandom(&mut seed)
+            .map_err(|error| std::io::Error::other(format!("random source failed: {error}")))?;
+        let key = SigningKey::from_bytes(&seed);
+        write_public_key(
+            &public_key_path(root, role),
+            &key.verifying_key().to_bytes(),
+        )?;
+        Ok(Self { key, role })
     }
 
-    pub fn from_hex(bytes: &[u8]) -> Option<Self> {
-        let text = std::str::from_utf8(bytes).ok()?.trim();
-        let mut key = [0u8; 32];
-        if text.len() != 64 {
-            return None;
-        }
-        for (index, chunk) in text.as_bytes().chunks_exact(2).enumerate() {
-            let hi = hex_value(chunk[0])?;
-            let lo = hex_value(chunk[1])?;
-            key[index] = (hi << 4) | lo;
-        }
-        Some(Self(key))
+    pub fn role(&self) -> Role {
+        self.role
     }
 
     pub fn sign(&self, seq: i64, kind: &str, ts: i64) -> String {
-        let mut mac = Hmac::<Sha256>::new_from_slice(&self.0).expect("HMAC accepts 32-byte keys");
-        mac.update(payload(seq, kind, ts).as_bytes());
-        to_hex(&mac.finalize().into_bytes())
+        let signature: Signature = self.key.sign(payload(seq, kind, ts).as_bytes());
+        to_hex(&signature.to_bytes())
     }
+}
 
-    pub fn verify(&self, seq: i64, kind: &str, ts: i64, signature: &str) -> bool {
-        let Some(bytes) = from_hex(signature) else {
-            return false;
-        };
-        let mut mac = Hmac::<Sha256>::new_from_slice(&self.0).expect("HMAC accepts 32-byte keys");
-        mac.update(payload(seq, kind, ts).as_bytes());
-        mac.verify_slice(&bytes).is_ok()
-    }
+/// Verify against the public key the sender published for `role`.
+pub fn verify_signature(
+    root: &Path,
+    role: Role,
+    seq: i64,
+    kind: &str,
+    ts: i64,
+    signature: &str,
+) -> bool {
+    let Some(public) = read_public_key(&public_key_path(root, role)) else {
+        return false;
+    };
+    let Ok(public) = <[u8; 32]>::try_from(public.as_slice()) else {
+        return false;
+    };
+    let Ok(verifying) = VerifyingKey::from_bytes(&public) else {
+        return false;
+    };
+    let Some(bytes) = from_hex(signature) else {
+        return false;
+    };
+    let Ok(signature) = Signature::from_slice(&bytes) else {
+        return false;
+    };
+    verifying
+        .verify(payload(seq, kind, ts).as_bytes(), &signature)
+        .is_ok()
 }
 
 /// Canonical bytes covered by the signature.
@@ -76,29 +90,27 @@ pub fn payload(seq: i64, kind: &str, ts: i64) -> String {
     format!("{seq}|{kind}|{ts}")
 }
 
-fn create_key_file(path: &Path) -> std::io::Result<()> {
-    let mut key = [0u8; 32];
-    getrandom::getrandom(&mut key)
-        .map_err(|error| std::io::Error::other(format!("random source failed: {error}")))?;
+fn public_key_path(root: &Path, role: Role) -> PathBuf {
+    root.join(format!("piggy.event-key-{}.pub", role.label()))
+}
+
+fn write_public_key(path: &Path, key: &[u8; 32]) -> Result<(), std::io::Error> {
     let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
+    options.write(true).create(true).truncate(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
     let mut file = options.open(path)?;
-    file.write_all(to_hex(&key).as_bytes())?;
+    file.write_all(to_hex(key).as_bytes())?;
     file.sync_all()
 }
 
-fn hex_value(byte: u8) -> Option<u8> {
-    match byte {
-        b'0'..=b'9' => Some(byte - b'0'),
-        b'a'..=b'f' => Some(byte - b'a' + 10),
-        b'A'..=b'F' => Some(byte - b'A' + 10),
-        _ => None,
-    }
+fn read_public_key(path: &Path) -> Option<Vec<u8>> {
+    let bytes = fs::read(path).ok()?;
+    let text = std::str::from_utf8(&bytes).ok()?.trim();
+    from_hex(text)
 }
 
 fn to_hex(bytes: &[u8]) -> String {
@@ -122,6 +134,15 @@ fn from_hex(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,41 +150,121 @@ mod tests {
 
     static NEXT: AtomicU64 = AtomicU64::new(0);
 
-    fn temp_root(tag: &str) -> std::path::PathBuf {
+    fn temp_root(tag: &str) -> PathBuf {
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         std::env::temp_dir().join(format!("piggy-auth-{tag}-{}-{id}", std::process::id()))
     }
 
     #[test]
-    fn key_is_created_reused_and_restricted() {
-        let root = temp_root("key");
+    fn signatures_are_role_bound_and_rotate() {
+        let root = temp_root("roles");
         let _ = fs::remove_dir_all(&root);
-        let first = EventKey::load_or_create(&root).unwrap();
-        let again = EventKey::load_or_create(&root).unwrap();
-        let signature = first.sign(1, "pet", 1000);
-        assert!(again.verify(1, "pet", 1000, &signature));
+        let panel = ProcessSigner::start(&root, Role::Panel).unwrap();
+        let scene = ProcessSigner::start(&root, Role::Scene).unwrap();
+
+        let panel_sig = panel.sign(1, "petted", 1000);
+        assert!(verify_signature(
+            &root,
+            Role::Panel,
+            1,
+            "petted",
+            1000,
+            &panel_sig
+        ));
+        assert!(!verify_signature(
+            &root,
+            Role::Scene,
+            1,
+            "petted",
+            1000,
+            &panel_sig
+        ));
+
+        let scene_sig = scene.sign(2, "pet", 2000);
+        assert!(verify_signature(
+            &root,
+            Role::Scene,
+            2,
+            "pet",
+            2000,
+            &scene_sig
+        ));
+        assert!(!verify_signature(
+            &root,
+            Role::Panel,
+            2,
+            "pet",
+            2000,
+            &scene_sig
+        ));
+
+        let rotated = ProcessSigner::start(&root, Role::Panel).unwrap();
+        assert!(!verify_signature(
+            &root,
+            Role::Panel,
+            1,
+            "petted",
+            1000,
+            &panel_sig
+        ));
+        let fresh = rotated.sign(3, "petted", 3000);
+        assert!(verify_signature(
+            &root,
+            Role::Panel,
+            3,
+            "petted",
+            3000,
+            &fresh
+        ));
+
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let mode = fs::metadata(root.join(KEY_FILE))
-                .unwrap()
-                .permissions()
-                .mode();
+            let path = root.join("piggy.event-key-panel.pub");
+            let mode = fs::metadata(path).unwrap().permissions().mode();
             assert_eq!(mode & 0o777, 0o600);
         }
         let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
-    fn tampered_fields_and_signature_are_rejected() {
+    fn tampered_fields_are_rejected() {
         let root = temp_root("tamper");
-        let key = EventKey::load_or_create(&root).unwrap();
+        let key = ProcessSigner::start(&root, Role::Scene).unwrap();
         let signature = key.sign(7, "feed", 2000);
-        assert!(key.verify(7, "feed", 2000, &signature));
-        assert!(!key.verify(8, "feed", 2000, &signature));
-        assert!(!key.verify(7, "pet", 2000, &signature));
-        assert!(!key.verify(7, "feed", 2001, &signature));
-        assert!(!key.verify(7, "feed", 2000, "00"));
+        assert!(verify_signature(
+            &root,
+            Role::Scene,
+            7,
+            "feed",
+            2000,
+            &signature
+        ));
+        assert!(!verify_signature(
+            &root,
+            Role::Scene,
+            8,
+            "feed",
+            2000,
+            &signature
+        ));
+        assert!(!verify_signature(
+            &root,
+            Role::Scene,
+            7,
+            "pet",
+            2000,
+            &signature
+        ));
+        assert!(!verify_signature(
+            &root,
+            Role::Scene,
+            7,
+            "feed",
+            2001,
+            &signature
+        ));
+        assert!(!verify_signature(&root, Role::Scene, 7, "feed", 2000, "00"));
         let _ = fs::remove_dir_all(&root);
     }
 }

@@ -1098,7 +1098,7 @@ struct PiggyPanel {
     scene_ping_seq: i64,
     scene_ping_watcher_started: bool,
     panel_lock: piggy_core::panel_lock::PanelLock,
-    event_key: Option<piggy_core::event_auth::EventKey>,
+    event_signer: Option<piggy_core::event_auth::ProcessSigner>,
     recall_confirm: bool,
     startup_settled: bool,
 }
@@ -1120,12 +1120,16 @@ impl PiggyPanel {
         if panel_lock_owned && let Some(root) = lock_root.clone() {
             install_sigterm_cleanup(root);
         }
-        let event_key = if cfg!(test) || !panel_lock_owned {
+        let event_signer = if cfg!(test) || !panel_lock_owned {
             None
         } else {
-            lock_root
-                .as_deref()
-                .and_then(|root| piggy_core::event_auth::EventKey::load_or_create(root).ok())
+            lock_root.as_deref().and_then(|root| {
+                piggy_core::event_auth::ProcessSigner::start(
+                    root,
+                    piggy_core::event_auth::Role::Panel,
+                )
+                .ok()
+            })
         };
         let read_store = lock_root.map(SaveStore::new);
         let store = if panel_lock_owned {
@@ -1184,7 +1188,7 @@ impl PiggyPanel {
             scene_ping_seq: 0,
             scene_ping_watcher_started: false,
             panel_lock,
-            event_key,
+            event_signer,
             fishing_seed: std::env::var("PIGGY_FISH_SEED")
                 .ok()
                 .and_then(|value| value.parse::<u64>().ok())
@@ -1684,10 +1688,11 @@ impl PiggyPanel {
             Ok(backed_up) => {
                 self.save = Some(candidate);
                 self.apply_change(change);
-                if let (Some(kind), Some(store), Some(key)) = (event, &self.store, &self.event_key)
+                if let (Some(kind), Some(store), Some(signer)) =
+                    (event, &self.store, &self.event_signer)
                 {
                     let seq = now_ms();
-                    let signature = key.sign(seq, kind, seq);
+                    let signature = signer.sign(seq, kind, seq);
                     let _ = store.publish_scene_event(kind, seq, seq, &signature);
                 }
                 self.dialogue_index = self.dialogue_index.wrapping_add(1);
@@ -2756,7 +2761,7 @@ impl PiggyPanel {
             .unwrap_or(self.scene_ping_seq);
         let cooldown_ms = panel_action_cooldown_ms();
         let mut last_action_ms = 0i64;
-        let event_key = self.event_key.clone();
+        let verify_root = save_root();
         cx.spawn(async move |this, cx| {
             loop {
                 Timer::after(Duration::from_millis(250)).await;
@@ -2775,10 +2780,17 @@ impl PiggyPanel {
                     continue;
                 }
                 last = seq;
-                let Some(key) = &event_key else {
+                let Some(root) = &verify_root else {
                     continue;
                 };
-                if !key.verify(seq, &kind, ts, &signature) {
+                if !piggy_core::event_auth::verify_signature(
+                    root,
+                    piggy_core::event_auth::Role::Scene,
+                    seq,
+                    &kind,
+                    ts,
+                    &signature,
+                ) {
                     continue;
                 }
                 let actionable = matches!(kind.as_str(), "pet" | "feed" | "clicked");

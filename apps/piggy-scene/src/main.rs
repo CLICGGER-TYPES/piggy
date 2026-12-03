@@ -8,7 +8,7 @@ use bevy::text::{FontSize, FontSource, Justify, TextColor, TextFont, TextLayout}
 use bevy::window::{PresentMode, PrimaryWindow, WindowLevel, WindowPosition};
 use bevy::winit::WinitSettings;
 use piggy_core::dialogue::{Mood, event_line, line_for, mood_for};
-use piggy_core::event_auth::EventKey;
+use piggy_core::event_auth::{ProcessSigner, Role};
 use piggy_core::save::SaveStore;
 use piggy_core::scene_actions;
 use std::fs;
@@ -60,7 +60,7 @@ impl ActionCooldown {
 
 #[derive(Resource)]
 struct EventAuth {
-    key: Option<EventKey>,
+    signer: Option<ProcessSigner>,
 }
 
 #[derive(Resource)]
@@ -87,14 +87,15 @@ fn save_root() -> Option<std::path::PathBuf> {
     }
 }
 
-fn scene_event_from_save(key: Option<&EventKey>) -> Option<(i64, &'static str)> {
-    let path = save_root()?.join("piggy.scene-event.json");
+fn scene_event_from_save() -> Option<(i64, &'static str)> {
+    let root = save_root()?;
+    let path = root.join("piggy.scene-event.json");
     let value: serde_json::Value = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
     let seq = value.get("seq")?.as_i64()?;
     let kind = value.get("kind")?.as_str()?;
     let ts = value.get("ts")?.as_i64()?;
     let signature = value.get("sig")?.as_str()?;
-    key?.verify(seq, kind, ts, signature)
+    piggy_core::event_auth::verify_signature(&root, Role::Panel, seq, kind, ts, signature)
         .then(|| event_line(kind))
         .flatten()
         .map(|line| (seq, line))
@@ -145,12 +146,14 @@ fn panel_alive(root: &std::path::Path) -> bool {
     piggy_core::panel_lock::active_panel_pid(root, now_ms()).is_some()
 }
 
-fn scene_click(kind: &str) {
+fn scene_click(kind: &str, signer: Option<&ProcessSigner>) {
     let Some(root) = save_root() else {
         return;
     };
     if panel_alive(&root) {
-        publish_scene_ping(&root, kind);
+        if let Some(signer) = signer {
+            publish_scene_ping(&root, kind, signer);
+        }
     } else {
         apply_scene_action(&root, kind);
     }
@@ -175,14 +178,11 @@ fn apply_scene_action(root: &std::path::Path, kind: &str) {
     let _ = store.write_native_with_backup(&save, now_ms());
 }
 
-fn publish_scene_ping(root: &std::path::Path, kind: &str) {
+fn publish_scene_ping(root: &std::path::Path, kind: &str, signer: &ProcessSigner) {
     let _ = fs::create_dir_all(root);
-    let Ok(key) = EventKey::load_or_create(root) else {
-        return;
-    };
     let seq = now_ms();
     let ts = seq;
-    let signature = key.sign(seq, kind, ts);
+    let signature = signer.sign(seq, kind, ts);
     let path = root.join("piggy.scene-ping.json");
     let temp = path.with_extension(format!("tmp-{}", std::process::id()));
     let Ok(bytes) = serde_json::to_vec(&serde_json::json!({
@@ -256,7 +256,7 @@ fn main() {
             limit: frames,
         })
         .insert_resource(EventAuth {
-            key: save_root().and_then(|root| EventKey::load_or_create(&root).ok()),
+            signer: save_root().and_then(|root| ProcessSigner::start(&root, Role::Scene).ok()),
         })
         .insert_resource(ActionCooldown {
             last: None,
@@ -382,6 +382,7 @@ fn animate_pig(
     mut texts: Query<&mut Text2d, With<DialogueText>>,
     mut bubbles: Query<&mut BubblePop>,
     mut cooldown: ResMut<ActionCooldown>,
+    auth: Res<EventAuth>,
 ) {
     let cursor = windows.single().ok().and_then(Window::cursor_position);
     for (mut transform, pig, mut bounce) in &mut pigs {
@@ -395,9 +396,9 @@ fn animate_pig(
             cooldown.mark(now);
             bounce.remaining = BOUNCE_SECS;
             if right {
-                scene_click("feed");
+                scene_click("feed", auth.signer.as_ref());
             } else {
-                scene_click("pet");
+                scene_click("pet", auth.signer.as_ref());
                 dialogue.index = dialogue.index.wrapping_add(1);
                 dialogue.elapsed = 0.0;
                 set_dialogue_text(&mut texts, &dialogue);
@@ -438,7 +439,6 @@ fn animate_bubble(time: Res<Time>, mut bubbles: Query<(&mut Transform, &mut Bubb
 
 fn poll_scene_event(
     time: Res<Time>,
-    auth: Res<EventAuth>,
     mut dialogue: ResMut<DialogueState>,
     mut texts: Query<&mut Text2d, With<DialogueText>>,
     mut bubbles: Query<&mut BubblePop>,
@@ -448,7 +448,7 @@ fn poll_scene_event(
         return;
     }
     dialogue.event_poll = 0.0;
-    let Some((seq, line)) = scene_event_from_save(auth.key.as_ref()) else {
+    let Some((seq, line)) = scene_event_from_save() else {
         return;
     };
     if seq == dialogue.event_seq {
