@@ -53,7 +53,7 @@ const CARD_HEIGHT: f32 = 372.0;
 /// Bag base height for one row of items (header, chips, grid row).
 const BAG_BASE_HEIGHT: f32 = 168.0;
 /// Settings page height (three setting blocks).
-const SETTINGS_HEIGHT: f32 = 360.0;
+const SETTINGS_HEIGHT: f32 = 420.0;
 /// Study page height for nine subject rows.
 const STUDY_HEIGHT: f32 = 470.0;
 const INTERESTS_HEIGHT: f32 = 560.0;
@@ -164,6 +164,7 @@ enum PendingChange {
     },
     TimeScale(u8),
     OfflineFeed(bool),
+    Sound(bool),
     Bag {
         satiety: u8,
         happiness: u8,
@@ -563,6 +564,7 @@ struct PanelView {
     inventory: Vec<(String, i64)>,
     time_scale: u8,
     offline_feed: bool,
+    sound_on: bool,
     dex: Value,
     lessons: Value,
     current_skin: String,
@@ -669,6 +671,7 @@ impl PanelView {
             .and_then(Value::as_f64)
             .unwrap_or(1.)
             .clamp(1., 60.) as u8;
+        let sound_on = pig.get("soundOn").and_then(Value::as_bool).unwrap_or(false);
         let offline_feed = pig
             .get("isOfflineFeedEnabled")
             .and_then(Value::as_bool)
@@ -814,6 +817,7 @@ impl PanelView {
             inventory,
             time_scale,
             offline_feed,
+            sound_on,
             dex,
             lessons,
             current_skin,
@@ -886,6 +890,7 @@ impl PanelView {
             ],
             time_scale: 1,
             offline_feed: true,
+            sound_on: false,
             dex: Value::Object(Default::default()),
             lessons: Value::Object(Default::default()),
             current_skin: "default".to_string(),
@@ -915,7 +920,6 @@ struct PiggyPanel {
     card_edit: Option<CardEdit>,
     save: Option<NativeSave>,
     store: Option<SaveStore>,
-    sound_on: bool,
     retry_save: Option<PendingSave>,
     shop_shelf: Option<ShopShelf>,
     shop_pick: Option<ShopPick>,
@@ -958,7 +962,6 @@ impl PiggyPanel {
             card_edit: None,
             save,
             store,
-            sound_on: false,
             retry_save: None,
             shop_shelf: None,
             shop_pick: None,
@@ -1214,7 +1217,7 @@ impl PiggyPanel {
 
         match result {
             Ok(_) => {
-                if self.sound_on {
+                if self.view.sound_on {
                     sound::play_click();
                 }
                 if has_save {
@@ -1246,6 +1249,7 @@ impl PiggyPanel {
             },
             PendingChange::TimeScale(scale) => self.view.time_scale = scale,
             PendingChange::OfflineFeed(on) => self.view.offline_feed = on,
+            PendingChange::Sound(on) => self.view.sound_on = on,
             PendingChange::Bag {
                 satiety,
                 happiness,
@@ -1498,7 +1502,7 @@ impl PiggyPanel {
                 Ok(false)
             }
         };
-        if result.is_ok() && self.sound_on {
+        if result.is_ok() && self.view.sound_on {
             sound::play_click();
         }
         let message = match result {
@@ -2222,6 +2226,38 @@ impl PiggyPanel {
         self.pomodoro.active = false;
         self.pomodoro.ends_at = None;
         self.pomodoro.generation = self.pomodoro.generation.wrapping_add(1);
+        cx.notify();
+    }
+
+    fn apply_sound(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            update_sound_field(save, on);
+        }
+        let change = PendingChange::Sound(on);
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        if on {
+            sound::play_click();
+        }
+        match result {
+            Ok(backed_up) => {
+                self.notice = Some(if !self.view.sound_on {
+                    "音效已关".to_string()
+                } else if backed_up {
+                    "音效已开（旧档已备份）".to_string()
+                } else {
+                    "音效已开（没有找到可写入的存档）".to_string()
+                });
+            }
+            Err(error) => self.notice = Some(format!("保存失败：{error}")),
+        }
+        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
         cx.notify();
     }
 
@@ -5321,20 +5357,11 @@ impl PiggyPanel {
             cx.notify();
         });
 
-        let sound =
-            switch("setting-sound", self.sound_on).on_click(cx.listener(|this, _, window, cx| {
-                this.sound_on = !this.sound_on;
-                if this.sound_on {
-                    sound::play_click();
-                }
-                this.notice = Some(if this.sound_on {
-                    "音效已开（本机偏好，暂不写存档）".to_string()
-                } else {
-                    "音效已关".to_string()
-                });
-                window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
-                cx.notify();
-            }));
+        let sound = switch("setting-sound", self.view.sound_on).on_click(cx.listener(
+            |this, _, window, cx| {
+                this.apply_sound(!this.view.sound_on, window, cx);
+            },
+        ));
 
         let mut time_control = segmented_control();
         for scale in [1u8, 12, 30, 60] {
@@ -5362,6 +5389,25 @@ impl PiggyPanel {
             .and_then(|store| store.backup_files().ok())
             .map(|files| files.len())
             .unwrap_or(0);
+        let save_info = match &self.store {
+            Some(store) => {
+                let path = store.native_path();
+                let size = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
+                let schema = self
+                    .save
+                    .as_ref()
+                    .map(|save| save.schema_version)
+                    .unwrap_or(0);
+                format!(
+                    "{} · schema v{} · {:.1} KB · {} 份备份",
+                    path.display(),
+                    schema,
+                    size as f64 / 1024.,
+                    backup_count
+                )
+            }
+            None => "没有找到可写入的存档目录".to_string(),
+        };
         let clean_backups = mini_button("prune-backups", "清理旧备份", false).on_click(
             cx.listener(|this, _, window, cx| {
                 let result = match &this.store {
@@ -5385,7 +5431,7 @@ impl PiggyPanel {
             .child(app_header("⚙️", "设置", None, on_back))
             .child(setting_switch_block(
                 "音效",
-                "本机偏好；M1 暂未接声音输出",
+                "开关写入 piggy.save.json；点击时播放提示音",
                 sound,
             ))
             .child(setting_body_block(
@@ -5398,14 +5444,7 @@ impl PiggyPanel {
                 "关掉后离线不再自动喂食/洗澡；写入 piggy.save.json",
                 offline,
             ))
-            .child(
-                setting_body_block(
-                    "备份",
-                    format!("保留最近 10 份编辑备份；当前 {backup_count} 份"),
-                    clean_backups,
-                )
-                .border_b(px(0.)),
-            )
+            .child(setting_body_block("存档", save_info, clean_backups).border_b(px(0.)))
     }
 
     fn render_card(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -5823,6 +5862,12 @@ fn set_extension_installed_in_save(save: &mut NativeSave, key: &str, installed: 
 fn update_time_scale_field(save: &mut NativeSave, scale: u8) {
     if let Some(pig) = save.pig.as_object_mut() {
         pig.insert("timeScale".to_string(), Value::from(f64::from(scale)));
+    }
+}
+
+fn update_sound_field(save: &mut NativeSave, on: bool) {
+    if let Some(pig) = save.pig.as_object_mut() {
+        pig.insert("soundOn".to_string(), Value::Bool(on));
     }
 }
 
@@ -7245,6 +7290,8 @@ mod tests {
         assert_eq!(panel.view.time_scale, 30);
         panel.apply_change(PendingChange::OfflineFeed(false));
         assert!(!panel.view.offline_feed);
+        panel.apply_change(PendingChange::Sound(true));
+        assert!(panel.view.sound_on);
         panel.apply_change(PendingChange::Card {
             field: CardField::Name,
             text: "momo".to_string(),
@@ -7287,8 +7334,10 @@ mod tests {
         .unwrap();
         update_time_scale_field(&mut save, 30);
         update_offline_feed_field(&mut save, false);
+        update_sound_field(&mut save, true);
         assert_eq!(save.pig["timeScale"], 30.0);
         assert_eq!(save.pig["isOfflineFeedEnabled"], false);
+        assert_eq!(save.pig["soundOn"], true);
     }
 
     #[test]
