@@ -13,6 +13,9 @@ pub struct UpdateManifest {
     pub notes: Option<String>,
     #[serde(default)]
     pub url: Option<String>,
+    /// Lowercase hex SHA-256 of the downloadable artifact.
+    #[serde(default)]
+    pub sha256: Option<String>,
 }
 
 /// Return the manifest only when its version is newer than `current`.
@@ -105,10 +108,12 @@ mod tests {
 
     #[test]
     fn manifest_only_returns_for_newer_versions() {
-        let newer = br#"{"version":"0.1.1","notes":"fix","url":"https://example.test"}"#;
+        let newer =
+            br#"{"version":"0.1.1","notes":"fix","url":"https://example.test","sha256":"abc"}"#;
         let manifest = check_manifest(newer, "0.1.0-alpha.0").unwrap().unwrap();
         assert_eq!(manifest.version, "0.1.1");
         assert_eq!(manifest.notes.as_deref(), Some("fix"));
+        assert_eq!(manifest.sha256.as_deref(), Some("abc"));
 
         let same = br#"{"version":"0.1.0-alpha.0"}"#;
         assert!(check_manifest(same, "0.1.0-alpha.0").unwrap().is_none());
