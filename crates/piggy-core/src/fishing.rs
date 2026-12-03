@@ -6,6 +6,9 @@ use crate::dex_catalog::{DexEntry, FISH};
 use crate::items::{ItemKind, item_by_key};
 use crate::save::NativeSave;
 
+/// Maximum number of fish kept in the bag.
+pub const FISH_BAG_CAP: usize = 100;
+
 /// Per-fish fight/size data from the old `data/fish.js`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FishSpec {
@@ -1286,7 +1289,33 @@ pub fn sell_fish(save: &mut NativeSave, index: usize, _now_ms: i64) -> Result<Fi
 }
 
 /// Sell every fish in the bag in one write.
-pub fn sell_all_fish(save: &mut NativeSave, _now_ms: i64) -> Result<FishSaleBatch, String> {
+pub fn sell_all_fish(save: &mut NativeSave, now_ms: i64) -> Result<FishSaleBatch, String> {
+    let len = save
+        .pig
+        .get("fishing")
+        .and_then(|fishing| fishing.get("bag"))
+        .and_then(Value::as_array)
+        .map(Vec::len)
+        .unwrap_or(0);
+    if len == 0 {
+        return Err("鱼篓是空的".to_string());
+    }
+    let indices: Vec<usize> = (0..len).collect();
+    sell_fish_selected(save, &indices, now_ms)
+}
+
+/// Sell the selected bag indices in one write.
+pub fn sell_fish_selected(
+    save: &mut NativeSave,
+    indices: &[usize],
+    _now_ms: i64,
+) -> Result<FishSaleBatch, String> {
+    let mut selected = indices.to_vec();
+    selected.sort_unstable();
+    selected.dedup();
+    if selected.is_empty() {
+        return Err("没有选中鱼".to_string());
+    }
     let bag = save
         .pig
         .get("fishing")
@@ -1294,20 +1323,27 @@ pub fn sell_all_fish(save: &mut NativeSave, _now_ms: i64) -> Result<FishSaleBatc
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-    if bag.is_empty() {
-        return Err("鱼篓是空的".to_string());
+    if selected.iter().any(|index| *index >= bag.len()) {
+        return Err("选中的鱼已不存在".to_string());
     }
     let mut coins = 0i64;
-    for (index, entry) in bag.iter().enumerate() {
-        coins += fish_entry_measure(entry, index as u64).1;
+    for index in &selected {
+        coins += fish_entry_measure(&bag[*index], *index as u64).1;
     }
+    let selected_set: std::collections::HashSet<usize> = selected.iter().copied().collect();
+    let remaining: Vec<Value> = bag
+        .into_iter()
+        .enumerate()
+        .filter(|(index, _)| !selected_set.contains(index))
+        .map(|(_, entry)| entry)
+        .collect();
     if let Some(pig) = save.pig.as_object_mut() {
         let mut fishing = pig
             .get("fishing")
             .and_then(Value::as_object)
             .cloned()
             .unwrap_or_default();
-        fishing.insert("bag".to_string(), Value::Array(Vec::new()));
+        fishing.insert("bag".to_string(), Value::Array(remaining));
         pig.insert("fishing".to_string(), Value::Object(fishing));
     }
     if let Some(owner) = save.owner.as_object_mut() {
@@ -1318,7 +1354,7 @@ pub fn sell_all_fish(save: &mut NativeSave, _now_ms: i64) -> Result<FishSaleBatc
             .and_then(Value::as_object)
             .cloned()
             .unwrap_or_default();
-        let sales = stats.get("sales").and_then(Value::as_i64).unwrap_or(0) + bag.len() as i64;
+        let sales = stats.get("sales").and_then(Value::as_i64).unwrap_or(0) + selected.len() as i64;
         let earned = stats
             .get("coinsEarned")
             .and_then(Value::as_i64)
@@ -1329,7 +1365,7 @@ pub fn sell_all_fish(save: &mut NativeSave, _now_ms: i64) -> Result<FishSaleBatc
         owner.insert("stats".to_string(), Value::Object(stats));
     }
     Ok(FishSaleBatch {
-        count: bag.len(),
+        count: selected.len(),
         coins,
     })
 }
@@ -1386,6 +1422,9 @@ pub fn award_manual_fish(
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
+        if bag.len() >= FISH_BAG_CAP {
+            return None;
+        }
         bag.push(json!({
             "key": fish.key,
             "emoji": fish.emoji,
@@ -1492,6 +1531,17 @@ pub fn catch_auto_fish(save: &mut NativeSave, now_ms: i64, limit: u32) -> Option
         return None;
     }
     let count = (((now_ms - next_at) / every) + 1).clamp(1, i64::from(limit.max(1))) as u32;
+    let bag_len = save
+        .pig
+        .get("fishing")
+        .and_then(|fishing| fishing.get("bag"))
+        .and_then(Value::as_array)
+        .map(Vec::len)
+        .unwrap_or(0);
+    let count = count.min(FISH_BAG_CAP.saturating_sub(bag_len) as u32);
+    if count == 0 {
+        return None;
+    }
     let spot = save
         .pig
         .get("fishing")
@@ -1851,6 +1901,36 @@ mod tests {
         assert_eq!(save.owner["stats"]["coinsEarned"], 79);
         assert!(save.pig["fishing"]["bag"].as_array().unwrap().is_empty());
         assert!(sell_all_fish(&mut save, 1_000).is_err());
+    }
+
+    #[test]
+    fn sell_selected_fish_keeps_unselected_entries() {
+        let mut save = NativeSave::empty();
+        save.owner = json!({"coins": 100, "stats": {}});
+        save.pig = json!({"fishing": {"bag": [
+            {"key": "a", "rarity": "common", "sizeCm": 10, "price": 5},
+            {"key": "b", "rarity": "rare", "sizeCm": 20, "price": 7},
+            {"key": "c", "rarity": "legend", "sizeCm": 30, "price": 9}
+        ]}});
+        let sale = sell_fish_selected(&mut save, &[0, 2, 2], 1_000).unwrap();
+        assert_eq!(sale.count, 2);
+        assert_eq!(sale.coins, 14);
+        assert_eq!(save.owner["coins"], 114);
+        assert_eq!(save.owner["stats"]["sales"], 2);
+        assert_eq!(save.pig["fishing"]["bag"].as_array().unwrap().len(), 1);
+        assert_eq!(save.pig["fishing"]["bag"][0]["key"], "b");
+        assert!(sell_fish_selected(&mut save, &[9], 1_000).is_err());
+    }
+
+    #[test]
+    fn fish_bag_cap_blocks_new_catches() {
+        let bag: Vec<Value> = (0..FISH_BAG_CAP)
+            .map(|_| json!({"key": "fish_crucian", "rarity": "common", "sizeCm": 10, "price": 1}))
+            .collect();
+        let mut save = NativeSave::empty();
+        save.owner = json!({"coins": 0, "stats": {}});
+        save.pig = json!({"fishing": {"bag": bag}});
+        assert!(award_manual_fish(&mut save, "fish_crucian", 1_000).is_none());
     }
 
     #[test]

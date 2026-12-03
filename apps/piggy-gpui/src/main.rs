@@ -18,10 +18,10 @@ use piggy_core::dex_catalog::{DexEntry, FISH, FORMS, SKINS};
 use piggy_core::dialogue::{line_for, mood_for, reply_to};
 use piggy_core::extensions::EXTENSIONS;
 use piggy_core::fishing::{
-    RODS, SPOTS, award_manual_fish, bait_boost, buy_bait, buy_rod, buy_spot, catch_auto_fish,
-    feed_fish, fish_entry_measure, fish_escape_chance, fish_feed_gain, fish_fight_params,
-    fishing_roll, owned_rods, owned_spots, pick_fish_with_boost, select_bait, sell_all_fish,
-    sell_fish, switch_rod, switch_spot,
+    FISH_BAG_CAP, RODS, SPOTS, award_manual_fish, bait_boost, buy_bait, buy_rod, buy_spot,
+    catch_auto_fish, feed_fish, fish_entry_measure, fish_escape_chance, fish_feed_gain,
+    fish_fight_params, fishing_roll, owned_rods, owned_spots, pick_fish_with_boost, select_bait,
+    sell_fish, sell_fish_selected, switch_rod, switch_spot,
 };
 use piggy_core::growth::level_progress;
 use piggy_core::interests::{CERTIFICATE_AFTER, INTERESTS, Interest, InterestActivity};
@@ -1157,7 +1157,8 @@ struct PiggyPanel {
     bag_confirm_qty: i64,
     bag_hold_direction: i64,
     bag_hold_generation: u64,
-    fish_sell_confirm: Option<(usize, i64)>,
+    fish_sell_confirm: Option<Vec<usize>>,
+    fish_selected: Vec<usize>,
     recall_confirm: bool,
     startup_settled: bool,
 }
@@ -1256,6 +1257,7 @@ impl PiggyPanel {
             bag_hold_direction: 0,
             bag_hold_generation: 0,
             fish_sell_confirm: None,
+            fish_selected: Vec::new(),
             fishing_seed: std::env::var("PIGGY_FISH_SEED")
                 .ok()
                 .and_then(|value| value.parse::<u64>().ok())
@@ -1335,6 +1337,12 @@ impl PiggyPanel {
             }
             Route::App(AppKey::Fishing) => {
                 FISHING_HEIGHT
+                    + if self.view.fish_bag > 0 { 30. } else { 0. }
+                    + if !self.fish_selected.is_empty() {
+                        26.
+                    } else {
+                        0.
+                    }
                     + if self.selected_fish.is_some() {
                         64.
                     } else {
@@ -3987,6 +3995,15 @@ impl PiggyPanel {
     }
 
     fn cast_fishing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.view.fish_bag >= FISH_BAG_CAP as i64 {
+            self.notice = Some(format!(
+                "鱼篓已满（{}/{}），先卖几条鱼再抛竿。",
+                self.view.fish_bag, FISH_BAG_CAP
+            ));
+            window.resize(size(px(self.panel_width()), px(self.height_for())));
+            cx.notify();
+            return;
+        }
         if !matches!(self.fishing_phase, FishingPhase::Idle) {
             return;
         }
@@ -4238,16 +4255,22 @@ impl PiggyPanel {
         cx.notify();
     }
 
-    fn sell_all_caught_fish(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn sell_selected_fish(
+        &mut self,
+        indices: Vec<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(mut candidate) = self.save.clone() else {
             self.notice = Some("没有可写入的存档。".to_string());
             cx.notify();
             return;
         };
-        let batch = match sell_all_fish(&mut candidate, now_ms()) {
+        let batch = match sell_fish_selected(&mut candidate, &indices, now_ms()) {
             Ok(batch) => batch,
             Err(reason) => {
                 self.fish_sell_confirm = None;
+                self.fish_selected.clear();
                 self.notice = Some(reason);
                 window.resize(size(px(self.panel_width()), px(self.height_for())));
                 cx.notify();
@@ -4273,6 +4296,7 @@ impl PiggyPanel {
         };
         let message = format!("卖掉 {} 条鱼：+{}🪙", batch.count, batch.coins);
         self.fish_sell_confirm = None;
+        self.fish_selected.clear();
         self.notice = Some(match self.save_change(candidate, change) {
             Ok(_) => format!("{message}（已保存）"),
             Err(error) => format!("批量卖鱼保存失败，可点重试：{error}"),
@@ -4312,6 +4336,7 @@ impl PiggyPanel {
             happiness: self.view.happiness,
             fish_list,
         };
+        self.fish_selected.clear();
         let message = format!("卖掉「{}」：+{}🪙", sale.label, sale.price);
         self.notice = Some(match self.save_change(candidate, change) {
             Ok(_) => format!("{message}（已保存）"),
@@ -4816,6 +4841,33 @@ impl PiggyPanel {
                         .border_color(rgb(theme::BORDER_LIGHT))
                         .border_dashed()
                         .child(
+                            mini_button(
+                                gpui::SharedString::from(format!("fish-select-{index}")),
+                                if self.fish_selected.contains(&index) {
+                                    "☑"
+                                } else {
+                                    "☐"
+                                },
+                                self.fish_selected.contains(&index),
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, window, cx| {
+                                    if let Some(position) =
+                                        this.fish_selected.iter().position(|value| *value == index)
+                                    {
+                                        this.fish_selected.remove(position);
+                                    } else {
+                                        this.fish_selected.push(index);
+                                    }
+                                    window.resize(size(
+                                        px(this.panel_width()),
+                                        px(this.height_for()),
+                                    ));
+                                    cx.notify();
+                                },
+                            )),
+                        )
+                        .child(
                             div()
                                 .id(gpui::SharedString::from(format!("fish-detail-{index}")))
                                 .flex_none()
@@ -4982,6 +5034,102 @@ impl PiggyPanel {
                 .unwrap_or_else(|| div().into_any_element()),
             None => div().into_any_element(),
         };
+        let mut rarity_chips = div().flex().gap(px(4.)).flex_wrap();
+        for (rarity, label) in [
+            ("common", "普通"),
+            ("uncommon", "少见"),
+            ("rare", "稀有"),
+            ("legend", "传说"),
+        ] {
+            let indices: Vec<usize> = fish_entries
+                .iter()
+                .enumerate()
+                .filter(|(_, entry)| {
+                    entry
+                        .get("rarity")
+                        .and_then(Value::as_str)
+                        .unwrap_or("common")
+                        == rarity
+                })
+                .map(|(index, _)| index)
+                .collect();
+            if indices.is_empty() {
+                continue;
+            }
+            let selected = indices
+                .iter()
+                .all(|index| self.fish_selected.contains(index));
+            rarity_chips = rarity_chips.child(
+                mini_button(
+                    gpui::SharedString::from(format!("fish-rarity-{rarity}")),
+                    format!("{label} {}", indices.len()),
+                    selected,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if this
+                        .fish_selected
+                        .iter()
+                        .all(|index| indices.contains(index))
+                        && !indices.is_empty()
+                    {
+                        this.fish_selected.clear();
+                    } else {
+                        this.fish_selected = indices.clone();
+                    }
+                    window.resize(size(px(this.panel_width()), px(this.height_for())));
+                    cx.notify();
+                })),
+            );
+        }
+        let valid_selected: Vec<usize> = self
+            .fish_selected
+            .iter()
+            .copied()
+            .filter(|index| *index < fish_entries.len())
+            .collect();
+        let selected_total: i64 = valid_selected
+            .iter()
+            .map(|index| fish_entry_measure(&fish_entries[*index], *index as u64).1)
+            .sum();
+        let mut selection_tools = div()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .mb(px(4.))
+            .child(rarity_chips);
+        if !valid_selected.is_empty() {
+            let selected_count = valid_selected.len();
+            let selected_indices = valid_selected.clone();
+            let sell_selected = mini_button("sell-selected-fish", "卖出选中", true).on_click(
+                cx.listener(move |this, _, window, cx| {
+                    this.fish_sell_confirm = Some(selected_indices.clone());
+                    window.resize(size(px(this.panel_width()), px(this.height_for())));
+                    cx.notify();
+                }),
+            );
+            let clear = mini_button("clear-fish-selection", "清空", false).on_click(cx.listener(
+                |this, _, window, cx| {
+                    this.fish_selected.clear();
+                    window.resize(size(px(this.panel_width()), px(this.height_for())));
+                    cx.notify();
+                },
+            ));
+            selection_tools = selection_tools.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .text_size(px(9.5))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(theme::TEXT_BODY))
+                            .child(format!("已选 {} 条 · {}🪙", selected_count, selected_total)),
+                    )
+                    .child(sell_selected)
+                    .child(clear),
+            );
+        }
         let mut content = panel_content();
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
@@ -4992,9 +5140,10 @@ impl PiggyPanel {
                 "钓鱼",
                 Some(
                     format!(
-                        "{} / 100 鱼类 · 鱼篓 {}",
+                        "{} / 100 鱼类 · 鱼篓 {}/{}",
                         self.dex_got(DexSection::Fish),
-                        self.view.fish_bag
+                        self.view.fish_bag,
+                        FISH_BAG_CAP
                     )
                     .into(),
                 ),
@@ -5058,6 +5207,7 @@ impl PiggyPanel {
                     ),
             )
             .child(section_title("鱼篓", None))
+            .child(selection_tools)
             .child(if fish_entries.is_empty() {
                 div().into_any_element()
             } else {
@@ -5066,9 +5216,10 @@ impl PiggyPanel {
                     .enumerate()
                     .map(|(index, entry)| fish_entry_measure(entry, index as u64).1)
                     .sum();
+                let all_indices: Vec<usize> = (0..fish_entries.len()).collect();
                 let batch = mini_button("sell-all-fish", format!("全部卖出 {total}🪙"), false)
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.fish_sell_confirm = Some((fish_entries.len(), total));
+                        this.fish_sell_confirm = Some(all_indices.clone());
                         window.resize(size(px(this.panel_width()), px(this.height_for())));
                         cx.notify();
                     }));
@@ -5079,10 +5230,19 @@ impl PiggyPanel {
                     .child(batch)
                     .into_any_element()
             })
-            .child(if let Some((count, total)) = self.fish_sell_confirm {
+            .child(if let Some(indices) = self.fish_sell_confirm.clone() {
+                let valid: Vec<usize> = indices
+                    .into_iter()
+                    .filter(|index| *index < fish_entries.len())
+                    .collect();
+                let count = valid.len();
+                let total: i64 = valid
+                    .iter()
+                    .map(|index| fish_entry_measure(&fish_entries[*index], *index as u64).1)
+                    .sum();
                 let confirm = mini_button("confirm-sell-all-fish", "确认卖出", true).on_click(
-                    cx.listener(|this, _, window, cx| {
-                        this.sell_all_caught_fish(window, cx);
+                    cx.listener(move |this, _, window, cx| {
+                        this.sell_selected_fish(valid.clone(), window, cx);
                     }),
                 );
                 let cancel = mini_button("cancel-sell-all-fish", "取消", false).on_click(
@@ -5108,7 +5268,7 @@ impl PiggyPanel {
                             .text_size(px(10.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(theme::TEXT))
-                            .child(format!("卖出全部 {count} 条鱼，共 {total}🪙")),
+                            .child(format!("卖出 {count} 条鱼，共 {total}🪙")),
                     )
                     .child(div().flex().gap(px(4.)).child(confirm).child(cancel))
                     .into_any_element()
@@ -11069,7 +11229,7 @@ mod tests {
         let mut panel = PiggyPanel::new();
         panel.route = Route::App(AppKey::Fishing);
         let normal = panel.height_for();
-        panel.fish_sell_confirm = Some((2, 29));
+        panel.fish_sell_confirm = Some(vec![0, 1]);
         assert_eq!(panel.height_for(), normal + FISH_CONFIRM_HEIGHT);
     }
 
