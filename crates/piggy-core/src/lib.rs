@@ -28,5 +28,6 @@ pub mod profile;
 pub mod save;
 pub mod scene_actions;
 pub mod school;
+pub mod stats;
 pub mod travel;
 pub mod update;

@@ -1319,6 +1319,7 @@ pub fn award_manual_fish(
     now_ms: i64,
 ) -> Option<AutoFishCatch> {
     let fish = FISH.iter().find(|fish| fish.key == fish_key)?;
+    let (size_cm, price) = fish_measure(fish.key, fish.rarity, now_ms as u64);
     if let Some(pig) = save.pig.as_object_mut() {
         let mut fishing = pig
             .get("fishing")
@@ -1330,7 +1331,6 @@ pub fn award_manual_fish(
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        let (size_cm, price) = fish_measure(fish.key, fish.rarity, now_ms as u64);
         bag.push(json!({
             "key": fish.key,
             "emoji": fish.emoji,
@@ -1381,6 +1381,12 @@ pub fn award_manual_fish(
             .unwrap_or_default();
         let caught = stats.get("fishCaught").and_then(Value::as_i64).unwrap_or(0) + 1;
         stats.insert("fishCaught".to_string(), Value::from(caught));
+        let max_cm = stats
+            .get("maxFishCm")
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+            .max(size_cm);
+        stats.insert("maxFishCm".to_string(), Value::from(max_cm));
         owner.insert("stats".to_string(), Value::Object(stats));
     }
     Some(AutoFishCatch {
@@ -1425,6 +1431,7 @@ pub fn catch_auto_fish(save: &mut NativeSave, now_ms: i64, limit: u32) -> Option
         .and_then(Value::as_str)
         .unwrap_or("river");
     let mut caught = Vec::new();
+    let mut max_size = 0i64;
     for index in 0..count {
         if let Some(fish) = pick_fish(
             spot,
@@ -1451,6 +1458,7 @@ pub fn catch_auto_fish(save: &mut NativeSave, now_ms: i64, limit: u32) -> Option
         for (index, fish) in caught.iter().enumerate() {
             let at = now_ms + i64::from(index as u32);
             let (size_cm, price) = fish_measure(fish.key, fish.rarity, at as u64);
+            max_size = max_size.max(size_cm);
             bag.push(json!({
                 "key": fish.key,
                 "emoji": fish.emoji,
@@ -1511,6 +1519,12 @@ pub fn catch_auto_fish(save: &mut NativeSave, now_ms: i64, limit: u32) -> Option
             .unwrap_or(0)
             + 1;
         stats.insert("fishCaught".to_string(), Value::from(caught_total));
+        let max_cm = stats
+            .get("maxFishCm")
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+            .max(max_size);
+        stats.insert("maxFishCm".to_string(), Value::from(max_cm));
         stats.insert("fishingAuto".to_string(), Value::from(trips));
         owner.insert("stats".to_string(), Value::Object(stats));
     }

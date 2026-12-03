@@ -61,6 +61,7 @@ const CARD_HEIGHT: f32 = 372.0;
 const BAG_BASE_HEIGHT: f32 = 168.0;
 /// Settings page height (all desktop setting blocks).
 const SETTINGS_HEIGHT: f32 = 890.0;
+const STATS_HEIGHT: f32 = 430.0;
 /// Study page height for nine subject rows.
 const STUDY_HEIGHT: f32 = 470.0;
 const INTERESTS_HEIGHT: f32 = 560.0;
@@ -501,12 +502,13 @@ enum AppKey {
     Pomodoro,
     Fishing,
     Extensions,
+    Stats,
     Settings,
 }
 
 impl AppKey {
     /// Old home order; settings stays last.
-    const ALL: [Self; 13] = [
+    const ALL: [Self; 14] = [
         Self::Status,
         Self::Card,
         Self::Dex,
@@ -519,6 +521,7 @@ impl AppKey {
         Self::Pomodoro,
         Self::Fishing,
         Self::Extensions,
+        Self::Stats,
         Self::Settings,
     ];
 
@@ -536,6 +539,7 @@ impl AppKey {
             Self::Pomodoro => "pomodoro",
             Self::Fishing => "fishing",
             Self::Extensions => "extensions",
+            Self::Stats => "stats",
             Self::Settings => "settings",
         }
     }
@@ -554,6 +558,7 @@ impl AppKey {
             Self::Pomodoro => "番茄钟",
             Self::Fishing => "钓鱼",
             Self::Extensions => "扩展",
+            Self::Stats => "统计",
             Self::Settings => "设置",
         }
     }
@@ -572,6 +577,7 @@ impl AppKey {
             Self::Pomodoro => "🍅",
             Self::Fishing => "🎣",
             Self::Extensions => "🧩",
+            Self::Stats => "📊",
             Self::Settings => "⚙️",
         }
     }
@@ -587,6 +593,7 @@ impl AppKey {
             Self::Travel | Self::Fishing | Self::Extensions => TileColor::Blue,
             Self::Bag => TileColor::Teal,
             Self::Pomodoro => TileColor::Red,
+            Self::Stats => TileColor::Blue,
             Self::Settings => TileColor::Peach,
         }
     }
@@ -1378,6 +1385,7 @@ impl PiggyPanel {
                         0.
                     }
             }
+            Route::App(AppKey::Stats) => STATS_HEIGHT,
             Route::App(AppKey::Settings) => {
                 SETTINGS_HEIGHT
                     + if self.notice.is_some() {
@@ -1707,6 +1715,7 @@ impl PiggyPanel {
         change: PendingChange,
     ) -> Result<bool, String> {
         stamp_last_seen(&mut candidate);
+        record_coin_stats(&mut candidate, &self.save, self.view.coins);
         let event = scene_event_kind(&change, &self.view);
         match self.write_candidate(&candidate) {
             Ok(backed_up) => {
@@ -7345,6 +7354,60 @@ impl PiggyPanel {
             })
     }
 
+    fn render_stats(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let on_back = cx.listener(|this, _, window, cx| {
+            this.notice = None;
+            this.route = Route::Home;
+            window.resize(size(px(this.panel_width()), px(this.height_for())));
+            cx.notify();
+        });
+        let coin = self
+            .save
+            .as_ref()
+            .map(piggy_core::stats::coin_stats)
+            .unwrap_or(piggy_core::stats::CoinStats {
+                coins: self.view.coins,
+                income: 0,
+                expense: 0,
+            });
+        let fish = self
+            .save
+            .as_ref()
+            .map(piggy_core::stats::fishing_stats)
+            .unwrap_or_else(|| piggy_core::stats::FishingStats {
+                caught: self
+                    .view
+                    .fish_list
+                    .as_array()
+                    .map(|fish| fish.len() as i64)
+                    .unwrap_or(0),
+                ..Default::default()
+            });
+        let mut content = panel_content();
+        if let Some(message) = self.notice.clone() {
+            content = content.child(self.notice_block(message, cx));
+        }
+        content
+            .child(app_header("📊", "统计", None, on_back))
+            .child(key_value_row("🪙 当前金币", format!("{} 🪙", coin.coins)))
+            .child(key_value_row("📈 累计收入", format!("{} 🪙", coin.income)))
+            .child(key_value_row("📉 累计支出", format!("{} 🪙", coin.expense)))
+            .child(key_value_row("🐟 钓获总数", format!("{} 条", fish.caught)))
+            .child(key_value_row("📏 最大尺寸", format!("{} cm", fish.max_cm)))
+            .child(
+                div()
+                    .pt(px(6.))
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::TEXT_2))
+                    .child("稀有度分布"),
+            )
+            .child(key_value_row("普通", fish.common.to_string()))
+            .child(key_value_row("少见", fish.uncommon.to_string()))
+            .child(key_value_row("稀有", fish.rare.to_string()))
+            .child(key_value_row("传说", fish.legend.to_string()))
+    }
+
     fn render_settings(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
@@ -8693,6 +8756,7 @@ impl Render for PiggyPanel {
             Route::App(AppKey::Skins) => self.render_skins(cx).into_any_element(),
             Route::App(AppKey::Fishing) => self.render_fishing(cx).into_any_element(),
             Route::App(AppKey::Extensions) => self.render_extensions(cx).into_any_element(),
+            Route::App(AppKey::Stats) => self.render_stats(cx).into_any_element(),
             Route::App(AppKey::Settings) => self.render_settings(cx).into_any_element(),
         };
         panel_shell_width(self.panel_width()).child(content)
@@ -8748,6 +8812,52 @@ fn scene_event_kind(change: &PendingChange, view: &PanelView) -> Option<&'static
         PendingChange::Pomodoro { .. } => Some("focused"),
         PendingChange::Skin(_) => Some("dressed"),
         _ => None,
+    }
+}
+
+/// Track every coin delta that goes through the single save path.
+fn record_coin_stats(
+    candidate: &mut NativeSave,
+    previous: &Option<NativeSave>,
+    previous_coins: i64,
+) {
+    let new_coins = candidate
+        .owner
+        .get("coins")
+        .and_then(Value::as_i64)
+        .unwrap_or(previous_coins);
+    let delta = new_coins - previous_coins;
+    if delta == 0 {
+        return;
+    }
+    let old_stats = previous
+        .as_ref()
+        .and_then(|save| save.owner.get("stats"))
+        .cloned()
+        .unwrap_or_else(|| Value::Object(Default::default()));
+    let income = old_stats
+        .get("coinIncome")
+        .or_else(|| old_stats.get("coinsEarned"))
+        .and_then(Value::as_i64)
+        .unwrap_or(0)
+        + delta.max(0);
+    let expense = old_stats
+        .get("coinExpense")
+        .and_then(Value::as_i64)
+        .unwrap_or(0)
+        + (-delta).max(0);
+    let Some(owner) = candidate.owner.as_object_mut() else {
+        return;
+    };
+    let mut stats = owner
+        .get("stats")
+        .filter(|stats| stats.is_object())
+        .cloned()
+        .unwrap_or_else(|| Value::Object(Default::default()));
+    if let Some(stats) = stats.as_object_mut() {
+        stats.insert("coinIncome".to_string(), Value::from(income));
+        stats.insert("coinExpense".to_string(), Value::from(expense));
+        owner.insert("stats".to_string(), Value::Object(stats.clone()));
     }
 }
 
@@ -9102,7 +9212,7 @@ mod tests {
     fn home_has_two_pages_of_nine() {
         let panel = PiggyPanel::new();
         assert_eq!(panel.home_pages(), 2);
-        assert_eq!(AppKey::ALL.len(), 13);
+        assert_eq!(AppKey::ALL.len(), 14);
     }
 
     #[test]
@@ -10103,6 +10213,23 @@ mod tests {
         assert!(verify_sha256(b"hello", digest));
         assert!(verify_sha256(b"hello", &digest.to_uppercase()));
         assert!(!verify_sha256(b"hello!", digest));
+    }
+
+    #[test]
+    fn coin_stats_record_income_and_expense() {
+        let mut previous = piggy_core::save::NativeSave::empty();
+        previous.owner = serde_json::json!({"coins": 100, "stats": {"coinsEarned": 50}});
+        let mut spent = previous.clone();
+        spent.owner["coins"] = serde_json::json!(80);
+        record_coin_stats(&mut spent, &Some(previous.clone()), 100);
+        assert_eq!(spent.owner["stats"]["coinIncome"], 50);
+        assert_eq!(spent.owner["stats"]["coinExpense"], 20);
+
+        let mut earned = previous;
+        earned.owner["coins"] = serde_json::json!(130);
+        record_coin_stats(&mut earned, &Some(spent.clone()), 80);
+        assert_eq!(earned.owner["stats"]["coinIncome"], 100);
+        assert_eq!(earned.owner["stats"]["coinExpense"], 20);
     }
 
     #[test]
