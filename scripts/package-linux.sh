@@ -16,17 +16,22 @@ mkdir -p "$STAGE/bin/assets"
 install -m 0755 "$PANEL_BIN" "$STAGE/bin/piggy-panel"
 install -m 0755 "$SCENE_BIN" "$STAGE/bin/piggy-scene"
 cp "$SCENE_ASSETS"/* "$STAGE/bin/assets/"
+install -m 0755 "$ROOT/scripts/check-linux-deps.sh" "$STAGE/bin/check-deps.sh"
 cp "$ROOT/README.md" "$ROOT/LICENSE" "$ROOT/LICENSE-ASSETS.md" \
     "$ROOT/LICENSE-noto-emoji.txt" "$STAGE/"
 printf '%s\n' "$VERSION" > "$STAGE/VERSION"
 
 cat > "$STAGE/bin/run-panel.sh" <<'RUN'
 #!/bin/sh
-exec "$(dirname "$0")/piggy-panel" "$@"
+DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+"$DIR/check-deps.sh" "$DIR/piggy-panel" || exit 1
+exec "$DIR/piggy-panel" "$@"
 RUN
 cat > "$STAGE/bin/run-scene.sh" <<'RUN'
 #!/bin/sh
-cd "$(dirname "$0")" || exit 1
+DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+"$DIR/check-deps.sh" "$DIR/piggy-scene" || exit 1
+cd "$DIR" || exit 1
 exec ./piggy-scene "$@"
 RUN
 chmod +x "$STAGE/bin/run-panel.sh" "$STAGE/bin/run-scene.sh"
