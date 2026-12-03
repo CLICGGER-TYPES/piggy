@@ -78,6 +78,7 @@ const FISHING_HEIGHT: f32 = 830.0;
 /// Extensions page height (installed + not installed).
 const EXTENSIONS_HEIGHT: f32 = 360.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
+const BAG_CONFIRM_HEIGHT: f32 = 92.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum BagShelf {
@@ -1148,6 +1149,7 @@ struct PiggyPanel {
     window_save_pending: Option<(i32, i32)>,
     window_save_generation: u64,
     stats_range: StatsRange,
+    bag_confirm: Option<String>,
     recall_confirm: bool,
     startup_settled: bool,
 }
@@ -1243,6 +1245,7 @@ impl PiggyPanel {
             window_save_pending: None,
             window_save_generation: 0,
             stats_range: StatsRange::Day,
+            bag_confirm: None,
             fishing_seed: std::env::var("PIGGY_FISH_SEED")
                 .ok()
                 .and_then(|value| value.parse::<u64>().ok())
@@ -1423,6 +1426,11 @@ impl PiggyPanel {
             }
             Route::App(AppKey::Bag) => {
                 self.bag_height()
+                    + if self.bag_confirm.is_some() {
+                        BAG_CONFIRM_HEIGHT
+                    } else {
+                        0.
+                    }
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -2576,7 +2584,14 @@ impl PiggyPanel {
                 bag_item_tile(item.emoji, item.label, *quantity, shelf.color())
                     .id(gpui::SharedString::from(format!("bag-item-{key}")))
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.notice = Some(this.use_bag_item(&key));
+                        this.notice = None;
+                        if item.kind == ItemKind::Bait {
+                            this.notice =
+                                Some(format!("{} {}要在钓鱼页用。", item.emoji, item.label));
+                            this.bag_confirm = None;
+                        } else {
+                            this.bag_confirm = Some(key.clone());
+                        }
                         window.resize(size(px(this.panel_width()), px(this.height_for())));
                         cx.notify();
                     })),
@@ -2587,12 +2602,81 @@ impl PiggyPanel {
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
         }
+        if let Some(key) = self.bag_confirm.clone()
+            && let Some(item) = item_by_key(&key)
+        {
+            let count = self
+                .view
+                .inventory
+                .iter()
+                .find(|(inventory_key, _)| inventory_key == &key)
+                .map(|(_, count)| *count)
+                .unwrap_or(0);
+            let mut effects = Vec::new();
+            if item.satiety != 0 {
+                effects.push(format!("饱食 {:+}", item.satiety));
+            }
+            if item.happiness != 0 {
+                effects.push(format!("心情 {:+}", item.happiness));
+            }
+            if item.cleanliness != 0 {
+                effects.push(format!("清洁 {:+}", item.cleanliness));
+            }
+            if effects.is_empty() {
+                effects.push("这个物品没有数值效果。".to_string());
+            }
+            let confirm = mini_button("bag-confirm-use", "确认使用", true).on_click(cx.listener(
+                move |this, _, window, cx| {
+                    let message = this.use_bag_item(&key);
+                    this.bag_confirm = None;
+                    this.notice = Some(message);
+                    window.resize(size(px(this.panel_width()), px(this.height_for())));
+                    cx.notify();
+                },
+            ));
+            let cancel = mini_button("bag-confirm-cancel", "取消", false).on_click(cx.listener(
+                |this, _, window, cx| {
+                    this.bag_confirm = None;
+                    window.resize(size(px(this.panel_width()), px(this.height_for())));
+                    cx.notify();
+                },
+            ));
+            content = content.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .p(px(8.))
+                    .mb(px(6.))
+                    .rounded(px(12.))
+                    .bg(rgb(theme::BG_INPUT))
+                    .border(px(1.5))
+                    .border_color(rgb(theme::PRIMARY))
+                    .child(
+                        div()
+                            .flex()
+                            .justify_between()
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(theme::TEXT))
+                            .child(format!("{} {} ×{}", item.emoji, item.label, count))
+                            .child("使用前确认"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(rgb(theme::TEXT_2))
+                            .child(effects.join(" · ")),
+                    )
+                    .child(div().flex().gap(px(6.)).child(confirm).child(cancel)),
+            );
+        }
 
         content
             .child(app_header(
                 shelf.emoji(),
                 shelf.label(),
-                Some("点一下就用".into()),
+                Some("点一下确认使用".into()),
                 on_back,
             ))
             .child(chips)
@@ -10407,6 +10491,16 @@ mod tests {
         panel.view.inventory = vec![("ball".to_string(), 1)];
         panel.use_bag_item("ball");
         assert_eq!(panel.view.inventory, vec![("ball".to_string(), 1)]);
+    }
+
+    #[test]
+    fn bag_confirmation_adds_height() {
+        let mut panel = PiggyPanel::new();
+        panel.route = Route::App(AppKey::Bag);
+        panel.bag_shelf = BagShelf::Food;
+        let normal = panel.height_for();
+        panel.bag_confirm = Some("apple".to_string());
+        assert_eq!(panel.height_for(), normal + BAG_CONFIRM_HEIGHT);
     }
 
     #[test]
