@@ -1149,6 +1149,7 @@ struct PiggyPanel {
     window_save_pending: Option<(i32, i32)>,
     window_save_generation: u64,
     stats_range: StatsRange,
+    offline_report: Option<OfflineReport>,
     bag_confirm: Option<String>,
     bag_confirm_qty: i64,
     bag_hold_direction: i64,
@@ -1248,6 +1249,7 @@ impl PiggyPanel {
             window_save_pending: None,
             window_save_generation: 0,
             stats_range: StatsRange::Day,
+            offline_report: None,
             bag_confirm: None,
             bag_confirm_qty: 1,
             bag_hold_direction: 0,
@@ -1295,6 +1297,12 @@ impl PiggyPanel {
             Route::App(AppKey::Status) => {
                 STATUS_HEIGHT
                     + if self.view.quiet { 0. } else { 70. }
+                    + self.status_hints().len() as f32 * 18.
+                    + if self.offline_status_text().is_some() {
+                        20.
+                    } else {
+                        0.
+                    }
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -2200,6 +2208,28 @@ impl PiggyPanel {
         }
     }
 
+    fn status_hints(&self) -> Vec<&'static str> {
+        let mut hints = Vec::new();
+        if self.view.satiety < 30 {
+            hints.push("🍚 饱食偏低，去背包喂点东西");
+        }
+        if self.view.happiness < 30 {
+            hints.push("❤️ 心情低落，摸摸或玩耍");
+        }
+        if self.view.cleanliness < 30 {
+            hints.push("🫧 清洁偏低，该洗澡了");
+        }
+        if self.view.health * 3 < self.view.max_health {
+            hints.push("💚 健康偏低，注意休息");
+        }
+        hints
+    }
+
+    fn offline_status_text(&self) -> Option<String> {
+        let report = self.offline_report.as_ref()?;
+        offline_decay_text(report)
+    }
+
     fn settle_offline_once(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.startup_settled {
             return;
@@ -2210,7 +2240,9 @@ impl PiggyPanel {
             return;
         };
         let report = settle_offline(&mut candidate, now_ms());
+        self.offline_report = Some(report.clone());
         if !report.changed {
+            cx.notify();
             return;
         }
         let change = self.offline_change_from_candidate(&candidate);
@@ -2466,6 +2498,29 @@ impl PiggyPanel {
                 f32::from(self.view.health) * 100. / f32::from(self.view.max_health),
                 MeterColor::Health,
             ))
+            .children(self.status_hints().into_iter().map(|hint| {
+                div()
+                    .mt(px(2.))
+                    .px(px(7.))
+                    .py(px(3.))
+                    .rounded(px(8.))
+                    .bg(rgb(theme::BG_DISABLED))
+                    .text_size(px(9.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(TileColor::Orange.hex()))
+                    .child(hint)
+            }))
+            .child(if let Some(text) = self.offline_status_text() {
+                div()
+                    .mt(px(2.))
+                    .text_size(px(9.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::TEXT_2))
+                    .child(text)
+                    .into_any_element()
+            } else {
+                div().into_any_element()
+            })
             .child(
                 div()
                     .flex()
@@ -8270,6 +8325,28 @@ fn stamp_last_seen(save: &mut NativeSave) {
     }
 }
 
+fn offline_decay_text(report: &OfflineReport) -> Option<String> {
+    let minutes = report.elapsed_minutes();
+    if minutes <= 0 {
+        return None;
+    }
+    let span = if minutes >= 60 {
+        format!("{}h{}m", minutes / 60, minutes % 60)
+    } else {
+        format!("{minutes}m")
+    };
+    let mut text = format!("⏱ 离线 {span}");
+    if report.satiety_lost > 0 || report.happiness_lost > 0 {
+        text.push_str(&format!(
+            " · 饱食 -{} · 心情 -{}",
+            report.satiety_lost, report.happiness_lost
+        ));
+    } else {
+        text.push_str(" · 未触发衰减");
+    }
+    Some(text)
+}
+
 fn offline_notice(report: &OfflineReport) -> String {
     let mut parts = Vec::new();
     if let Some(trip) = &report.trip {
@@ -10855,6 +10932,33 @@ mod tests {
         assert_eq!(report["update_status"], "已是最新");
         assert!(report.get("pig").is_none());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn status_hints_follow_thresholds() {
+        let mut panel = PiggyPanel::new();
+        panel.view.satiety = 20;
+        panel.view.happiness = 10;
+        panel.view.cleanliness = 40;
+        panel.view.health = 5;
+        panel.view.max_health = 5;
+        assert_eq!(panel.status_hints().len(), 2);
+        panel.view.satiety = 80;
+        panel.view.happiness = 80;
+        assert!(panel.status_hints().is_empty());
+    }
+
+    #[test]
+    fn offline_decay_text_summarizes_elapsed_and_loss() {
+        let report = OfflineReport {
+            elapsed_ms: 90 * 60_000,
+            satiety_lost: 7,
+            happiness_lost: 3,
+            ..Default::default()
+        };
+        let text = offline_decay_text(&report).unwrap();
+        assert!(text.contains("1h30m"));
+        assert!(text.contains("饱食 -7"));
     }
 
     #[test]
