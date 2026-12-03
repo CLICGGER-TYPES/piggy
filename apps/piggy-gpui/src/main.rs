@@ -15,7 +15,10 @@ use gpui::{
 };
 use piggy_core::dex_catalog::{DexEntry, FISH, FORMS, SKINS};
 use piggy_core::extensions::EXTENSIONS;
-use piggy_core::fishing::{RODS, SPOTS, award_manual_fish, catch_auto_fish, pick_fish};
+use piggy_core::fishing::{
+    RODS, SPOTS, award_manual_fish, catch_auto_fish, feed_fish, fish_feed_gain, fish_price,
+    pick_fish, sell_fish,
+};
 use piggy_core::growth::level_progress;
 use piggy_core::interests::{CERTIFICATE_AFTER, INTERESTS, Interest, InterestActivity};
 use piggy_core::items::{ITEMS, ItemKind, item_by_key};
@@ -66,7 +69,7 @@ const TRAVEL_HEIGHT: f32 = 500.0;
 /// Skins page height with a scrolling skin list.
 const SKINS_HEIGHT: f32 = 500.0;
 /// Fishing page height (spots + rods).
-const FISHING_HEIGHT: f32 = 680.0;
+const FISHING_HEIGHT: f32 = 740.0;
 /// Extensions page height (installed + not installed).
 const EXTENSIONS_HEIGHT: f32 = 360.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
@@ -157,6 +160,7 @@ struct CardEdit {
     input: Entity<TextField>,
 }
 
+#[allow(clippy::large_enum_variant)]
 enum PendingChange {
     Card {
         field: CardField,
@@ -207,11 +211,17 @@ enum PendingChange {
     AutoFishCatch {
         dex: Value,
         at: i64,
-        fish_bag: i64,
+        fish_list: Value,
     },
     FishCatch {
         dex: Value,
-        fish_bag: i64,
+        fish_list: Value,
+    },
+    FishAction {
+        coins: i64,
+        satiety: u8,
+        happiness: u8,
+        fish_list: Value,
     },
     Travel {
         coins: i64,
@@ -235,7 +245,7 @@ enum PendingChange {
         auto_fish: bool,
         auto_fish_at: i64,
         auto_fish_every: i64,
-        fish_bag: i64,
+        fish_list: Value,
         intel: i32,
         charm: i32,
         strong: i32,
@@ -607,6 +617,7 @@ struct PanelView {
     auto_fish: bool,
     auto_fish_at: i64,
     auto_fish_every: i64,
+    fish_list: Value,
     fish_bag: i64,
 }
 
@@ -744,10 +755,13 @@ impl PanelView {
             .get("autoFishEvery")
             .and_then(Value::as_i64)
             .unwrap_or(0);
-        let fish_bag = pig
+        let fish_list = pig
             .get("fishing")
             .and_then(|fishing| fishing.get("bag"))
-            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_else(|| Value::Array(Vec::new()));
+        let fish_bag = fish_list
+            .as_array()
             .map(|bag| bag.len() as i64)
             .unwrap_or(0);
         let interests = owner
@@ -893,6 +907,7 @@ impl PanelView {
             auto_fish,
             auto_fish_at,
             auto_fish_every,
+            fish_list,
             fish_bag,
         }
     }
@@ -973,6 +988,7 @@ impl PanelView {
             auto_fish: false,
             auto_fish_at: 0,
             auto_fish_every: 0,
+            fish_list: Value::Array(Vec::new()),
             fish_bag: 0,
         }
     }
@@ -1392,14 +1408,43 @@ impl PiggyPanel {
                 self.view.auto_fish_at = at;
                 self.view.auto_fish_every = every;
             }
-            PendingChange::AutoFishCatch { dex, at, fish_bag } => {
+            PendingChange::AutoFishCatch { dex, at, fish_list } => {
                 self.view.dex = dex;
                 self.view.auto_fish_at = at;
-                self.view.fish_bag = fish_bag;
+                self.view.fish_list = fish_list;
+                self.view.fish_bag = self
+                    .view
+                    .fish_list
+                    .as_array()
+                    .map(|bag| bag.len() as i64)
+                    .unwrap_or(0);
             }
-            PendingChange::FishCatch { dex, fish_bag } => {
+            PendingChange::FishCatch { dex, fish_list } => {
                 self.view.dex = dex;
-                self.view.fish_bag = fish_bag;
+                self.view.fish_list = fish_list;
+                self.view.fish_bag = self
+                    .view
+                    .fish_list
+                    .as_array()
+                    .map(|bag| bag.len() as i64)
+                    .unwrap_or(0);
+            }
+            PendingChange::FishAction {
+                coins,
+                satiety,
+                happiness,
+                fish_list,
+            } => {
+                self.view.coins = coins;
+                self.view.satiety = satiety;
+                self.view.happiness = happiness;
+                self.view.fish_list = fish_list;
+                self.view.fish_bag = self
+                    .view
+                    .fish_list
+                    .as_array()
+                    .map(|bag| bag.len() as i64)
+                    .unwrap_or(0);
             }
             PendingChange::Travel {
                 coins,
@@ -1446,7 +1491,7 @@ impl PiggyPanel {
                 auto_fish,
                 auto_fish_at,
                 auto_fish_every,
-                fish_bag,
+                fish_list,
                 intel,
                 charm,
                 strong,
@@ -1463,7 +1508,13 @@ impl PiggyPanel {
                 self.view.auto_fish = auto_fish;
                 self.view.auto_fish_at = auto_fish_at;
                 self.view.auto_fish_every = auto_fish_every;
-                self.view.fish_bag = fish_bag;
+                self.view.fish_list = fish_list;
+                self.view.fish_bag = self
+                    .view
+                    .fish_list
+                    .as_array()
+                    .map(|bag| bag.len() as i64)
+                    .unwrap_or(0);
                 self.view.intel = intel;
                 self.view.charm = charm;
                 self.view.strong = strong;
@@ -1764,13 +1815,12 @@ impl PiggyPanel {
             .get("autoFishEvery")
             .and_then(Value::as_i64)
             .unwrap_or(self.view.auto_fish_every);
-        let fish_bag = candidate
+        let fish_list = candidate
             .pig
             .get("fishing")
             .and_then(|fishing| fishing.get("bag"))
-            .and_then(Value::as_array)
-            .map(|bag| bag.len() as i64)
-            .unwrap_or(self.view.fish_bag);
+            .cloned()
+            .unwrap_or_else(|| self.view.fish_list.clone());
         let trait_value = |key: &str, fallback: i32| {
             candidate
                 .pig
@@ -1808,7 +1858,7 @@ impl PiggyPanel {
             auto_fish,
             auto_fish_at,
             auto_fish_every,
-            fish_bag,
+            fish_list,
             intel,
             charm,
             strong,
@@ -2807,14 +2857,13 @@ impl PiggyPanel {
             .get("autoFishAt")
             .and_then(Value::as_i64)
             .unwrap_or(0);
-        let fish_bag = candidate
+        let fish_list = candidate
             .pig
             .get("fishing")
             .and_then(|fishing| fishing.get("bag"))
-            .and_then(Value::as_array)
-            .map(|bag| bag.len() as i64)
-            .unwrap_or(self.view.fish_bag);
-        let change = PendingChange::AutoFishCatch { dex, at, fish_bag };
+            .cloned()
+            .unwrap_or_else(|| self.view.fish_list.clone());
+        let change = PendingChange::AutoFishCatch { dex, at, fish_list };
         let message = if catch.count > 1 {
             format!(
                 "自动钓鱼：收 {} 条，首条「{}」{}",
@@ -2977,14 +3026,13 @@ impl PiggyPanel {
             .get("dex")
             .cloned()
             .unwrap_or_else(|| self.view.dex.clone());
-        let fish_bag = candidate
+        let fish_list = candidate
             .pig
             .get("fishing")
             .and_then(|fishing| fishing.get("bag"))
-            .and_then(Value::as_array)
-            .map(|bag| bag.len() as i64)
-            .unwrap_or(self.view.fish_bag);
-        let change = PendingChange::FishCatch { dex, fish_bag };
+            .cloned()
+            .unwrap_or_else(|| self.view.fish_list.clone());
+        let change = PendingChange::FishCatch { dex, fish_list };
         let message = format!("钓到「{}」{}", catch.label, catch.emoji);
         self.fishing_phase = FishingPhase::Caught(fish);
         let result = self.save_change(candidate, change);
@@ -3002,6 +3050,96 @@ impl PiggyPanel {
             });
         })
         .detach();
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
+    fn sell_caught_fish(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut candidate) = self.save.clone() else {
+            self.notice = Some("没有可写入的存档。".to_string());
+            cx.notify();
+            return;
+        };
+        let sale = match sell_fish(&mut candidate, index, now_ms()) {
+            Ok(sale) => sale,
+            Err(reason) => {
+                self.notice = Some(reason);
+                cx.notify();
+                return;
+            }
+        };
+        let coins = candidate
+            .owner
+            .get("coins")
+            .and_then(Value::as_i64)
+            .unwrap_or(self.view.coins);
+        let fish_list = candidate
+            .pig
+            .get("fishing")
+            .and_then(|fishing| fishing.get("bag"))
+            .cloned()
+            .unwrap_or_else(|| self.view.fish_list.clone());
+        let change = PendingChange::FishAction {
+            coins,
+            satiety: self.view.satiety,
+            happiness: self.view.happiness,
+            fish_list,
+        };
+        let message = format!("卖掉「{}」：+{}🪙", sale.label, sale.price);
+        self.notice = Some(match self.save_change(candidate, change) {
+            Ok(_) => format!("{message}（已保存）"),
+            Err(error) => format!("卖鱼保存失败，可点重试：{error}"),
+        });
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
+    fn feed_caught_fish(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut candidate) = self.save.clone() else {
+            self.notice = Some("没有可写入的存档。".to_string());
+            cx.notify();
+            return;
+        };
+        let feed = match feed_fish(&mut candidate, index, now_ms()) {
+            Ok(feed) => feed,
+            Err(reason) => {
+                self.notice = Some(reason);
+                cx.notify();
+                return;
+            }
+        };
+        let satiety = candidate
+            .pig
+            .get("satiety")
+            .and_then(Value::as_u64)
+            .map(|value| value.min(100) as u8)
+            .unwrap_or(self.view.satiety);
+        let happiness = candidate
+            .pig
+            .get("happiness")
+            .and_then(Value::as_u64)
+            .map(|value| value.min(100) as u8)
+            .unwrap_or(self.view.happiness);
+        let fish_list = candidate
+            .pig
+            .get("fishing")
+            .and_then(|fishing| fishing.get("bag"))
+            .cloned()
+            .unwrap_or_else(|| self.view.fish_list.clone());
+        let change = PendingChange::FishAction {
+            coins: self.view.coins,
+            satiety,
+            happiness,
+            fish_list,
+        };
+        let message = format!(
+            "喂了「{}」：饱食 +{} · 心情 +{}",
+            feed.label, feed.satiety, feed.happiness
+        );
+        self.notice = Some(match self.save_change(candidate, change) {
+            Ok(_) => format!("{message}（已保存）"),
+            Err(error) => format!("喂鱼保存失败，可点重试：{error}"),
+        });
         window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
@@ -3301,6 +3439,99 @@ impl PiggyPanel {
             );
         }
 
+        let fish_entries = self.view.fish_list.as_array().cloned().unwrap_or_default();
+        let mut fish_rows = div().flex().flex_col();
+        if fish_entries.is_empty() {
+            fish_rows = fish_rows.child(
+                div()
+                    .py(px(3.))
+                    .text_size(px(9.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::TEXT_2))
+                    .child("鱼篓是空的，先钓一条。"),
+            );
+        } else {
+            for (index, entry) in fish_entries.iter().enumerate() {
+                let emoji = entry
+                    .get("emoji")
+                    .and_then(Value::as_str)
+                    .unwrap_or("🐟")
+                    .to_string();
+                let label = entry
+                    .get("label")
+                    .and_then(Value::as_str)
+                    .unwrap_or("鱼")
+                    .to_string();
+                let rarity = entry
+                    .get("rarity")
+                    .and_then(Value::as_str)
+                    .unwrap_or("common");
+                let price = fish_price(rarity);
+                let (satiety_gain, _) = fish_feed_gain(rarity);
+                fish_rows = fish_rows.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .py(px(4.))
+                        .border_b(px(1.))
+                        .border_color(rgb(theme::BORDER_LIGHT))
+                        .border_dashed()
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_size(px(15.))
+                                .child(gpui::SharedString::from(emoji)),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_1()
+                                .min_w_0()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(10.))
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(rgb(theme::TEXT))
+                                        .child(gpui::SharedString::from(label)),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(9.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(theme::TEXT_2))
+                                        .child(rarity_label(rarity)),
+                                ),
+                        )
+                        .child(
+                            mini_button(
+                                gpui::SharedString::from(format!("sell-fish-{index}")),
+                                format!("卖{price}🪙"),
+                                false,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, window, cx| {
+                                    this.sell_caught_fish(index, window, cx);
+                                },
+                            )),
+                        )
+                        .child(
+                            mini_button(
+                                gpui::SharedString::from(format!("feed-fish-{index}")),
+                                format!("喂+{satiety_gain}"),
+                                true,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, window, cx| {
+                                    this.feed_caught_fish(index, window, cx);
+                                },
+                            )),
+                        ),
+                );
+            }
+        }
         let mut content = panel_content();
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
@@ -3374,7 +3605,9 @@ impl PiggyPanel {
                         )),
                     ),
             )
-            .child(section_title("钓点", None))
+            .child(section_title("鱼篓", None))
+            .child(fish_rows)
+            .child(div().mt(px(6.)).child(section_title("钓点", None)))
             .child(spots)
             .child(div().mt(px(8.)).child(section_title("鱼竿", None)))
             .child(rods)
@@ -7684,10 +7917,29 @@ mod tests {
         panel.view.fish_bag = 0;
         panel.apply_change(PendingChange::FishCatch {
             dex: serde_json::json!({"fish": {"fish_crucian": {"count": 4}}}),
-            fish_bag: 1,
+            fish_list: serde_json::json!([{"key": "fish_crucian"}]),
         });
         assert_eq!(panel.view.fish_bag, 1);
         assert_eq!(panel.view.dex["fish"]["fish_crucian"]["count"], 4);
+    }
+
+    #[test]
+    fn fish_action_updates_coins_stats_and_bag() {
+        let mut panel = PiggyPanel::new();
+        panel.view.coins = 100;
+        panel.view.satiety = 20;
+        panel.view.happiness = 50;
+        panel.apply_change(PendingChange::FishAction {
+            coins: 120,
+            satiety: 30,
+            happiness: 52,
+            fish_list: serde_json::json!([{"key": "fish_sturgeon"}]),
+        });
+        assert_eq!(panel.view.coins, 120);
+        assert_eq!(panel.view.satiety, 30);
+        assert_eq!(panel.view.happiness, 52);
+        assert_eq!(panel.view.fish_bag, 1);
+        assert_eq!(panel.view.fish_list.as_array().unwrap().len(), 1);
     }
 
     #[test]
@@ -7697,7 +7949,7 @@ mod tests {
         panel.apply_change(PendingChange::AutoFishCatch {
             dex: serde_json::json!({"fish": {"fish_crucian": {"count": 1}}}),
             at: 9_000,
-            fish_bag: 3,
+            fish_list: serde_json::json!([{"key": "fish_crucian"}, {"key": "fish_carp"}, {"key": "fish_loach"}]),
         });
         assert_eq!(panel.view.fish_bag, 3);
         assert_eq!(panel.view.auto_fish_at, 9_000);
@@ -7721,7 +7973,7 @@ mod tests {
             auto_fish: false,
             auto_fish_at: 0,
             auto_fish_every: 0,
-            fish_bag: 0,
+            fish_list: serde_json::json!([]),
             intel: 4,
             charm: 2,
             strong: 1,
@@ -7889,7 +8141,7 @@ mod tests {
             auto_fish: false,
             auto_fish_at: 0,
             auto_fish_every: 0,
-            fish_bag: 0,
+            fish_list: serde_json::json!([]),
             intel: 9,
             charm: 4,
             strong: 1,
@@ -7942,7 +8194,7 @@ mod tests {
             auto_fish: false,
             auto_fish_at: 0,
             auto_fish_every: 0,
-            fish_bag: 0,
+            fish_list: serde_json::json!([]),
             intel: 9,
             charm: 6,
             strong: 1,
@@ -8023,7 +8275,7 @@ mod tests {
             auto_fish: false,
             auto_fish_at: 0,
             auto_fish_every: 0,
-            fish_bag: 0,
+            fish_list: serde_json::json!([]),
             intel: 6,
             charm: 3,
             strong: 1,
