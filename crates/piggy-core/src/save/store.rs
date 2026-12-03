@@ -279,6 +279,7 @@ impl SaveStore {
         save.provenance.source_sha256 = None;
         save.provenance.migrated_at = None;
         save.provenance.migration_chain = vec!["first-run-demo->native-v1".to_string()];
+        save.pig["onboardingDone"] = serde_json::Value::Bool(false);
         self.write_native(&save)?;
         Ok(save)
     }
@@ -557,6 +558,7 @@ mod tests {
         assert_eq!(save.owner["coins"], 500);
         assert_eq!(save.pig["name"], "猪猪");
         assert_eq!(save.owner["inventory"]["apple"], 3);
+        assert_eq!(save.pig["onboardingDone"], false);
         assert_eq!(
             save.provenance.migration_chain,
             vec!["first-run-demo->native-v1".to_string()]
