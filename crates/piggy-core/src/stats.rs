@@ -21,6 +21,8 @@ pub struct FishingStats {
     pub rare: i64,
     pub legend: i64,
     pub unknown: i64,
+    /// <20, 20-39, 40-59, 60-79, 80-99, 100+ cm
+    pub size_buckets: [i64; 6],
 }
 
 pub fn coin_stats(save: &NativeSave) -> CoinStats {
@@ -77,6 +79,21 @@ pub fn fishing_stats(save: &NativeSave) -> FishingStats {
             out.max_cm = out.max_cm.max(size);
         }
     }
+    let stored_buckets = stats
+        .and_then(|stats| stats.get("fishSizeBuckets"))
+        .and_then(Value::as_array);
+    if let Some(buckets) = stored_buckets
+        && buckets.len() == 6
+    {
+        for (index, bucket) in buckets.iter().enumerate() {
+            out.size_buckets[index] = bucket.as_i64().unwrap_or(0);
+        }
+    } else if let Some(bag) = bag {
+        for (index, entry) in bag.iter().enumerate() {
+            let (size, _) = fish_entry_measure(entry, index as u64);
+            out.size_buckets[size_bucket(size)] += 1;
+        }
+    }
 
     out.caught = stats
         .and_then(|stats| stats.get("fishCaught"))
@@ -93,6 +110,17 @@ pub fn fishing_stats(save: &NativeSave) -> FishingStats {
         }
     }
     out
+}
+
+pub fn size_bucket(size_cm: i64) -> usize {
+    match size_cm {
+        i64::MIN..=19 => 0,
+        20..=39 => 1,
+        40..=59 => 2,
+        60..=79 => 3,
+        80..=99 => 4,
+        _ => 5,
+    }
 }
 
 impl FishingStats {
@@ -133,7 +161,7 @@ mod tests {
         let mut save = NativeSave::empty();
         save.owner = serde_json::json!({
             "coins": 0,
-            "stats": {"fishCaught": 12, "maxFishCm": 77},
+            "stats": {"fishCaught": 12, "maxFishCm": 77, "fishSizeBuckets": [1,2,3,4,5,6]},
             "dex": {"fish": {
                 "a": {"count": 5, "rarity": "common"},
                 "b": {"count": 3, "rarity": "uncommon"},
@@ -151,5 +179,6 @@ mod tests {
         assert_eq!(stats.uncommon, 3);
         assert_eq!(stats.rare, 2);
         assert_eq!(stats.legend, 2);
+        assert_eq!(stats.size_buckets, [1, 2, 3, 4, 5, 6]);
     }
 }

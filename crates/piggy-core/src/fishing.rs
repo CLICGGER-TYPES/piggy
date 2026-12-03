@@ -1387,6 +1387,19 @@ pub fn award_manual_fish(
             .unwrap_or(0)
             .max(size_cm);
         stats.insert("maxFishCm".to_string(), Value::from(max_cm));
+        let mut buckets = stats
+            .get("fishSizeBuckets")
+            .and_then(Value::as_array)
+            .map(|values| {
+                let mut buckets = [0i64; 6];
+                for (index, value) in values.iter().take(6).enumerate() {
+                    buckets[index] = value.as_i64().unwrap_or(0);
+                }
+                buckets
+            })
+            .unwrap_or([0; 6]);
+        buckets[crate::stats::size_bucket(size_cm)] += 1;
+        stats.insert("fishSizeBuckets".to_string(), serde_json::json!(buckets));
         owner.insert("stats".to_string(), Value::Object(stats));
     }
     Some(AutoFishCatch {
@@ -1432,6 +1445,7 @@ pub fn catch_auto_fish(save: &mut NativeSave, now_ms: i64, limit: u32) -> Option
         .unwrap_or("river");
     let mut caught = Vec::new();
     let mut max_size = 0i64;
+    let mut size_buckets = [0i64; 6];
     for index in 0..count {
         if let Some(fish) = pick_fish(
             spot,
@@ -1459,6 +1473,7 @@ pub fn catch_auto_fish(save: &mut NativeSave, now_ms: i64, limit: u32) -> Option
             let at = now_ms + i64::from(index as u32);
             let (size_cm, price) = fish_measure(fish.key, fish.rarity, at as u64);
             max_size = max_size.max(size_cm);
+            size_buckets[crate::stats::size_bucket(size_cm)] += 1;
             bag.push(json!({
                 "key": fish.key,
                 "emoji": fish.emoji,
@@ -1525,6 +1540,21 @@ pub fn catch_auto_fish(save: &mut NativeSave, now_ms: i64, limit: u32) -> Option
             .unwrap_or(0)
             .max(max_size);
         stats.insert("maxFishCm".to_string(), Value::from(max_cm));
+        let mut buckets = stats
+            .get("fishSizeBuckets")
+            .and_then(Value::as_array)
+            .map(|values| {
+                let mut buckets = [0i64; 6];
+                for (index, value) in values.iter().take(6).enumerate() {
+                    buckets[index] = value.as_i64().unwrap_or(0);
+                }
+                buckets
+            })
+            .unwrap_or([0; 6]);
+        for (index, count) in size_buckets.iter().enumerate() {
+            buckets[index] += count;
+        }
+        stats.insert("fishSizeBuckets".to_string(), serde_json::json!(buckets));
         stats.insert("fishingAuto".to_string(), Value::from(trips));
         owner.insert("stats".to_string(), Value::Object(stats));
     }

@@ -61,7 +61,7 @@ const CARD_HEIGHT: f32 = 372.0;
 const BAG_BASE_HEIGHT: f32 = 168.0;
 /// Settings page height (all desktop setting blocks).
 const SETTINGS_HEIGHT: f32 = 890.0;
-const STATS_HEIGHT: f32 = 430.0;
+const STATS_HEIGHT: f32 = 700.0;
 /// Study page height for nine subject rows.
 const STUDY_HEIGHT: f32 = 470.0;
 const INTERESTS_HEIGHT: f32 = 560.0;
@@ -1715,7 +1715,7 @@ impl PiggyPanel {
         change: PendingChange,
     ) -> Result<bool, String> {
         stamp_last_seen(&mut candidate);
-        record_coin_stats(&mut candidate, &self.save, self.view.coins);
+        record_coin_stats(&mut candidate, &self.save, self.view.coins, now_ms());
         let event = scene_event_kind(&change, &self.view);
         match self.write_candidate(&candidate) {
             Ok(backed_up) => {
@@ -7383,6 +7383,7 @@ impl PiggyPanel {
                     .unwrap_or(0),
                 ..Default::default()
             });
+        let coin_history = coin_history_days(&self.save, 7);
         let mut content = panel_content();
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
@@ -7406,6 +7407,22 @@ impl PiggyPanel {
             .child(key_value_row("少见", fish.uncommon.to_string()))
             .child(key_value_row("稀有", fish.rare.to_string()))
             .child(key_value_row("传说", fish.legend.to_string()))
+            .child(
+                div()
+                    .mt(px(8.))
+                    .child(section_title("近 7 天金币", Some("收入/支出".into())))
+                    .child(if coin_history.is_empty() {
+                        empty_state("暂无按天记录")
+                    } else {
+                        stats_coin_chart(&coin_history)
+                    }),
+            )
+            .child(
+                div()
+                    .mt(px(8.))
+                    .child(section_title("鱼获尺寸分布", Some("cm".into())))
+                    .child(stats_size_chart(fish.size_buckets)),
+            )
     }
 
     fn render_settings(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -8815,11 +8832,133 @@ fn scene_event_kind(change: &PendingChange, view: &PanelView) -> Option<&'static
     }
 }
 
+fn coin_history_days(save: &Option<NativeSave>, days: i64) -> Vec<(String, i64, i64)> {
+    let mut map: std::collections::HashMap<chrono::NaiveDate, (i64, i64)> =
+        std::collections::HashMap::new();
+    if let Some(save) = save
+        && let Some(history) = save
+            .owner
+            .get("stats")
+            .and_then(|stats| stats.get("coinHistory"))
+            .and_then(Value::as_array)
+    {
+        let today = Local::now().date_naive();
+        for entry in history {
+            let Some(at) = entry.get("at").and_then(Value::as_i64) else {
+                continue;
+            };
+            let Some(delta) = entry.get("delta").and_then(Value::as_i64) else {
+                continue;
+            };
+            let Some(time) = chrono::DateTime::from_timestamp_millis(at) else {
+                continue;
+            };
+            let date = time.with_timezone(&Local).date_naive();
+            if date < today - chrono::Duration::days(days.saturating_sub(1)) {
+                continue;
+            }
+            let slot = map.entry(date).or_default();
+            if delta >= 0 {
+                slot.0 += delta;
+            } else {
+                slot.1 += -delta;
+            }
+        }
+    }
+    let today = Local::now().date_naive();
+    let mut out = Vec::new();
+    for offset in (0..days).rev() {
+        let date = today - chrono::Duration::days(offset);
+        let (income, expense) = map.get(&date).copied().unwrap_or((0, 0));
+        out.push((date.format("%m-%d").to_string(), income, expense));
+    }
+    out
+}
+
+fn stats_coin_chart(entries: &[(String, i64, i64)]) -> Div {
+    let max = entries
+        .iter()
+        .map(|(_, income, expense)| (*income).max(*expense))
+        .max()
+        .unwrap_or(1)
+        .max(1) as f32;
+    let mut chart = div().flex().items_end().justify_between().h(px(66.));
+    for (label, income, expense) in entries {
+        let income_h = ((*income as f32 / max) * 48.).max(2.);
+        let expense_h = ((*expense as f32 / max) * 48.).max(2.);
+        chart = chart.child(
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(2.))
+                .child(
+                    div()
+                        .flex()
+                        .items_end()
+                        .gap(px(1.))
+                        .child(
+                            div()
+                                .w(px(7.))
+                                .h(px(income_h))
+                                .rounded(px(2.))
+                                .bg(rgb(theme::PRIMARY)),
+                        )
+                        .child(
+                            div()
+                                .w(px(7.))
+                                .h(px(expense_h))
+                                .rounded(px(2.))
+                                .bg(rgb(TileColor::Red.hex())),
+                        ),
+                )
+                .child(
+                    div()
+                        .text_size(px(7.))
+                        .text_color(rgb(theme::TEXT_2))
+                        .child(label.clone()),
+                ),
+        );
+    }
+    chart
+}
+
+fn stats_size_chart(buckets: [i64; 6]) -> Div {
+    const LABELS: [&str; 6] = ["0-20", "20-40", "40-60", "60-80", "80-100", "100+"];
+    let max = buckets.iter().copied().max().unwrap_or(1).max(1) as f32;
+    let mut chart = div().flex().items_end().justify_between().h(px(66.));
+    for (index, count) in buckets.iter().enumerate() {
+        let height = ((*count as f32 / max) * 48.).max(2.);
+        chart = chart.child(
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(2.))
+                .child(
+                    div()
+                        .w(px(14.))
+                        .h(px(height))
+                        .rounded(px(3.))
+                        .bg(rgb(TileColor::Blue.hex())),
+                )
+                .child(
+                    div()
+                        .text_size(px(6.5))
+                        .text_color(rgb(theme::TEXT_2))
+                        .child(LABELS[index]),
+                ),
+        );
+    }
+    chart
+}
+
 /// Track every coin delta that goes through the single save path.
 fn record_coin_stats(
     candidate: &mut NativeSave,
     previous: &Option<NativeSave>,
     previous_coins: i64,
+    now: i64,
 ) {
     let new_coins = candidate
         .owner
@@ -8857,6 +8996,17 @@ fn record_coin_stats(
     if let Some(stats) = stats.as_object_mut() {
         stats.insert("coinIncome".to_string(), Value::from(income));
         stats.insert("coinExpense".to_string(), Value::from(expense));
+        let mut history = old_stats
+            .get("coinHistory")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        history.push(serde_json::json!({"at": now, "delta": delta}));
+        if history.len() > 500 {
+            let keep = history.split_off(history.len() - 500);
+            history = keep;
+        }
+        stats.insert("coinHistory".to_string(), Value::Array(history));
         owner.insert("stats".to_string(), Value::Object(stats.clone()));
     }
 }
@@ -10221,15 +10371,17 @@ mod tests {
         previous.owner = serde_json::json!({"coins": 100, "stats": {"coinsEarned": 50}});
         let mut spent = previous.clone();
         spent.owner["coins"] = serde_json::json!(80);
-        record_coin_stats(&mut spent, &Some(previous.clone()), 100);
+        record_coin_stats(&mut spent, &Some(previous.clone()), 100, 111);
         assert_eq!(spent.owner["stats"]["coinIncome"], 50);
         assert_eq!(spent.owner["stats"]["coinExpense"], 20);
 
         let mut earned = previous;
         earned.owner["coins"] = serde_json::json!(130);
-        record_coin_stats(&mut earned, &Some(spent.clone()), 80);
+        record_coin_stats(&mut earned, &Some(spent.clone()), 80, 222);
         assert_eq!(earned.owner["stats"]["coinIncome"], 100);
         assert_eq!(earned.owner["stats"]["coinExpense"], 20);
+        assert_eq!(earned.owner["stats"]["coinHistory"][0]["delta"], -20);
+        assert_eq!(earned.owner["stats"]["coinHistory"][1]["delta"], 50);
     }
 
     #[test]
