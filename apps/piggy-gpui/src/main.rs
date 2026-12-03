@@ -14,6 +14,7 @@ use gpui::{
     WindowOptions, div, point, prelude::*, px, rgb, size,
 };
 use piggy_core::dex_catalog::{DexEntry, FISH, FORMS, SKINS};
+use piggy_core::dialogue::{line_for, mood_for};
 use piggy_core::extensions::EXTENSIONS;
 use piggy_core::fishing::{
     RODS, SPOTS, award_manual_fish, bait_boost, buy_bait, buy_rod, buy_spot, catch_auto_fish,
@@ -1079,6 +1080,7 @@ struct PiggyPanel {
     fishing_fight_generation: u64,
     fishing_seed: u64,
     selected_fish: Option<usize>,
+    dialogue_index: usize,
     recall_confirm: bool,
     startup_settled: bool,
 }
@@ -1125,6 +1127,7 @@ impl PiggyPanel {
             fishing_phase: FishingPhase::Idle,
             fishing_fight_generation: 0,
             selected_fish: None,
+            dialogue_index: 0,
             fishing_seed: std::env::var("PIGGY_FISH_SEED")
                 .ok()
                 .and_then(|value| value.parse::<u64>().ok())
@@ -1158,6 +1161,7 @@ impl PiggyPanel {
         match self.route {
             Route::Home => {
                 HOME_HEIGHT
+                    + if self.view.quiet { 0. } else { 46. }
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -2019,6 +2023,26 @@ impl PiggyPanel {
             );
         }
 
+        let bubble: AnyElement = if self.view.quiet {
+            div().into_any_element()
+        } else {
+            let mood = mood_for(self.view.satiety, self.view.happiness, self.view.health);
+            let line = line_for(mood, self.dialogue_index);
+            let text_size = 10. * f32::from(self.view.bubble_scale) / 100.;
+            div()
+                .mb(px(6.))
+                .px(px(9.))
+                .py(px(7.))
+                .rounded(px(12.))
+                .border_2()
+                .border_color(rgb(theme::BORDER_LIGHT))
+                .bg(rgb(theme::BG_INPUT))
+                .text_size(px(text_size))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(theme::TEXT_BODY))
+                .child(format!("🐷 {line}"))
+                .into_any_element()
+        };
         let mut content = panel_content();
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
@@ -2031,6 +2055,15 @@ impl PiggyPanel {
                     level_progress(self.view.xp).level
                 ),
                 Some(format!("🪙 {}", self.view.coins).into()),
+            ))
+            .child(bubble)
+            .child(div().flex().justify_end().mb(px(4.)).child(
+                mini_button("dialogue-next", "换一句", false).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.dialogue_index = this.dialogue_index.wrapping_add(1);
+                        cx.notify();
+                    },
+                )),
             ))
             .child(grid)
             .child(dots)
