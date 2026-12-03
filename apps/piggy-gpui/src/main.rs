@@ -59,7 +59,7 @@ const CARD_HEIGHT: f32 = 372.0;
 /// Bag base height for one row of items (header, chips, grid row).
 const BAG_BASE_HEIGHT: f32 = 168.0;
 /// Settings page height (all desktop setting blocks).
-const SETTINGS_HEIGHT: f32 = 700.0;
+const SETTINGS_HEIGHT: f32 = 780.0;
 /// Study page height for nine subject rows.
 const STUDY_HEIGHT: f32 = 470.0;
 const INTERESTS_HEIGHT: f32 = 560.0;
@@ -1092,6 +1092,7 @@ struct PiggyPanel {
     dialogue_index: usize,
     dialogue_input: Option<Entity<TextField>>,
     dialogue_reply: Option<String>,
+    update_status: Option<String>,
     recall_confirm: bool,
     startup_settled: bool,
 }
@@ -1141,6 +1142,7 @@ impl PiggyPanel {
             dialogue_index: 0,
             dialogue_input: None,
             dialogue_reply: None,
+            update_status: None,
             fishing_seed: std::env::var("PIGGY_FISH_SEED")
                 .ok()
                 .and_then(|value| value.parse::<u64>().ok())
@@ -7061,6 +7063,17 @@ impl PiggyPanel {
             );
         }
 
+        let update_status = self
+            .update_status
+            .get_or_insert_with(check_update_status)
+            .clone();
+        let check_update = mini_button("check-update", "重新检查", true).on_click(cx.listener(
+            |this, _, _, cx| {
+                this.update_status = Some(check_update_status());
+                cx.notify();
+            },
+        ));
+
         let quiet = switch("setting-quiet", self.view.quiet).on_click(cx.listener(
             |this, _, window, cx| {
                 this.apply_quiet(!this.view.quiet, window, cx);
@@ -7147,6 +7160,11 @@ impl PiggyPanel {
                 "免打扰",
                 "开启后不主动说话/弹气泡；写入 pig.quiet",
                 quiet,
+            ))
+            .child(setting_body_block(
+                "更新",
+                format!("当前 v{} · {update_status}", piggy_core::VERSION),
+                check_update,
             ))
             .child(setting_body_block("存档", save_info, clean_backups).border_b(px(0.)))
     }
@@ -8297,6 +8315,28 @@ fn scene_event_kind(change: &PendingChange, view: &PanelView) -> Option<&'static
         PendingChange::Pomodoro { .. } => Some("focused"),
         PendingChange::Skin(_) => Some("dressed"),
         _ => None,
+    }
+}
+
+/// Read the local update manifest and describe the result for settings.
+fn check_update_status() -> String {
+    let path = std::env::var_os("PIGGY_UPDATE_MANIFEST")
+        .map(PathBuf::from)
+        .or_else(|| save_root().map(|root| root.join("piggy.update.json")));
+    let Some(path) = path else {
+        return "未找到存档目录，无法检查更新".to_string();
+    };
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return "更新源未配置".to_string();
+        }
+        Err(error) => return format!("读取更新源失败：{error}"),
+    };
+    match piggy_core::update::check_manifest(&bytes, piggy_core::VERSION) {
+        Ok(Some(manifest)) => format!("发现新版本 v{}", manifest.version),
+        Ok(None) => "已是最新".to_string(),
+        Err(_) => "更新源格式错误".to_string(),
     }
 }
 
