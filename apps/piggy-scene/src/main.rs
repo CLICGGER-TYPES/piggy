@@ -111,12 +111,7 @@ fn now_ms() -> i64 {
 }
 
 fn panel_alive(root: &std::path::Path) -> bool {
-    let path = root.join("piggy.panel-heartbeat.json");
-    fs::metadata(path)
-        .and_then(|meta| meta.modified())
-        .ok()
-        .and_then(|modified| SystemTime::now().duration_since(modified).ok())
-        .is_some_and(|age| age.as_secs() < 5)
+    piggy_core::panel_lock::active_panel_pid(root, now_ms()).is_some()
 }
 
 fn scene_click(kind: &str) {
