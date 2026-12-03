@@ -26,3 +26,4 @@ pub mod profile;
 pub mod save;
 pub mod school;
 pub mod travel;
+pub mod update;
