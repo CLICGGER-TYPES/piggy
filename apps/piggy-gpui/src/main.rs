@@ -16,8 +16,8 @@ use gpui::{
 use piggy_core::dex_catalog::{DexEntry, FISH, FORMS, SKINS};
 use piggy_core::extensions::EXTENSIONS;
 use piggy_core::fishing::{
-    RODS, SPOTS, award_manual_fish, catch_auto_fish, feed_fish, fish_entry_measure, fish_feed_gain,
-    pick_fish, sell_fish,
+    RODS, SPOTS, award_manual_fish, bait_boost, catch_auto_fish, feed_fish, fish_entry_measure,
+    fish_feed_gain, fish_fight_params, pick_fish_with_boost, sell_fish,
 };
 use piggy_core::growth::level_progress;
 use piggy_core::interests::{CERTIFICATE_AFTER, INTERESTS, Interest, InterestActivity};
@@ -222,6 +222,9 @@ enum PendingChange {
         satiety: u8,
         happiness: u8,
         fish_list: Value,
+    },
+    BaitUsed {
+        inventory: Vec<(String, i64)>,
     },
     Travel {
         coins: i64,
@@ -1009,6 +1012,8 @@ enum FishingPhase {
     Fight {
         fish: FishingPreview,
         progress: u8,
+        gain: u8,
+        decay: u8,
         ends_at: Instant,
     },
     Caught(FishingPreview),
@@ -1428,6 +1433,9 @@ impl PiggyPanel {
                     .as_array()
                     .map(|bag| bag.len() as i64)
                     .unwrap_or(0);
+            }
+            PendingChange::BaitUsed { inventory } => {
+                self.view.inventory = inventory;
             }
             PendingChange::FishAction {
                 coins,
@@ -2884,6 +2892,19 @@ impl PiggyPanel {
         cx.notify();
     }
 
+    fn best_fishing_bait(&self) -> Option<(&'static str, i64)> {
+        ["bait_glow", "bait_shrimp", "bait_worm"]
+            .into_iter()
+            .find_map(|key| {
+                self.view
+                    .inventory
+                    .iter()
+                    .find(|(inventory_key, _)| inventory_key == key)
+                    .filter(|(_, count)| *count > 0)
+                    .map(|(_, count)| (key, *count))
+            })
+    }
+
     fn cast_fishing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !matches!(self.fishing_phase, FishingPhase::Idle) {
             return;
@@ -2893,18 +2914,65 @@ impl PiggyPanel {
             cx.notify();
             return;
         }
-        let Some(fish) = pick_fish(&self.view.fishing_spot, now_ms() as u64) else {
+        let Some((bait_key, _)) = self.best_fishing_bait() else {
+            self.notice = Some("没有鱼饵，先去商店买一点。".to_string());
+            cx.notify();
+            return;
+        };
+        let Some(fish) = pick_fish_with_boost(
+            &self.view.fishing_spot,
+            now_ms() as u64,
+            bait_boost(bait_key),
+        ) else {
             self.notice = Some("这个钓点现在没有鱼。".to_string());
             cx.notify();
             return;
         };
+        let mut inventory = self.view.inventory.clone();
+        if let Some((_, count)) = inventory
+            .iter_mut()
+            .find(|(inventory_key, _)| inventory_key == bait_key)
+        {
+            *count = (*count - 1).max(0);
+        }
+        inventory.retain(|(_, count)| *count > 0);
+        let mut candidate = self.save.clone();
+        if let Some(owner) = candidate
+            .as_mut()
+            .and_then(|save| save.owner.as_object_mut())
+        {
+            let mut object = serde_json::Map::new();
+            for (key, count) in &inventory {
+                object.insert(key.clone(), Value::from(*count));
+            }
+            owner.insert("inventory".to_string(), Value::Object(object));
+        }
+        let change = PendingChange::BaitUsed {
+            inventory: inventory.clone(),
+        };
+        match candidate {
+            Some(candidate) => {
+                if let Err(error) = self.save_change(candidate, change) {
+                    self.notice = Some(format!("鱼饵保存失败，可点重试：{error}"));
+                    cx.notify();
+                    return;
+                }
+            }
+            None => self.apply_change(change),
+        }
         let preview = FishingPreview {
             key: fish.key.to_string(),
             label: fish.label.to_string(),
             emoji: fish.emoji,
             rarity: fish.rarity,
         };
-        self.notice = Some(format!("{} 鱼咬钩了！点「提竿」", preview.emoji));
+        let bait_label = item_by_key(bait_key)
+            .map(|item| item.label)
+            .unwrap_or("鱼饵");
+        self.notice = Some(format!(
+            "{} 鱼咬钩了！点「提竿」（消耗 1 个{bait_label}）",
+            preview.emoji
+        ));
         self.fishing_phase = FishingPhase::Bite(preview);
         window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
@@ -2914,10 +2982,17 @@ impl PiggyPanel {
         let FishingPhase::Bite(fish) = self.fishing_phase.clone() else {
             return;
         };
+        let rod = RODS
+            .iter()
+            .find(|rod| u32::from(rod.level) == u32::from(self.view.fishing_rod))
+            .unwrap_or(&RODS[0]);
+        let (gain, decay, seconds) = fish_fight_params(fish.rarity, rod);
         self.fishing_phase = FishingPhase::Fight {
             fish,
             progress: 20,
-            ends_at: Instant::now() + Duration::from_secs(8),
+            gain,
+            decay,
+            ends_at: Instant::now() + Duration::from_secs(seconds),
         };
         self.notice = Some("上钩了！快速连点「拉！」，别让它跑掉。".to_string());
         self.start_fishing_fight_timer(cx);
@@ -2939,6 +3014,8 @@ impl PiggyPanel {
                         let FishingPhase::Fight {
                             fish,
                             progress,
+                            gain,
+                            decay,
                             ends_at,
                         } = state.fishing_phase.clone()
                         else {
@@ -2950,7 +3027,7 @@ impl PiggyPanel {
                             cx.notify();
                             return false;
                         }
-                        let progress = progress.saturating_sub(6);
+                        let progress = progress.saturating_sub(decay);
                         if progress == 0 {
                             state.fishing_phase = FishingPhase::Idle;
                             state.notice = Some("鱼脱钩了…再抛一竿试试。".to_string());
@@ -2960,6 +3037,8 @@ impl PiggyPanel {
                             state.fishing_phase = FishingPhase::Fight {
                                 fish,
                                 progress,
+                                gain,
+                                decay,
                                 ends_at,
                             };
                             cx.notify();
@@ -2979,6 +3058,8 @@ impl PiggyPanel {
         let FishingPhase::Fight {
             fish,
             progress,
+            gain,
+            decay,
             ends_at,
         } = self.fishing_phase.clone()
         else {
@@ -2990,7 +3071,7 @@ impl PiggyPanel {
             cx.notify();
             return;
         }
-        let next = progress.saturating_add(50);
+        let next = progress.saturating_add(gain);
         if next >= 100 {
             self.fishing_phase = FishingPhase::Idle;
             self.fishing_fight_generation = self.fishing_fight_generation.wrapping_add(1);
@@ -2999,6 +3080,8 @@ impl PiggyPanel {
             self.fishing_phase = FishingPhase::Fight {
                 fish,
                 progress: next,
+                gain,
+                decay,
                 ends_at,
             };
             cx.notify();
@@ -3154,6 +3237,22 @@ impl PiggyPanel {
             cx.notify();
         });
 
+        let has_bait = self.best_fishing_bait().is_some();
+        let bait_note = ["bait_worm", "bait_shrimp", "bait_glow"]
+            .into_iter()
+            .filter_map(|key| {
+                let item = item_by_key(key)?;
+                let count = self
+                    .view
+                    .inventory
+                    .iter()
+                    .find(|(inventory_key, _)| inventory_key == key)
+                    .map(|(_, count)| *count)
+                    .unwrap_or(0);
+                Some(format!("{}{}", item.emoji, count))
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
         let manual: AnyElement = match self.fishing_phase.clone() {
             FishingPhase::Idle => div()
                 .flex()
@@ -3182,13 +3281,26 @@ impl PiggyPanel {
                                 .text_size(px(9.5))
                                 .line_height(px(13.))
                                 .text_color(rgb(theme::TEXT_2))
-                                .child("抛竿 → 提竿 → 8 秒内连点「拉！」"),
+                                .child(format!("抛竿 → 提竿 → 搏斗 · 鱼饵 {bait_note}")),
                         ),
                 )
-                .child(
+                .child(if has_bait {
                     mini_button("fish-cast", "抛竿", true)
-                        .on_click(cx.listener(|this, _, window, cx| this.cast_fishing(window, cx))),
-                )
+                        .on_click(cx.listener(|this, _, window, cx| this.cast_fishing(window, cx)))
+                        .into_any_element()
+                } else {
+                    div()
+                        .flex_none()
+                        .px(px(6.))
+                        .py(px(3.))
+                        .rounded(px(50.))
+                        .bg(rgb(theme::BG_DISABLED))
+                        .text_size(px(9.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(theme::TEXT_DISABLED))
+                        .child("没鱼饵")
+                        .into_any_element()
+                })
                 .into_any_element(),
             FishingPhase::Bite(fish) => div()
                 .flex()
@@ -3232,6 +3344,7 @@ impl PiggyPanel {
                 fish,
                 progress,
                 ends_at,
+                ..
             } => {
                 let left = ends_at.saturating_duration_since(Instant::now()).as_secs();
                 div()
@@ -7926,6 +8039,16 @@ mod tests {
         });
         assert_eq!(panel.view.fish_bag, 1);
         assert_eq!(panel.view.dex["fish"]["fish_crucian"]["count"], 4);
+    }
+
+    #[test]
+    fn bait_use_updates_inventory() {
+        let mut panel = PiggyPanel::new();
+        panel.view.inventory = vec![("bait_worm".to_string(), 5)];
+        panel.apply_change(PendingChange::BaitUsed {
+            inventory: vec![("bait_worm".to_string(), 4)],
+        });
+        assert_eq!(panel.view.inventory[0].1, 4);
     }
 
     #[test]
