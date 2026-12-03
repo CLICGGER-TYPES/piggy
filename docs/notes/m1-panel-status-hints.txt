@@ -1,0 +1,7 @@
+M1.87 VM m187
+- save before launch: satiety 20, happiness 20, cleanliness 20, lastSeenAt now-2h
+- startup offline decay: satiety 20->10, happiness 20->15, cleanliness 20
+- status page bars show 10% / 15% / 20%
+- hints: 饱食偏低 / 心情低落 / 清洁偏低
+- offline line: 离线 2h3m · 饱食 -10 · 心情 -5
+- window height 549 (dynamic hints + offline row)
