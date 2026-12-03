@@ -9,10 +9,15 @@ use crate::theme;
 /// The window itself is transparent and undecorated; this card draws the
 /// border, radius, and shadow that the old `.dp-card` had.
 pub fn panel_shell() -> Div {
+    panel_shell_width(theme::PANEL_WIDTH)
+}
+
+/// Same shell with a caller-supplied width (desktop panel-size setting).
+pub fn panel_shell_width(width: f32) -> Div {
     div()
         .flex()
         .flex_col()
-        .w(px(theme::PANEL_WIDTH))
+        .w(px(width))
         .h_full()
         .bg(rgb(theme::BG))
         .text_color(rgb(theme::TEXT_BODY))

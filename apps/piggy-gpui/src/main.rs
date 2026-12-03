@@ -34,8 +34,8 @@ use piggy_ui::components::text_field::{
 };
 use piggy_ui::components::{
     MeterColor, NoticeKind, TextField, action_area, app_header, button, empty_state, filter_chip,
-    key_value_row, labelled_bar, mini_button, notice, panel_content, panel_shell, section_title,
-    segment_button, segmented_control, switch, tile, tile_grid,
+    key_value_row, labelled_bar, mini_button, notice, panel_content, panel_shell_width,
+    section_title, segment_button, segmented_control, switch, tile, tile_grid,
 };
 use piggy_ui::theme::{self, TileColor};
 use serde_json::Value;
@@ -53,7 +53,7 @@ const CARD_HEIGHT: f32 = 372.0;
 /// Bag base height for one row of items (header, chips, grid row).
 const BAG_BASE_HEIGHT: f32 = 168.0;
 /// Settings page height (three setting blocks).
-const SETTINGS_HEIGHT: f32 = 420.0;
+const SETTINGS_HEIGHT: f32 = 620.0;
 /// Study page height for nine subject rows.
 const STUDY_HEIGHT: f32 = 470.0;
 const INTERESTS_HEIGHT: f32 = 560.0;
@@ -165,6 +165,9 @@ enum PendingChange {
     TimeScale(u8),
     OfflineFeed(bool),
     Sound(bool),
+    PanelScale(u8),
+    BubbleScale(u8),
+    Quiet(bool),
     Bag {
         satiety: u8,
         happiness: u8,
@@ -579,6 +582,9 @@ struct PanelView {
     time_scale: u8,
     offline_feed: bool,
     sound_on: bool,
+    panel_scale: u8,
+    bubble_scale: u8,
+    quiet: bool,
     dex: Value,
     lessons: Value,
     current_skin: String,
@@ -690,6 +696,17 @@ impl PanelView {
             .unwrap_or(1.)
             .clamp(1., 60.) as u8;
         let sound_on = pig.get("soundOn").and_then(Value::as_bool).unwrap_or(false);
+        let panel_scale = pig
+            .get("panelScale")
+            .and_then(Value::as_u64)
+            .and_then(|scale| u8::try_from(scale).ok())
+            .unwrap_or(100);
+        let bubble_scale = pig
+            .get("bubbleScale")
+            .and_then(Value::as_u64)
+            .and_then(|scale| u8::try_from(scale).ok())
+            .unwrap_or(100);
+        let quiet = pig.get("quiet").and_then(Value::as_bool).unwrap_or(false);
         let offline_feed = pig
             .get("isOfflineFeedEnabled")
             .and_then(Value::as_bool)
@@ -851,6 +868,9 @@ impl PanelView {
             time_scale,
             offline_feed,
             sound_on,
+            panel_scale,
+            bubble_scale,
+            quiet,
             dex,
             lessons,
             current_skin,
@@ -928,6 +948,9 @@ impl PanelView {
             time_scale: 1,
             offline_feed: true,
             sound_on: false,
+            panel_scale: 100,
+            bubble_scale: 100,
+            quiet: false,
             dex: Value::Object(Default::default()),
             lessons: Value::Object(Default::default()),
             current_skin: "default".to_string(),
@@ -1035,6 +1058,10 @@ impl PiggyPanel {
         } else {
             NOTICE_HEIGHT
         }
+    }
+
+    fn panel_width(&self) -> f32 {
+        theme::PANEL_WIDTH * (f32::from(self.view.panel_scale) / 100.)
     }
 
     fn height_for(&self) -> f32 {
@@ -1293,6 +1320,9 @@ impl PiggyPanel {
             PendingChange::TimeScale(scale) => self.view.time_scale = scale,
             PendingChange::OfflineFeed(on) => self.view.offline_feed = on,
             PendingChange::Sound(on) => self.view.sound_on = on,
+            PendingChange::PanelScale(scale) => self.view.panel_scale = scale,
+            PendingChange::BubbleScale(scale) => self.view.bubble_scale = scale,
+            PendingChange::Quiet(on) => self.view.quiet = on,
             PendingChange::Bag {
                 satiety,
                 happiness,
@@ -1472,7 +1502,7 @@ impl PiggyPanel {
                 self.notice = Some(format!("重试仍失败：{error}"));
             }
         }
-        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
 
@@ -1575,7 +1605,7 @@ impl PiggyPanel {
             Err(error) => format!("保存失败，可点重试：{error}"),
         };
         self.notice = Some(message);
-        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
 
@@ -1602,7 +1632,7 @@ impl PiggyPanel {
             }
             Err(error) => self.notice = Some(format!("保存失败：{error}")),
         }
-        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
 
@@ -1629,7 +1659,7 @@ impl PiggyPanel {
             }
             Err(error) => self.notice = Some(format!("保存失败：{error}")),
         }
-        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
 
@@ -1761,6 +1791,7 @@ impl PiggyPanel {
             return;
         }
         self.startup_settled = true;
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
         let Some(mut candidate) = self.save.clone() else {
             return;
         };
@@ -1774,7 +1805,7 @@ impl PiggyPanel {
             Ok(_) => format!("{message}（已保存）"),
             Err(error) => format!("{message}；保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
 
@@ -1797,7 +1828,7 @@ impl PiggyPanel {
                             this.bag_back = Route::Home;
                             this.bag_shelf = BagShelf::Food;
                         }
-                        window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                        window.resize(size(px(this.panel_width()), px(this.height_for())));
                         cx.notify();
                     })),
             );
@@ -1870,7 +1901,7 @@ impl PiggyPanel {
         let on_back = cx.listener(|this, _, window, cx| {
             this.route = Route::Home;
             this.notice = None;
-            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
 
@@ -1907,7 +1938,7 @@ impl PiggyPanel {
                         this.route = Route::App(AppKey::Bag);
                         this.notice = None;
                     }
-                    window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                    window.resize(size(px(this.panel_width()), px(this.height_for())));
                     cx.notify();
                 })),
             );
@@ -2035,13 +2066,13 @@ impl PiggyPanel {
                 self.notice = Some(format!("保存失败，可点重试：{error}"));
             }
         }
-        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
 
     fn cancel_card_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.card_edit = None;
-        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
 
@@ -2112,7 +2143,7 @@ impl PiggyPanel {
         let on_back = cx.listener(move |this, _, window, cx| {
             this.route = back_route;
             this.notice = None;
-            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
 
@@ -2137,7 +2168,7 @@ impl PiggyPanel {
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.bag_shelf = candidate;
                     this.notice = None;
-                    window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                    window.resize(size(px(this.panel_width()), px(this.height_for())));
                     cx.notify();
                 })),
             );
@@ -2159,7 +2190,7 @@ impl PiggyPanel {
                     .id(gpui::SharedString::from(format!("bag-item-{key}")))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.notice = Some(this.use_bag_item(&key));
-                        window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                        window.resize(size(px(this.panel_width()), px(this.height_for())));
                         cx.notify();
                     })),
             );
@@ -2347,7 +2378,76 @@ impl PiggyPanel {
             }
             Err(error) => self.notice = Some(format!("保存失败：{error}")),
         }
-        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
+    fn apply_panel_scale(&mut self, scale: u8, window: &mut Window, cx: &mut Context<Self>) {
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            update_panel_scale_field(save, scale);
+        }
+        let change = PendingChange::PanelScale(scale);
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        self.notice = Some(match result {
+            Ok(_) => format!("面板尺寸已设为 {scale}%（已保存）"),
+            Err(error) => format!("保存失败：{error}"),
+        });
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
+    fn apply_bubble_scale(&mut self, scale: u8, window: &mut Window, cx: &mut Context<Self>) {
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            update_bubble_scale_field(save, scale);
+        }
+        let change = PendingChange::BubbleScale(scale);
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        self.notice = Some(match result {
+            Ok(_) => format!("气泡大小已设为 {scale}%（已保存）"),
+            Err(error) => format!("保存失败：{error}"),
+        });
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
+    fn apply_quiet(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            update_quiet_field(save, on);
+        }
+        let change = PendingChange::Quiet(on);
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        self.notice = Some(match result {
+            Ok(_) => {
+                if on {
+                    "免打扰已开启（已保存）".to_string()
+                } else {
+                    "免打扰已关闭（已保存）".to_string()
+                }
+            }
+            Err(error) => format!("保存失败：{error}"),
+        });
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
 
@@ -2389,7 +2489,7 @@ impl PiggyPanel {
             ),
             Err(error) => format!("保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
 
@@ -2444,7 +2544,7 @@ impl PiggyPanel {
             ),
             Err(error) => format!("保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
 
@@ -2452,7 +2552,7 @@ impl PiggyPanel {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
             this.route = Route::Home;
-            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
 
@@ -2607,7 +2707,7 @@ impl PiggyPanel {
         if on && succeeded {
             self.start_auto_fish_timer(cx);
         }
-        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
 
@@ -2707,7 +2807,7 @@ impl PiggyPanel {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
             this.route = Route::Home;
-            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
 
@@ -2982,7 +3082,7 @@ impl PiggyPanel {
             Ok(_) => format!("已换上 {label}（未找到可写入的存档）"),
             Err(error) => format!("换肤保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
 
@@ -2990,7 +3090,7 @@ impl PiggyPanel {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
             this.route = Route::Home;
-            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
 
@@ -3244,7 +3344,7 @@ impl PiggyPanel {
         if succeeded {
             self.start_travel_timer(cx);
         }
-        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
 
@@ -3440,7 +3540,7 @@ impl PiggyPanel {
             ),
             Err(error) => format!("召回保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
 
@@ -3489,7 +3589,7 @@ impl PiggyPanel {
             Ok(_) => format!("卖掉「{emoji} {label}」：+{price}🪙（未找到可写入的存档）"),
             Err(error) => format!("出售保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
 
@@ -3498,7 +3598,7 @@ impl PiggyPanel {
             this.notice = None;
             this.recall_confirm = false;
             this.route = Route::Home;
-            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
         let colors = [
@@ -3672,7 +3772,7 @@ impl PiggyPanel {
                                 cx.listener(|this, _, window, cx| {
                                     this.recall_confirm = false;
                                     window.resize(size(
-                                        px(theme::PANEL_WIDTH),
+                                        px(this.panel_width()),
                                         px(this.height_for()),
                                     ));
                                     cx.notify();
@@ -3687,7 +3787,7 @@ impl PiggyPanel {
                     mini_button("recall-travel", "召回", false).on_click(cx.listener(
                         |this, _, window, cx| {
                             this.recall_confirm = true;
-                            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                            window.resize(size(px(this.panel_width()), px(this.height_for())));
                             cx.notify();
                         },
                     )),
@@ -3858,7 +3958,7 @@ impl PiggyPanel {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
             this.route = Route::Home;
-            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
         let active = self.pomodoro.active;
@@ -4028,7 +4128,7 @@ impl PiggyPanel {
         if succeeded {
             self.start_work_timer(cx);
         }
-        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
 
@@ -4105,7 +4205,7 @@ impl PiggyPanel {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
             this.route = Route::Home;
-            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
         let filter = self.work_trait;
@@ -4393,7 +4493,7 @@ impl PiggyPanel {
         if succeeded {
             self.start_interest_timer(cx);
         }
-        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
 
@@ -4566,7 +4666,7 @@ impl PiggyPanel {
         if succeeded {
             self.start_study_timer(cx);
         }
-        window.resize(size(px(theme::PANEL_WIDTH), px(self.height_for())));
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
 
@@ -4643,7 +4743,7 @@ impl PiggyPanel {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
             this.route = Route::App(AppKey::Study);
-            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
         let counts = self.view.pig_interests.as_object();
@@ -4849,7 +4949,7 @@ impl PiggyPanel {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
             this.route = Route::Home;
-            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
         let lessons = self.view.lessons.as_object();
@@ -5031,7 +5131,7 @@ impl PiggyPanel {
                     |this, _, window, cx| {
                         this.notice = None;
                         this.route = Route::Interests;
-                        window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                        window.resize(size(px(this.panel_width()), px(this.height_for())));
                         cx.notify();
                     },
                 )),
@@ -5063,7 +5163,7 @@ impl PiggyPanel {
             } else {
                 this.route = Route::Home;
             }
-            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
 
@@ -5286,7 +5386,7 @@ impl PiggyPanel {
                             this.dex_section = Some(candidate);
                             this.dex_detail = None;
                             this.notice = None;
-                            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                            window.resize(size(px(this.panel_width()), px(this.height_for())));
                             cx.notify();
                         })),
                 );
@@ -5316,7 +5416,7 @@ impl PiggyPanel {
                                     section,
                                     key: key.to_string(),
                                 });
-                                window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                                window.resize(size(px(this.panel_width()), px(this.height_for())));
                                 cx.notify();
                             })),
                     );
@@ -5336,7 +5436,7 @@ impl PiggyPanel {
                                     section,
                                     key: key.to_string(),
                                 });
-                                window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                                window.resize(size(px(this.panel_width()), px(this.height_for())));
                                 cx.notify();
                             })),
                     );
@@ -5356,7 +5456,7 @@ impl PiggyPanel {
                                     section,
                                     key: key.to_string(),
                                 });
-                                window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                                window.resize(size(px(this.panel_width()), px(this.height_for())));
                                 cx.notify();
                             })),
                     );
@@ -5384,7 +5484,7 @@ impl PiggyPanel {
                                     section,
                                     key: key.to_string(),
                                 });
-                                window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                                window.resize(size(px(this.panel_width()), px(this.height_for())));
                                 cx.notify();
                             })),
                     );
@@ -5427,7 +5527,7 @@ impl PiggyPanel {
                                     section,
                                     key: entry_key.clone(),
                                 });
-                                window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                                window.resize(size(px(this.panel_width()), px(this.height_for())));
                                 cx.notify();
                             })),
                     );
@@ -5459,7 +5559,7 @@ impl PiggyPanel {
             } else {
                 this.route = Route::Home;
             }
-            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
 
@@ -5498,7 +5598,7 @@ impl PiggyPanel {
                         this.shop_shelf = Some(candidate);
                         this.shop_pick = None;
                         this.notice = None;
-                        window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                        window.resize(size(px(this.panel_width()), px(this.height_for())));
                         cx.notify();
                     })),
                 );
@@ -5570,7 +5670,7 @@ impl PiggyPanel {
                                 };
                                 this.notice = Some(this.buy_item(&pick.key, pick.quantity));
                                 this.shop_pick = None;
-                                window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                                window.resize(size(px(this.panel_width()), px(this.height_for())));
                                 cx.notify();
                             },
                         )),
@@ -5640,7 +5740,7 @@ impl PiggyPanel {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
             this.route = Route::Home;
-            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
 
@@ -5667,6 +5767,40 @@ impl PiggyPanel {
         let offline = switch("setting-offline-feed", self.view.offline_feed).on_click(cx.listener(
             |this, _, window, cx| {
                 this.apply_offline_feed(!this.view.offline_feed, window, cx);
+            },
+        ));
+
+        let mut panel_control = segmented_control();
+        for scale in [90u8, 100, 110] {
+            panel_control = panel_control.child(
+                segment_button(
+                    gpui::SharedString::from(format!("panel-scale-{scale}")),
+                    format!("{scale}%"),
+                    self.view.panel_scale == scale,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_panel_scale(scale, window, cx);
+                })),
+            );
+        }
+
+        let mut bubble_control = segmented_control();
+        for scale in [80u8, 100, 120] {
+            bubble_control = bubble_control.child(
+                segment_button(
+                    gpui::SharedString::from(format!("bubble-scale-{scale}")),
+                    format!("{scale}%"),
+                    self.view.bubble_scale == scale,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_bubble_scale(scale, window, cx);
+                })),
+            );
+        }
+
+        let quiet = switch("setting-quiet", self.view.quiet).on_click(cx.listener(
+            |this, _, window, cx| {
+                this.apply_quiet(!this.view.quiet, window, cx);
             },
         ));
 
@@ -5705,7 +5839,7 @@ impl PiggyPanel {
                     Ok(removed) => format!("清理了 {removed} 份旧备份，保留最近 10 份"),
                     Err(error) => format!("清理失败：{error}"),
                 });
-                window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+                window.resize(size(px(this.panel_width()), px(this.height_for())));
                 cx.notify();
             }),
         );
@@ -5731,6 +5865,21 @@ impl PiggyPanel {
                 "关掉后离线不再自动喂食/洗澡；写入 piggy.save.json",
                 offline,
             ))
+            .child(setting_body_block(
+                "面板尺寸",
+                "窗口宽度即时生效；写入 pig.panelScale",
+                panel_control,
+            ))
+            .child(setting_body_block(
+                "气泡大小",
+                "预留给对话气泡；写入 pig.bubbleScale",
+                bubble_control,
+            ))
+            .child(setting_switch_block(
+                "免打扰",
+                "开启后不主动说话/弹气泡（对话接入后生效）；写入 pig.quiet",
+                quiet,
+            ))
             .child(setting_body_block("存档", save_info, clean_backups).border_b(px(0.)))
     }
 
@@ -5739,7 +5888,7 @@ impl PiggyPanel {
             this.card_edit = None;
             this.route = Route::Home;
             this.notice = None;
-            window.resize(size(px(theme::PANEL_WIDTH), px(this.height_for())));
+            window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
 
@@ -6152,6 +6301,24 @@ fn set_extension_installed_in_save(save: &mut NativeSave, key: &str, installed: 
 fn update_time_scale_field(save: &mut NativeSave, scale: u8) {
     if let Some(pig) = save.pig.as_object_mut() {
         pig.insert("timeScale".to_string(), Value::from(f64::from(scale)));
+    }
+}
+
+fn update_panel_scale_field(save: &mut NativeSave, scale: u8) {
+    if let Some(pig) = save.pig.as_object_mut() {
+        pig.insert("panelScale".to_string(), Value::from(scale));
+    }
+}
+
+fn update_bubble_scale_field(save: &mut NativeSave, scale: u8) {
+    if let Some(pig) = save.pig.as_object_mut() {
+        pig.insert("bubbleScale".to_string(), Value::from(scale));
+    }
+}
+
+fn update_quiet_field(save: &mut NativeSave, on: bool) {
+    if let Some(pig) = save.pig.as_object_mut() {
+        pig.insert("quiet".to_string(), Value::Bool(on));
     }
 }
 
@@ -6797,7 +6964,7 @@ impl Render for PiggyPanel {
             Route::App(AppKey::Extensions) => self.render_extensions(cx).into_any_element(),
             Route::App(AppKey::Settings) => self.render_settings(cx).into_any_element(),
         };
-        panel_shell().child(content)
+        panel_shell_width(self.panel_width()).child(content)
     }
 }
 
@@ -7632,6 +7799,12 @@ mod tests {
         assert!(!panel.view.offline_feed);
         panel.apply_change(PendingChange::Sound(true));
         assert!(panel.view.sound_on);
+        panel.apply_change(PendingChange::PanelScale(110));
+        assert_eq!(panel.view.panel_scale, 110);
+        panel.apply_change(PendingChange::BubbleScale(120));
+        assert_eq!(panel.view.bubble_scale, 120);
+        panel.apply_change(PendingChange::Quiet(true));
+        assert!(panel.view.quiet);
         panel.apply_change(PendingChange::Card {
             field: CardField::Name,
             text: "momo".to_string(),
@@ -7675,9 +7848,15 @@ mod tests {
         update_time_scale_field(&mut save, 30);
         update_offline_feed_field(&mut save, false);
         update_sound_field(&mut save, true);
+        update_panel_scale_field(&mut save, 110);
+        update_bubble_scale_field(&mut save, 120);
+        update_quiet_field(&mut save, true);
         assert_eq!(save.pig["timeScale"], 30.0);
         assert_eq!(save.pig["isOfflineFeedEnabled"], false);
         assert_eq!(save.pig["soundOn"], true);
+        assert_eq!(save.pig["panelScale"], 110);
+        assert_eq!(save.pig["bubbleScale"], 120);
+        assert_eq!(save.pig["quiet"], true);
     }
 
     #[test]
