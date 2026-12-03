@@ -1098,6 +1098,7 @@ struct PiggyPanel {
     scene_ping_seq: i64,
     scene_ping_watcher_started: bool,
     panel_lock: piggy_core::panel_lock::PanelLock,
+    event_key: Option<piggy_core::event_auth::EventKey>,
     recall_confirm: bool,
     startup_settled: bool,
 }
@@ -1119,6 +1120,13 @@ impl PiggyPanel {
         if panel_lock_owned && let Some(root) = lock_root.clone() {
             install_sigterm_cleanup(root);
         }
+        let event_key = if cfg!(test) || !panel_lock_owned {
+            None
+        } else {
+            lock_root
+                .as_deref()
+                .and_then(|root| piggy_core::event_auth::EventKey::load_or_create(root).ok())
+        };
         let read_store = lock_root.map(SaveStore::new);
         let store = if panel_lock_owned {
             read_store.clone()
@@ -1176,6 +1184,7 @@ impl PiggyPanel {
             scene_ping_seq: 0,
             scene_ping_watcher_started: false,
             panel_lock,
+            event_key,
             fishing_seed: std::env::var("PIGGY_FISH_SEED")
                 .ok()
                 .and_then(|value| value.parse::<u64>().ok())
@@ -1675,8 +1684,11 @@ impl PiggyPanel {
             Ok(backed_up) => {
                 self.save = Some(candidate);
                 self.apply_change(change);
-                if let (Some(kind), Some(store)) = (event, &self.store) {
-                    let _ = store.publish_scene_event(kind, now_ms());
+                if let (Some(kind), Some(store), Some(key)) = (event, &self.store, &self.event_key)
+                {
+                    let seq = now_ms();
+                    let signature = key.sign(seq, kind, seq);
+                    let _ = store.publish_scene_event(kind, seq, seq, &signature);
                 }
                 self.dialogue_index = self.dialogue_index.wrapping_add(1);
                 self.retry_save = None;
@@ -2740,10 +2752,11 @@ impl PiggyPanel {
         }
         // Ignore a ping left over from the previous run; only react to new clicks.
         let mut last = read_scene_ping()
-            .map(|(seq, _)| seq)
+            .map(|(seq, _, _, _)| seq)
             .unwrap_or(self.scene_ping_seq);
         let cooldown_ms = panel_action_cooldown_ms();
         let mut last_action_ms = 0i64;
+        let event_key = self.event_key.clone();
         cx.spawn(async move |this, cx| {
             loop {
                 Timer::after(Duration::from_millis(250)).await;
@@ -2755,13 +2768,19 @@ impl PiggyPanel {
                 {
                     break;
                 }
-                let Some((seq, kind)) = read_scene_ping() else {
+                let Some((seq, kind, ts, signature)) = read_scene_ping() else {
                     continue;
                 };
                 if seq == last {
                     continue;
                 }
                 last = seq;
+                let Some(key) = &event_key else {
+                    continue;
+                };
+                if !key.verify(seq, &kind, ts, &signature) {
+                    continue;
+                }
                 let actionable = matches!(kind.as_str(), "pet" | "feed" | "clicked");
                 let now = now_ms();
                 let allowed = !actionable || action_allowed(last_action_ms, now, cooldown_ms);
@@ -8718,7 +8737,7 @@ fn action_allowed(last_ms: i64, now_ms: i64, cooldown_ms: i64) -> bool {
     last_ms == 0 || now_ms.saturating_sub(last_ms) >= cooldown_ms
 }
 
-fn read_ping_from(path: &Path) -> Option<(i64, String)> {
+fn read_ping_from(path: &Path) -> Option<(i64, String, i64, String)> {
     let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
     let seq = value.get("seq")?.as_i64()?;
     let kind = value
@@ -8726,10 +8745,16 @@ fn read_ping_from(path: &Path) -> Option<(i64, String)> {
         .and_then(serde_json::Value::as_str)
         .unwrap_or("clicked")
         .to_string();
-    Some((seq, kind))
+    let ts = value.get("ts")?.as_i64()?;
+    let signature = value
+        .get("sig")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    Some((seq, kind, ts, signature))
 }
 
-fn read_scene_ping() -> Option<(i64, String)> {
+fn read_scene_ping() -> Option<(i64, String, i64, String)> {
     read_ping_from(&save_root()?.join("piggy.scene-ping.json"))
 }
 
@@ -9808,10 +9833,13 @@ mod tests {
         ));
         std::fs::create_dir_all(&root).unwrap();
         let path = root.join("piggy.scene-ping.json");
-        std::fs::write(&path, r#"{"seq":42,"kind":"feed"}"#).unwrap();
-        assert_eq!(read_ping_from(&path), Some((42, "feed".to_string())));
+        std::fs::write(&path, r#"{"seq":42,"kind":"feed","ts":42,"sig":"abc"}"#).unwrap();
+        assert_eq!(
+            read_ping_from(&path),
+            Some((42, "feed".to_string(), 42, "abc".to_string()))
+        );
         std::fs::write(&path, r#"{"seq":43}"#).unwrap();
-        assert_eq!(read_ping_from(&path), Some((43, "clicked".to_string())));
+        assert_eq!(read_ping_from(&path), None);
         std::fs::write(&path, "not json").unwrap();
         assert_eq!(read_ping_from(&path), None);
         let _ = std::fs::remove_dir_all(&root);

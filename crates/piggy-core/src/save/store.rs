@@ -40,14 +40,22 @@ impl SaveStore {
         self.root.join("piggy.scene-event.json")
     }
 
-    /// Publish a panel action for the scene. Atomic like the save itself.
-    pub fn publish_scene_event(&self, kind: &str, seq_ms: i64) -> Result<(), SaveError> {
+    /// Publish a signed panel action for the scene. Atomic like the save itself.
+    pub fn publish_scene_event(
+        &self,
+        kind: &str,
+        seq_ms: i64,
+        ts_ms: i64,
+        signature: &str,
+    ) -> Result<(), SaveError> {
         fs::create_dir_all(&self.root)?;
         let path = self.scene_event_path();
         let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
         let bytes = serde_json::to_vec(&serde_json::json!({
             "seq": seq_ms,
             "kind": kind,
+            "ts": ts_ms,
+            "sig": signature,
         }))?;
         {
             let mut file = File::create(&tmp)?;
@@ -375,17 +383,23 @@ mod event_tests {
                 .as_nanos()
         ));
         let store = SaveStore::new(&root);
-        store.publish_scene_event("petted", 100).unwrap();
+        store
+            .publish_scene_event("petted", 100, 100, "sig-1")
+            .unwrap();
         let value: serde_json::Value =
             serde_json::from_slice(&fs::read(store.scene_event_path()).unwrap()).unwrap();
         assert_eq!(value["seq"], 100);
         assert_eq!(value["kind"], "petted");
+        assert_eq!(value["sig"], "sig-1");
 
-        store.publish_scene_event("fished", 200).unwrap();
+        store
+            .publish_scene_event("fished", 200, 200, "sig-2")
+            .unwrap();
         let value: serde_json::Value =
             serde_json::from_slice(&fs::read(store.scene_event_path()).unwrap()).unwrap();
         assert_eq!(value["seq"], 200);
         assert_eq!(value["kind"], "fished");
+        assert_eq!(value["sig"], "sig-2");
         let _ = fs::remove_dir_all(&root);
     }
 }

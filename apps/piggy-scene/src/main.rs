@@ -8,6 +8,7 @@ use bevy::text::{FontSize, FontSource, Justify, TextColor, TextFont, TextLayout}
 use bevy::window::{PresentMode, PrimaryWindow, WindowLevel, WindowPosition};
 use bevy::winit::WinitSettings;
 use piggy_core::dialogue::{Mood, event_line, line_for, mood_for};
+use piggy_core::event_auth::EventKey;
 use piggy_core::save::SaveStore;
 use piggy_core::scene_actions;
 use std::fs;
@@ -58,6 +59,11 @@ impl ActionCooldown {
 }
 
 #[derive(Resource)]
+struct EventAuth {
+    key: Option<EventKey>,
+}
+
+#[derive(Resource)]
 struct DialogueState {
     mood: Mood,
     index: usize,
@@ -81,12 +87,17 @@ fn save_root() -> Option<std::path::PathBuf> {
     }
 }
 
-fn scene_event_from_save() -> Option<(i64, &'static str)> {
+fn scene_event_from_save(key: Option<&EventKey>) -> Option<(i64, &'static str)> {
     let path = save_root()?.join("piggy.scene-event.json");
     let value: serde_json::Value = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
     let seq = value.get("seq")?.as_i64()?;
     let kind = value.get("kind")?.as_str()?;
-    Some((seq, event_line(kind)?))
+    let ts = value.get("ts")?.as_i64()?;
+    let signature = value.get("sig")?.as_str()?;
+    key?.verify(seq, kind, ts, signature)
+        .then(|| event_line(kind))
+        .flatten()
+        .map(|line| (seq, line))
 }
 
 fn mood_from_save() -> Option<Mood> {
@@ -166,10 +177,20 @@ fn apply_scene_action(root: &std::path::Path, kind: &str) {
 
 fn publish_scene_ping(root: &std::path::Path, kind: &str) {
     let _ = fs::create_dir_all(root);
+    let Ok(key) = EventKey::load_or_create(root) else {
+        return;
+    };
     let seq = now_ms();
+    let ts = seq;
+    let signature = key.sign(seq, kind, ts);
     let path = root.join("piggy.scene-ping.json");
     let temp = path.with_extension(format!("tmp-{}", std::process::id()));
-    let Ok(bytes) = serde_json::to_vec(&serde_json::json!({"seq": seq, "kind": kind})) else {
+    let Ok(bytes) = serde_json::to_vec(&serde_json::json!({
+        "seq": seq,
+        "kind": kind,
+        "ts": ts,
+        "sig": signature,
+    })) else {
         return;
     };
     if fs::write(&temp, bytes).is_ok() {
@@ -233,6 +254,9 @@ fn main() {
             last: Instant::now(),
             deltas: Vec::new(),
             limit: frames,
+        })
+        .insert_resource(EventAuth {
+            key: save_root().and_then(|root| EventKey::load_or_create(&root).ok()),
         })
         .insert_resource(ActionCooldown {
             last: None,
@@ -414,6 +438,7 @@ fn animate_bubble(time: Res<Time>, mut bubbles: Query<(&mut Transform, &mut Bubb
 
 fn poll_scene_event(
     time: Res<Time>,
+    auth: Res<EventAuth>,
     mut dialogue: ResMut<DialogueState>,
     mut texts: Query<&mut Text2d, With<DialogueText>>,
     mut bubbles: Query<&mut BubblePop>,
@@ -423,7 +448,7 @@ fn poll_scene_event(
         return;
     }
     dialogue.event_poll = 0.0;
-    let Some((seq, line)) = scene_event_from_save() else {
+    let Some((seq, line)) = scene_event_from_save(auth.key.as_ref()) else {
         return;
     };
     if seq == dialogue.event_seq {

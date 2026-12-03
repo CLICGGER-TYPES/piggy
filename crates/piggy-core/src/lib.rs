@@ -15,6 +15,7 @@ mod tests {
 
 pub mod dex_catalog;
 pub mod dialogue;
+pub mod event_auth;
 pub mod extensions;
 pub mod fishing;
 pub mod growth;
