@@ -2197,10 +2197,15 @@ impl PiggyPanel {
             .filter(|(key, _)| item_by_key(key).map(|item| item.kind) == Some(shelf.kind()))
             .count()
             .div_ceil(3);
+        let wrap_extra = if self.panel_width() < theme::PANEL_WIDTH {
+            28.
+        } else {
+            0.
+        };
         if rows == 0 {
             APP_HEIGHT
         } else {
-            BAG_BASE_HEIGHT + (rows.saturating_sub(1) as f32) * BAG_ROW_HEIGHT
+            BAG_BASE_HEIGHT + wrap_extra + (rows.saturating_sub(1) as f32) * BAG_ROW_HEIGHT
         }
     }
 
@@ -2833,7 +2838,7 @@ impl PiggyPanel {
             cx.notify();
         });
 
-        let mut chips = div().flex().gap(px(5.)).mb(px(8.));
+        let mut chips = div().flex().flex_wrap().gap(px(5.)).mb(px(8.));
         for candidate in BagShelf::ALL {
             let count = self
                 .view
