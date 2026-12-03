@@ -66,7 +66,7 @@ printf '%s\n' "$PUBKEY_HEX" > "$STABLE_DIR/piggy.update.pub"
 
 (
     cd "$STABLE_DIR"
-    sha256sum "$TARBALL" "$PAYLOAD" piggy.update.json piggy.update.pub > SHA256SUMS
+    sha256sum "$(basename "$TARBALL")" "piggy-panel" piggy.update.json piggy.update.pub > SHA256SUMS
 )
 cat > "$STABLE_DIR/RELEASE.md" <<MD
 # Piggy $TAG
