@@ -1625,10 +1625,14 @@ impl PiggyPanel {
         change: PendingChange,
     ) -> Result<bool, String> {
         stamp_last_seen(&mut candidate);
+        let event = scene_event_kind(&change, &self.view);
         match self.write_candidate(&candidate) {
             Ok(backed_up) => {
                 self.save = Some(candidate);
                 self.apply_change(change);
+                if let (Some(kind), Some(store)) = (event, &self.store) {
+                    let _ = store.publish_scene_event(kind, now_ms());
+                }
                 self.dialogue_index = self.dialogue_index.wrapping_add(1);
                 self.retry_save = None;
                 Ok(backed_up)
@@ -8207,6 +8211,35 @@ fn born_at_age_days(born_at_ms: i64) -> i64 {
     (now - born_at_ms).max(0) / 86_400_000
 }
 
+/// Map a committed panel change to the scene reaction it should trigger.
+fn scene_event_kind(change: &PendingChange, view: &PanelView) -> Option<&'static str> {
+    match change {
+        PendingChange::Pet(_) => Some("petted"),
+        PendingChange::Bag {
+            satiety,
+            happiness,
+            cleanliness,
+            ..
+        } => {
+            if *satiety > view.satiety {
+                Some("fed")
+            } else if *cleanliness > view.cleanliness {
+                Some("bathed")
+            } else if *happiness > view.happiness {
+                Some("played")
+            } else {
+                None
+            }
+        }
+        PendingChange::FishCatch { .. } | PendingChange::AutoFishCatch { .. } => Some("fished"),
+        PendingChange::Travel { .. } => Some("traveled"),
+        PendingChange::SellSouvenir { .. } => Some("sold"),
+        PendingChange::Pomodoro { .. } => Some("focused"),
+        PendingChange::Skin(_) => Some("dressed"),
+        _ => None,
+    }
+}
+
 /// Per-profile data directory. `PIGGY_SAVE_DIR` overrides it for probes.
 fn save_root() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("PIGGY_SAVE_DIR") {
@@ -9207,6 +9240,33 @@ mod tests {
         assert!(kinds.contains(&ItemKind::Bath));
         assert!(kinds.contains(&ItemKind::Toy));
         assert!(kinds.contains(&ItemKind::Bait));
+    }
+
+    #[test]
+    fn scene_events_follow_committed_actions() {
+        let panel = PiggyPanel::new();
+        assert_eq!(
+            scene_event_kind(&PendingChange::Pet(80), &panel.view),
+            Some("petted")
+        );
+        let bag = PendingChange::Bag {
+            satiety: panel.view.satiety.saturating_add(1),
+            happiness: panel.view.happiness,
+            cleanliness: panel.view.cleanliness,
+            inventory: Vec::new(),
+        };
+        assert_eq!(scene_event_kind(&bag, &panel.view), Some("fed"));
+        let bath = PendingChange::Bag {
+            satiety: panel.view.satiety,
+            happiness: panel.view.happiness,
+            cleanliness: panel.view.cleanliness.saturating_add(1),
+            inventory: Vec::new(),
+        };
+        assert_eq!(scene_event_kind(&bath, &panel.view), Some("bathed"));
+        assert_eq!(
+            scene_event_kind(&PendingChange::Skin("sakura".to_string()), &panel.view),
+            Some("dressed")
+        );
     }
 
     #[test]
