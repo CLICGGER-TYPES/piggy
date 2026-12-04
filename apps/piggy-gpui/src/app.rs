@@ -1,0 +1,46 @@
+use crate::*;
+use gpui::Render;
+use gpui::prelude::*;
+
+impl Render for PiggyPanel {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.settle_offline_once(window, cx);
+        self.check_status_notifications(cx);
+        self.ensure_travel_timer(cx);
+        self.ensure_study_timer(cx);
+        self.ensure_work_timer(cx);
+        self.ensure_interest_timer(cx);
+        self.ensure_auto_fish_timer(cx);
+        let content = match self.route {
+            Route::Home => self.render_home(cx).into_any_element(),
+            Route::Onboarding => self.render_onboarding(window, cx).into_any_element(),
+            Route::App(AppKey::Status) => self.render_status(cx).into_any_element(),
+            Route::App(AppKey::Card) => self.render_card(cx).into_any_element(),
+            Route::App(AppKey::Bag) => self.render_bag(cx).into_any_element(),
+            Route::App(AppKey::Shop) => self.render_shop(cx).into_any_element(),
+            Route::App(AppKey::Dex) => self.render_dex(cx).into_any_element(),
+            Route::App(AppKey::Study) => self.render_study(cx).into_any_element(),
+            Route::Interests => self.render_interests(cx).into_any_element(),
+            Route::App(AppKey::Work) => self.render_work(cx).into_any_element(),
+            Route::App(AppKey::Pomodoro) => self.render_pomodoro(cx).into_any_element(),
+            Route::App(AppKey::Travel) => self.render_travel(cx).into_any_element(),
+            Route::App(AppKey::Skins) => self.render_skins(cx).into_any_element(),
+            Route::App(AppKey::Fishing) => self.render_fishing(cx).into_any_element(),
+            Route::App(AppKey::Extensions) => self.render_extensions(cx).into_any_element(),
+            Route::App(AppKey::Stats) => self.render_stats(cx).into_any_element(),
+            Route::App(AppKey::Settings) => self.render_settings(cx).into_any_element(),
+        };
+        panel_shell_width(self.panel_width())
+            .relative()
+            .child(content)
+            .child(
+                div()
+                    .absolute()
+                    .bottom(px(0.))
+                    .left(px(0.))
+                    .right(px(0.))
+                    .h(px(8.))
+                    .bg(rgb(theme::BG)),
+            )
+    }
+}
