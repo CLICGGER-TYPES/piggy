@@ -104,12 +104,14 @@ mod linux {
     }
 
     fn show_window() {
+        log("show callback");
         if let Err(error) = set_window_visible(true) {
             log(&format!("show failed: {error}"));
         }
     }
 
     fn hide_window() {
+        log("hide callback");
         if let Err(error) = set_window_visible(false) {
             log(&format!("hide failed: {error}"));
         }
