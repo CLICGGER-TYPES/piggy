@@ -1,0 +1,9 @@
+UTC,event,coins,happiness
+00:05:03,work1_start,1263,70
+00:20:07,after_work1,1271,76
+00:20:12,rest1_tick,1271,76
+00:25:09,after_rest1,1271,76
+00:25:13,work2_start,1271,76
+00:40:11,after_work2,1279,82
+00:40:21,after_work2_plus10,1279,82
+00:42,after_restart,1279,82

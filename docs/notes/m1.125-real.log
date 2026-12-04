@@ -1,0 +1,8 @@
+00:05:03 work1_start 1796342703
+00:20:07 after_work1 1271 76 
+1271 76
+00:25:09 after_rest1 1271 76 
+00:25:13 work2_start 1796343913
+00:40:11 after_work2 1279 82 
+00:40:21 after_work2_plus10 1279 82 
+00:40:21 done
