@@ -245,7 +245,7 @@ pub fn validate_settings(
     Ok((enabled, mode, min_interval_secs))
 }
 
-fn parse_clock(value: &str) -> Result<u32, String> {
+pub(crate) fn parse_clock(value: &str) -> Result<u32, String> {
     let (hour, minute) = value
         .split_once(':')
         .ok_or_else(|| format!("时间格式无效：{value}"))?;
@@ -255,6 +255,10 @@ fn parse_clock(value: &str) -> Result<u32, String> {
         return Err(format!("时间超出范围：{value}"));
     }
     Ok(hour * 60 + minute)
+}
+
+pub(crate) fn format_clock(minute: u32) -> String {
+    format!("{:02}:{:02}", (minute / 60) % 24, minute % 60)
 }
 
 fn local_minute() -> u32 {
@@ -276,6 +280,44 @@ fn local_minute() -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quiet_clock_parses_arbitrary_minutes_and_rejects_bad_values() {
+        assert_eq!(parse_clock("00:00"), Ok(0));
+        assert_eq!(parse_clock("23:59"), Ok(1439));
+        assert_eq!(parse_clock("7:5"), Ok(425));
+        assert_eq!(format_clock(0), "00:00");
+        assert_eq!(format_clock(425), "07:05");
+        assert_eq!(format_clock(1439), "23:59");
+        assert!(parse_clock("24:00").unwrap_err().contains("超出范围"));
+        assert!(parse_clock("12:60").unwrap_err().contains("超出范围"));
+        assert!(parse_clock("1230").is_err());
+        assert!(parse_clock("aa:bb").is_err());
+        assert!(parse_clock("-1:00").is_err());
+        assert_eq!(quiet_bounds("07:05-09:30"), (425, 570));
+    }
+
+    #[test]
+    fn quiet_custom_first_last_minute_and_cross_midnight() {
+        let end_of_day = QuietMode::parse_strict("23:59-00:00").unwrap();
+        assert!(end_of_day.contains_minute(23 * 60 + 59));
+        assert!(!end_of_day.contains_minute(0));
+
+        let cross = QuietMode::parse_strict("23:59-00:01").unwrap();
+        assert!(cross.contains_minute(23 * 60 + 59));
+        assert!(cross.contains_minute(0));
+        assert!(!cross.contains_minute(1));
+
+        let first = QuietMode::parse_strict("00:00-00:01").unwrap();
+        assert!(first.contains_minute(0));
+        assert!(!first.contains_minute(1));
+
+        assert!(QuietMode::parse_strict("00:00-23:59").is_ok());
+        assert!(QuietMode::parse_strict("00:00-00:00").is_err());
+        assert!(QuietMode::parse_strict("24:00-08:00").is_err());
+        assert!(QuietMode::parse_strict("08:60-10:00").is_err());
+        assert!(QuietMode::parse_strict("08:00/09:00").is_err());
+    }
 
     #[test]
     fn quiet_modes_cover_the_expected_hours() {

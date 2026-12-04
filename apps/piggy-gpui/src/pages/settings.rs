@@ -211,16 +211,7 @@ impl PiggyPanel {
             );
         }
 
-        let start_text = format!(
-            "{:02}:{:02}",
-            self.quiet_start_min / 60,
-            self.quiet_start_min % 60
-        );
-        let end_text = format!(
-            "{:02}:{:02}",
-            self.quiet_end_min / 60,
-            self.quiet_end_min % 60
-        );
+        let (quiet_start_input, quiet_end_input) = self.ensure_quiet_inputs(cx);
         let quiet_custom = div()
             .flex()
             .flex_col()
@@ -232,35 +223,28 @@ impl PiggyPanel {
                     .gap(px(3.))
                     .child(
                         div()
-                            .w(px(44.))
+                            .w(px(40.))
                             .text_size(px(10.))
                             .text_color(rgb(theme::TEXT_2))
                             .child("起始"),
                     )
                     .child(
-                        mini_button("quiet-start-minus", "−", false).on_click(cx.listener(
-                            |this, _, _, cx| {
-                                this.quiet_start_min = (this.quiet_start_min + 1410) % 1440;
-                                cx.notify();
-                            },
-                        )),
+                        mini_button("quiet-start-minus", "−", false)
+                            .on_click(cx.listener(|this, _, _, cx| this.step_quiet_start(-30, cx))),
                     )
+                    .child(div().w(px(64.)).child(quiet_start_input))
                     .child(
-                        div()
-                            .w(px(42.))
-                            .text_size(px(10.5))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(theme::TEXT))
-                            .child(start_text),
+                        mini_button("quiet-start-plus", "+", false)
+                            .on_click(cx.listener(|this, _, _, cx| this.step_quiet_start(30, cx))),
                     )
-                    .child(
-                        mini_button("quiet-start-plus", "+", false).on_click(cx.listener(
-                            |this, _, _, cx| {
-                                this.quiet_start_min = (this.quiet_start_min + 30) % 1440;
-                                cx.notify();
-                            },
-                        )),
-                    ),
+                    .on_scroll_wheel(cx.listener(|this, event: &gpui::ScrollWheelEvent, _, cx| {
+                        let delta = f32::from(event.delta.pixel_delta(gpui::px(20.)).y);
+                        if delta == 0.0 {
+                            return;
+                        }
+                        this.step_quiet_start(if delta > 0.0 { 30 } else { -30 }, cx);
+                        cx.stop_propagation();
+                    })),
             )
             .child(
                 div()
@@ -269,38 +253,37 @@ impl PiggyPanel {
                     .gap(px(3.))
                     .child(
                         div()
-                            .w(px(44.))
+                            .w(px(40.))
                             .text_size(px(10.))
                             .text_color(rgb(theme::TEXT_2))
                             .child("结束"),
                     )
                     .child(
-                        mini_button("quiet-end-minus", "−", false).on_click(cx.listener(
-                            |this, _, _, cx| {
-                                this.quiet_end_min = (this.quiet_end_min + 1410) % 1440;
-                                cx.notify();
-                            },
-                        )),
+                        mini_button("quiet-end-minus", "−", false)
+                            .on_click(cx.listener(|this, _, _, cx| this.step_quiet_end(-30, cx))),
                     )
+                    .child(div().w(px(64.)).child(quiet_end_input))
                     .child(
-                        div()
-                            .w(px(42.))
-                            .text_size(px(10.5))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(theme::TEXT))
-                            .child(end_text),
-                    )
-                    .child(
-                        mini_button("quiet-end-plus", "+", false).on_click(cx.listener(
-                            |this, _, _, cx| {
-                                this.quiet_end_min = (this.quiet_end_min + 30) % 1440;
-                                cx.notify();
-                            },
-                        )),
+                        mini_button("quiet-end-plus", "+", false)
+                            .on_click(cx.listener(|this, _, _, cx| this.step_quiet_end(30, cx))),
                     )
                     .child(mini_button("quiet-custom-save", "保存", true).on_click(
                         cx.listener(|this, _, window, cx| this.apply_quiet_custom(window, cx)),
-                    )),
+                    ))
+                    .on_scroll_wheel(cx.listener(|this, event: &gpui::ScrollWheelEvent, _, cx| {
+                        let delta = f32::from(event.delta.pixel_delta(gpui::px(20.)).y);
+                        if delta == 0.0 {
+                            return;
+                        }
+                        this.step_quiet_end(if delta > 0.0 { 30 } else { -30 }, cx);
+                        cx.stop_propagation();
+                    })),
+            )
+            .child(
+                div()
+                    .text_size(px(9.))
+                    .text_color(rgb(theme::TEXT_2))
+                    .child("输入 HH:MM；−/+ 或滚轮按 30 分钟步进"),
             );
 
         let mut notify_interval_control = div().flex().items_center().gap(px(3.));

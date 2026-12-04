@@ -69,6 +69,7 @@ impl PiggyPanel {
             let (start, end) = notify::quiet_bounds(value);
             self.quiet_start_min = start;
             self.quiet_end_min = end;
+            self.sync_quiet_inputs(cx);
         }
         let mut candidate = self.save.clone();
         if let Some(save) = candidate.as_mut() {
@@ -216,23 +217,111 @@ impl PiggyPanel {
         cx.notify();
     }
 
+    pub(crate) fn ensure_quiet_inputs(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) -> (Entity<TextField>, Entity<TextField>) {
+        if self.quiet_start_input.is_none() {
+            let text = notify::format_clock(self.quiet_start_min);
+            self.quiet_start_input = Some(cx.new(|cx| TextField::new(text, "HH:MM", Some(5), cx)));
+        }
+        if self.quiet_end_input.is_none() {
+            let text = notify::format_clock(self.quiet_end_min);
+            self.quiet_end_input = Some(cx.new(|cx| TextField::new(text, "HH:MM", Some(5), cx)));
+        }
+        (
+            self.quiet_start_input.clone().expect("quiet start input"),
+            self.quiet_end_input.clone().expect("quiet end input"),
+        )
+    }
+
+    pub(crate) fn sync_quiet_inputs(&mut self, cx: &mut Context<Self>) {
+        let start = notify::format_clock(self.quiet_start_min);
+        if let Some(input) = &self.quiet_start_input {
+            input.update(cx, |input, cx| input.set_content(start, cx));
+        }
+        let end = notify::format_clock(self.quiet_end_min);
+        if let Some(input) = &self.quiet_end_input {
+            input.update(cx, |input, cx| input.set_content(end, cx));
+        }
+    }
+
+    pub(crate) fn step_quiet_start(&mut self, delta: i32, cx: &mut Context<Self>) {
+        let current = self
+            .quiet_start_input
+            .as_ref()
+            .and_then(|input| notify::parse_clock(input.read(cx).content().trim()).ok())
+            .unwrap_or(self.quiet_start_min);
+        self.quiet_start_min = (current as i32 + delta).rem_euclid(1440) as u32;
+        self.sync_quiet_inputs(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn step_quiet_end(&mut self, delta: i32, cx: &mut Context<Self>) {
+        let current = self
+            .quiet_end_input
+            .as_ref()
+            .and_then(|input| notify::parse_clock(input.read(cx).content().trim()).ok())
+            .unwrap_or(self.quiet_end_min);
+        self.quiet_end_min = (current as i32 + delta).rem_euclid(1440) as u32;
+        self.sync_quiet_inputs(cx);
+        cx.notify();
+    }
+
+    fn quiet_parse_error(&self, label: &str, text: &str) -> String {
+        match notify::parse_clock(text) {
+            Ok(_) => String::new(),
+            Err(error) if error.contains("超出范围") => {
+                format!("免打扰{label}时间超出范围（00:00–23:59）")
+            }
+            Err(_) => format!("免打扰{label}时间格式错误，应为 HH:MM"),
+        }
+    }
+
     pub(crate) fn apply_quiet_custom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let start = self.quiet_start_min % 1440;
-        let end = self.quiet_end_min % 1440;
+        let start_text = self
+            .quiet_start_input
+            .as_ref()
+            .map(|input| input.read(cx).content().trim().to_string())
+            .unwrap_or_else(|| notify::format_clock(self.quiet_start_min));
+        let end_text = self
+            .quiet_end_input
+            .as_ref()
+            .map(|input| input.read(cx).content().trim().to_string())
+            .unwrap_or_else(|| notify::format_clock(self.quiet_end_min));
+        let start = match notify::parse_clock(&start_text) {
+            Ok(minute) => minute,
+            Err(_) => {
+                self.notice = Some(self.quiet_parse_error("起始", &start_text));
+                cx.notify();
+                return;
+            }
+        };
+        let end = match notify::parse_clock(&end_text) {
+            Ok(minute) => minute,
+            Err(_) => {
+                self.notice = Some(self.quiet_parse_error("结束", &end_text));
+                cx.notify();
+                return;
+            }
+        };
         if start == end {
             self.notice = Some("免打扰起止时间不能相同".to_string());
             cx.notify();
             return;
         }
+        self.quiet_start_min = start;
+        self.quiet_end_min = end;
+        self.sync_quiet_inputs(cx);
         let value = format!(
-            "{:02}:{:02}-{:02}:{:02}",
-            start / 60,
-            start % 60,
-            end / 60,
-            end % 60
+            "{}-{}",
+            notify::format_clock(start),
+            notify::format_clock(end)
         );
         self.apply_notify_change(PendingChange::NotifyQuiet(value.clone()), window, cx);
-        self.notice = Some(format!("免打扰已设为 {value}（已保存）"));
+        if self.notice.as_deref() == Some("通知设置已保存") {
+            self.notice = Some(format!("免打扰已设为 {value}（已保存）"));
+        }
         cx.notify();
     }
 }

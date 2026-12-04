@@ -121,6 +121,8 @@ impl PiggyPanel {
             autostart_enabled: autostart::enabled(),
             quiet_start_min,
             quiet_end_min,
+            quiet_start_input: None,
+            quiet_end_input: None,
             notifier: notify::Notifier::load(
                 lock_root.as_deref().unwrap_or_else(|| Path::new(".")),
             ),

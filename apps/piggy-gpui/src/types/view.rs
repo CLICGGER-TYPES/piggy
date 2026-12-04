@@ -579,6 +579,8 @@ pub(crate) struct PiggyPanel {
     pub(crate) autostart_enabled: bool,
     pub(crate) quiet_start_min: u32,
     pub(crate) quiet_end_min: u32,
+    pub(crate) quiet_start_input: Option<Entity<TextField>>,
+    pub(crate) quiet_end_input: Option<Entity<TextField>>,
     pub(crate) notifier: notify::Notifier,
     pub(crate) status_notify_prev: Option<(u8, u8)>,
     pub(crate) travel_generation: u64,
