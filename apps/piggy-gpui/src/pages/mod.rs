@@ -1,3 +1,4 @@
+pub(crate) mod bag;
 pub(crate) mod card;
 pub(crate) mod dex;
 pub(crate) mod dex_detail;
