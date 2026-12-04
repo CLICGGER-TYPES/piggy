@@ -9,6 +9,19 @@ fn read(path: &Path) -> String {
     fs::read_to_string(path).unwrap_or_else(|error| panic!("读取 {} 失败：{error}", path.display()))
 }
 
+fn collect_rs(dir: &Path, out: &mut String) {
+    for entry in fs::read_dir(dir).expect("read_dir") {
+        let entry = entry.expect("dir entry");
+        let path = entry.path();
+        if path.is_dir() {
+            collect_rs(&path, out);
+        } else if path.extension().and_then(|value| value.to_str()) == Some("rs") {
+            out.push_str(&read(&path));
+            out.push('\n');
+        }
+    }
+}
+
 fn section_version(text: &str, section: &str) -> Option<String> {
     let header = format!("[{section}]");
     let mut in_section = false;
