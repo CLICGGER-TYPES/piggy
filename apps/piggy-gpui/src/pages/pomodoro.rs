@@ -4,9 +4,6 @@ use gpui::prelude::*;
 impl PiggyPanel {
     pub(crate) fn render_pomodoro(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         self.refresh_pomodoro_day();
-        if !self.pomodoro.active && self.pomodoro.break_ends_at.is_some() {
-            self.start_pomodoro_rest_ticker(cx);
-        }
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
             this.route = Route::Home;
@@ -214,6 +211,10 @@ impl PiggyPanel {
         if !self.pomodoro.mark_settled() {
             return;
         }
+        self.pomodoro.active = false;
+        self.pomodoro.ends_at = None;
+        self.pomodoro.ends_at_ms = None;
+        self.pomodoro.work_expired = false;
         let break_seconds = pomodoro_break_seconds();
         let break_end_ms = now_ms() + (break_seconds as i64) * 1000;
         self.pomodoro.break_ends_at = Some(Instant::now() + Duration::from_secs(break_seconds));
@@ -222,6 +223,7 @@ impl PiggyPanel {
         let change = PendingChange::Pomodoro { coins, happiness };
         let mut candidate = self.save.clone();
         if let Some(save) = candidate.as_mut() {
+            set_pomodoro_work(save, None, 0, 0);
             if let Some(owner) = save.owner.as_object_mut() {
                 owner.insert("coins".to_string(), Value::from(coins));
             }
@@ -268,19 +270,52 @@ impl PiggyPanel {
         cx.notify();
     }
 
+    pub(crate) fn persist_pomodoro_clock(&mut self, candidate: NativeSave) -> Result<(), String> {
+        match self.write_candidate(&candidate) {
+            Ok(_) => {
+                self.save = Some(candidate);
+                Ok(())
+            }
+            Err(error) => {
+                self.retry_save = Some(PendingSave {
+                    candidate,
+                    change: PendingChange::PomodoroClock,
+                });
+                Err(error)
+            }
+        }
+    }
+
     pub(crate) fn start_pomodoro(&mut self, minutes: u32, cx: &mut Context<Self>) {
         self.refresh_pomodoro_day();
         self.pomodoro.generation = self.pomodoro.generation.wrapping_add(1);
-        let generation = self.pomodoro.generation;
-        self.pomodoro_ticker_generation = Some(generation);
         let seconds = pomodoro_work_seconds(minutes);
+        let end_ms = now_ms() + (seconds as i64) * 1000;
         self.pomodoro.active = true;
         self.pomodoro.minutes = minutes;
         self.pomodoro.settled = false;
+        self.pomodoro.work_expired = false;
         self.pomodoro.break_ends_at = None;
         self.pomodoro.break_ends_at_ms = None;
+        self.pomodoro.ends_at_ms = Some(end_ms);
         self.pomodoro.ends_at = Some(Instant::now() + Duration::from_secs(seconds));
         self.notice = None;
+        if let Some(mut save) = self.save.clone() {
+            set_pomodoro_work(&mut save, Some(end_ms), minutes, seconds);
+            if let Err(error) = self.persist_pomodoro_clock(save) {
+                self.notice = Some(format!("番茄计时保存失败：{error}"));
+            }
+        }
+        self.start_pomodoro_work_ticker(cx);
+        cx.notify();
+    }
+
+    fn start_pomodoro_work_ticker(&mut self, cx: &mut Context<Self>) {
+        let generation = self.pomodoro.generation;
+        if self.pomodoro_ticker_generation == Some(generation) {
+            return;
+        }
+        self.pomodoro_ticker_generation = Some(generation);
         cx.spawn(async move |this, cx| {
             loop {
                 Timer::after(Duration::from_secs(1)).await;
@@ -300,6 +335,7 @@ impl PiggyPanel {
                             if done {
                                 state.pomodoro.active = false;
                                 state.pomodoro.ends_at = None;
+                                state.pomodoro.ends_at_ms = None;
                                 state.settle_pomodoro(cx);
                                 cx.notify();
                                 true
@@ -335,16 +371,38 @@ impl PiggyPanel {
             }
         })
         .detach();
-        cx.notify();
+    }
+
+    pub(crate) fn ensure_pomodoro_state(&mut self, cx: &mut Context<Self>) {
+        if self.pomodoro.work_expired {
+            self.pomodoro.work_expired = false;
+            self.settle_pomodoro(cx);
+            self.start_pomodoro_rest_ticker(cx);
+            return;
+        }
+        if self.pomodoro.active {
+            self.start_pomodoro_work_ticker(cx);
+        } else {
+            self.start_pomodoro_rest_ticker(cx);
+        }
     }
 
     pub(crate) fn cancel_pomodoro(&mut self, cx: &mut Context<Self>) {
         self.pomodoro.active = false;
         self.pomodoro.ends_at = None;
+        self.pomodoro.ends_at_ms = None;
+        self.pomodoro.work_expired = false;
         self.pomodoro.break_ends_at = None;
         self.pomodoro.break_ends_at_ms = None;
         self.pomodoro_ticker_generation = None;
         self.pomodoro.generation = self.pomodoro.generation.wrapping_add(1);
+        if let Some(mut save) = self.save.clone() {
+            set_pomodoro_work(&mut save, None, 0, 0);
+            clear_pomodoro_rest(&mut save);
+            if let Err(error) = self.persist_pomodoro_clock(save) {
+                self.notice = Some(format!("取消番茄保存失败：{error}"));
+            }
+        }
         cx.notify();
     }
 

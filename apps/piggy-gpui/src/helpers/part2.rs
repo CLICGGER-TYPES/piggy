@@ -261,6 +261,42 @@ pub(crate) fn current_day_key(now_ms: i64) -> String {
         .unwrap_or_else(|| "1970-01-01".to_string())
 }
 
+pub(crate) fn set_pomodoro_work(
+    save: &mut NativeSave,
+    ends_at_ms: Option<i64>,
+    minutes: u32,
+    remaining_secs: u64,
+) {
+    let Some(pig) = save.pig.as_object_mut() else {
+        return;
+    };
+    match ends_at_ms {
+        Some(end_ms) => {
+            pig.insert("pomodoroWorkEndsAtMs".to_string(), Value::from(end_ms));
+            pig.insert("pomodoroWorkMinutes".to_string(), Value::from(minutes));
+            pig.insert(
+                "pomodoroWorkRemainingSecs".to_string(),
+                Value::from(remaining_secs),
+            );
+            pig.remove("pomodoroRestEndsAtMs");
+            pig.remove("pomodoroRestRemainingSecs");
+        }
+        None => {
+            pig.remove("pomodoroWorkEndsAtMs");
+            pig.remove("pomodoroWorkMinutes");
+            pig.remove("pomodoroWorkRemainingSecs");
+        }
+    }
+}
+
+pub(crate) fn clear_pomodoro_rest(save: &mut NativeSave) {
+    let Some(pig) = save.pig.as_object_mut() else {
+        return;
+    };
+    pig.remove("pomodoroRestEndsAtMs");
+    pig.remove("pomodoroRestRemainingSecs");
+}
+
 pub(crate) fn pomodoro_from_save(save: Option<&NativeSave>, now_ms: i64) -> PomodoroState {
     let mut state = PomodoroState {
         day: current_day_key(now_ms),
@@ -278,6 +314,34 @@ pub(crate) fn pomodoro_from_save(save: Option<&NativeSave>, now_ms: i64) -> Pomo
             .and_then(Value::as_u64)
             .unwrap_or(0)
             .min(999) as u32;
+    }
+    let work_end_ms = pig.get("pomodoroWorkEndsAtMs").and_then(Value::as_i64);
+    let work_minutes = pig
+        .get("pomodoroWorkMinutes")
+        .and_then(Value::as_u64)
+        .unwrap_or(25)
+        .clamp(1, 999) as u32;
+    let work_remaining = pig
+        .get("pomodoroWorkRemainingSecs")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    if let Some(end_ms) = work_end_ms {
+        state.minutes = work_minutes;
+        if end_ms > now_ms {
+            state.active = true;
+            state.ends_at_ms = Some(end_ms);
+            state.ends_at = Some(Instant::now() + Duration::from_millis((end_ms - now_ms) as u64));
+        } else {
+            state.work_expired = true;
+        }
+    } else if work_remaining > 0 {
+        state.minutes = work_minutes;
+        state.active = true;
+        state.ends_at_ms = Some(now_ms + (work_remaining as i64) * 1000);
+        state.ends_at = Some(Instant::now() + Duration::from_secs(work_remaining));
+    }
+    if state.active || state.work_expired {
+        return state;
     }
     let end_ms = pig.get("pomodoroRestEndsAtMs").and_then(Value::as_i64);
     let remaining = pig

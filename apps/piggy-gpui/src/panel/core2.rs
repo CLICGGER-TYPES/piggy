@@ -61,6 +61,7 @@ impl PiggyPanel {
                 self.view.coins = coins;
                 self.view.happiness = happiness;
             }
+            PendingChange::PomodoroClock => {}
             PendingChange::Skin(key) => self.view.current_skin = key,
             PendingChange::Onboarding { name, skin } => {
                 self.view.name = name;

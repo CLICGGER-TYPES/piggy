@@ -183,6 +183,84 @@ fn pomodoro_state_restores_done_and_rest_from_save() {
 }
 
 #[test]
+fn pomodoro_state_restores_running_work() {
+    let now = 1_800_000_000_000;
+    let mut save = NativeSave::empty();
+    save.pig = serde_json::json!({
+        "pomodoroWorkEndsAtMs": now + 80_000,
+        "pomodoroWorkMinutes": 45,
+        "pomodoroWorkRemainingSecs": 90,
+        "pomodoroRestEndsAtMs": now + 30_000,
+        "pomodoroRestRemainingSecs": 60,
+    });
+    let state = pomodoro_from_save(Some(&save), now);
+    assert!(state.active);
+    assert_eq!(state.minutes, 45);
+    assert_eq!(state.ends_at_ms, Some(now + 80_000));
+    assert!(state.break_ends_at.is_none());
+    let left = state
+        .ends_at
+        .expect("work should resume")
+        .saturating_duration_since(Instant::now())
+        .as_secs();
+    assert!((79..=81).contains(&left), "work left={left}");
+}
+
+#[test]
+fn pomodoro_work_without_end_uses_remaining_seconds() {
+    let now = 1_800_000_000_000;
+    let mut save = NativeSave::empty();
+    save.pig = serde_json::json!({
+        "pomodoroWorkMinutes": 15,
+        "pomodoroWorkRemainingSecs": 30,
+    });
+    let state = pomodoro_from_save(Some(&save), now);
+    assert!(state.active);
+    assert_eq!(state.minutes, 15);
+    assert_eq!(state.ends_at_ms, Some(now + 30_000));
+    let left = state
+        .ends_at
+        .expect("work should resume")
+        .saturating_duration_since(Instant::now())
+        .as_secs();
+    assert!((29..=31).contains(&left), "work left={left}");
+}
+
+#[test]
+fn pomodoro_expired_work_requests_settlement() {
+    let now = 1_800_000_000_000;
+    let mut save = NativeSave::empty();
+    save.pig = serde_json::json!({
+        "pomodoroWorkEndsAtMs": now - 1_000,
+        "pomodoroWorkMinutes": 25,
+        "pomodoroWorkRemainingSecs": 60,
+    });
+    let state = pomodoro_from_save(Some(&save), now);
+    assert!(!state.active);
+    assert!(state.work_expired);
+    assert_eq!(state.minutes, 25);
+    assert!(state.ends_at.is_none());
+}
+
+#[test]
+fn pomodoro_work_fields_clear_rest_fields() {
+    let mut save = NativeSave::empty();
+    save.pig = serde_json::json!({
+        "pomodoroRestEndsAtMs": 1,
+        "pomodoroRestRemainingSecs": 2,
+    });
+    set_pomodoro_work(&mut save, Some(999), 25, 60);
+    assert_eq!(save.pig["pomodoroWorkEndsAtMs"], 999);
+    assert_eq!(save.pig["pomodoroWorkMinutes"], 25);
+    assert_eq!(save.pig["pomodoroWorkRemainingSecs"], 60);
+    assert!(save.pig.get("pomodoroRestEndsAtMs").is_none());
+    set_pomodoro_work(&mut save, None, 0, 0);
+    assert!(save.pig.get("pomodoroWorkEndsAtMs").is_none());
+    assert!(save.pig.get("pomodoroWorkMinutes").is_none());
+    assert!(save.pig.get("pomodoroWorkRemainingSecs").is_none());
+}
+
+#[test]
 fn pomodoro_state_resets_done_on_new_day() {
     let now = 1_800_000_000_000;
     let mut save = NativeSave::empty();

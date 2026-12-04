@@ -25,6 +25,7 @@ impl Render for PiggyPanel {
         self.ensure_work_timer(cx);
         self.ensure_interest_timer(cx);
         self.ensure_auto_fish_timer(cx);
+        self.ensure_pomodoro_state(cx);
         let content = match self.route {
             Route::Home => self.render_home(cx).into_any_element(),
             Route::Onboarding => self.render_onboarding(window, cx).into_any_element(),
