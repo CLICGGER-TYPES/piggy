@@ -11,6 +11,7 @@ mod linux {
 
     static HANDLE: Mutex<Option<Handle<PiggyTray>>> = Mutex::new(None);
     static TOOLTIP: Mutex<String> = Mutex::new(String::new());
+    static HIDDEN_GEOMETRY: Mutex<Option<(i16, i16, u16, u16)>> = Mutex::new(None);
 
     #[derive(Debug)]
     struct PiggyTray {
@@ -146,6 +147,20 @@ mod linux {
         let root = connection.setup().roots[screen].root;
         let window = find_window(&connection, root).ok_or_else(|| "未找到面板窗口".to_string())?;
         if visible {
+            let saved = HIDDEN_GEOMETRY.lock().ok().and_then(|mut slot| slot.take());
+            if let Some((x, y, width, height)) = saved {
+                connection
+                    .configure_window(
+                        window,
+                        &ConfigureWindowAux::new()
+                            .x(i32::from(x))
+                            .y(i32::from(y))
+                            .width(u32::from(width))
+                            .height(u32::from(height))
+                            .stack_mode(StackMode::ABOVE),
+                    )
+                    .map_err(|error| error.to_string())?;
+            }
             connection
                 .map_window(window)
                 .map_err(|error| error.to_string())?;
@@ -157,8 +172,18 @@ mod linux {
                 .map_err(|error| error.to_string())?;
             let _ = connection.set_input_focus(InputFocus::PARENT, window, x11rb::CURRENT_TIME);
         } else {
+            let geometry = connection
+                .get_geometry(window)
+                .map_err(|error| error.to_string())?
+                .reply()
+                .map_err(|error| error.to_string())?;
+            if let Ok(mut slot) = HIDDEN_GEOMETRY.lock()
+                && slot.is_none()
+            {
+                *slot = Some((geometry.x, geometry.y, geometry.width, geometry.height));
+            }
             connection
-                .unmap_window(window)
+                .configure_window(window, &ConfigureWindowAux::new().width(1).height(1))
                 .map_err(|error| error.to_string())?;
         }
         let _ = connection.flush();
