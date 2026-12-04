@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
+mod notify;
 mod sound;
 
 use chrono::{Datelike, Local, TimeZone};
@@ -64,7 +65,7 @@ const CARD_HEIGHT: f32 = 372.0;
 /// Bag base height for one row of items (header, chips, grid row).
 const BAG_BASE_HEIGHT: f32 = 168.0;
 /// Settings page height (all desktop setting blocks).
-const SETTINGS_HEIGHT: f32 = 960.0;
+const SETTINGS_HEIGHT: f32 = 1040.0;
 const STATS_HEIGHT: f32 = 700.0;
 /// Study page height for nine subject rows.
 const STUDY_HEIGHT: f32 = 470.0;
@@ -194,6 +195,9 @@ enum PendingChange {
         y: i32,
     },
     Quiet(bool),
+    NotifyEnabled(bool),
+    NotifyQuiet(String),
+    NotifyInterval(u64),
     Bag {
         satiety: u8,
         happiness: u8,
@@ -685,6 +689,9 @@ struct PanelView {
     window_x: i32,
     window_y: i32,
     quiet: bool,
+    notify_enabled: bool,
+    notify_quiet: String,
+    notify_interval_secs: u64,
     dex: Value,
     lessons: Value,
     current_skin: String,
@@ -823,6 +830,20 @@ impl PanelView {
         let window_x = pig.get("windowX").and_then(Value::as_i64).unwrap_or(0) as i32;
         let window_y = pig.get("windowY").and_then(Value::as_i64).unwrap_or(0) as i32;
         let quiet = pig.get("quiet").and_then(Value::as_bool).unwrap_or(false);
+        let notify_enabled = pig
+            .get("notifyEnabled")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        let notify_quiet = pig
+            .get("notifyQuiet")
+            .and_then(Value::as_str)
+            .unwrap_or("22-8")
+            .to_string();
+        let notify_interval_secs = pig
+            .get("notifyIntervalSecs")
+            .and_then(Value::as_u64)
+            .unwrap_or(300)
+            .clamp(0, 86_400);
         let offline_feed = pig
             .get("isOfflineFeedEnabled")
             .and_then(Value::as_bool)
@@ -1006,6 +1027,9 @@ impl PanelView {
             window_x,
             window_y,
             quiet,
+            notify_enabled,
+            notify_quiet,
+            notify_interval_secs,
             dex,
             lessons,
             current_skin,
@@ -1095,6 +1119,9 @@ impl PanelView {
             window_x: 0,
             window_y: 0,
             quiet: false,
+            notify_enabled: true,
+            notify_quiet: "22-8".to_string(),
+            notify_interval_secs: 300,
             dex: Value::Object(Default::default()),
             lessons: Value::Object(Default::default()),
             current_skin: "default".to_string(),
@@ -1172,6 +1199,8 @@ struct PiggyPanel {
     work_trait: Option<&'static str>,
     pomodoro: PomodoroState,
     pomodoro_ticker_generation: Option<u64>,
+    notifier: notify::Notifier,
+    status_notify_prev: Option<(u8, u8)>,
     travel_generation: u64,
     study_generation: u64,
     work_generation: u64,
@@ -1332,6 +1361,10 @@ impl PiggyPanel {
             work_trait: None,
             pomodoro,
             pomodoro_ticker_generation: None,
+            notifier: notify::Notifier::load(
+                lock_root.as_deref().unwrap_or_else(|| Path::new(".")),
+            ),
+            status_notify_prev: None,
             travel_generation: 0,
             study_generation: 0,
             work_generation: 0,
@@ -1805,6 +1838,9 @@ impl PiggyPanel {
                 self.view.window_y = y;
             }
             PendingChange::Quiet(on) => self.view.quiet = on,
+            PendingChange::NotifyEnabled(on) => self.view.notify_enabled = on,
+            PendingChange::NotifyQuiet(value) => self.view.notify_quiet = value,
+            PendingChange::NotifyInterval(seconds) => self.view.notify_interval_secs = seconds,
             PendingChange::Bag {
                 satiety,
                 happiness,
@@ -3455,6 +3491,47 @@ impl PiggyPanel {
         }
     }
 
+    fn notify_config(&self) -> notify::Config {
+        notify::Config {
+            enabled: self.view.notify_enabled,
+            quiet: notify::QuietMode::parse(&self.view.notify_quiet),
+            min_interval_secs: self.view.notify_interval_secs,
+        }
+    }
+
+    fn notify_event(&mut self, event: &str, summary: &str, body: &str, cx: &mut Context<Self>) {
+        let config = self.notify_config();
+        if let notify::Outcome::Fallback(error) =
+            self.notifier
+                .notify(event, summary, body, &config, now_ms())
+        {
+            self.notice = Some(format!("🔔 {summary}：{body}（系统通知失败：{error}）"));
+            cx.notify();
+        }
+    }
+
+    fn check_status_notifications(&mut self, cx: &mut Context<Self>) {
+        let current = (self.view.satiety, self.view.happiness);
+        let previous = self.status_notify_prev;
+        self.status_notify_prev = Some(current);
+        if current.0 < 20 && previous.is_none_or(|previous| previous.0 >= 20) {
+            self.notify_event(
+                notify::EVENT_HUNGRY,
+                "🍚 小猪饿了",
+                &format!("饱食度只剩 {}%，该喂点东西了。", current.0),
+                cx,
+            );
+        }
+        if current.1 < 20 && previous.is_none_or(|previous| previous.1 >= 20) {
+            self.notify_event(
+                notify::EVENT_UNHAPPY,
+                "💔 小猪心情低落",
+                &format!("心情只剩 {}%，陪它玩一会儿吧。", current.1),
+                cx,
+            );
+        }
+    }
+
     fn refresh_pomodoro_day(&mut self) {
         let today = current_day_key(now_ms());
         if self.pomodoro.day != today {
@@ -3512,6 +3589,13 @@ impl PiggyPanel {
             Ok(_) => "🍅 完成一个番茄：+8 🪙 · +6 💗（未找到可写入的存档）".to_string(),
             Err(error) => format!("番茄结算保存失败，可点重试：{error}"),
         });
+        let minutes = self.pomodoro.minutes;
+        self.notify_event(
+            notify::EVENT_POMODORO_DONE,
+            "🍅 番茄完成",
+            &format!("专注 {minutes} 分钟，+8 金币 · +6 心情。"),
+            cx,
+        );
         cx.notify();
     }
 
@@ -3559,6 +3643,12 @@ impl PiggyPanel {
                                 state.pomodoro.break_ends_at = None;
                                 state.pomodoro.break_ends_at_ms = None;
                                 state.pomodoro_ticker_generation = None;
+                                state.notify_event(
+                                    notify::EVENT_POMODORO_REST_DONE,
+                                    "☕ 休息结束",
+                                    "休息结束，可以开始下一轮了。",
+                                    cx,
+                                );
                                 cx.notify();
                                 false
                             } else {
@@ -3614,6 +3704,12 @@ impl PiggyPanel {
                             state.pomodoro.break_ends_at = None;
                             state.pomodoro.break_ends_at_ms = None;
                             state.pomodoro_ticker_generation = None;
+                            state.notify_event(
+                                notify::EVENT_POMODORO_REST_DONE,
+                                "☕ 休息结束",
+                                "休息结束，可以开始下一轮了。",
+                                cx,
+                            );
                             cx.notify();
                             false
                         } else {
@@ -4337,6 +4433,38 @@ impl PiggyPanel {
                     "免打扰已关闭（已保存）".to_string()
                 }
             }
+            Err(error) => format!("保存失败：{error}"),
+        });
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
+    fn apply_notify_change(
+        &mut self,
+        change: PendingChange,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            match &change {
+                PendingChange::NotifyEnabled(on) => update_notify_enabled_field(save, *on),
+                PendingChange::NotifyQuiet(value) => update_notify_quiet_field(save, value),
+                PendingChange::NotifyInterval(seconds) => {
+                    update_notify_interval_field(save, *seconds);
+                }
+                _ => {}
+            }
+        }
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        self.notice = Some(match result {
+            Ok(_) => "通知设置已保存".to_string(),
             Err(error) => format!("保存失败：{error}"),
         });
         window.resize(size(px(self.panel_width()), px(self.height_for())));
@@ -9367,6 +9495,52 @@ impl PiggyPanel {
             },
         ));
 
+        let notify_switch = switch("setting-notify", self.view.notify_enabled).on_click(
+            cx.listener(|this, _, window, cx| {
+                this.apply_notify_change(
+                    PendingChange::NotifyEnabled(!this.view.notify_enabled),
+                    window,
+                    cx,
+                );
+            }),
+        );
+
+        let mut notify_quiet_control = segmented_control();
+        for mode in [
+            notify::QuietMode::Off,
+            notify::QuietMode::Night22To8,
+            notify::QuietMode::Night23To7,
+        ] {
+            notify_quiet_control = notify_quiet_control.child(
+                segment_button(
+                    gpui::SharedString::from(format!("notify-quiet-{}", mode.key())),
+                    mode.label(),
+                    self.view.notify_quiet == mode.key(),
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_notify_change(
+                        PendingChange::NotifyQuiet(mode.key().to_string()),
+                        window,
+                        cx,
+                    );
+                })),
+            );
+        }
+
+        let mut notify_interval_control = segmented_control();
+        for seconds in [300u64, 900, 1800] {
+            notify_interval_control = notify_interval_control.child(
+                segment_button(
+                    gpui::SharedString::from(format!("notify-interval-{seconds}")),
+                    format!("{} 分", seconds / 60),
+                    self.view.notify_interval_secs == seconds,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_notify_change(PendingChange::NotifyInterval(seconds), window, cx);
+                })),
+            );
+        }
+
         let backup_count = self
             .store
             .as_ref()
@@ -9480,6 +9654,11 @@ impl PiggyPanel {
                 "免打扰",
                 "不主动弹气泡；写入 pig.quiet",
                 quiet,
+            ))
+            .child(setting_notify_block(
+                notify_switch,
+                notify_quiet_control,
+                notify_interval_control,
             ))
             .child(setting_body_block(
                 "窗口位置",
@@ -9774,6 +9953,62 @@ fn setting_body_block(
         .child(body)
 }
 
+fn setting_notify_block(
+    enabled: impl IntoElement,
+    quiet: impl IntoElement,
+    interval: impl IntoElement,
+) -> Div {
+    div()
+        .py(px(6.))
+        .border_b(px(1.5))
+        .border_color(rgb(theme::BORDER_LIGHT))
+        .border_dashed()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .font_weight(FontWeight(700.))
+                        .text_color(rgb(theme::TEXT))
+                        .child("系统通知"),
+                )
+                .child(enabled),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .mt(px(4.))
+                .child(
+                    div()
+                        .w(px(44.))
+                        .text_size(px(10.))
+                        .text_color(rgb(theme::TEXT_2))
+                        .child("免打扰"),
+                )
+                .child(quiet),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .mt(px(4.))
+                .child(
+                    div()
+                        .w(px(44.))
+                        .text_size(px(10.))
+                        .text_color(rgb(theme::TEXT_2))
+                        .child("间隔"),
+                )
+                .child(interval),
+        )
+}
+
 fn activity_duration_seconds(minutes: u32) -> u64 {
     std::env::var("PIGGY_ACTIVITY_TEST_SECONDS")
         .ok()
@@ -10036,6 +10271,24 @@ fn read_window_position(path: &Path) -> Option<(f32, f32)> {
 fn update_quiet_field(save: &mut NativeSave, on: bool) {
     if let Some(pig) = save.pig.as_object_mut() {
         pig.insert("quiet".to_string(), Value::Bool(on));
+    }
+}
+
+fn update_notify_enabled_field(save: &mut NativeSave, on: bool) {
+    if let Some(pig) = save.pig.as_object_mut() {
+        pig.insert("notifyEnabled".to_string(), Value::Bool(on));
+    }
+}
+
+fn update_notify_quiet_field(save: &mut NativeSave, value: &str) {
+    if let Some(pig) = save.pig.as_object_mut() {
+        pig.insert("notifyQuiet".to_string(), Value::String(value.to_string()));
+    }
+}
+
+fn update_notify_interval_field(save: &mut NativeSave, seconds: u64) {
+    if let Some(pig) = save.pig.as_object_mut() {
+        pig.insert("notifyIntervalSecs".to_string(), Value::from(seconds));
     }
 }
 
@@ -10730,6 +10983,7 @@ fn card_dots() -> Div {
 impl Render for PiggyPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.settle_offline_once(window, cx);
+        self.check_status_notifications(cx);
         self.ensure_travel_timer(cx);
         self.ensure_study_timer(cx);
         self.ensure_work_timer(cx);
