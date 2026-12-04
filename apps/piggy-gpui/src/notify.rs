@@ -261,7 +261,7 @@ fn local_minute() -> u32 {
     if let Ok(value) = std::env::var("PIGGY_NOTIFY_TEST_HOUR")
         && let Ok(hour) = value.parse::<u32>()
     {
-        return hour.min(23);
+        return hour.min(23) * 60;
     }
     if let Ok(now) = SystemTime::now().duration_since(UNIX_EPOCH) {
         let millis = now.as_millis() as i64;
