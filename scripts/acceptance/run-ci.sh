@@ -21,6 +21,7 @@ run_tests() {
 for script in scripts/acceptance/*.sh; do
     bash -n "$script" || fail "syntax: $script"
 done
+sh -n scripts/check-linux-deps.sh || fail "syntax: scripts/check-linux-deps.sh"
 echo "PASS: shell syntax"
 
 run_tests "platform abstraction" -p piggy-gpui platform::tests

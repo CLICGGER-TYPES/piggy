@@ -32,6 +32,9 @@
 
 首发只做 Linux：X11 现有路径 + Wayland 原生路径。Windows/macOS 仍设计但不排期。
 
+- [x] Linux 降级路径与依赖预检：`scripts/check-linux-deps.sh`、wmctrl/notify-send/portal 缺失提示、X11 1×1 fallback
+- 细节：`docs/notes/m2-linux-fallback.md`
+
 - Windows 10/11（挂起）：
   - `piggy-panel.exe` 构建、窗口/托盘/通知/自启/单实例
   - 存档路径、更新检查、启动失败回滚
