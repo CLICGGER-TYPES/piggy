@@ -5,6 +5,7 @@ pub(crate) mod dex_detail;
 pub(crate) mod extensions;
 pub(crate) mod fishing;
 pub(crate) mod home;
+pub(crate) mod interests;
 pub(crate) mod onboarding;
 pub(crate) mod pomodoro;
 pub(crate) mod settings;
