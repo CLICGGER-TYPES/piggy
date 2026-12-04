@@ -1,5 +1,6 @@
 pub(crate) mod card;
 pub(crate) mod dex;
+pub(crate) mod dex_detail;
 pub(crate) mod extensions;
 pub(crate) mod fishing;
 pub(crate) mod home;
