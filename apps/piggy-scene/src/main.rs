@@ -239,6 +239,7 @@ struct FrameLog {
     last: Instant,
     warmup_secs: f64,
     run_secs: f64,
+    target_hz: f64,
     deltas: Vec<f32>,
     limit: usize,
     path: Option<std::path::PathBuf>,
@@ -258,6 +259,10 @@ fn main() {
         .and_then(|value| value.parse().ok())
         .unwrap_or(2.0);
     let frame_path = std::env::var("PIGGY_FRAME_LOG").ok().map(Into::into);
+    let frame_target_hz = std::env::var("PIGGY_FRAME_TARGET_HZ")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0.0);
     let px = std::env::var("PIGGY_X")
         .ok()
         .and_then(|value| value.parse().ok())
@@ -294,6 +299,7 @@ fn main() {
             last: Instant::now(),
             warmup_secs: frame_warmup,
             run_secs: frame_seconds,
+            target_hz: frame_target_hz,
             deltas: Vec::new(),
             limit: frames,
             path: frame_path,
@@ -574,6 +580,13 @@ fn auto_advance_dialogue(
 fn report_frames(mut log: ResMut<FrameLog>, mut exit: MessageWriter<AppExit>) {
     if log.limit == 0 && log.run_secs <= 0.0 {
         return;
+    }
+    if log.target_hz > 0.0 {
+        let period = Duration::from_secs_f64(1.0 / log.target_hz);
+        let since_last = Instant::now().duration_since(log.last);
+        if since_last < period {
+            std::thread::sleep(period - since_last);
+        }
     }
     let now = Instant::now();
     let elapsed = now.duration_since(log.started).as_secs_f64();
