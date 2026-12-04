@@ -183,14 +183,14 @@ impl PiggyPanel {
             }),
         );
 
-        let mut notify_quiet_control = segmented_control();
+        let mut notify_quiet_control = div().flex().items_center().gap(px(3.));
         for mode in [
             notify::QuietMode::Off,
             notify::QuietMode::Night22To8,
             notify::QuietMode::Night23To7,
         ] {
             notify_quiet_control = notify_quiet_control.child(
-                segment_button(
+                mini_button(
                     gpui::SharedString::from(format!("notify-quiet-{}", mode.key())),
                     mode.label(),
                     self.view.notify_quiet == mode.key(),
@@ -205,12 +205,12 @@ impl PiggyPanel {
             );
         }
 
-        let mut notify_interval_control = segmented_control();
+        let mut notify_interval_control = div().flex().items_center().gap(px(3.));
         for seconds in [300u64, 900, 1800] {
             notify_interval_control = notify_interval_control.child(
-                segment_button(
+                mini_button(
                     gpui::SharedString::from(format!("notify-interval-{seconds}")),
-                    format!("{} 分", seconds / 60),
+                    format!("{}分", seconds / 60),
                     self.view.notify_interval_secs == seconds,
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
