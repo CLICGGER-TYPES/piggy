@@ -10,6 +10,7 @@ pub(crate) mod notifications;
 pub(crate) mod onboarding;
 pub(crate) mod pomodoro;
 pub(crate) mod settings;
+pub(crate) mod settings_actions;
 pub(crate) mod shop;
 pub(crate) mod shop_pick;
 pub(crate) mod skins;
