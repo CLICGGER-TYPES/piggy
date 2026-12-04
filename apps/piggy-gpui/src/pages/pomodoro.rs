@@ -200,18 +200,6 @@ fn pomodoro_option(minutes: u32, featured: bool) -> Div {
         )
 }
 
-#[cfg(test)]
-mod tests {
-    use super::clock_text;
-
-    #[test]
-    fn pomodoro_clock_formats_minutes_and_seconds() {
-        assert_eq!(clock_text(0), "00:00");
-        assert_eq!(clock_text(65), "01:05");
-        assert_eq!(clock_text(25 * 60), "25:00");
-    }
-}
-
 impl PiggyPanel {
     pub(crate) fn refresh_pomodoro_day(&mut self) {
         let today = current_day_key(now_ms());
@@ -405,5 +393,17 @@ impl PiggyPanel {
             }
         })
         .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clock_text;
+
+    #[test]
+    fn pomodoro_clock_formats_minutes_and_seconds() {
+        assert_eq!(clock_text(0), "00:00");
+        assert_eq!(clock_text(65), "01:05");
+        assert_eq!(clock_text(25 * 60), "25:00");
     }
 }
