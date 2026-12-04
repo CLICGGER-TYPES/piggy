@@ -149,17 +149,7 @@ mod linux {
         if visible {
             let saved = HIDDEN_GEOMETRY.lock().ok().and_then(|mut slot| slot.take());
             if let Some((x, y, width, height)) = saved {
-                connection
-                    .configure_window(
-                        window,
-                        &ConfigureWindowAux::new()
-                            .x(i32::from(x))
-                            .y(i32::from(y))
-                            .width(u32::from(width))
-                            .height(u32::from(height))
-                            .stack_mode(StackMode::ABOVE),
-                    )
-                    .map_err(|error| error.to_string())?;
+                wm_move_resize(&connection, root, window, x, y, width, height)?;
             }
             connection
                 .map_window(window)
@@ -187,6 +177,46 @@ mod linux {
                 .map_err(|error| error.to_string())?;
         }
         let _ = connection.flush();
+        Ok(())
+    }
+
+    fn wm_move_resize(
+        connection: &impl x11rb::connection::Connection,
+        root: x11rb::protocol::xproto::Window,
+        window: x11rb::protocol::xproto::Window,
+        x: i16,
+        y: i16,
+        width: u16,
+        height: u16,
+    ) -> Result<(), String> {
+        use x11rb::protocol::xproto::{ClientMessageEvent, ConnectionExt, EventMask};
+        let atom = connection
+            .intern_atom(false, b"_NET_MOVERESIZE_WINDOW")
+            .map_err(|error| error.to_string())?
+            .reply()
+            .map_err(|error| error.to_string())?
+            .atom;
+        let flags = (1 << 8) | (1 << 9) | (1 << 10) | (1 << 11) | 10;
+        let event = ClientMessageEvent::new(
+            32,
+            window,
+            atom,
+            [
+                flags,
+                i32::from(x) as u32,
+                i32::from(y) as u32,
+                u32::from(width),
+                u32::from(height),
+            ],
+        );
+        connection
+            .send_event(
+                false,
+                root,
+                EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+                event,
+            )
+            .map_err(|error| error.to_string())?;
         Ok(())
     }
 
