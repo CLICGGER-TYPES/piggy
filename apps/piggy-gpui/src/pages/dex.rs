@@ -123,7 +123,7 @@ impl PiggyPanel {
                 }
             }
             DexSection::Items => {
-                for item in ITEMS {
+                for item in ITEMS.iter() {
                     let entry = DexEntry {
                         key: item.key,
                         label: item.label,
