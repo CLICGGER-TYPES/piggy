@@ -7,5 +7,6 @@ pub(crate) mod settings;
 pub(crate) mod shop;
 pub(crate) mod skins;
 pub(crate) mod status;
+pub(crate) mod study;
 pub(crate) mod travel;
 pub(crate) mod work;
