@@ -98,14 +98,27 @@ impl PiggyPanel {
             cx.notify();
             return;
         };
-        let output = root.join("avatar.png");
+        let file_name = format!("avatar-{}.png", now_ms());
+        let output = root.join(&file_name);
         if let Err(error) = process_avatar(input, &output) {
             self.notice = Some(format!("头像处理失败：{error}"));
             cx.notify();
             return;
         }
-        self.save_avatar("image", "avatar.png", cx);
-        self.notice = Some("头像已更新（已保存）".to_string());
+        let previous = (self.view.avatar_kind == "image")
+            .then(|| self.view.avatar_value.clone())
+            .filter(|value| value != &file_name);
+        self.save_avatar("image", &file_name, cx);
+        let saved = self.view.avatar_kind == "image" && self.view.avatar_value == file_name;
+        if saved {
+            if let Some(previous) = previous
+                && previous.starts_with("avatar")
+                && previous.ends_with(".png")
+            {
+                let _ = std::fs::remove_file(root.join(previous));
+            }
+            self.notice = Some("头像已更新（已保存）".to_string());
+        }
         cx.notify();
     }
 
