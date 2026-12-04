@@ -23,6 +23,7 @@ for script in scripts/acceptance/*.sh; do
 done
 echo "PASS: shell syntax"
 
+run_tests "platform abstraction" -p piggy-gpui platform::tests
 run_tests "notify quiet parser/validation" -p piggy-gpui notify::tests
 run_tests "autostart desktop entry" -p piggy-gpui autostart::tests
 run_tests "avatar crop/format/cleanup" -p piggy-gpui pages::avatar::tests

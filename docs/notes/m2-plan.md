@@ -50,7 +50,8 @@
 - [ ] 绝对定位：GNOME 无协议，当前交给合成器；niri IPC adapter 已接、未实测
 - [ ] KDE/Sway 兼容性
 - [ ] 场景窗口 Wayland 层级/置顶
-- 细节：`docs/notes/m2-wayland-window.md`
+- [x] M2.0 平台抽象：窗口/通知/自启/托盘 trait + X11/Wayland 实现 + 单测
+- 细节：`docs/notes/m2-wayland-window.md`、`docs/notes/m2-platform.md`
 
 ### M2.2b 多显示器与 DPI（挂起）
 
