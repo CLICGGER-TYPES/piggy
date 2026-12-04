@@ -149,8 +149,10 @@ pub(crate) fn process_avatar(input: &Path, output: &Path) -> Result<(), String> 
     if metadata.len() > AVATAR_MAX_BYTES {
         return Err("图片超过 20 MB，请先压缩后再选".to_string());
     }
-    let image = image::open(input).map_err(|error| format!("无法解码图片：{error}"))?;
-    let (width, height) = (image.width(), image.height());
+    let (width, height) = image::ImageReader::open(input)
+        .map_err(|error| format!("读取图片失败：{error}"))?
+        .into_dimensions()
+        .map_err(|error| format!("无法读取图片尺寸：{error}"))?;
     if width == 0 || height == 0 {
         return Err("图片尺寸无效".to_string());
     }
@@ -159,6 +161,7 @@ pub(crate) fn process_avatar(input: &Path, output: &Path) -> Result<(), String> 
             "图片尺寸过大（{width}×{height}），最大支持 {AVATAR_MAX_SIDE}×{AVATAR_MAX_SIDE}"
         ));
     }
+    let image = image::open(input).map_err(|error| format!("无法解码图片：{error}"))?;
     let side = width.min(height);
     let x = (width - side) / 2;
     let y = (height - side) / 2;
@@ -193,6 +196,20 @@ mod tests {
             .set_len(AVATAR_MAX_BYTES + 1)
             .unwrap();
         assert!(process_avatar(&large, &root.join("out.png")).is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn rejects_oversized_dimensions_before_decode() {
+        let root = std::env::temp_dir().join(format!("piggy-avatar-big-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let input = root.join("huge.png");
+        image::RgbaImage::from_pixel(AVATAR_MAX_SIDE + 1, 1, image::Rgba([10, 20, 30, 255]))
+            .save(&input)
+            .unwrap();
+        let error = process_avatar(&input, &root.join("out.png")).unwrap_err();
+        assert!(error.contains("尺寸过大"), "{error}");
         let _ = std::fs::remove_dir_all(&root);
     }
 
