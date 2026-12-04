@@ -1,0 +1,24 @@
+M1.126 保存字段与时间线（UTC）
+
+结算后 save-m126/piggy.save.json:
+  pomodoroDone = 1
+  pomodoroDay = 2026-12-04
+  pomodoroRestEndsAtMs = 1796346691064
+  pomodoroRestRemainingSecs = 60
+
+01:10:34 首次休息截图（约 00:57）
+01:10:49 杀掉进程（距结束约 42 秒）
+01:11:01 重启并进入番茄钟截图，UI 00:31
+          （1796346691064 = 01:11:31，距结束 30 秒）
+01:11:06 tick 截图，UI 00:25
+01:11:33 休息结束截图，今天完成 1
+
+跨日:
+  修改前: pomodoroDone=1, pomodoroDay=2026-12-03
+  重启后 UI：今天完成 0
+  新一天结算后:
+    pomodoroDone = 1
+    pomodoroDay = 2026-12-04
+    coins = 1279, happiness = 82
+    pomodoroRestEndsAtMs = 1796346761176
+    pomodoroRestRemainingSecs = 30
