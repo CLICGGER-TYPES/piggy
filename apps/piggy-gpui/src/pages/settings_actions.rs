@@ -200,7 +200,7 @@ impl PiggyPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        match autostart::set_enabled(on) {
+        match self.platform.autostart.set_enabled(on) {
             Ok(()) => {
                 self.autostart_enabled = on;
                 self.notice = Some(if on {

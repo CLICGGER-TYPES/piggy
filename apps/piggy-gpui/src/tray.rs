@@ -1,7 +1,7 @@
 //! Linux StatusNotifierItem tray icon with show/hide/quit and pomodoro tooltip.
 
 /// A tray action handled on the GPUI window thread.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrayAction {
     Show,
     Hide,
@@ -127,32 +127,24 @@ mod linux {
             .unwrap_or_default()
     }
 
-    pub fn is_native_wayland() -> bool {
-        std::env::var_os("WAYLAND_DISPLAY").is_some()
+    pub fn queue_action(action: TrayAction) {
+        queue(action);
+    }
+
+    pub fn x11_set_visible(visible: bool) -> Result<(), String> {
+        set_window_visible(visible)
     }
 
     fn show_window() {
         log("show callback");
-        if is_native_wayland() {
-            queue(TrayAction::Show);
-            log("wayland show queued");
-            return;
-        }
-        if let Err(error) = set_window_visible(true) {
-            log(&format!("show failed: {error}"));
-        }
+        crate::platform::request_tray(TrayAction::Show);
+        log("show queued");
     }
 
     fn hide_window() {
         log("hide callback");
-        if is_native_wayland() {
-            queue(TrayAction::Hide);
-            log("wayland hide queued");
-            return;
-        }
-        if let Err(error) = set_window_visible(false) {
-            log(&format!("hide failed: {error}"));
-        }
+        crate::platform::request_tray(TrayAction::Hide);
+        log("hide queued");
     }
 
     fn quit() {
@@ -285,7 +277,7 @@ mod linux {
 }
 
 #[cfg(target_os = "linux")]
-pub use linux::{is_native_wayland, set_tooltip, spawn, take_actions};
+pub use linux::{queue_action, set_tooltip, spawn, take_actions, x11_set_visible};
 
 #[cfg(not(target_os = "linux"))]
 pub fn spawn() {}
@@ -299,6 +291,9 @@ pub fn take_actions() -> Vec<TrayAction> {
 }
 
 #[cfg(not(target_os = "linux"))]
-pub fn is_native_wayland() -> bool {
-    false
+pub fn queue_action(_action: TrayAction) {}
+
+#[cfg(not(target_os = "linux"))]
+pub fn x11_set_visible(_visible: bool) -> Result<(), String> {
+    Err("X11 window control is only available on Linux".to_string())
 }

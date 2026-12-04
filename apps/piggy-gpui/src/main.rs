@@ -61,6 +61,7 @@ use serde_json::Value;
 
 mod helpers;
 mod panel;
+mod platform;
 mod types;
 pub(crate) use helpers::*;
 pub(crate) use types::*;
@@ -199,7 +200,7 @@ fn main() {
                 })
                 .detach();
                 if let Some((x, y)) = restore_position {
-                    restore_window_position(x, y);
+                    crate::platform::restore_position(x, y);
                 }
                 panel
             },

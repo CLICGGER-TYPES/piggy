@@ -18,10 +18,14 @@ impl PiggyPanel {
         cx: &mut Context<Self>,
     ) {
         let config = self.notify_config();
-        if let notify::Outcome::Fallback(error) =
-            self.notifier
-                .notify(event, summary, body, &config, now_ms())
-        {
+        if let notify::Outcome::Fallback(error) = self.notifier.notify(
+            event,
+            summary,
+            body,
+            &config,
+            self.platform.notify.as_ref(),
+            now_ms(),
+        ) {
             self.notice = Some(format!("🔔 {summary}：{body}（系统通知失败：{error}）"));
             cx.notify();
         }

@@ -99,6 +99,8 @@ impl PiggyPanel {
             Route::Onboarding
         };
         let pomodoro = pomodoro_from_save(save.as_ref(), now_ms());
+        let platform = crate::platform::Platform::detect();
+        let autostart_enabled = platform.autostart.enabled();
         let (quiet_start_min, quiet_end_min) = notify::quiet_bounds(&view.notify_quiet);
         Self {
             route,
@@ -120,7 +122,8 @@ impl PiggyPanel {
             pomodoro_ticker_generation: None,
             frame_bench: FrameBench::from_env(),
             startup_logged: false,
-            autostart_enabled: autostart::enabled(),
+            platform,
+            autostart_enabled,
             quiet_start_min,
             quiet_end_min,
             quiet_start_input: None,

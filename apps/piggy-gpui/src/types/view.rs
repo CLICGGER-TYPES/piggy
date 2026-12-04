@@ -578,6 +578,7 @@ pub(crate) struct PiggyPanel {
     pub(crate) pomodoro_ticker_generation: Option<u64>,
     pub(crate) frame_bench: Option<FrameBench>,
     pub(crate) startup_logged: bool,
+    pub(crate) platform: crate::platform::Platform,
     pub(crate) autostart_enabled: bool,
     pub(crate) quiet_start_min: u32,
     pub(crate) quiet_end_min: u32,

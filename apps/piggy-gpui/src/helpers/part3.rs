@@ -353,38 +353,38 @@ pub(crate) fn save_root() -> Option<PathBuf> {
 }
 
 #[cfg(target_os = "linux")]
-pub(crate) fn restore_window_position(x: i32, y: i32) {
-    if crate::tray::is_native_wayland() {
-        if std::env::var_os("NIRI_SOCKET").is_some() {
-            std::thread::spawn(move || {
-                for _ in 0..10 {
-                    std::thread::sleep(Duration::from_millis(200));
-                    let output = std::process::Command::new("niri")
-                        .args([
-                            "msg",
-                            "action",
-                            "move-floating-window",
-                            "-x",
-                            &x.to_string(),
-                            "-y",
-                            &y.to_string(),
-                        ])
-                        .output();
-                    if let Ok(output) = output
-                        && output.status.success()
-                    {
-                        break;
-                    }
+pub(crate) fn restore_wayland_position(x: i32, y: i32) {
+    if std::env::var_os("NIRI_SOCKET").is_some() {
+        std::thread::spawn(move || {
+            for _ in 0..10 {
+                std::thread::sleep(Duration::from_millis(200));
+                let output = std::process::Command::new("niri")
+                    .args([
+                        "msg",
+                        "action",
+                        "move-floating-window",
+                        "-x",
+                        &x.to_string(),
+                        "-y",
+                        &y.to_string(),
+                    ])
+                    .output();
+                if let Ok(output) = output
+                    && output.status.success()
+                {
+                    break;
                 }
-            });
-        } else {
-            eprintln!(
-                "piggy: Wayland compositor controls window position; requested ({x},{y}) ignored"
-            );
-        }
-        return;
+            }
+        });
+    } else {
+        eprintln!(
+            "piggy: Wayland compositor controls window position; requested ({x},{y}) ignored"
+        );
     }
+}
 
+#[cfg(target_os = "linux")]
+pub(crate) fn restore_x11_position(x: i32, y: i32) {
     use x11rb::connection::Connection;
     use x11rb::protocol::xproto::{AtomEnum, ConfigureWindowAux, ConnectionExt};
 
@@ -670,3 +670,9 @@ pub(crate) fn maybe_exec_installed_update() {
         }
     }
 }
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn restore_x11_position(_x: i32, _y: i32) {}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn restore_wayland_position(_x: i32, _y: i32) {}

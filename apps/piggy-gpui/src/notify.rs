@@ -135,6 +135,7 @@ impl Notifier {
         summary: &str,
         body: &str,
         config: &Config,
+        backend: &dyn crate::platform::NotifyOps,
         now_ms: i64,
     ) -> Outcome {
         if !config.enabled {
@@ -157,7 +158,7 @@ impl Notifier {
             );
             return Outcome::Throttled;
         }
-        let outcome = match send_system(summary, body) {
+        let outcome = match backend.send(summary, body) {
             Ok(()) => {
                 self.log(now_ms, event, "sent", "notify-send");
                 Outcome::Sent
@@ -195,13 +196,23 @@ impl Notifier {
     }
 }
 
-fn send_system(summary: &str, body: &str) -> Result<(), String> {
+pub(crate) fn notify_command(summary: &str, body: &str) -> (String, Vec<String>) {
     let command = std::env::var("PIGGY_NOTIFY_CMD").unwrap_or_else(|_| "notify-send".to_string());
+    (
+        command,
+        vec![
+            "--app-name=Piggy".to_string(),
+            "--icon=face-smile".to_string(),
+            summary.to_string(),
+            body.to_string(),
+        ],
+    )
+}
+
+pub(crate) fn send_system(summary: &str, body: &str) -> Result<(), String> {
+    let (command, args) = notify_command(summary, body);
     let output = Command::new(&command)
-        .arg("--app-name=Piggy")
-        .arg("--icon=face-smile")
-        .arg(summary)
-        .arg(body)
+        .args(args)
         .output()
         .map_err(|error| format!("{command}: {error}"))?;
     if output.status.success() {
