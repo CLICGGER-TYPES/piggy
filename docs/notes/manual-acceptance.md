@@ -253,3 +253,20 @@ PIGGY_SAVE_DIR：
 - 清单可在 5 分钟内按顺序走完；自动脚本约 70 秒跑完可自动化部分。
 - 仍需人工的两点：本地图片选择器（原生 Wayland 对话框）和真实更新回滚（需要预制坏包）。
 - 自动化脚本：`work/20261202-piggy-gpui/output/manual-accept/run-all.sh`；截图/日志在 `work/20261202-piggy-gpui/output/manual-accept/evidence/`。
+
+## CI 与一键命令（M1.150）
+
+- `make accept-ci`：只跑不依赖 X/Wayland 的子集；CI 的 `acceptance` job 直接执行它。
+- `make accept`：先跑 `accept-ci`，再尝试 X11 点击脚本；缺 `DISPLAY` / `PIGGY_PKG` / `PIGGY_TEMPLATE` / `PIGGY_HELPERS` 时打印 `[SKIP] X11 acceptance: ...` 并以 0 退出。
+- X11 脚本入口：`scripts/acceptance/run-all.sh`。
+
+| 清单组 | CI 覆盖 | 仍需 X / 人工 |
+| --- | --- | --- |
+| 1 通知/免打扰 | 解析、范围、跨零点、起止相同 | `notify.sh` 实发日志 |
+| 2 托盘 | 无 | SNI 菜单、1×1 隐藏、恢复、退出 |
+| 3 开机自启 | `.desktop` 字段单测 | UI 开关写入/删除 |
+| 4 头像 | 裁剪、格式/大小、尺寸、清理单测 | 内置款/本地图 UI、原生文件选择器 |
+| 5 番茄 | 奖励、状态恢复、工作/休息互斥、结算幂等 | `pomodoro.sh` 完整 UI 周期 |
+| 6 更新/回滚 | 版本、签名、SHA/大小、attempt/rollback 状态机 | UI 文案、真实安装/回滚 |
+
+CI job 名称：`acceptance`；本地对应 `make accept-ci`。
