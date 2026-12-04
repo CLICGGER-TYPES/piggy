@@ -364,3 +364,90 @@ debug 构建约 11–12ms，不能作为性能结论。
 - 尝试 `WGPU_BACKEND=gl` 时 Bevy 报 `Unable to find a GPU`，无法用 GL/GLX 路径拿场景 vsync。
 - G0 仍未签字，剩余：场景 60/144 真实显示器锁帧、物理 144Hz 屏、真实 GPU 复测。
 - 数据与直方图：`docs/notes/m1.144-frame-pacing.md`、`m1.144-frame-pacing.png/csv`、`m1.145-frame-pacing-144.png/csv`。
+
+## 2026-12-04 M1.146 G0 剩余三项
+
+环境：`piggy-vm` GNOME / XWayland，1280×800，release panel/scene。
+
+### 1. 两窗对齐误差（GNOME XWayland）
+
+启动后用 `wmctrl` 精确设置：
+
+```text
+panel: 0x800001  xwininfo 292x416+100+100
+scene: 0xc00003  xwininfo 512x512+408+100
+```
+
+| 项目 | 目标 | 实测 | 误差 |
+| --- | --- | --- | ---: |
+| 面板 x / y | 100 / 100 | 100 / 100 | 0 / 0 |
+| 场景 x / y | 408 / 100 | 408 / 100 | 0 / 0 |
+| 顶边差 | 0 | 100 − 100 | 0 px |
+| 水平间距 | 16 | 408 − (100+292) | 16 px |
+| 重叠 | 0 | 392 < 408 | 0 px |
+
+截图：`docs/notes/m1.146-align.png`（面板左、场景右，16px 间隙）。
+
+补充：应用自己恢复 `windowX/Y=100/100` 时，GNOME XWayland 实际落在 `(116,82)`，即 `(+16,-18)` WM frame 偏移；要精确对齐需启动后 `ConfigureWindow`/`wmctrl` 校正。
+
+niri 历史数据（2026-12-02，主人机器）：
+
+```text
+panel [100,100] 292x520
+scene [408,100] 512x512
+顶边差 0px；指定 x 与实测 x 差 0px；间距 16px
+```
+
+证据：`docs/notes/g0-niri-two-window.png`。本次 222 没有 niri（`command -v niri` 为空），未重跑。
+
+### 2. GNOME `_NET_WM_STATE_ABOVE` 像素置顶
+
+用全屏红色 `xmessage` 覆盖面板，再用 `wmctrl` 给面板加 above：
+
+```text
+before: _NET_WM_STATE = (空)
+        _NET_CLIENT_LIST_STACKING = [0x800001, 0xc0002f]   # 红窗在上
+after:  _NET_WM_STATE = _NET_WM_STATE_ABOVE
+        _NET_CLIENT_LIST_STACKING = [0xc0002f, 0x800001]   # 面板在上
+```
+
+像素读取（`gnome-screenshot`）：
+
+| 时刻 | 点 (300,300) 面板区 | 点 (800,400) 红窗区 |
+| --- | --- | --- |
+| before | `#FF0000` 红窗覆盖 | `#FF0000` |
+| after | `#F8F8F0` 面板米色 | `#FF0000` |
+
+截图：`m1.146-above-before.png`（红窗全盖面板）、`m1.146-above-after.png`（面板在红窗之上）。
+
+结论：GNOME XWayland 下 `_NET_WM_STATE_ABOVE` 不只是 EWMH 状态，真实像素层级也生效；全屏普通窗口会被面板盖住。
+
+### 3. niri 与 GNOME 行为差异
+
+| 能力 | niri（历史实测） | GNOME / XWayland（本次实测） |
+| --- | --- | --- |
+| 绝对定位 | IPC `move-floating-window` 可用 | `ConfigureWindow` / `wmctrl` 可用 |
+| 尺寸 | IPC `set-window-width/height` 可用 | 由窗口自身尺寸决定；X11 可改 |
+| 对齐误差 | 0px（截图量边界） | 0px（xwininfo，wmctrl 精确落位） |
+| 应用自恢复位置 | IPC 逻辑坐标直接生效 | 有 `(+16,-18)` WM frame 偏移，需校正 |
+| 焦点 | IPC `focus-window` 可用 | 未单独测；并排不需要输入转发 |
+| 置顶 | 无 EWMH above；未做像素置顶验证 | `_NET_WM_STATE_ABOVE` + 像素/堆叠证据通过 |
+| 原生 Wayland 定位 | 不行，需要 niri IPC adapter | 不行，需要 XWayland |
+| 点击穿透/输入转发 | 未测 | 未测 |
+| 多显示器 / DPI | 未测 | 未测 |
+| 帧间隔 | 嵌套 niri 无 vblank，不能当 60Hz 验收 | 面板 60/144 已测；场景真实 60/144 仍缺 |
+
+差异结论：
+
+- niri 适合“每个窗口都交给 IPC 精确摆位”，但置顶需另找机制；GNOME 的普通 Wayland toplevel 不能绝对定位，必须走 XWayland。
+- GNOME XWayland 的窗口坐标带 WM frame 偏移，应用持久化的 `windowX/Y` 不能直接当屏幕坐标；niri IPC 是逻辑坐标，没有这个偏移。
+- 两平台都能做到 0px 对齐和 16px 间距；GNOME 需要启动后校正，niri 需要 IPC adapter。
+
+### 4. G0 状态更新
+
+- [x] 两窗对齐误差：GNOME 0px、niri 历史 0px
+- [x] GNOME `_NET_WM_STATE_ABOVE` 真实像素置顶：通过
+- [x] niri/GNOME 行为差异表：完成
+- [ ] 场景真实 60/144Hz 锁帧（见 M1.144/M1.145）
+- [ ] 物理 144Hz 屏 + 真实 GPU 复测
+- G0 仍未签字；本次补齐的是窗口层，不改变帧间隔缺项。
