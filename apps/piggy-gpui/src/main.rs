@@ -75,8 +75,6 @@ const WORK_HEIGHT: f32 = 500.0;
 const POMODORO_HEIGHT: f32 = 420.0;
 /// Rest after a finished pomodoro.
 const POMODORO_BREAK_MINUTES: u32 = 5;
-/// Extra height for the rest hero + options.
-const POMODORO_BREAK_EXTRA_HEIGHT: f32 = 50.0;
 /// Travel page height with a scrolling destination list.
 const TRAVEL_HEIGHT: f32 = 500.0;
 /// Skins page height with a scrolling skin list.
@@ -1516,19 +1514,7 @@ impl PiggyPanel {
                         0.
                     }
             }
-            Route::App(AppKey::Pomodoro) => {
-                POMODORO_HEIGHT
-                    + if self.pomodoro.break_ends_at.is_some() && !self.pomodoro.active {
-                        POMODORO_BREAK_EXTRA_HEIGHT
-                    } else {
-                        0.
-                    }
-                    + if self.notice.is_some() {
-                        self.notice_height()
-                    } else {
-                        0.
-                    }
-            }
+            Route::App(AppKey::Pomodoro) => POMODORO_HEIGHT,
             Route::App(AppKey::Work) => {
                 WORK_HEIGHT
                     + if self.view.work_activity.is_some() {
