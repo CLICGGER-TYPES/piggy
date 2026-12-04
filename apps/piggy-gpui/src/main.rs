@@ -314,6 +314,8 @@ struct PomodoroState {
     generation: u64,
     settled: bool,
     break_ends_at: Option<Instant>,
+    break_ends_at_ms: Option<i64>,
+    day: String,
 }
 
 impl Default for PomodoroState {
@@ -326,6 +328,8 @@ impl Default for PomodoroState {
             generation: 0,
             settled: false,
             break_ends_at: None,
+            break_ends_at_ms: None,
+            day: current_day_key(now_ms()),
         }
     }
 }
@@ -1169,6 +1173,7 @@ struct PiggyPanel {
     dex_detail: Option<DexDetail>,
     work_trait: Option<&'static str>,
     pomodoro: PomodoroState,
+    pomodoro_ticker_generation: Option<u64>,
     travel_generation: u64,
     study_generation: u64,
     work_generation: u64,
@@ -1310,6 +1315,7 @@ impl PiggyPanel {
         } else {
             Route::Onboarding
         };
+        let pomodoro = pomodoro_from_save(save.as_ref(), now_ms());
         Self {
             route,
             home_page: 0,
@@ -1326,7 +1332,8 @@ impl PiggyPanel {
             dex_section: None,
             dex_detail: None,
             work_trait: None,
-            pomodoro: PomodoroState::default(),
+            pomodoro,
+            pomodoro_ticker_generation: None,
             travel_generation: 0,
             study_generation: 0,
             work_generation: 0,
@@ -3462,12 +3469,23 @@ impl PiggyPanel {
         }
     }
 
+    fn refresh_pomodoro_day(&mut self) {
+        let today = current_day_key(now_ms());
+        if self.pomodoro.day != today {
+            self.pomodoro.day = today;
+            self.pomodoro.done_today = 0;
+        }
+    }
+
     fn settle_pomodoro(&mut self, cx: &mut Context<Self>) {
+        self.refresh_pomodoro_day();
         if !self.pomodoro.mark_settled() {
             return;
         }
-        self.pomodoro.break_ends_at =
-            Some(Instant::now() + Duration::from_secs(pomodoro_break_seconds()));
+        let break_seconds = pomodoro_break_seconds();
+        let break_end_ms = now_ms() + (break_seconds as i64) * 1000;
+        self.pomodoro.break_ends_at = Some(Instant::now() + Duration::from_secs(break_seconds));
+        self.pomodoro.break_ends_at_ms = Some(break_end_ms);
         let (coins, happiness) = pomodoro_reward(self.view.coins, self.view.happiness);
         let change = PendingChange::Pomodoro { coins, happiness };
         let mut candidate = self.save.clone();
@@ -3477,6 +3495,22 @@ impl PiggyPanel {
             }
             if let Some(pig) = save.pig.as_object_mut() {
                 pig.insert("happiness".to_string(), Value::from(happiness));
+                pig.insert(
+                    "pomodoroDone".to_string(),
+                    Value::from(self.pomodoro.done_today),
+                );
+                pig.insert(
+                    "pomodoroDay".to_string(),
+                    Value::from(self.pomodoro.day.clone()),
+                );
+                pig.insert(
+                    "pomodoroRestEndsAtMs".to_string(),
+                    Value::from(break_end_ms),
+                );
+                pig.insert(
+                    "pomodoroRestRemainingSecs".to_string(),
+                    Value::from(break_seconds),
+                );
             }
         }
         let has_save = candidate.is_some();
@@ -3496,13 +3530,16 @@ impl PiggyPanel {
     }
 
     fn start_pomodoro(&mut self, minutes: u32, cx: &mut Context<Self>) {
+        self.refresh_pomodoro_day();
         self.pomodoro.generation = self.pomodoro.generation.wrapping_add(1);
         let generation = self.pomodoro.generation;
+        self.pomodoro_ticker_generation = Some(generation);
         let seconds = pomodoro_work_seconds(minutes);
         self.pomodoro.active = true;
         self.pomodoro.minutes = minutes;
         self.pomodoro.settled = false;
         self.pomodoro.break_ends_at = None;
+        self.pomodoro.break_ends_at_ms = None;
         self.pomodoro.ends_at = Some(Instant::now() + Duration::from_secs(seconds));
         self.notice = None;
         cx.spawn(async move |this, cx| {
@@ -3513,6 +3550,7 @@ impl PiggyPanel {
                         if state.pomodoro.generation != generation {
                             return false;
                         }
+                        state.refresh_pomodoro_day();
                         let now = Instant::now();
                         if state.pomodoro.active {
                             let done = state
@@ -3533,6 +3571,8 @@ impl PiggyPanel {
                         } else if let Some(end) = state.pomodoro.break_ends_at {
                             if now >= end {
                                 state.pomodoro.break_ends_at = None;
+                                state.pomodoro.break_ends_at_ms = None;
+                                state.pomodoro_ticker_generation = None;
                                 cx.notify();
                                 false
                             } else {
@@ -3557,8 +3597,51 @@ impl PiggyPanel {
         self.pomodoro.active = false;
         self.pomodoro.ends_at = None;
         self.pomodoro.break_ends_at = None;
+        self.pomodoro.break_ends_at_ms = None;
+        self.pomodoro_ticker_generation = None;
         self.pomodoro.generation = self.pomodoro.generation.wrapping_add(1);
         cx.notify();
+    }
+
+    fn start_pomodoro_rest_ticker(&mut self, cx: &mut Context<Self>) {
+        if self.pomodoro_ticker_generation == Some(self.pomodoro.generation)
+            || self.pomodoro.break_ends_at.is_none()
+        {
+            return;
+        }
+        let generation = self.pomodoro.generation;
+        self.pomodoro_ticker_generation = Some(generation);
+        cx.spawn(async move |this, cx| {
+            loop {
+                Timer::after(Duration::from_secs(1)).await;
+                let keep_going = this
+                    .update(cx, |state, cx| {
+                        if state.pomodoro.generation != generation {
+                            return false;
+                        }
+                        state.refresh_pomodoro_day();
+                        let Some(end) = state.pomodoro.break_ends_at else {
+                            state.pomodoro_ticker_generation = None;
+                            return false;
+                        };
+                        if Instant::now() >= end {
+                            state.pomodoro.break_ends_at = None;
+                            state.pomodoro.break_ends_at_ms = None;
+                            state.pomodoro_ticker_generation = None;
+                            cx.notify();
+                            false
+                        } else {
+                            cx.notify();
+                            true
+                        }
+                    })
+                    .unwrap_or(false);
+                if !keep_going {
+                    break;
+                }
+            }
+        })
+        .detach();
     }
 
     fn apply_sound(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -7204,6 +7287,10 @@ impl PiggyPanel {
     }
 
     fn render_pomodoro(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        self.refresh_pomodoro_day();
+        if !self.pomodoro.active && self.pomodoro.break_ends_at.is_some() {
+            self.start_pomodoro_rest_ticker(cx);
+        }
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
             this.route = Route::Home;
@@ -10227,6 +10314,48 @@ fn pomodoro_reward(coins: i64, happiness: u8) -> (i64, u8) {
     (coins + 8, (happiness + 6).min(100))
 }
 
+fn current_day_key(now_ms: i64) -> String {
+    chrono::DateTime::from_timestamp_millis(now_ms)
+        .map(|time| time.with_timezone(&Local).format("%Y-%m-%d").to_string())
+        .unwrap_or_else(|| "1970-01-01".to_string())
+}
+
+fn pomodoro_from_save(save: Option<&NativeSave>, now_ms: i64) -> PomodoroState {
+    let mut state = PomodoroState {
+        day: current_day_key(now_ms),
+        ..PomodoroState::default()
+    };
+    let Some(save) = save else {
+        return state;
+    };
+    let Some(pig) = save.pig.as_object() else {
+        return state;
+    };
+    if pig.get("pomodoroDay").and_then(Value::as_str) == Some(state.day.as_str()) {
+        state.done_today = pig
+            .get("pomodoroDone")
+            .and_then(Value::as_u64)
+            .unwrap_or(0)
+            .min(999) as u32;
+    }
+    let end_ms = pig.get("pomodoroRestEndsAtMs").and_then(Value::as_i64);
+    let remaining = pig
+        .get("pomodoroRestRemainingSecs")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    if let Some(end_ms) = end_ms {
+        if end_ms > now_ms {
+            state.break_ends_at_ms = Some(end_ms);
+            state.break_ends_at =
+                Some(Instant::now() + Duration::from_millis((end_ms - now_ms) as u64));
+        }
+    } else if remaining > 0 {
+        state.break_ends_at_ms = Some(now_ms + (remaining as i64) * 1000);
+        state.break_ends_at = Some(Instant::now() + Duration::from_secs(remaining));
+    }
+    state
+}
+
 fn pomodoro_work_seconds(minutes: u32) -> u64 {
     pomodoro_work_seconds_with(
         minutes,
@@ -13125,6 +13254,71 @@ mod tests {
         assert_eq!(pomodoro_break_seconds_with(Some(30)), 30);
         assert_eq!(pomodoro_break_seconds_with(Some(0)), 300);
         assert_eq!(POMODORO_BREAK_MINUTES, 5);
+    }
+
+    #[test]
+    fn pomodoro_state_restores_done_and_rest_from_save() {
+        let now = 1_800_000_000_000;
+        let today = current_day_key(now);
+        let mut save = NativeSave::empty();
+        save.pig = serde_json::json!({
+            "pomodoroDone": 2,
+            "pomodoroDay": today,
+            "pomodoroRestEndsAtMs": now + 45_000,
+            "pomodoroRestRemainingSecs": 60,
+        });
+        let state = pomodoro_from_save(Some(&save), now);
+        assert_eq!(state.done_today, 2);
+        let left = state
+            .break_ends_at
+            .expect("rest should resume")
+            .saturating_duration_since(Instant::now())
+            .as_secs();
+        assert!((44..=46).contains(&left), "rest left={left}");
+        assert_eq!(state.break_ends_at_ms, Some(now + 45_000));
+    }
+
+    #[test]
+    fn pomodoro_state_resets_done_on_new_day() {
+        let now = 1_800_000_000_000;
+        let mut save = NativeSave::empty();
+        save.pig = serde_json::json!({
+            "pomodoroDone": 3,
+            "pomodoroDay": "2000-01-01",
+        });
+        let state = pomodoro_from_save(Some(&save), now);
+        assert_eq!(state.done_today, 0);
+        assert!(state.break_ends_at.is_none());
+    }
+
+    #[test]
+    fn pomodoro_rest_without_end_uses_remaining_seconds() {
+        let now = 1_800_000_000_000;
+        let mut save = NativeSave::empty();
+        save.pig = serde_json::json!({
+            "pomodoroDay": current_day_key(now),
+            "pomodoroRestRemainingSecs": 30,
+        });
+        let state = pomodoro_from_save(Some(&save), now);
+        let left = state
+            .break_ends_at
+            .expect("rest should resume")
+            .saturating_duration_since(Instant::now())
+            .as_secs();
+        assert!((29..=31).contains(&left), "rest left={left}");
+    }
+
+    #[test]
+    fn pomodoro_finished_rest_is_not_revived() {
+        let now = 1_800_000_000_000;
+        let mut save = NativeSave::empty();
+        save.pig = serde_json::json!({
+            "pomodoroDay": current_day_key(now),
+            "pomodoroRestEndsAtMs": now - 1_000,
+            "pomodoroRestRemainingSecs": 60,
+        });
+        let state = pomodoro_from_save(Some(&save), now);
+        assert!(state.break_ends_at.is_none());
     }
 
     #[test]
