@@ -15,8 +15,7 @@ fn main() {
         std::process::exit(2);
     }
     let bytes = std::fs::read(&args[0]).expect("read manifest");
-    let manifest: UpdateManifest =
-        serde_json::from_slice(&bytes).expect("parse update manifest");
+    let manifest: UpdateManifest = serde_json::from_slice(&bytes).expect("parse update manifest");
     let key = if Path::new(&args[1]).is_file() {
         std::fs::read_to_string(&args[1]).expect("read public key")
     } else {
