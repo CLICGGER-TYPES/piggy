@@ -211,6 +211,98 @@ impl PiggyPanel {
             );
         }
 
+        let start_text = format!(
+            "{:02}:{:02}",
+            self.quiet_start_min / 60,
+            self.quiet_start_min % 60
+        );
+        let end_text = format!(
+            "{:02}:{:02}",
+            self.quiet_end_min / 60,
+            self.quiet_end_min % 60
+        );
+        let quiet_custom = div()
+            .flex()
+            .flex_col()
+            .gap(px(3.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(3.))
+                    .child(
+                        div()
+                            .w(px(44.))
+                            .text_size(px(10.))
+                            .text_color(rgb(theme::TEXT_2))
+                            .child("起始"),
+                    )
+                    .child(
+                        mini_button("quiet-start-minus", "−", false).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.quiet_start_min = (this.quiet_start_min + 1410) % 1440;
+                                cx.notify();
+                            },
+                        )),
+                    )
+                    .child(
+                        div()
+                            .w(px(42.))
+                            .text_size(px(10.5))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(theme::TEXT))
+                            .child(start_text),
+                    )
+                    .child(
+                        mini_button("quiet-start-plus", "+", false).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.quiet_start_min = (this.quiet_start_min + 30) % 1440;
+                                cx.notify();
+                            },
+                        )),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(3.))
+                    .child(
+                        div()
+                            .w(px(44.))
+                            .text_size(px(10.))
+                            .text_color(rgb(theme::TEXT_2))
+                            .child("结束"),
+                    )
+                    .child(
+                        mini_button("quiet-end-minus", "−", false).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.quiet_end_min = (this.quiet_end_min + 1410) % 1440;
+                                cx.notify();
+                            },
+                        )),
+                    )
+                    .child(
+                        div()
+                            .w(px(42.))
+                            .text_size(px(10.5))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(theme::TEXT))
+                            .child(end_text),
+                    )
+                    .child(
+                        mini_button("quiet-end-plus", "+", false).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.quiet_end_min = (this.quiet_end_min + 30) % 1440;
+                                cx.notify();
+                            },
+                        )),
+                    )
+                    .child(mini_button("quiet-custom-save", "保存", true).on_click(
+                        cx.listener(|this, _, window, cx| this.apply_quiet_custom(window, cx)),
+                    )),
+            );
+
         let mut notify_interval_control = div().flex().items_center().gap(px(3.));
         for seconds in [300u64, 900, 1800] {
             notify_interval_control = notify_interval_control.child(
@@ -347,6 +439,7 @@ impl PiggyPanel {
             .child(setting_notify_block(
                 notify_switch,
                 notify_quiet_control,
+                quiet_custom,
                 notify_interval_control,
             ))
             .child(setting_body_block(
@@ -440,6 +533,7 @@ fn setting_body_block(
 fn setting_notify_block(
     enabled: impl IntoElement,
     quiet: impl IntoElement,
+    custom: impl IntoElement,
     interval: impl IntoElement,
 ) -> Div {
     div()
@@ -476,6 +570,7 @@ fn setting_notify_block(
                 )
                 .child(quiet),
         )
+        .child(div().mt(px(4.)).child(custom))
         .child(
             div()
                 .flex()

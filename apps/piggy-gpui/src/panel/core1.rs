@@ -99,6 +99,7 @@ impl PiggyPanel {
             Route::Onboarding
         };
         let pomodoro = pomodoro_from_save(save.as_ref(), now_ms());
+        let (quiet_start_min, quiet_end_min) = notify::quiet_bounds(&view.notify_quiet);
         Self {
             route,
             home_page: 0,
@@ -118,6 +119,8 @@ impl PiggyPanel {
             pomodoro,
             pomodoro_ticker_generation: None,
             autostart_enabled: autostart::enabled(),
+            quiet_start_min,
+            quiet_end_min,
             notifier: notify::Notifier::load(
                 lock_root.as_deref().unwrap_or_else(|| Path::new(".")),
             ),

@@ -560,6 +560,8 @@ pub(crate) struct PiggyPanel {
     pub(crate) pomodoro: PomodoroState,
     pub(crate) pomodoro_ticker_generation: Option<u64>,
     pub(crate) autostart_enabled: bool,
+    pub(crate) quiet_start_min: u32,
+    pub(crate) quiet_end_min: u32,
     pub(crate) notifier: notify::Notifier,
     pub(crate) status_notify_prev: Option<(u8, u8)>,
     pub(crate) travel_generation: u64,

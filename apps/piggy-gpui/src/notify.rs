@@ -216,6 +216,17 @@ fn send_system(summary: &str, body: &str) -> Result<(), String> {
     }
 }
 
+pub fn quiet_bounds(value: &str) -> (u32, u32) {
+    match value {
+        "23-7" => (23 * 60, 7 * 60),
+        "22-8" | "off" | "" => (22 * 60, 8 * 60),
+        _ => match QuietMode::parse_strict(value) {
+            Ok(QuietMode::Custom { start_min, end_min }) => (start_min, end_min),
+            _ => (22 * 60, 8 * 60),
+        },
+    }
+}
+
 pub fn validate_settings(
     enabled: bool,
     quiet: &str,

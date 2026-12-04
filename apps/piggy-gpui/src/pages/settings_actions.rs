@@ -65,6 +65,11 @@ impl PiggyPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let PendingChange::NotifyQuiet(value) = &change {
+            let (start, end) = notify::quiet_bounds(value);
+            self.quiet_start_min = start;
+            self.quiet_end_min = end;
+        }
         let mut candidate = self.save.clone();
         if let Some(save) = candidate.as_mut() {
             match &change {
@@ -208,6 +213,26 @@ impl PiggyPanel {
             }
         }
         window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
+    pub(crate) fn apply_quiet_custom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let start = self.quiet_start_min % 1440;
+        let end = self.quiet_end_min % 1440;
+        if start == end {
+            self.notice = Some("免打扰起止时间不能相同".to_string());
+            cx.notify();
+            return;
+        }
+        let value = format!(
+            "{:02}:{:02}-{:02}:{:02}",
+            start / 60,
+            start % 60,
+            end / 60,
+            end % 60
+        );
+        self.apply_notify_change(PendingChange::NotifyQuiet(value.clone()), window, cx);
+        self.notice = Some(format!("免打扰已设为 {value}（已保存）"));
         cx.notify();
     }
 }
