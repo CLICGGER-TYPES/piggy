@@ -1,0 +1,5 @@
+fixture,name,coins,legacy_version,opaque_extra,native,state_sha,source_backup,recovered
+missing,缺字段猪,777,15,False,True,f1a6252529a93ca7ebbad72d923265d50cb262ba25a4e6f338441a7d18918ce8,True,False
+extra,多字段猪,888,15,True,True,d36445a6d0549c12a6268bbf67c0433d7127d3001cdcc4bfd437b09954462ae6,True,False
+corrupt,-,-,,,False,dcf58d6c8a2d9f3fff0ffea121b5c562ce793941122f801eb031a3d7d82f7ef7,False,False
+missing-recover,缺字段猪,777,15,False,True,-,False,True

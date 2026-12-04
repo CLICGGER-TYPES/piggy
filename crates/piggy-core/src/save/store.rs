@@ -364,6 +364,23 @@ mod tests {
     }
 
     #[test]
+    fn corrupt_legacy_import_leaves_native_and_source_untouched() {
+        let root = temp_root("bad-import");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let source = root.join("state.json");
+        let legacy = br#"{"version":15,"name":"broken""#;
+        fs::write(&source, legacy).unwrap();
+
+        let store = SaveStore::new(&root);
+        assert!(store.import_legacy_file(1_700_000_000_000).is_err());
+        assert!(!store.native_path().exists());
+        assert!(!store.backup_dir().exists());
+        assert_eq!(fs::read(&source).unwrap(), legacy);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn write_with_backup_keeps_the_previous_file() {
         let root = temp_root("backup");
         let _ = fs::remove_dir_all(&root);
