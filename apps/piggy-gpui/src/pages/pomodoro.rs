@@ -211,3 +211,199 @@ mod tests {
         assert_eq!(clock_text(25 * 60), "25:00");
     }
 }
+
+impl PiggyPanel {
+    pub(crate) fn refresh_pomodoro_day(&mut self) {
+        let today = current_day_key(now_ms());
+        if self.pomodoro.day != today {
+            self.pomodoro.day = today;
+            self.pomodoro.done_today = 0;
+        }
+    }
+
+    pub(crate) fn settle_pomodoro(&mut self, cx: &mut Context<Self>) {
+        self.refresh_pomodoro_day();
+        if !self.pomodoro.mark_settled() {
+            return;
+        }
+        let break_seconds = pomodoro_break_seconds();
+        let break_end_ms = now_ms() + (break_seconds as i64) * 1000;
+        self.pomodoro.break_ends_at = Some(Instant::now() + Duration::from_secs(break_seconds));
+        self.pomodoro.break_ends_at_ms = Some(break_end_ms);
+        let (coins, happiness) = pomodoro_reward(self.view.coins, self.view.happiness);
+        let change = PendingChange::Pomodoro { coins, happiness };
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            if let Some(owner) = save.owner.as_object_mut() {
+                owner.insert("coins".to_string(), Value::from(coins));
+            }
+            if let Some(pig) = save.pig.as_object_mut() {
+                pig.insert("happiness".to_string(), Value::from(happiness));
+                pig.insert(
+                    "pomodoroDone".to_string(),
+                    Value::from(self.pomodoro.done_today),
+                );
+                pig.insert(
+                    "pomodoroDay".to_string(),
+                    Value::from(self.pomodoro.day.clone()),
+                );
+                pig.insert(
+                    "pomodoroRestEndsAtMs".to_string(),
+                    Value::from(break_end_ms),
+                );
+                pig.insert(
+                    "pomodoroRestRemainingSecs".to_string(),
+                    Value::from(break_seconds),
+                );
+            }
+        }
+        let has_save = candidate.is_some();
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        self.notice = Some(match result {
+            Ok(_) if has_save => "🍅 完成一个番茄：+8 🪙 · +6 💗（已保存）".to_string(),
+            Ok(_) => "🍅 完成一个番茄：+8 🪙 · +6 💗（未找到可写入的存档）".to_string(),
+            Err(error) => format!("番茄结算保存失败，可点重试：{error}"),
+        });
+        let minutes = self.pomodoro.minutes;
+        self.notify_event(
+            notify::EVENT_POMODORO_DONE,
+            "🍅 番茄完成",
+            &format!("专注 {minutes} 分钟，+8 金币 · +6 心情。"),
+            cx,
+        );
+        cx.notify();
+    }
+
+    pub(crate) fn start_pomodoro(&mut self, minutes: u32, cx: &mut Context<Self>) {
+        self.refresh_pomodoro_day();
+        self.pomodoro.generation = self.pomodoro.generation.wrapping_add(1);
+        let generation = self.pomodoro.generation;
+        self.pomodoro_ticker_generation = Some(generation);
+        let seconds = pomodoro_work_seconds(minutes);
+        self.pomodoro.active = true;
+        self.pomodoro.minutes = minutes;
+        self.pomodoro.settled = false;
+        self.pomodoro.break_ends_at = None;
+        self.pomodoro.break_ends_at_ms = None;
+        self.pomodoro.ends_at = Some(Instant::now() + Duration::from_secs(seconds));
+        self.notice = None;
+        cx.spawn(async move |this, cx| {
+            loop {
+                Timer::after(Duration::from_secs(1)).await;
+                let keep_going = this
+                    .update(cx, |state, cx| {
+                        if state.pomodoro.generation != generation {
+                            return false;
+                        }
+                        state.refresh_pomodoro_day();
+                        let now = Instant::now();
+                        if state.pomodoro.active {
+                            let done = state
+                                .pomodoro
+                                .ends_at
+                                .map(|end| now >= end)
+                                .unwrap_or(false);
+                            if done {
+                                state.pomodoro.active = false;
+                                state.pomodoro.ends_at = None;
+                                state.settle_pomodoro(cx);
+                                cx.notify();
+                                true
+                            } else {
+                                cx.notify();
+                                true
+                            }
+                        } else if let Some(end) = state.pomodoro.break_ends_at {
+                            if now >= end {
+                                state.pomodoro.break_ends_at = None;
+                                state.pomodoro.break_ends_at_ms = None;
+                                state.pomodoro_ticker_generation = None;
+                                state.notify_event(
+                                    notify::EVENT_POMODORO_REST_DONE,
+                                    "☕ 休息结束",
+                                    "休息结束，可以开始下一轮了。",
+                                    cx,
+                                );
+                                cx.notify();
+                                false
+                            } else {
+                                cx.notify();
+                                true
+                            }
+                        } else {
+                            false
+                        }
+                    })
+                    .unwrap_or(false);
+                if !keep_going {
+                    break;
+                }
+            }
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn cancel_pomodoro(&mut self, cx: &mut Context<Self>) {
+        self.pomodoro.active = false;
+        self.pomodoro.ends_at = None;
+        self.pomodoro.break_ends_at = None;
+        self.pomodoro.break_ends_at_ms = None;
+        self.pomodoro_ticker_generation = None;
+        self.pomodoro.generation = self.pomodoro.generation.wrapping_add(1);
+        cx.notify();
+    }
+
+    pub(crate) fn start_pomodoro_rest_ticker(&mut self, cx: &mut Context<Self>) {
+        if self.pomodoro_ticker_generation == Some(self.pomodoro.generation)
+            || self.pomodoro.break_ends_at.is_none()
+        {
+            return;
+        }
+        let generation = self.pomodoro.generation;
+        self.pomodoro_ticker_generation = Some(generation);
+        cx.spawn(async move |this, cx| {
+            loop {
+                Timer::after(Duration::from_secs(1)).await;
+                let keep_going = this
+                    .update(cx, |state, cx| {
+                        if state.pomodoro.generation != generation {
+                            return false;
+                        }
+                        state.refresh_pomodoro_day();
+                        let Some(end) = state.pomodoro.break_ends_at else {
+                            state.pomodoro_ticker_generation = None;
+                            return false;
+                        };
+                        if Instant::now() >= end {
+                            state.pomodoro.break_ends_at = None;
+                            state.pomodoro.break_ends_at_ms = None;
+                            state.pomodoro_ticker_generation = None;
+                            state.notify_event(
+                                notify::EVENT_POMODORO_REST_DONE,
+                                "☕ 休息结束",
+                                "休息结束，可以开始下一轮了。",
+                                cx,
+                            );
+                            cx.notify();
+                            false
+                        } else {
+                            cx.notify();
+                            true
+                        }
+                    })
+                    .unwrap_or(false);
+                if !keep_going {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+}
