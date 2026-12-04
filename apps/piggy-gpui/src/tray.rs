@@ -1,8 +1,17 @@
 //! Linux StatusNotifierItem tray icon with show/hide/quit and pomodoro tooltip.
 
+/// A tray action handled on the GPUI window thread.
+#[derive(Clone, Copy, Debug)]
+pub enum TrayAction {
+    Show,
+    Hide,
+}
+
 #[cfg(target_os = "linux")]
 mod linux {
     use std::sync::Mutex;
+
+    use super::TrayAction;
 
     use ksni::blocking::Handle;
     use ksni::blocking::TrayMethods;
@@ -12,6 +21,7 @@ mod linux {
     static HANDLE: Mutex<Option<Handle<PiggyTray>>> = Mutex::new(None);
     static TOOLTIP: Mutex<String> = Mutex::new(String::new());
     static HIDDEN_GEOMETRY: Mutex<Option<(i16, i16, u16, u16)>> = Mutex::new(None);
+    static ACTIONS: Mutex<Vec<TrayAction>> = Mutex::new(Vec::new());
 
     #[derive(Debug)]
     struct PiggyTray {
@@ -104,8 +114,30 @@ mod linux {
         }
     }
 
+    fn queue(action: TrayAction) {
+        if let Ok(mut actions) = ACTIONS.lock() {
+            actions.push(action);
+        }
+    }
+
+    pub fn take_actions() -> Vec<TrayAction> {
+        ACTIONS
+            .lock()
+            .map(|mut actions| std::mem::take(&mut *actions))
+            .unwrap_or_default()
+    }
+
+    pub fn is_native_wayland() -> bool {
+        std::env::var_os("WAYLAND_DISPLAY").is_some()
+    }
+
     fn show_window() {
         log("show callback");
+        if is_native_wayland() {
+            queue(TrayAction::Show);
+            log("wayland show queued");
+            return;
+        }
         if let Err(error) = set_window_visible(true) {
             log(&format!("show failed: {error}"));
         }
@@ -113,6 +145,11 @@ mod linux {
 
     fn hide_window() {
         log("hide callback");
+        if is_native_wayland() {
+            queue(TrayAction::Hide);
+            log("wayland hide queued");
+            return;
+        }
         if let Err(error) = set_window_visible(false) {
             log(&format!("hide failed: {error}"));
         }
@@ -248,10 +285,20 @@ mod linux {
 }
 
 #[cfg(target_os = "linux")]
-pub use linux::{set_tooltip, spawn};
+pub use linux::{is_native_wayland, set_tooltip, spawn, take_actions};
 
 #[cfg(not(target_os = "linux"))]
 pub fn spawn() {}
 
 #[cfg(not(target_os = "linux"))]
 pub fn set_tooltip(_text: &str) {}
+
+#[cfg(not(target_os = "linux"))]
+pub fn take_actions() -> Vec<TrayAction> {
+    Vec::new()
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn is_native_wayland() -> bool {
+    false
+}

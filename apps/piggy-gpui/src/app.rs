@@ -74,6 +74,42 @@ impl Render for PiggyPanel {
 }
 
 impl PiggyPanel {
+    pub(crate) fn start_tray_control(&mut self, window: &Window, cx: &mut Context<Self>) {
+        cx.spawn_in(window, async move |_, cx| {
+            let mut hidden_size: Option<(f32, f32)> = None;
+            loop {
+                Timer::after(Duration::from_millis(200)).await;
+                let actions = crate::tray::take_actions();
+                if actions.is_empty() {
+                    continue;
+                }
+                let _ = cx.update(|window, _| {
+                    for action in actions {
+                        match action {
+                            crate::tray::TrayAction::Hide => {
+                                if hidden_size.is_none() {
+                                    let bounds = window.bounds();
+                                    hidden_size = Some((
+                                        f32::from(bounds.size.width),
+                                        f32::from(bounds.size.height),
+                                    ));
+                                }
+                                window.resize(size(px(1.), px(1.)));
+                            }
+                            crate::tray::TrayAction::Show => {
+                                if let Some((width, height)) = hidden_size.take() {
+                                    window.resize(size(px(width), px(height)));
+                                }
+                                window.activate_window();
+                            }
+                        }
+                    }
+                });
+            }
+        })
+        .detach();
+    }
+
     fn benchmark_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let now = Instant::now();
         let mut finished = false;

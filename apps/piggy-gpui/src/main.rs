@@ -183,6 +183,7 @@ fn main() {
                 });
                 let panel = cx.new(|_| PiggyPanel::new());
                 panel.update(cx, |panel, cx| {
+                    panel.start_tray_control(window, cx);
                     panel.watch_window_bounds(window, cx);
                     panel.start_update_heartbeat(cx);
                     panel.start_rollback_retry(cx);
