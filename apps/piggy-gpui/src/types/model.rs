@@ -266,6 +266,38 @@ impl PomodoroState {
     }
 }
 
+pub(crate) struct FrameBench {
+    pub(crate) path: std::path::PathBuf,
+    pub(crate) started: Instant,
+    pub(crate) last: Instant,
+    pub(crate) warmup_secs: f64,
+    pub(crate) run_secs: f64,
+    pub(crate) values: Vec<f64>,
+}
+
+impl FrameBench {
+    pub(crate) fn from_env() -> Option<Self> {
+        let path = std::env::var("PIGGY_FRAME_LOG").ok()?;
+        let run_secs = std::env::var("PIGGY_FRAME_SECONDS")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(60.0);
+        let warmup_secs = std::env::var("PIGGY_FRAME_WARMUP_SECS")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(2.0);
+        let now = Instant::now();
+        Some(Self {
+            path: path.into(),
+            started: now,
+            last: now,
+            warmup_secs,
+            run_secs,
+            values: Vec::new(),
+        })
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ShopShelf {
     Food,

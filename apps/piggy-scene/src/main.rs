@@ -235,9 +235,13 @@ fn set_dialogue_text(texts: &mut Query<&mut Text2d, With<DialogueText>>, state: 
 
 #[derive(Resource)]
 struct FrameLog {
+    started: Instant,
     last: Instant,
+    warmup_secs: f64,
+    run_secs: f64,
     deltas: Vec<f32>,
     limit: usize,
+    path: Option<std::path::PathBuf>,
 }
 
 fn main() {
@@ -245,6 +249,15 @@ fn main() {
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(0usize);
+    let frame_seconds = std::env::var("PIGGY_FRAME_SECONDS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0.0);
+    let frame_warmup = std::env::var("PIGGY_FRAME_WARMUP_SECS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(2.0);
+    let frame_path = std::env::var("PIGGY_FRAME_LOG").ok().map(Into::into);
     let px = std::env::var("PIGGY_X")
         .ok()
         .and_then(|value| value.parse().ok())
@@ -277,9 +290,13 @@ fn main() {
         .insert_resource(ClearColor(Color::NONE))
         .insert_resource(WinitSettings::continuous())
         .insert_resource(FrameLog {
+            started: Instant::now(),
             last: Instant::now(),
+            warmup_secs: frame_warmup,
+            run_secs: frame_seconds,
             deltas: Vec::new(),
             limit: frames,
+            path: frame_path,
         })
         .insert_resource(EventAuth {
             signer: save_root().and_then(|root| ProcessSigner::start(&root, Role::Scene).ok()),
@@ -555,21 +572,36 @@ fn auto_advance_dialogue(
 }
 
 fn report_frames(mut log: ResMut<FrameLog>, mut exit: MessageWriter<AppExit>) {
-    if log.limit == 0 {
+    if log.limit == 0 && log.run_secs <= 0.0 {
         return;
     }
     let now = Instant::now();
+    let elapsed = now.duration_since(log.started).as_secs_f64();
     let delta = now.duration_since(log.last);
     log.last = now;
-    log.deltas.push(delta.as_secs_f32() * 1000.0);
-    if log.deltas.len() < log.limit {
+    if elapsed >= log.warmup_secs {
+        log.deltas.push(delta.as_secs_f32() * 1000.0);
+    }
+    let enough_frames = log.limit > 0 && log.deltas.len() >= log.limit;
+    let enough_time =
+        log.limit == 0 && elapsed >= log.warmup_secs + log.run_secs.max(0.0);
+    if !enough_frames && !enough_time {
         return;
     }
     let mut values = std::mem::take(&mut log.deltas);
+    if let Some(path) = &log.path {
+        let mut out = String::from("index,frame_ms,elapsed_ms\n");
+        let mut total = 0.0f32;
+        for (index, value) in values.iter().enumerate() {
+            total += *value;
+            out.push_str(&format!("{index},{value:.4},{total:.4}\n"));
+        }
+        let _ = std::fs::write(path, out);
+    }
     values.sort_by(|a, b| a.partial_cmp(b).unwrap());
     let p = |q: f32| values[((values.len() - 1) as f32 * q) as usize];
     println!(
-        "FRAME_MS n={} p50={:.2} p95={:.2} p99={:.2} max={:.2} min={:.2}",
+        "SCENE_FRAME_MS n={} p50={:.2} p95={:.2} p99={:.2} max={:.2} min={:.2}",
         values.len(),
         p(0.50),
         p(0.95),

@@ -383,3 +383,41 @@ pub(crate) fn pomodoro_break_seconds() -> u64 {
             .and_then(|value| value.parse::<u64>().ok()),
     )
 }
+
+pub(crate) fn frame_percentiles(values: &[f64]) -> Option<(f64, f64, f64, f64, f64)> {
+    if values.is_empty() {
+        return None;
+    }
+    let mut sorted = values.to_vec();
+    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let p = |q: f64| sorted[((sorted.len() - 1) as f64 * q) as usize];
+    Some((
+        p(0.50),
+        p(0.95),
+        p(0.99),
+        sorted[0],
+        sorted[sorted.len() - 1],
+    ))
+}
+
+pub(crate) fn write_frame_csv(path: &std::path::Path, values: &[f64]) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut out = String::from("index,frame_ms,elapsed_ms\n");
+    let mut elapsed = 0.0;
+    for (index, value) in values.iter().enumerate() {
+        elapsed += value;
+        out.push_str(&format!("{index},{value:.4},{elapsed:.4}\n"));
+    }
+    std::fs::write(path, out)
+}
+
+pub(crate) fn print_frame_summary(label: &str, values: &[f64]) {
+    if let Some((p50, p95, p99, min, max)) = frame_percentiles(values) {
+        println!(
+            "{label}_FRAME_MS n={} p50={p50:.2} p95={p95:.2} p99={p99:.2} min={min:.2} max={max:.2}",
+            values.len()
+        );
+    }
+}

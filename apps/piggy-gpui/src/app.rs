@@ -4,6 +4,7 @@ use gpui::prelude::*;
 
 impl Render for PiggyPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.benchmark_frame(window, cx);
         let tray_tooltip = if self.pomodoro.active {
             let seconds = self
                 .pomodoro
@@ -57,5 +58,32 @@ impl Render for PiggyPanel {
                     .h(px(8.))
                     .bg(rgb(theme::BG)),
             )
+    }
+}
+
+impl PiggyPanel {
+    fn benchmark_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let now = Instant::now();
+        let mut finished = false;
+        if let Some(bench) = self.frame_bench.as_mut() {
+            let elapsed = now.duration_since(bench.started).as_secs_f64();
+            let delta = now.duration_since(bench.last).as_secs_f64() * 1000.0;
+            bench.last = now;
+            if elapsed >= bench.warmup_secs {
+                bench.values.push(delta);
+            }
+            finished = elapsed >= bench.warmup_secs + bench.run_secs;
+        }
+        if finished {
+            if let Some(bench) = self.frame_bench.take() {
+                let _ = write_frame_csv(&bench.path, &bench.values);
+                print_frame_summary("PANEL", &bench.values);
+            }
+            cx.quit();
+            return;
+        }
+        if self.frame_bench.is_some() {
+            window.request_animation_frame();
+        }
     }
 }

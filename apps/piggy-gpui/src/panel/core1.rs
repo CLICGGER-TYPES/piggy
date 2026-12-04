@@ -118,6 +118,7 @@ impl PiggyPanel {
             work_trait: None,
             pomodoro,
             pomodoro_ticker_generation: None,
+            frame_bench: FrameBench::from_env(),
             autostart_enabled: autostart::enabled(),
             quiet_start_min,
             quiet_end_min,
