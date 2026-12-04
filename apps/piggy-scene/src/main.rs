@@ -12,10 +12,13 @@ use piggy_core::event_auth::{PersistentReplayCache, ProcessSigner, Role};
 use piggy_core::save::SaveStore;
 use piggy_core::scene_actions;
 use std::fs;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const WINDOW: f32 = 512.0;
 const BOUNCE_SECS: f32 = 0.45;
+
+static PROCESS_START: OnceLock<Instant> = OnceLock::new();
 
 #[derive(Component)]
 struct Pig {
@@ -243,9 +246,11 @@ struct FrameLog {
     deltas: Vec<f32>,
     limit: usize,
     path: Option<std::path::PathBuf>,
+    startup_logged: bool,
 }
 
 fn main() {
+    let _ = PROCESS_START.set(Instant::now());
     let frames = std::env::var("PIGGY_FRAMES")
         .ok()
         .and_then(|value| value.parse().ok())
@@ -303,6 +308,7 @@ fn main() {
             deltas: Vec::new(),
             limit: frames,
             path: frame_path,
+            startup_logged: false,
         })
         .insert_resource(EventAuth {
             signer: save_root().and_then(|root| ProcessSigner::start(&root, Role::Scene).ok()),
@@ -578,6 +584,17 @@ fn auto_advance_dialogue(
 }
 
 fn report_frames(mut log: ResMut<FrameLog>, mut exit: MessageWriter<AppExit>) {
+    if !log.startup_logged
+        && let Ok(path) = std::env::var("PIGGY_STARTUP_LOG")
+    {
+        log.startup_logged = true;
+        let start = PROCESS_START.get().copied().unwrap_or_else(Instant::now);
+        let millis = start.elapsed().as_secs_f64() * 1000.0;
+        let _ = std::fs::write(path, format!("{millis:.3}\n"));
+        println!("SCENE_STARTUP_MS {millis:.3}");
+        exit.write(AppExit::Success);
+        return;
+    }
     if log.limit == 0 && log.run_secs <= 0.0 {
         return;
     }

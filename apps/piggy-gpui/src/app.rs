@@ -4,6 +4,18 @@ use gpui::prelude::*;
 
 impl Render for PiggyPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.startup_logged
+            && let Ok(path) = std::env::var("PIGGY_STARTUP_LOG")
+        {
+            self.startup_logged = true;
+            let start = PROCESS_START.get().copied().unwrap_or_else(Instant::now);
+            cx.on_next_frame(window, move |_, _, cx| {
+                let millis = start.elapsed().as_secs_f64() * 1000.0;
+                let _ = std::fs::write(&path, format!("{millis:.3}\n"));
+                println!("PANEL_STARTUP_MS {millis:.3}");
+                cx.quit();
+            });
+        }
         self.benchmark_frame(window, cx);
         let tray_tooltip = if self.pomodoro.active {
             let seconds = self

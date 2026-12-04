@@ -4,9 +4,9 @@
 use std::borrow::Cow;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, TryRecvError};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 mod app;
@@ -102,7 +102,10 @@ const BAG_ROW_HEIGHT: f32 = 81.0;
 const BAG_CONFIRM_HEIGHT: f32 = 124.0;
 const STATUS_HISTORY_HEIGHT: f32 = 112.0;
 
+pub(crate) static PROCESS_START: OnceLock<Instant> = OnceLock::new();
+
 fn main() {
+    let _ = PROCESS_START.set(Instant::now());
     tray::spawn();
     if std::env::var("PIGGY_UPDATE_WATCHDOG").as_deref() == Ok("1") {
         run_update_watchdog();
