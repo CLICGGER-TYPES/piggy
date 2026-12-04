@@ -86,11 +86,19 @@ cat > "$STABLE_DIR/RELEASE.md" <<MD
 Update URL: $URL
 MD
 
+"$ROOT/scripts/check-release.sh" "$STABLE_DIR" >/dev/null
+
 rm -rf "$STAGE"
 
 if [ "${PIGGY_CREATE_TAG:-1}" = "1" ]; then
     if git -C "$ROOT" rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
-        echo "local tag $TAG already exists" >&2
+        tagged="$(git -C "$ROOT" rev-parse "$TAG^{}")"
+        head="$(git -C "$ROOT" rev-parse HEAD)"
+        if [ "$tagged" != "$head" ]; then
+            echo "piggy: local tag $TAG points at $tagged, HEAD is $head" >&2
+            exit 1
+        fi
+        echo "local tag $TAG already exists at HEAD" >&2
     else
         git -C "$ROOT" tag -a "$TAG" -m "piggy $TAG stable" HEAD
         echo "created local tag $TAG (not pushed)" >&2

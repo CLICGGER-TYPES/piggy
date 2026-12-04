@@ -22,6 +22,7 @@ for script in scripts/acceptance/*.sh; do
     bash -n "$script" || fail "syntax: $script"
 done
 sh -n scripts/check-linux-deps.sh || fail "syntax: scripts/check-linux-deps.sh"
+bash -n scripts/check-release.sh scripts/release-stable.sh scripts/package-linux.sh || fail "syntax: release scripts"
 echo "PASS: shell syntax"
 
 run_tests "platform abstraction" -p piggy-gpui platform::tests
