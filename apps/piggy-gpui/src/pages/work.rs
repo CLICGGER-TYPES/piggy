@@ -222,3 +222,140 @@ impl PiggyPanel {
             .child(list)
     }
 }
+
+impl PiggyPanel {
+    pub(crate) fn apply_work_job(
+        &mut self,
+        job: &'static Job,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.view.activity.is_some()
+            || self.view.study_activity.is_some()
+            || self.view.work_activity.is_some()
+            || self.view.interest_activity.is_some()
+        {
+            self.notice = Some("活动中，先结束当前活动。".to_string());
+            cx.notify();
+            return;
+        }
+        let level = piggy_core::growth::level_for(self.view.xp);
+        if let Some(reason) = work_block_reason(
+            job,
+            level,
+            &self.view.lessons,
+            &self.view.interests,
+            self.view.satiety,
+            self.view.health,
+        ) {
+            self.notice = Some(reason);
+            cx.notify();
+            return;
+        }
+        let now = now_ms();
+        let activity = WorkActivity::start(job, now, activity_duration_seconds(job.minutes));
+        let activity_value = activity.to_value();
+        let change = PendingChange::WorkStart {
+            activity: activity_value.clone(),
+        };
+        let mut candidate = self.save.clone();
+        if let Some(pig) = candidate.as_mut().and_then(|save| save.pig.as_object_mut()) {
+            pig.insert("activity".to_string(), activity_value);
+        }
+        let has_save = candidate.is_some();
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        let succeeded = result.is_ok();
+        let left = format_clock(activity.seconds_left(now));
+        self.notice = Some(match result {
+            Ok(_) if has_save => format!(
+                "开始{}：{} 后收工 · 预计 +{}🪙 · 饱食{} · 清洁{}（已保存）",
+                job.label, left, job.coins, job.satiety, job.cleanliness
+            ),
+            Ok(_) => format!(
+                "开始{}：{} 后收工 · 预计 +{}🪙 · 饱食{} · 清洁{}（未找到可写入的存档）",
+                job.label, left, job.coins, job.satiety, job.cleanliness
+            ),
+            Err(error) => format!("上工保存失败，可点重试：{error}"),
+        });
+        if succeeded {
+            self.start_work_timer(cx);
+        }
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
+    pub(crate) fn start_work_timer(&mut self, cx: &mut Context<Self>) {
+        if self.view.work_activity.is_none() || self.retry_save.is_some() {
+            return;
+        }
+        self.work_generation = self.work_generation.wrapping_add(1);
+        let generation = self.work_generation;
+        cx.spawn(async move |this, cx| {
+            loop {
+                Timer::after(Duration::from_secs(1)).await;
+                let keep_going = this
+                    .update(cx, |state, cx| {
+                        if state.work_generation != generation {
+                            return false;
+                        }
+                        let Some(activity) = state.view.work_activity.clone() else {
+                            return false;
+                        };
+                        if activity.is_due(now_ms()) {
+                            state.settle_work_now(cx);
+                            cx.notify();
+                            false
+                        } else {
+                            cx.notify();
+                            true
+                        }
+                    })
+                    .unwrap_or(false);
+                if !keep_going {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    pub(crate) fn ensure_work_timer(&mut self, cx: &mut Context<Self>) {
+        if self.view.work_activity.is_some()
+            && self.work_generation == 0
+            && self.retry_save.is_none()
+        {
+            self.start_work_timer(cx);
+        }
+    }
+
+    pub(crate) fn settle_work_now(&mut self, cx: &mut Context<Self>) {
+        self.work_generation = self.work_generation.wrapping_add(1);
+        let Some(mut candidate) = self.save.clone() else {
+            self.notice = Some("没有可写入的存档。".to_string());
+            cx.notify();
+            return;
+        };
+        let report = settle_due_activity(&mut candidate, now_ms());
+        let Some(work) = report.work.clone() else {
+            self.notice = Some("没有到期的班次。".to_string());
+            cx.notify();
+            return;
+        };
+        let change = self.offline_change_from_candidate(&candidate);
+        let message = format!(
+            "{}收工：+{}🪙 · 饱食{} · 清洁{}",
+            work.job_label, work.coins, work.satiety, work.cleanliness
+        );
+        self.notice = Some(match self.save_change(candidate, change) {
+            Ok(_) => format!("{message}（已保存）"),
+            Err(error) => format!("收工结算保存失败，可点重试：{error}"),
+        });
+        cx.notify();
+    }
+}

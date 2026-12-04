@@ -209,3 +209,175 @@ impl PiggyPanel {
             .child(list)
     }
 }
+
+impl PiggyPanel {
+    pub(crate) fn apply_study_lesson(
+        &mut self,
+        subject: &'static Subject,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.view.activity.is_some() {
+            self.notice = Some("旅途中，先回来再上课。".to_string());
+            cx.notify();
+            return;
+        }
+        if self.view.work_activity.is_some() {
+            self.notice = Some("打工中，先收工再上课。".to_string());
+            cx.notify();
+            return;
+        }
+        if self.view.interest_activity.is_some() {
+            self.notice = Some("兴趣课中，先下课再上课。".to_string());
+            cx.notify();
+            return;
+        }
+        let count = self
+            .view
+            .lessons
+            .get(subject.key)
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        let stage = stage_for_next_lesson(count.min(u64::from(u32::MAX)) as u32);
+        if let Some(reason) = study_block_reason(
+            self.view.coins,
+            stage.tuition,
+            self.view.satiety,
+            self.view.health,
+            false,
+            self.view.study_activity.is_some(),
+        ) {
+            self.notice = Some(if reason == "金币不足" {
+                format!("{reason}：{} 需要 {}🪙", subject.label, stage.tuition)
+            } else {
+                reason.to_string()
+            });
+            cx.notify();
+            return;
+        }
+
+        let now = now_ms();
+        let activity = StudyActivity::start(
+            subject,
+            stage,
+            now,
+            activity_duration_seconds(stage.minutes),
+        );
+        let activity_value = activity.to_value();
+        let coins = self.view.coins - stage.tuition;
+        let change = PendingChange::StudyStart {
+            coins,
+            activity: activity_value.clone(),
+        };
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            if let Some(owner) = save.owner.as_object_mut() {
+                owner.insert("coins".to_string(), Value::from(coins));
+            }
+            if let Some(pig) = save.pig.as_object_mut() {
+                pig.insert("activity".to_string(), activity_value);
+            }
+        }
+        let has_save = candidate.is_some();
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        let succeeded = result.is_ok();
+        let left = format_clock(activity.seconds_left(now));
+        self.notice = Some(match result {
+            Ok(_) if has_save => format!(
+                "开始上{}第{}节：-{}🪙 · {} 后完成（已保存）",
+                subject.label,
+                count + 1,
+                stage.tuition,
+                left
+            ),
+            Ok(_) => format!(
+                "开始上{}第{}节：-{}🪙 · {} 后完成（未找到可写入的存档）",
+                subject.label,
+                count + 1,
+                stage.tuition,
+                left
+            ),
+            Err(error) => format!("上课保存失败，可点重试：{error}"),
+        });
+        if succeeded {
+            self.start_study_timer(cx);
+        }
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
+    pub(crate) fn start_study_timer(&mut self, cx: &mut Context<Self>) {
+        if self.view.study_activity.is_none() || self.retry_save.is_some() {
+            return;
+        }
+        self.study_generation = self.study_generation.wrapping_add(1);
+        let generation = self.study_generation;
+        cx.spawn(async move |this, cx| {
+            loop {
+                Timer::after(Duration::from_secs(1)).await;
+                let keep_going = this
+                    .update(cx, |state, cx| {
+                        if state.study_generation != generation {
+                            return false;
+                        }
+                        let Some(activity) = state.view.study_activity.clone() else {
+                            return false;
+                        };
+                        if activity.is_due(now_ms()) {
+                            state.settle_study_now(cx);
+                            cx.notify();
+                            false
+                        } else {
+                            cx.notify();
+                            true
+                        }
+                    })
+                    .unwrap_or(false);
+                if !keep_going {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    pub(crate) fn ensure_study_timer(&mut self, cx: &mut Context<Self>) {
+        if self.view.study_activity.is_some()
+            && self.study_generation == 0
+            && self.retry_save.is_none()
+        {
+            self.start_study_timer(cx);
+        }
+    }
+
+    pub(crate) fn settle_study_now(&mut self, cx: &mut Context<Self>) {
+        self.study_generation = self.study_generation.wrapping_add(1);
+        let Some(mut candidate) = self.save.clone() else {
+            self.notice = Some("没有可写入的存档。".to_string());
+            cx.notify();
+            return;
+        };
+        let report = settle_due_activity(&mut candidate, now_ms());
+        let Some(study) = report.study.clone() else {
+            self.notice = Some("没有到期的课程。".to_string());
+            cx.notify();
+            return;
+        };
+        let change = self.offline_change_from_candidate(&candidate);
+        let message = format!(
+            "{}第{}节上完：{}",
+            study.subject_label, study.lesson, study.gains
+        );
+        self.notice = Some(match self.save_change(candidate, change) {
+            Ok(_) => format!("{message}（已保存）"),
+            Err(error) => format!("课程结算保存失败，可点重试：{error}"),
+        });
+        cx.notify();
+    }
+}

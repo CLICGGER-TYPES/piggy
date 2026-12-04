@@ -19,4 +19,5 @@ pub(crate) mod status;
 pub(crate) mod study;
 pub(crate) mod travel;
 pub(crate) mod update;
+pub(crate) mod window_scene;
 pub(crate) mod work;
