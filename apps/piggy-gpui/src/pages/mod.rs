@@ -14,3 +14,4 @@ pub(crate) mod status;
 pub(crate) mod study;
 pub(crate) mod travel;
 pub(crate) mod work;
+pub(crate) mod shop_pick;
