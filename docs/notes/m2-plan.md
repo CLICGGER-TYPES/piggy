@@ -43,11 +43,14 @@
   - 发行版依赖预检与 apt 命令
 - 验收：三平台各自有启动、托盘、通知、自启、位置记忆、更新/回滚截图与日志
 
-### M2.2 Wayland（首发范围）
+### M2.2 Wayland（首发范围，进行中）
 
-- Wayland 原生窗口移动与位置恢复；X11 行为不变
-- GNOME Wayland 优先，KDE/Sway 作为后续兼容目标
-- 验收：记录合成器/协议、坐标、截图；X11 回归通过
+- [x] Wayland 托盘隐藏/显示：GPUI 1×1 resize + 恢复，不再依赖 wmctrl
+- [x] GNOME Wayland 启动 + 隐藏/显示 222 实测
+- [ ] 绝对定位：GNOME 无协议，当前交给合成器；niri IPC adapter 已接、未实测
+- [ ] KDE/Sway 兼容性
+- [ ] 场景窗口 Wayland 层级/置顶
+- 细节：`docs/notes/m2-wayland-window.md`
 
 ### M2.2b 多显示器与 DPI（挂起）
 
