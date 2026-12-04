@@ -5,7 +5,6 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LIMIT=800
 WHITELIST=(
-    "apps/piggy-gpui/src/main.rs"                 # 拆分中
     "crates/piggy-core/src/fishing.rs"            # 遗留
     "crates/piggy-core/src/items.rs"              # 遗留
     "crates/piggy-core/src/dex_catalog.rs"        # 遗留

@@ -1,0 +1,562 @@
+use crate::*;
+
+impl PiggyPanel {
+    pub(crate) fn new() -> Self {
+        let lock_root = save_root();
+        let panel_lock = if cfg!(test) {
+            piggy_core::panel_lock::PanelLock::unavailable()
+        } else {
+            lock_root
+                .as_deref()
+                .map(|root| {
+                    piggy_core::panel_lock::PanelLock::acquire(root, std::process::id(), now_ms())
+                })
+                .unwrap_or_else(piggy_core::panel_lock::PanelLock::unavailable)
+        };
+        let panel_lock_owned = cfg!(test) || panel_lock.owned();
+        if let Some(root) = lock_root.as_deref() {
+            mark_update_healthy(root);
+        }
+        if panel_lock_owned && let Some(root) = lock_root.clone() {
+            install_sigterm_cleanup(root);
+        }
+        let event_signer = if cfg!(test) || !panel_lock_owned {
+            None
+        } else {
+            lock_root.as_deref().and_then(|root| {
+                piggy_core::event_auth::ProcessSigner::start(
+                    root,
+                    piggy_core::event_auth::Role::Panel,
+                )
+                .ok()
+            })
+        };
+        let read_store = lock_root.clone().map(SaveStore::new);
+        let store = if panel_lock_owned {
+            read_store.clone()
+        } else {
+            None
+        };
+        let (save, import_notice) = load_startup_save(
+            read_store.as_ref(),
+            panel_lock_owned && !cfg!(test),
+            now_ms(),
+        );
+        let view = save
+            .as_ref()
+            .map(PanelView::from_native)
+            .unwrap_or_else(PanelView::demo);
+        let (onboarding_step, onboarding_name, onboarding_skin) =
+            onboarding_progress(save.as_ref(), &view);
+        let update_failures = lock_root
+            .as_deref()
+            .and_then(update_helpers::read_update_failures)
+            .unwrap_or(0);
+        let update_rollback = lock_root
+            .as_deref()
+            .and_then(piggy_core::update::take_rollback);
+        let retry_state = lock_root
+            .as_deref()
+            .and_then(update_helpers::read_update_retry_state);
+        let notice = update_rollback
+            .as_ref()
+            .map(|rollback| {
+                format!(
+                    "更新 v{} 启动失败，已回滚到 v{}（{}）",
+                    rollback.version,
+                    piggy_core::VERSION,
+                    rollback.reason
+                )
+            })
+            .or(import_notice)
+            .or_else(|| {
+                panel_lock
+                    .owner_pid()
+                    .filter(|_| !panel_lock_owned)
+                    .map(|pid| format!("已有面板实例运行（PID {pid}），本窗口只读。"))
+            });
+        let fish_sale_undo = match save_root() {
+            Some(root) => {
+                let path = root.join("piggy.fish-undo.json");
+                let stack = read_fish_undo_stack(&path, now_ms());
+                if stack.is_empty() {
+                    let _ = std::fs::remove_file(&path);
+                } else {
+                    let _ = write_fish_undo_stack(&path, &stack);
+                }
+                stack
+            }
+            None => Vec::new(),
+        };
+        let route = if view.onboarding_done {
+            Route::Home
+        } else {
+            Route::Onboarding
+        };
+        let pomodoro = pomodoro_from_save(save.as_ref(), now_ms());
+        Self {
+            route,
+            home_page: 0,
+            view,
+            notice,
+            bag_shelf: BagShelf::Food,
+            bag_back: Route::Home,
+            card_edit: None,
+            save,
+            store,
+            retry_save: None,
+            shop_shelf: None,
+            shop_pick: None,
+            dex_section: None,
+            dex_detail: None,
+            work_trait: None,
+            pomodoro,
+            pomodoro_ticker_generation: None,
+            notifier: notify::Notifier::load(
+                lock_root.as_deref().unwrap_or_else(|| Path::new(".")),
+            ),
+            status_notify_prev: None,
+            travel_generation: 0,
+            study_generation: 0,
+            work_generation: 0,
+            interest_generation: 0,
+            auto_fish_generation: 0,
+            fishing_phase: FishingPhase::Idle,
+            fishing_fight_generation: 0,
+            selected_fish: None,
+            dialogue_index: 0,
+            dialogue_input: None,
+            dialogue_reply: None,
+            update_status: None,
+            update_manifest: None,
+            update_installed: None,
+            update_error: None,
+            update_failures,
+            update_progress: None,
+            update_fallback: None,
+            update_cancel: None,
+            update_rollback,
+            retry_state,
+            retry_running: false,
+            retry_watch_started: false,
+            scene_ping_seq: 0,
+            scene_ping_watcher_started: false,
+            panel_lock,
+            event_signer,
+            _window_bounds_subscription: None,
+            window_watch_since: None,
+            window_save_pending: None,
+            window_save_generation: 0,
+            stats_range: StatsRange::Day,
+            offline_report: None,
+            bag_confirm: None,
+            bag_confirm_qty: 1,
+            bag_hold_direction: 0,
+            bag_hold_generation: 0,
+            fish_sell_confirm: None,
+            fish_selected: Vec::new(),
+            fish_sale_undo,
+            undo_tick_running: false,
+            onboarding_step,
+            onboarding_name,
+            onboarding_skin,
+            onboarding_input: None,
+            fishing_seed: std::env::var("PIGGY_FISH_SEED")
+                .ok()
+                .and_then(|value| value.parse::<u64>().ok())
+                .unwrap_or_else(|| now_ms() as u64),
+            recall_confirm: false,
+            startup_settled: false,
+        }
+    }
+
+    pub(crate) fn shop_height(&self) -> f32 {
+        match (self.shop_shelf.is_some(), self.shop_pick.is_some()) {
+            (false, _) => 300.,
+            (true, true) => 440.,
+            (true, false) => 400.,
+        }
+    }
+
+    pub(crate) fn notice_height(&self) -> f32 {
+        if self.retry_save.is_some() {
+            70.
+        } else {
+            NOTICE_HEIGHT
+        }
+    }
+
+    pub(crate) fn panel_width(&self) -> f32 {
+        theme::PANEL_WIDTH * (f32::from(self.view.panel_scale) / 100.)
+    }
+
+    pub(crate) fn height_for(&self) -> f32 {
+        match self.route {
+            Route::Onboarding => 500.,
+            Route::Home => {
+                HOME_HEIGHT
+                    + if self.view.quiet { 0. } else { 82. }
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
+            Route::App(AppKey::Status) => {
+                STATUS_HEIGHT
+                    + if self.view.quiet { 0. } else { 70. }
+                    + self.status_hints().len() as f32 * 18.
+                    + if self.offline_status_text().is_some() {
+                        20.
+                    } else {
+                        0.
+                    }
+                    + if status_history_hourly(&self.save, now_ms()).is_some() {
+                        STATUS_HISTORY_HEIGHT
+                    } else {
+                        0.
+                    }
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
+            Route::App(AppKey::Card) => {
+                CARD_HEIGHT
+                    + if self.card_edit.is_some() { 12. } else { 0. }
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
+            Route::App(AppKey::Extensions) => {
+                EXTENSIONS_HEIGHT
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
+            Route::App(AppKey::Fishing) => {
+                FISHING_HEIGHT
+                    + if self.view.fish_bag > 0 { 30. } else { 0. }
+                    + if fish_over_cap(self.view.fish_bag, self.view.fish_bag_cap) {
+                        20.
+                    } else {
+                        0.
+                    }
+                    + if !self.fish_selected.is_empty() {
+                        26.
+                    } else {
+                        0.
+                    }
+                    + if self
+                        .fish_sale_undo
+                        .iter()
+                        .any(|undo| fish_undo_available(undo.at, now_ms()))
+                    {
+                        28.
+                    } else {
+                        0.
+                    }
+                    + if self.selected_fish.is_some() {
+                        64.
+                    } else {
+                        0.
+                    }
+                    + if self.fish_sell_confirm.is_some() {
+                        FISH_CONFIRM_HEIGHT
+                    } else {
+                        0.
+                    }
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
+            Route::App(AppKey::Skins) => {
+                SKINS_HEIGHT
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
+            Route::App(AppKey::Travel) => {
+                TRAVEL_HEIGHT
+                    + if self.view.activity.is_some() {
+                        30.
+                    } else {
+                        0.
+                    }
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
+            Route::App(AppKey::Pomodoro) => POMODORO_HEIGHT,
+            Route::App(AppKey::Work) => {
+                WORK_HEIGHT
+                    + if self.view.work_activity.is_some() {
+                        30.
+                    } else {
+                        0.
+                    }
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
+            Route::Interests => {
+                INTERESTS_HEIGHT
+                    + if self.view.interest_activity.is_some() {
+                        30.
+                    } else {
+                        0.
+                    }
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
+            Route::App(AppKey::Study) => {
+                STUDY_HEIGHT
+                    + if self.view.study_activity.is_some() {
+                        30.
+                    } else {
+                        0.
+                    }
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
+            Route::App(AppKey::Dex) => {
+                let base = if self.dex_detail.is_some() {
+                    360.
+                } else if let Some(section) = self.dex_section {
+                    let count = self.dex_entries_len(section);
+                    let rows = count.div_ceil(3);
+                    if rows == 0 {
+                        APP_HEIGHT
+                    } else {
+                        (BAG_BASE_HEIGHT + (rows.saturating_sub(1) as f32) * BAG_ROW_HEIGHT)
+                            .min(520.)
+                    }
+                } else {
+                    250.
+                };
+                base + if self.notice.is_some() {
+                    self.notice_height()
+                } else {
+                    0.
+                }
+            }
+            Route::App(AppKey::Shop) => {
+                self.shop_height()
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
+            Route::App(AppKey::Stats) => STATS_HEIGHT,
+            Route::App(AppKey::Settings) => {
+                pages::settings::HEIGHT
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
+            Route::App(AppKey::Bag) => {
+                self.bag_height()
+                    + if self.bag_confirm.is_some() {
+                        BAG_CONFIRM_HEIGHT
+                    } else {
+                        0.
+                    }
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
+        }
+    }
+
+    pub(crate) fn adjust_bag_confirm_qty(&mut self, delta: i64) {
+        let Some(key) = self.bag_confirm.clone() else {
+            return;
+        };
+        let Some(item) = item_by_key(&key) else {
+            return;
+        };
+        let available = self
+            .view
+            .inventory
+            .iter()
+            .find(|(inventory_key, _)| inventory_key == &key)
+            .map(|(_, count)| *count)
+            .unwrap_or(0);
+        let max_qty = if item.default { 1 } else { available.max(1) };
+        self.bag_confirm_qty = (self.bag_confirm_qty + delta).clamp(1, max_qty);
+    }
+
+    pub(crate) fn start_bag_hold(&mut self, direction: i64, cx: &mut Context<Self>) {
+        self.bag_hold_direction = direction;
+        self.bag_hold_generation = self.bag_hold_generation.wrapping_add(1);
+        let generation = self.bag_hold_generation;
+        self.adjust_bag_confirm_qty(direction);
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            Timer::after(Duration::from_millis(400)).await;
+            loop {
+                let keep_going = this
+                    .update(cx, |state, cx| {
+                        if state.bag_hold_direction != direction
+                            || state.bag_hold_generation != generation
+                        {
+                            return false;
+                        }
+                        state.adjust_bag_confirm_qty(direction);
+                        cx.notify();
+                        true
+                    })
+                    .unwrap_or(false);
+                if !keep_going {
+                    break;
+                }
+                Timer::after(Duration::from_millis(120)).await;
+            }
+        })
+        .detach();
+    }
+
+    pub(crate) fn stop_bag_hold(&mut self, cx: &mut Context<Self>) {
+        if self.bag_hold_direction != 0 {
+            self.bag_hold_direction = 0;
+            self.bag_hold_generation = self.bag_hold_generation.wrapping_add(1);
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn use_bag_item(&mut self, key: &str) -> String {
+        self.use_bag_items(key, 1)
+    }
+
+    pub(crate) fn use_bag_items(&mut self, key: &str, quantity: i64) -> String {
+        let Some(item) = item_by_key(key) else {
+            return "这个物品不在目录里。".to_string();
+        };
+        if item.kind == ItemKind::Bait {
+            return format!("{} {}要在钓鱼页用。", item.emoji, item.label);
+        }
+        let available = self
+            .view
+            .inventory
+            .iter()
+            .find(|(inventory_key, _)| inventory_key == key)
+            .map(|(_, count)| *count)
+            .unwrap_or(0);
+        let count = if item.default {
+            1
+        } else {
+            let max = available.max(0);
+            if max == 0 {
+                return format!("{} {}数量不足。", item.emoji, item.label);
+            }
+            quantity.clamp(1, max)
+        };
+        let satiety =
+            (i64::from(self.view.satiety) + i64::from(item.satiety) * count).clamp(0, 100);
+        let happiness =
+            (i64::from(self.view.happiness) + i64::from(item.happiness) * count).clamp(0, 100);
+        let cleanliness =
+            (i64::from(self.view.cleanliness) + i64::from(item.cleanliness) * count).clamp(0, 100);
+
+        let mut inventory = self.view.inventory.clone();
+        if !item.default {
+            if let Some((_, current)) = inventory
+                .iter_mut()
+                .find(|(inventory_key, _)| inventory_key == key)
+            {
+                *current -= count;
+            }
+            inventory.retain(|(_, current)| *current > 0);
+        }
+
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            if let Some(pig) = save.pig.as_object_mut() {
+                pig.insert("satiety".to_string(), Value::from(satiety as u8));
+                pig.insert("happiness".to_string(), Value::from(happiness as u8));
+                pig.insert("cleanliness".to_string(), Value::from(cleanliness as u8));
+            }
+            if let Some(owner) = save.owner.as_object_mut() {
+                let inventory_json: serde_json::Map<String, Value> = inventory
+                    .iter()
+                    .map(|(key, count)| (key.clone(), Value::from(*count)))
+                    .collect();
+                owner.insert("inventory".to_string(), Value::Object(inventory_json));
+            }
+        }
+        let has_save = candidate.is_some();
+        let change = PendingChange::Bag {
+            satiety: satiety as u8,
+            happiness: happiness as u8,
+            cleanliness: cleanliness as u8,
+            inventory: inventory.clone(),
+        };
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+
+        let mut parts = Vec::new();
+        if item.satiety != 0 {
+            parts.push(format!("饱食 {:+}", i64::from(item.satiety) * count));
+        }
+        if item.happiness != 0 {
+            parts.push(format!("心情 {:+}", i64::from(item.happiness) * count));
+        }
+        if item.cleanliness != 0 {
+            parts.push(format!("清洁 {:+}", i64::from(item.cleanliness) * count));
+        }
+        let effect = if parts.is_empty() {
+            format!("{} {} ×{}：用掉了。", item.emoji, item.label, count)
+        } else {
+            format!(
+                "{} {} ×{}：{}",
+                item.emoji,
+                item.label,
+                count,
+                parts.join(" · ")
+            )
+        };
+
+        match result {
+            Ok(_) => {
+                if self.view.sound_on {
+                    sound::play_click();
+                }
+                if has_save {
+                    format!("{effect}（已保存）")
+                } else {
+                    format!("{effect}（未找到可写入的存档）")
+                }
+            }
+            Err(error) => format!("保存失败：{error}"),
+        }
+    }
+}

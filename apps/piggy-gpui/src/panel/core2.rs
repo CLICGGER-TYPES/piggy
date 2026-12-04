@@ -1,0 +1,489 @@
+use crate::*;
+
+impl PiggyPanel {
+    pub(crate) fn write_candidate(&self, candidate: &NativeSave) -> Result<bool, String> {
+        match &self.store {
+            Some(store) => store
+                .write_native_with_backup(candidate, now_ms())
+                .map(|backup| backup.is_some())
+                .map_err(|error| error.to_string()),
+            None => Err("没有可写入的存档".to_string()),
+        }
+    }
+
+    pub(crate) fn apply_change(&mut self, change: PendingChange) {
+        match change {
+            PendingChange::Card { field, text } => match field {
+                CardField::Name => self.view.name = text,
+                CardField::Catchphrase => self.view.catchphrase = text,
+                CardField::Motto => self.view.motto = text,
+            },
+            PendingChange::TimeScale(scale) => self.view.time_scale = scale,
+            PendingChange::OfflineFeed(on) => self.view.offline_feed = on,
+            PendingChange::Sound(on) => self.view.sound_on = on,
+            PendingChange::PanelScale(scale) => self.view.panel_scale = scale,
+            PendingChange::BubbleScale(scale) => self.view.bubble_scale = scale,
+            PendingChange::SceneScale(scale) => self.view.scene_scale = scale,
+            PendingChange::FishBagCap(cap) => self.view.fish_bag_cap = cap,
+            PendingChange::WindowPosition { x, y } => {
+                self.view.window_x = x;
+                self.view.window_y = y;
+            }
+            PendingChange::Quiet(on) => self.view.quiet = on,
+            PendingChange::NotifyEnabled(on) => self.view.notify_enabled = on,
+            PendingChange::NotifyQuiet(value) => self.view.notify_quiet = value,
+            PendingChange::NotifyInterval(seconds) => self.view.notify_interval_secs = seconds,
+            PendingChange::Bag {
+                satiety,
+                happiness,
+                cleanliness,
+                inventory,
+            } => {
+                self.view.satiety = satiety;
+                self.view.happiness = happiness;
+                self.view.cleanliness = cleanliness;
+                self.view.inventory = inventory;
+            }
+            PendingChange::Pet(happiness) => self.view.happiness = happiness,
+            PendingChange::Purchase { coins, inventory } => {
+                self.view.coins = coins;
+                self.view.inventory = inventory;
+            }
+            PendingChange::Extensions { values, removed } => {
+                self.view.extensions = values;
+                self.view.extensions_removed = removed;
+            }
+            PendingChange::Pomodoro { coins, happiness } => {
+                self.view.coins = coins;
+                self.view.happiness = happiness;
+            }
+            PendingChange::Skin(key) => self.view.current_skin = key,
+            PendingChange::Onboarding { name, skin } => {
+                self.view.name = name;
+                self.view.current_skin = skin;
+                self.view.onboarding_done = true;
+            }
+            PendingChange::StudyStart { coins, activity } => {
+                self.view.coins = coins;
+                self.view.study_activity = StudyActivity::from_value(&activity);
+            }
+            PendingChange::WorkStart { activity } => {
+                self.view.work_activity = WorkActivity::from_value(&activity);
+            }
+            PendingChange::InterestStart { coins, activity } => {
+                self.view.coins = coins;
+                self.view.interest_activity = InterestActivity::from_value(&activity);
+            }
+            PendingChange::AutoFish { on, at, every } => {
+                self.view.auto_fish = on;
+                self.view.auto_fish_at = at;
+                self.view.auto_fish_every = every;
+            }
+            PendingChange::AutoFishCatch { dex, at, fish_list } => {
+                self.view.dex = dex;
+                self.view.auto_fish_at = at;
+                self.view.fish_list = fish_list;
+                self.view.fish_bag = self
+                    .view
+                    .fish_list
+                    .as_array()
+                    .map(|bag| bag.len() as i64)
+                    .unwrap_or(0);
+            }
+            PendingChange::FishCatch { dex, fish_list } => {
+                self.view.dex = dex;
+                self.view.fish_list = fish_list;
+                self.view.fish_bag = self
+                    .view
+                    .fish_list
+                    .as_array()
+                    .map(|bag| bag.len() as i64)
+                    .unwrap_or(0);
+            }
+            PendingChange::BaitUsed { inventory } => {
+                self.view.inventory = inventory;
+            }
+            PendingChange::Rod {
+                level,
+                coins,
+                owned,
+            } => {
+                self.view.fishing_rod = level;
+                self.view.owned_rods = owned;
+                self.view.coins = coins;
+            }
+            PendingChange::BaitSelect(key) => {
+                self.view.fishing_bait = key;
+            }
+            PendingChange::Spot { key, coins, owned } => {
+                self.view.fishing_spot = key;
+                self.view.owned_spots = owned;
+                self.view.coins = coins;
+            }
+            PendingChange::BaitBuy { coins, inventory } => {
+                self.view.coins = coins;
+                self.view.inventory = inventory;
+            }
+            PendingChange::FishAction {
+                coins,
+                satiety,
+                happiness,
+                fish_list,
+            } => {
+                self.view.coins = coins;
+                self.view.satiety = satiety;
+                self.view.happiness = happiness;
+                self.view.fish_list = fish_list;
+                self.view.fish_bag = self
+                    .view
+                    .fish_list
+                    .as_array()
+                    .map(|bag| bag.len() as i64)
+                    .unwrap_or(0);
+            }
+            PendingChange::Travel {
+                coins,
+                happiness,
+                satiety,
+                souvenirs,
+                dex,
+                activity,
+            } => {
+                self.view.coins = coins;
+                self.view.happiness = happiness;
+                self.view.satiety = satiety;
+                self.view.souvenir_list = souvenirs;
+                self.view.souvenirs = self
+                    .view
+                    .souvenir_list
+                    .as_array()
+                    .map(|entries| entries.len() as i64)
+                    .unwrap_or(0);
+                self.view.dex = dex;
+                self.view.activity = activity.as_ref().and_then(TripActivity::from_value);
+                self.view.study_activity = activity.as_ref().and_then(StudyActivity::from_value);
+                self.view.work_activity = activity.as_ref().and_then(WorkActivity::from_value);
+                self.view.interest_activity =
+                    activity.as_ref().and_then(InterestActivity::from_value);
+            }
+            PendingChange::SellSouvenir { coins, souvenirs } => {
+                self.view.coins = coins;
+                self.view.souvenir_list = souvenirs;
+                self.view.souvenirs = self
+                    .view
+                    .souvenir_list
+                    .as_array()
+                    .map(|entries| entries.len() as i64)
+                    .unwrap_or(0);
+            }
+            PendingChange::Offline {
+                coins,
+                happiness,
+                satiety,
+                cleanliness,
+                lessons,
+                pig_interests,
+                auto_fish,
+                auto_fish_at,
+                auto_fish_every,
+                fish_list,
+                intel,
+                charm,
+                strong,
+                souvenirs,
+                dex,
+                activity,
+            } => {
+                self.view.coins = coins;
+                self.view.happiness = happiness;
+                self.view.satiety = satiety;
+                self.view.cleanliness = cleanliness;
+                self.view.lessons = lessons;
+                self.view.pig_interests = pig_interests;
+                self.view.auto_fish = auto_fish;
+                self.view.auto_fish_at = auto_fish_at;
+                self.view.auto_fish_every = auto_fish_every;
+                self.view.fish_list = fish_list;
+                self.view.fish_bag = self
+                    .view
+                    .fish_list
+                    .as_array()
+                    .map(|bag| bag.len() as i64)
+                    .unwrap_or(0);
+                self.view.intel = intel;
+                self.view.charm = charm;
+                self.view.strong = strong;
+                self.view.souvenir_list = souvenirs;
+                self.view.souvenirs = self
+                    .view
+                    .souvenir_list
+                    .as_array()
+                    .map(|entries| entries.len() as i64)
+                    .unwrap_or(0);
+                self.view.dex = dex;
+                self.view.activity = activity.as_ref().and_then(TripActivity::from_value);
+                self.view.study_activity = activity.as_ref().and_then(StudyActivity::from_value);
+                self.view.work_activity = activity.as_ref().and_then(WorkActivity::from_value);
+                self.view.interest_activity =
+                    activity.as_ref().and_then(InterestActivity::from_value);
+            }
+        }
+    }
+
+    pub(crate) fn save_change(
+        &mut self,
+        mut candidate: NativeSave,
+        change: PendingChange,
+    ) -> Result<bool, String> {
+        self.fish_sale_undo.clear();
+        self.persist_fish_undo();
+        stamp_last_seen(&mut candidate);
+        record_coin_stats(&mut candidate, &self.save, self.view.coins, now_ms());
+        record_status_sample(&mut candidate, now_ms());
+        let event = pages::window_scene::scene_event_kind(&change, &self.view);
+        match self.write_candidate(&candidate) {
+            Ok(backed_up) => {
+                self.save = Some(candidate);
+                self.apply_change(change);
+                if let (Some(kind), Some(store), Some(signer)) =
+                    (event, &self.store, &self.event_signer)
+                {
+                    let seq = now_ms();
+                    let nonce = piggy_core::event_auth::new_nonce();
+                    let signature = signer.sign(seq, kind, seq, &nonce);
+                    let _ = store.publish_scene_event(kind, seq, seq, &nonce, &signature);
+                }
+                self.dialogue_index = self.dialogue_index.wrapping_add(1);
+                self.retry_save = None;
+                Ok(backed_up)
+            }
+            Err(error) => {
+                self.retry_save = Some(PendingSave { candidate, change });
+                Err(error)
+            }
+        }
+    }
+
+    pub(crate) fn retry_pending_save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(pending) = self.retry_save.take() else {
+            return;
+        };
+        match self.write_candidate(&pending.candidate) {
+            Ok(_) => {
+                self.save = Some(pending.candidate);
+                self.apply_change(pending.change);
+                self.notice = Some("重试成功，已保存".to_string());
+                if self.view.activity.is_some() {
+                    self.start_travel_timer(cx);
+                }
+                if self.view.study_activity.is_some() {
+                    self.start_study_timer(cx);
+                }
+                if self.view.work_activity.is_some() {
+                    self.start_work_timer(cx);
+                }
+                if self.view.interest_activity.is_some() {
+                    self.start_interest_timer(cx);
+                }
+                if self.view.auto_fish {
+                    self.start_auto_fish_timer(cx);
+                }
+            }
+            Err(error) => {
+                self.retry_save = Some(pending);
+                self.notice = Some(format!("重试仍失败：{error}"));
+            }
+        }
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
+    pub(crate) fn notice_block(&mut self, message: String, cx: &mut Context<Self>) -> Div {
+        let mut banner = notice(NoticeKind::Info, None::<String>, message);
+        if self.retry_save.is_some() {
+            banner = banner.child(div().flex().justify_end().mt(px(4.)).child(
+                mini_button("retry-save", "重试保存", true).on_click(
+                    cx.listener(|this, _, window, cx| this.retry_pending_save(window, cx)),
+                ),
+            ));
+        }
+        banner
+    }
+
+    pub(crate) fn buy_item(&mut self, key: &str, quantity: u32) -> String {
+        let Some(item) = item_by_key(key) else {
+            return "这个商品不在目录里。".to_string();
+        };
+        if item.price <= 0 {
+            return format!("{} {}是自带物品，不卖。", item.emoji, item.label);
+        }
+        let quantity = i64::from(quantity.max(1));
+        let total = item.price * quantity;
+        if self.view.coins < total {
+            return format!("金币不够：{} ×{quantity} 需要 {total} 金币。", item.label);
+        }
+
+        let coins = self.view.coins - total;
+        let mut inventory = self.view.inventory.clone();
+        if let Some((_, count)) = inventory
+            .iter_mut()
+            .find(|(inventory_key, _)| inventory_key == key)
+        {
+            *count += quantity;
+        } else {
+            inventory.push((key.to_string(), quantity));
+        }
+
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut()
+            && let Some(owner) = save.owner.as_object_mut()
+        {
+            owner.insert("coins".to_string(), Value::from(coins));
+            let inventory_json: serde_json::Map<String, Value> = inventory
+                .iter()
+                .map(|(key, count)| (key.clone(), Value::from(*count)))
+                .collect();
+            owner.insert("inventory".to_string(), Value::Object(inventory_json));
+        }
+        let has_save = candidate.is_some();
+        let change = PendingChange::Purchase { coins, inventory };
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        match result {
+            Ok(_) => {
+                if has_save {
+                    format!(
+                        "买了 {} {} ×{quantity}（-{total} 金币，已保存）",
+                        item.emoji, item.label
+                    )
+                } else {
+                    format!(
+                        "买了 {} {} ×{quantity}（-{total} 金币，未找到可写入的存档）",
+                        item.emoji, item.label
+                    )
+                }
+            }
+            Err(error) => format!("购买未保存，可点重试：{error}"),
+        }
+    }
+
+    pub(crate) fn pet_from_scene(&mut self) -> String {
+        let happiness = (self.view.happiness + 10).min(100);
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut()
+            && let Some(pig) = save.pig.as_object_mut()
+        {
+            pig.insert("happiness".to_string(), Value::from(happiness));
+        }
+        let change = PendingChange::Pet(happiness);
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        match result {
+            Ok(_) => "摸摸头，心情 +10".to_string(),
+            Err(error) => format!("摸摸保存失败，可点重试：{error}"),
+        }
+    }
+
+    pub(crate) fn apply_pet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let happiness = (self.view.happiness + 10).min(100);
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut()
+            && let Some(pig) = save.pig.as_object_mut()
+        {
+            pig.insert("happiness".to_string(), Value::from(happiness));
+        }
+        let change = PendingChange::Pet(happiness);
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        if result.is_ok() && self.view.sound_on {
+            sound::play_click();
+        }
+        let message = match result {
+            Ok(true) => "❤️ 摸摸：心情 +10（已保存）".to_string(),
+            Ok(false) => "❤️ 摸摸：心情 +10（未找到可写入的存档）".to_string(),
+            Err(error) => format!("保存失败，可点重试：{error}"),
+        };
+        self.notice = Some(message);
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
+    pub(crate) fn apply_time_scale(
+        &mut self,
+        scale: u8,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            update_time_scale_field(save, scale);
+        }
+        let change = PendingChange::TimeScale(scale);
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        match result {
+            Ok(backed_up) => {
+                self.notice = Some(if backed_up {
+                    "时间倍率已保存（旧档已备份）".to_string()
+                } else {
+                    "时间倍率已改（没有找到可写入的存档）".to_string()
+                });
+            }
+            Err(error) => self.notice = Some(format!("保存失败：{error}")),
+        }
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
+    pub(crate) fn apply_offline_feed(
+        &mut self,
+        on: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut() {
+            update_offline_feed_field(save, on);
+        }
+        let change = PendingChange::OfflineFeed(on);
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, change),
+            None => {
+                self.apply_change(change);
+                Ok(false)
+            }
+        };
+        match result {
+            Ok(backed_up) => {
+                self.notice = Some(if backed_up {
+                    "离线喂食设置已保存（旧档已备份）".to_string()
+                } else {
+                    "离线喂食已改（没有找到可写入的存档）".to_string()
+                });
+            }
+            Err(error) => self.notice = Some(format!("保存失败：{error}")),
+        }
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+}

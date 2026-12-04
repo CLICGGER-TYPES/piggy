@@ -1,0 +1,561 @@
+use crate::*;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BagShelf {
+    Food,
+    Bath,
+    Toy,
+    Bait,
+}
+
+impl BagShelf {
+    pub(crate) const ALL: [Self; 4] = [Self::Food, Self::Bath, Self::Toy, Self::Bait];
+
+    pub(crate) fn kind(self) -> ItemKind {
+        match self {
+            Self::Food => ItemKind::Food,
+            Self::Bath => ItemKind::Bath,
+            Self::Toy => ItemKind::Toy,
+            Self::Bait => ItemKind::Bait,
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Food => "食物",
+            Self::Bath => "洗浴",
+            Self::Toy => "玩具",
+            Self::Bait => "鱼饵",
+        }
+    }
+
+    pub(crate) fn emoji(self) -> &'static str {
+        match self {
+            Self::Food => "🍎",
+            Self::Bath => "🧼",
+            Self::Toy => "🪀",
+            Self::Bait => "🪱",
+        }
+    }
+
+    pub(crate) fn color(self) -> TileColor {
+        match self {
+            Self::Food => TileColor::Pink,
+            Self::Bath => TileColor::Teal,
+            Self::Toy => TileColor::Yellow,
+            Self::Bait => TileColor::Blue,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CardField {
+    Name,
+    Catchphrase,
+    Motto,
+}
+
+impl CardField {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Name => "名字",
+            Self::Catchphrase => "口头禅",
+            Self::Motto => "签名",
+        }
+    }
+
+    pub(crate) fn max_chars(self) -> usize {
+        match self {
+            Self::Name => 5,
+            Self::Catchphrase => 6,
+            Self::Motto => 24,
+        }
+    }
+
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Name => "name",
+            Self::Catchphrase => "catchphrase",
+            Self::Motto => "motto",
+        }
+    }
+}
+
+pub(crate) struct CardEdit {
+    pub(crate) field: CardField,
+    pub(crate) input: Entity<TextField>,
+}
+
+#[allow(clippy::large_enum_variant)]
+pub(crate) enum PendingChange {
+    Card {
+        field: CardField,
+        text: String,
+    },
+    TimeScale(u8),
+    OfflineFeed(bool),
+    Sound(bool),
+    PanelScale(u8),
+    BubbleScale(u8),
+    SceneScale(u8),
+    FishBagCap(usize),
+    WindowPosition {
+        x: i32,
+        y: i32,
+    },
+    Quiet(bool),
+    NotifyEnabled(bool),
+    NotifyQuiet(String),
+    NotifyInterval(u64),
+    Bag {
+        satiety: u8,
+        happiness: u8,
+        cleanliness: u8,
+        inventory: Vec<(String, i64)>,
+    },
+    Pet(u8),
+    Purchase {
+        coins: i64,
+        inventory: Vec<(String, i64)>,
+    },
+    Extensions {
+        values: Value,
+        removed: Vec<String>,
+    },
+    Pomodoro {
+        coins: i64,
+        happiness: u8,
+    },
+    Skin(String),
+    Onboarding {
+        name: String,
+        skin: String,
+    },
+    StudyStart {
+        coins: i64,
+        activity: Value,
+    },
+    WorkStart {
+        activity: Value,
+    },
+    InterestStart {
+        coins: i64,
+        activity: Value,
+    },
+    AutoFish {
+        on: bool,
+        at: i64,
+        every: i64,
+    },
+    AutoFishCatch {
+        dex: Value,
+        at: i64,
+        fish_list: Value,
+    },
+    FishCatch {
+        dex: Value,
+        fish_list: Value,
+    },
+    FishAction {
+        coins: i64,
+        satiety: u8,
+        happiness: u8,
+        fish_list: Value,
+    },
+    BaitUsed {
+        inventory: Vec<(String, i64)>,
+    },
+    Rod {
+        level: u8,
+        coins: i64,
+        owned: Vec<u8>,
+    },
+    BaitSelect(String),
+    Spot {
+        key: String,
+        coins: i64,
+        owned: Vec<String>,
+    },
+    BaitBuy {
+        coins: i64,
+        inventory: Vec<(String, i64)>,
+    },
+    Travel {
+        coins: i64,
+        happiness: u8,
+        satiety: u8,
+        souvenirs: Value,
+        dex: Value,
+        activity: Option<Value>,
+    },
+    SellSouvenir {
+        coins: i64,
+        souvenirs: Value,
+    },
+    Offline {
+        coins: i64,
+        happiness: u8,
+        satiety: u8,
+        cleanliness: u8,
+        lessons: Value,
+        pig_interests: Value,
+        auto_fish: bool,
+        auto_fish_at: i64,
+        auto_fish_every: i64,
+        fish_list: Value,
+        intel: i32,
+        charm: i32,
+        strong: i32,
+        souvenirs: Value,
+        dex: Value,
+        activity: Option<Value>,
+    },
+}
+
+pub(crate) struct PendingSave {
+    pub(crate) candidate: NativeSave,
+    pub(crate) change: PendingChange,
+}
+
+pub(crate) struct PomodoroState {
+    pub(crate) active: bool,
+    pub(crate) minutes: u32,
+    pub(crate) ends_at: Option<Instant>,
+    pub(crate) done_today: u32,
+    pub(crate) generation: u64,
+    pub(crate) settled: bool,
+    pub(crate) break_ends_at: Option<Instant>,
+    pub(crate) break_ends_at_ms: Option<i64>,
+    pub(crate) day: String,
+}
+
+impl Default for PomodoroState {
+    fn default() -> Self {
+        Self {
+            active: false,
+            minutes: 25,
+            ends_at: None,
+            done_today: 0,
+            generation: 0,
+            settled: false,
+            break_ends_at: None,
+            break_ends_at_ms: None,
+            day: current_day_key(now_ms()),
+        }
+    }
+}
+
+impl PomodoroState {
+    /// Count a finished pomodoro exactly once. Returns false on repeat calls.
+    pub(crate) fn mark_settled(&mut self) -> bool {
+        if self.settled {
+            return false;
+        }
+        self.settled = true;
+        self.done_today += 1;
+        true
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ShopShelf {
+    Food,
+    Bath,
+    Toy,
+    Bait,
+    Medicine,
+    Promotion,
+}
+
+impl ShopShelf {
+    pub(crate) const ALL: [Self; 6] = [
+        Self::Food,
+        Self::Bath,
+        Self::Toy,
+        Self::Bait,
+        Self::Medicine,
+        Self::Promotion,
+    ];
+
+    pub(crate) fn kind(self) -> ItemKind {
+        match self {
+            Self::Food => ItemKind::Food,
+            Self::Bath => ItemKind::Bath,
+            Self::Toy => ItemKind::Toy,
+            Self::Bait => ItemKind::Bait,
+            Self::Medicine => ItemKind::Medicine,
+            Self::Promotion => ItemKind::Promotion,
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Food => "食物",
+            Self::Bath => "洗浴",
+            Self::Toy => "玩具",
+            Self::Bait => "鱼饵",
+            Self::Medicine => "药品",
+            Self::Promotion => "晋升",
+        }
+    }
+
+    pub(crate) fn emoji(self) -> &'static str {
+        match self {
+            Self::Food => "🍎",
+            Self::Bath => "🧼",
+            Self::Toy => "🪀",
+            Self::Bait => "🪱",
+            Self::Medicine => "💊",
+            Self::Promotion => "👑",
+        }
+    }
+
+    pub(crate) fn color(self) -> TileColor {
+        match self {
+            Self::Food => TileColor::Pink,
+            Self::Bath => TileColor::Teal,
+            Self::Toy => TileColor::Yellow,
+            Self::Bait => TileColor::Blue,
+            Self::Medicine => TileColor::Green,
+            Self::Promotion => TileColor::Purple,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct ShopPick {
+    pub(crate) key: String,
+    pub(crate) quantity: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DexSection {
+    Forms,
+    Skins,
+    Fish,
+    Items,
+    Souvenirs,
+}
+
+impl DexSection {
+    pub(crate) const ALL: [Self; 5] = [
+        Self::Forms,
+        Self::Skins,
+        Self::Fish,
+        Self::Items,
+        Self::Souvenirs,
+    ];
+
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Forms => "forms",
+            Self::Skins => "skins",
+            Self::Fish => "fish",
+            Self::Items => "items",
+            Self::Souvenirs => "souvenirs",
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Forms => "形态",
+            Self::Skins => "皮肤",
+            Self::Fish => "鱼类",
+            Self::Items => "道具",
+            Self::Souvenirs => "纪念品",
+        }
+    }
+
+    pub(crate) fn emoji(self) -> &'static str {
+        match self {
+            Self::Forms => "🐷",
+            Self::Skins => "🎨",
+            Self::Fish => "🐟",
+            Self::Items => "🎒",
+            Self::Souvenirs => "🧳",
+        }
+    }
+
+    pub(crate) fn color(self) -> TileColor {
+        match self {
+            Self::Forms => TileColor::Pink,
+            Self::Skins => TileColor::Purple,
+            Self::Fish => TileColor::Blue,
+            Self::Items => TileColor::Orange,
+            Self::Souvenirs => TileColor::Teal,
+        }
+    }
+
+    pub(crate) fn total(self, dex: &Value) -> usize {
+        match self {
+            Self::Forms => FORMS.len(),
+            Self::Skins => SKINS.len(),
+            Self::Fish => FISH.len(),
+            Self::Items => ITEMS.len(),
+            Self::Souvenirs => dex
+                .get("souvenirs")
+                .and_then(Value::as_object)
+                .map(|map| map.len())
+                .unwrap_or(0),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct DexDetail {
+    pub(crate) section: DexSection,
+    pub(crate) key: String,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct CustomSkin {
+    pub(crate) key: String,
+    pub(crate) label: String,
+    pub(crate) emoji: String,
+    pub(crate) description: String,
+    pub(crate) author: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Route {
+    Home,
+    Onboarding,
+    App(AppKey),
+    Interests,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AppKey {
+    Status,
+    Card,
+    Dex,
+    Skins,
+    Study,
+    Work,
+    Shop,
+    Travel,
+    Bag,
+    Pomodoro,
+    Fishing,
+    Extensions,
+    Stats,
+    Settings,
+}
+
+impl AppKey {
+    /// Old home order; settings stays last.
+    pub(crate) const ALL: [Self; 14] = [
+        Self::Status,
+        Self::Card,
+        Self::Dex,
+        Self::Skins,
+        Self::Study,
+        Self::Work,
+        Self::Shop,
+        Self::Travel,
+        Self::Bag,
+        Self::Pomodoro,
+        Self::Fishing,
+        Self::Extensions,
+        Self::Stats,
+        Self::Settings,
+    ];
+
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Status => "status",
+            Self::Card => "card",
+            Self::Dex => "dex",
+            Self::Skins => "skins",
+            Self::Study => "study",
+            Self::Work => "work",
+            Self::Shop => "shop",
+            Self::Travel => "travel",
+            Self::Bag => "bag",
+            Self::Pomodoro => "pomodoro",
+            Self::Fishing => "fishing",
+            Self::Extensions => "extensions",
+            Self::Stats => "stats",
+            Self::Settings => "settings",
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Status => "状态",
+            Self::Card => "居民卡",
+            Self::Dex => "图鉴",
+            Self::Skins => "换肤",
+            Self::Study => "学习",
+            Self::Work => "打工",
+            Self::Shop => "商店",
+            Self::Travel => "旅行",
+            Self::Bag => "背包",
+            Self::Pomodoro => "番茄钟",
+            Self::Fishing => "钓鱼",
+            Self::Extensions => "扩展",
+            Self::Stats => "统计",
+            Self::Settings => "设置",
+        }
+    }
+
+    pub(crate) fn emoji(self) -> &'static str {
+        match self {
+            Self::Status => "📋",
+            Self::Card => "🪪",
+            Self::Dex => "📖",
+            Self::Skins => "🎨",
+            Self::Study => "📚",
+            Self::Work => "💼",
+            Self::Shop => "🛒",
+            Self::Travel => "🧳",
+            Self::Bag => "🎒",
+            Self::Pomodoro => "🍅",
+            Self::Fishing => "🎣",
+            Self::Extensions => "🧩",
+            Self::Stats => "📊",
+            Self::Settings => "⚙️",
+        }
+    }
+
+    pub(crate) fn color(self) -> TileColor {
+        match self {
+            Self::Status => TileColor::Green,
+            Self::Card => TileColor::Pink,
+            Self::Dex | Self::Skins => TileColor::Purple,
+            Self::Study => TileColor::Yellow,
+            Self::Work => TileColor::Orange,
+            Self::Shop => TileColor::Red,
+            Self::Travel | Self::Fishing | Self::Extensions => TileColor::Blue,
+            Self::Bag => TileColor::Teal,
+            Self::Pomodoro => TileColor::Red,
+            Self::Stats => TileColor::Blue,
+            Self::Settings => TileColor::Peach,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StatsRange {
+    Day,
+    Week,
+    Month,
+}
+
+impl StatsRange {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Day => "日",
+            Self::Week => "周",
+            Self::Month => "月",
+        }
+    }
+
+    pub(crate) fn title(self) -> &'static str {
+        match self {
+            Self::Day => "近 7 天金币",
+            Self::Week => "近 8 周金币",
+            Self::Month => "近 6 月金币",
+        }
+    }
+}

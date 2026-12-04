@@ -1,0 +1,321 @@
+use crate::*;
+
+pub(crate) fn update_offline_feed_field(save: &mut NativeSave, on: bool) {
+    if let Some(pig) = save.pig.as_object_mut() {
+        pig.insert("isOfflineFeedEnabled".to_string(), Value::Bool(on));
+    }
+}
+
+pub(crate) fn update_card_field(save: &mut NativeSave, field: CardField, text: &str) {
+    if let Some(pig) = save.pig.as_object_mut() {
+        pig.insert(field.key().to_string(), Value::String(text.to_string()));
+    }
+}
+
+pub(crate) fn extension_card(
+    emoji: &'static str,
+    label: &'static str,
+    description: &'static str,
+    installed: bool,
+    control: impl IntoElement,
+) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .py(px(7.))
+        .border_b(px(1.5))
+        .border_color(rgb(theme::BORDER_LIGHT))
+        .border_dashed()
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(px(34.))
+                .rounded(px(10.))
+                .bg(if installed {
+                    rgb(TileColor::Purple.hex())
+                } else {
+                    rgb(theme::BG_DISABLED)
+                })
+                .opacity(if installed { 1. } else { 0.5 })
+                .child(div().text_size(px(18.)).child(emoji)),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_1()
+                .min_w_0()
+                .flex_col()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(5.))
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(theme::TEXT))
+                                .child(label),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(9.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(theme::TEXT_2))
+                                .child("内置"),
+                        ),
+                )
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(px(9.5))
+                        .line_height(px(13.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::TEXT_2))
+                        .child(description),
+                ),
+        )
+        .child(control)
+}
+
+pub(crate) fn sell_souvenir_change(
+    coins: i64,
+    souvenirs: &Value,
+    index: usize,
+) -> Result<(i64, Value, &'static str, &'static str, i64), String> {
+    let list = souvenirs
+        .as_array()
+        .ok_or_else(|| "没有可卖的纪念品".to_string())?;
+    let entry = list
+        .get(index)
+        .ok_or_else(|| "没有这件纪念品".to_string())?;
+    let key = entry
+        .as_str()
+        .or_else(|| entry.get("key").and_then(Value::as_str))
+        .ok_or_else(|| "纪念品没有 key".to_string())?;
+    let (_, catalog) = souvenir_by_key(key).ok_or_else(|| "纪念品不在目录中".to_string())?;
+    let mut next = list.clone();
+    next.remove(index);
+    Ok((
+        coins + catalog.price,
+        Value::Array(next),
+        catalog.label,
+        catalog.emoji,
+        catalog.price,
+    ))
+}
+
+pub(crate) fn travel_block_reason(
+    trip: &piggy_core::travel::Trip,
+    coins: i64,
+    satiety: u8,
+    health: u8,
+    astronaut_unlocked: bool,
+    active: bool,
+) -> Option<String> {
+    if active {
+        return Some("旅途中".to_string());
+    }
+    if !trip.requires.is_empty() && trip.requires == "当过宇航员" && !astronaut_unlocked {
+        return Some("需 当过宇航员".to_string());
+    }
+    if health <= 1 {
+        return Some("健康太弱".to_string());
+    }
+    if satiety < 15 {
+        return Some("太饿了".to_string());
+    }
+    if coins < trip.cost {
+        return Some(format!("差{}🪙", trip.cost - coins));
+    }
+    None
+}
+
+pub(crate) fn work_block_reason(
+    job: &Job,
+    level: u32,
+    lessons: &Value,
+    interests: &Value,
+    satiety: u8,
+    health: u8,
+) -> Option<String> {
+    if health <= 1 {
+        return Some("健康太弱".to_string());
+    }
+    if satiety < 15 {
+        return Some("太饿了".to_string());
+    }
+    if level < job.level {
+        return Some(format!("需 Lv.{}", job.level));
+    }
+    for (subject_key, need) in job.lessons {
+        let have = lessons
+            .get(*subject_key)
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        if have < u64::from(*need) {
+            let label = SUBJECTS
+                .iter()
+                .find(|subject| subject.key == *subject_key)
+                .map(|subject| subject.label)
+                .unwrap_or(subject_key);
+            return Some(format!("{label} {need} 节"));
+        }
+    }
+    if let Some(every) = job.every {
+        let reached = SUBJECTS
+            .iter()
+            .filter(|subject| {
+                lessons
+                    .get(subject.key)
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0)
+                    >= u64::from(every)
+            })
+            .count();
+        if reached < SUBJECTS.len() {
+            return Some(format!("九门各 {every} 节"));
+        }
+    }
+    if let Some((count, need)) = job.any_of {
+        let reached = SUBJECTS
+            .iter()
+            .filter(|subject| {
+                lessons
+                    .get(subject.key)
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0)
+                    >= u64::from(need)
+            })
+            .count();
+        if reached < count as usize {
+            return Some(format!("任意 {count} 门各 {need} 节"));
+        }
+    }
+    if let Some(certificate) = job.certificate {
+        let have = interests
+            .get(certificate)
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        if have < 5 {
+            return Some(format!("证书 {certificate}"));
+        }
+    }
+    None
+}
+
+pub(crate) fn interest_block_reason(
+    coins: i64,
+    cost: i64,
+    satiety: u8,
+    health: u8,
+    active: bool,
+) -> Option<&'static str> {
+    if active {
+        Some("学习中")
+    } else if health <= 1 {
+        Some("健康太弱")
+    } else if satiety < 15 {
+        Some("太饿了")
+    } else if coins < cost {
+        Some("金币不足")
+    } else {
+        None
+    }
+}
+
+pub(crate) fn study_block_reason(
+    coins: i64,
+    tuition: i64,
+    satiety: u8,
+    health: u8,
+    dead: bool,
+    studying: bool,
+) -> Option<&'static str> {
+    if studying {
+        Some("上课中")
+    } else if dead {
+        Some("猪不在了")
+    } else if health <= 1 {
+        Some("健康太弱")
+    } else if satiety < 15 {
+        Some("太饿了")
+    } else if coins < tuition {
+        Some("金币不足")
+    } else {
+        None
+    }
+}
+
+pub(crate) fn pomodoro_reward(coins: i64, happiness: u8) -> (i64, u8) {
+    (coins + 8, (happiness + 6).min(100))
+}
+
+pub(crate) fn current_day_key(now_ms: i64) -> String {
+    chrono::DateTime::from_timestamp_millis(now_ms)
+        .map(|time| time.with_timezone(&Local).format("%Y-%m-%d").to_string())
+        .unwrap_or_else(|| "1970-01-01".to_string())
+}
+
+pub(crate) fn pomodoro_from_save(save: Option<&NativeSave>, now_ms: i64) -> PomodoroState {
+    let mut state = PomodoroState {
+        day: current_day_key(now_ms),
+        ..PomodoroState::default()
+    };
+    let Some(save) = save else {
+        return state;
+    };
+    let Some(pig) = save.pig.as_object() else {
+        return state;
+    };
+    if pig.get("pomodoroDay").and_then(Value::as_str) == Some(state.day.as_str()) {
+        state.done_today = pig
+            .get("pomodoroDone")
+            .and_then(Value::as_u64)
+            .unwrap_or(0)
+            .min(999) as u32;
+    }
+    let end_ms = pig.get("pomodoroRestEndsAtMs").and_then(Value::as_i64);
+    let remaining = pig
+        .get("pomodoroRestRemainingSecs")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    if let Some(end_ms) = end_ms {
+        if end_ms > now_ms {
+            state.break_ends_at_ms = Some(end_ms);
+            state.break_ends_at =
+                Some(Instant::now() + Duration::from_millis((end_ms - now_ms) as u64));
+        }
+    } else if remaining > 0 {
+        state.break_ends_at_ms = Some(now_ms + (remaining as i64) * 1000);
+        state.break_ends_at = Some(Instant::now() + Duration::from_secs(remaining));
+    }
+    state
+}
+
+pub(crate) fn pomodoro_work_seconds(minutes: u32) -> u64 {
+    pomodoro_work_seconds_with(
+        minutes,
+        std::env::var("PIGGY_POMODORO_TEST_SECONDS")
+            .ok()
+            .and_then(|value| value.parse::<u64>().ok()),
+    )
+}
+
+pub(crate) fn pomodoro_work_seconds_with(minutes: u32, override_seconds: Option<u64>) -> u64 {
+    override_seconds
+        .filter(|seconds| *seconds > 0)
+        .unwrap_or(u64::from(minutes) * 60)
+}
+
+pub(crate) fn pomodoro_break_seconds() -> u64 {
+    pomodoro_break_seconds_with(
+        std::env::var("PIGGY_POMODORO_TEST_BREAK_SECONDS")
+            .ok()
+            .and_then(|value| value.parse::<u64>().ok()),
+    )
+}
