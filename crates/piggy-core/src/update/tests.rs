@@ -1,7 +1,5 @@
 use super::*;
 
-use super::*;
-
 #[test]
 fn newer_versions_are_detected() {
     assert!(is_newer("0.1.1", "0.1.0-alpha.0"));

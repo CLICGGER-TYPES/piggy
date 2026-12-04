@@ -1,7 +1,5 @@
 use super::*;
 
-use super::*;
-
 #[test]
 fn spots_and_rods_match_the_old_tables() {
     assert_eq!(SPOTS.len(), 4);

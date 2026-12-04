@@ -1,7 +1,5 @@
 use super::*;
 
-use super::*;
-
 #[test]
 fn catalogs_match_the_old_data() {
     assert_eq!(FORMS.len(), 2);

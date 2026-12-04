@@ -1,7 +1,5 @@
 use super::*;
 
-use super::*;
-
 #[test]
 fn common_items_have_labels_and_effects() {
     let apple = item_by_key("apple").unwrap();

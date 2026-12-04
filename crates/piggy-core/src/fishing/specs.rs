@@ -1,5 +1,3 @@
-use super::*;
-
 pub struct FishSpec {
     pub key: &'static str,
     pub difficulty: u8,

@@ -1,7 +1,5 @@
 use super::*;
 
-use super::*;
-
 #[test]
 fn trip_and_souvenir_tables_match_the_old_data() {
     assert_eq!(TRIPS.len(), 15);
