@@ -6,6 +6,7 @@ pub(crate) mod pomodoro;
 pub(crate) mod settings;
 pub(crate) mod shop;
 pub(crate) mod skins;
+pub(crate) mod stats;
 pub(crate) mod status;
 pub(crate) mod study;
 pub(crate) mod travel;
