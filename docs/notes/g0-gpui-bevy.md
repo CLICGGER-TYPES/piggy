@@ -355,3 +355,12 @@ debug 构建约 11–12ms，不能作为性能结论。
 - 延期：60Hz 真实帧间隔；必须在 alpha 最终验收前补测，不能从验收清单删除。
 - 可以继续：M0.3 核心/存档迁移、M0.4 组件复用清单、M0.5 猪场景、M1 面板迁移。
 - 后续阶段汇报里 60Hz 保持“未完成”状态。
+
+## 2026-12-04 M1.144/M1.145 补测
+
+- 60 Hz：GPUI 面板在 222 的 `1024x768@59.92Hz` 下 p50 16.69ms，已跟随刷新率；Bevy 场景仍不阻塞（p50 4.45ms），场景 60Hz 锁帧未通过。
+- 74.93 Hz：面板 p50 13.35ms；场景 p50 5.20ms，同样无锁帧。
+- 144 Hz：Mutter/QEMU 物理虚拟输出没有 144Hz 模式；Xvfb `1280x800@144Hz` 下 GPUI 面板 p50 6.94ms 通过。场景 Vulkan Fifo 在 Xvfb 下仍不阻塞，只能给软件限帧参考（144 目标 p50 7.01ms / 142.5fps）。
+- 尝试 `WGPU_BACKEND=gl` 时 Bevy 报 `Unable to find a GPU`，无法用 GL/GLX 路径拿场景 vsync。
+- G0 仍未签字，剩余：场景 60/144 真实显示器锁帧、物理 144Hz 屏、真实 GPU 复测。
+- 数据与直方图：`docs/notes/m1.144-frame-pacing.md`、`m1.144-frame-pacing.png/csv`、`m1.145-frame-pacing-144.png/csv`。
