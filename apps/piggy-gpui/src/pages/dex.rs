@@ -103,7 +103,7 @@ impl PiggyPanel {
                 }
             }
             DexSection::Fish => {
-                for entry in FISH {
+                for entry in FISH.iter() {
                     let key = entry.key;
                     grid = grid.child(
                         dex_entry_tile(entry, self.dex_acquired(section, entry.key), section)

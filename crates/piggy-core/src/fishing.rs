@@ -1801,7 +1801,7 @@ mod tests {
     fn escape_chance_covers_all_fish_and_inputs() {
         let bamboo = &RODS[0];
         let legend = &RODS[3];
-        for fish in FISH {
+        for fish in FISH.iter() {
             let chance = fish_escape_chance(fish.key, bamboo, "bait_worm", 0);
             assert!((0.02..=0.9).contains(&chance));
         }
