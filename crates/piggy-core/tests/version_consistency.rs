@@ -72,17 +72,18 @@ fn version_is_single_source_across_package_display_logs_and_update_check() {
         );
     }
 
-    let main = read(&root.join("apps/piggy-gpui/src/main.rs"));
+    let mut app_source = String::new();
+    collect_rs(&root.join("apps/piggy-gpui/src"), &mut app_source);
     assert!(
-        main.contains("format!(\"v{}\", piggy_core::VERSION)"),
+        app_source.contains("format!(\"v{}\", piggy_core::VERSION)"),
         "Home 版本显示必须用 VERSION"
     );
     assert!(
-        main.contains("\"version\": piggy_core::VERSION"),
+        app_source.contains("\"version\": piggy_core::VERSION"),
         "诊断日志必须写 VERSION"
     );
     assert!(
-        main.contains("check_manifest(&bytes, piggy_core::VERSION)"),
+        app_source.contains("check_manifest(&bytes, piggy_core::VERSION)"),
         "更新检查必须用 VERSION"
     );
     let save = read(&root.join("crates/piggy-core/src/save/mod.rs"));
