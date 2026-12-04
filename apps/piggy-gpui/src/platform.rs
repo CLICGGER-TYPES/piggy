@@ -59,7 +59,7 @@ impl Platform {
         let kind = PlatformKind::detect();
         match kind {
             PlatformKind::X11 => Self {
-                window: Arc::new(X11WindowOps),
+                window: Arc::new(X11WindowOps::default()),
                 notify: Arc::new(X11Notify),
                 autostart: Arc::new(X11Autostart),
                 tray: Arc::new(X11Tray),
@@ -82,18 +82,52 @@ pub(crate) fn request_tray(action: TrayAction) {
     Platform::detect().tray.request(action);
 }
 
-struct X11WindowOps;
+#[derive(Default)]
+struct X11WindowOps {
+    hidden_size: Mutex<Option<(f32, f32)>>,
+}
 
-impl WindowOps for X11WindowOps {
-    fn hide(&self, _window: &mut Window) {
-        if let Err(error) = crate::tray::x11_set_visible(false) {
-            eprintln!("piggy: X11 hide failed: {error}");
+impl X11WindowOps {
+    fn remember(&self, window: &Window) {
+        let bounds = window.bounds();
+        if let Ok(mut slot) = self.hidden_size.lock()
+            && slot.is_none()
+        {
+            *slot = Some((f32::from(bounds.size.width), f32::from(bounds.size.height)));
         }
     }
 
-    fn show(&self, _window: &mut Window) {
+    fn fallback_hide(&self, window: &mut Window) {
+        self.remember(window);
+        window.resize(size(px(1.), px(1.)));
+    }
+
+    fn fallback_show(&self, window: &mut Window) {
+        let saved = self
+            .hidden_size
+            .lock()
+            .ok()
+            .and_then(|mut slot| slot.take());
+        if let Some((width, height)) = saved {
+            window.resize(size(px(width), px(height)));
+        }
+        window.activate_window();
+    }
+}
+
+impl WindowOps for X11WindowOps {
+    fn hide(&self, window: &mut Window) {
+        self.remember(window);
+        if let Err(error) = crate::tray::x11_set_visible(false) {
+            eprintln!("piggy: X11 hide failed ({error}); falling back to 1x1 resize");
+            self.fallback_hide(window);
+        }
+    }
+
+    fn show(&self, window: &mut Window) {
         if let Err(error) = crate::tray::x11_set_visible(true) {
-            eprintln!("piggy: X11 show failed: {error}");
+            eprintln!("piggy: X11 show failed ({error}); falling back to resize restore");
+            self.fallback_show(window);
         }
     }
 
@@ -202,7 +236,7 @@ mod tests {
     fn both_backends_expose_the_same_tray_queue() {
         let _ = crate::tray::take_actions();
         let x11 = Platform {
-            window: Arc::new(X11WindowOps),
+            window: Arc::new(X11WindowOps::default()),
             notify: Arc::new(X11Notify),
             autostart: Arc::new(X11Autostart),
             tray: Arc::new(X11Tray),

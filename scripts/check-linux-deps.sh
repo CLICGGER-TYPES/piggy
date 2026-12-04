@@ -34,3 +34,26 @@ EOF
         exit 1
     fi
 fi
+
+MISSING_TOOLS=""
+if [ -n "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
+    command -v wmctrl >/dev/null 2>&1 || MISSING_TOOLS="$MISSING_TOOLS wmctrl"
+fi
+command -v notify-send >/dev/null 2>&1 || MISSING_TOOLS="$MISSING_TOOLS notify-send"
+if ! command -v xdg-desktop-portal >/dev/null 2>&1 && ! pgrep -x xdg-desktop-portal >/dev/null 2>&1; then
+    MISSING_TOOLS="$MISSING_TOOLS xdg-desktop-portal"
+fi
+
+if [ -n "$MISSING_TOOLS" ]; then
+    cat >&2 <<EOF
+piggy: 可选工具缺失：$MISSING_TOOLS
+
+应用会降级运行：
+  - 无 wmctrl：X11 隐藏/显示改用 GPUI 1x1 resize
+  - 无 notify-send：通知降级为应用内气泡
+  - 无 xdg-desktop-portal：本地头像文件选择器不可用
+
+Ubuntu/Debian 安装命令：
+  sudo apt-get install -y wmctrl libnotify-bin xdg-desktop-portal
+EOF
+fi
