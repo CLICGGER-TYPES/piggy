@@ -187,4 +187,27 @@ impl PiggyPanel {
         window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
+
+    pub(crate) fn apply_autostart(
+        &mut self,
+        on: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match autostart::set_enabled(on) {
+            Ok(()) => {
+                self.autostart_enabled = on;
+                self.notice = Some(if on {
+                    "开机自启已开启（已写入 XDG autostart）".to_string()
+                } else {
+                    "开机自启已关闭（已删除 autostart 文件）".to_string()
+                });
+            }
+            Err(error) => {
+                self.notice = Some(format!("开机自启设置失败：{error}"));
+            }
+        }
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
 }

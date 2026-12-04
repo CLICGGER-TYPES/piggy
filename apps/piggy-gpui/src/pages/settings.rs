@@ -173,6 +173,12 @@ impl PiggyPanel {
             },
         ));
 
+        let autostart_switch = switch("setting-autostart", self.autostart_enabled).on_click(
+            cx.listener(|this, _, window, cx| {
+                this.apply_autostart(!this.autostart_enabled, window, cx);
+            }),
+        );
+
         let notify_switch = switch("setting-notify", self.view.notify_enabled).on_click(
             cx.listener(|this, _, window, cx| {
                 this.apply_notify_change(
@@ -332,6 +338,11 @@ impl PiggyPanel {
                 "免打扰",
                 "不主动弹气泡；写入 pig.quiet",
                 quiet,
+            ))
+            .child(setting_switch_block(
+                "开机自启",
+                "写入 ~/.config/autostart/piggy-panel.desktop；可随时关闭",
+                autostart_switch,
             ))
             .child(setting_notify_block(
                 notify_switch,

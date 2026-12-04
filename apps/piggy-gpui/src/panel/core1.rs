@@ -70,6 +70,11 @@ impl PiggyPanel {
             })
             .or(import_notice)
             .or_else(|| {
+                view.notify_warning
+                    .clone()
+                    .map(|error| format!("通知设置无效：{error}（已恢复默认）"))
+            })
+            .or_else(|| {
                 panel_lock
                     .owner_pid()
                     .filter(|_| !panel_lock_owned)
@@ -112,6 +117,7 @@ impl PiggyPanel {
             work_trait: None,
             pomodoro,
             pomodoro_ticker_generation: None,
+            autostart_enabled: autostart::enabled(),
             notifier: notify::Notifier::load(
                 lock_root.as_deref().unwrap_or_else(|| Path::new(".")),
             ),

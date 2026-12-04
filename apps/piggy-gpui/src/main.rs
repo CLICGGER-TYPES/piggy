@@ -10,9 +10,11 @@ use std::sync::mpsc::{Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
 mod app;
+mod autostart;
 mod notify;
 mod pages;
 mod sound;
+mod tray;
 mod update_helpers;
 
 use update_helpers::UpdateRetryState;
@@ -101,6 +103,7 @@ const BAG_CONFIRM_HEIGHT: f32 = 124.0;
 const STATUS_HISTORY_HEIGHT: f32 = 112.0;
 
 fn main() {
+    tray::spawn();
     if std::env::var("PIGGY_UPDATE_WATCHDOG").as_deref() == Ok("1") {
         run_update_watchdog();
     }

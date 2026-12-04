@@ -21,14 +21,30 @@ pub enum QuietMode {
     Off,
     Night22To8,
     Night23To7,
+    Custom { start_min: u32, end_min: u32 },
 }
 
 impl QuietMode {
     pub fn parse(value: &str) -> Self {
+        Self::parse_strict(value).unwrap_or(Self::Off)
+    }
+
+    pub fn parse_strict(value: &str) -> Result<Self, String> {
         match value {
-            "22-8" => Self::Night22To8,
-            "23-7" => Self::Night23To7,
-            _ => Self::Off,
+            "off" | "" => Ok(Self::Off),
+            "22-8" => Ok(Self::Night22To8),
+            "23-7" => Ok(Self::Night23To7),
+            _ => {
+                let (start, end) = value
+                    .split_once('-')
+                    .ok_or_else(|| format!("免打扰时段格式无效：{value}"))?;
+                let start_min = parse_clock(start)?;
+                let end_min = parse_clock(end)?;
+                if start_min == end_min {
+                    return Err("免打扰起止时间不能相同".to_string());
+                }
+                Ok(Self::Custom { start_min, end_min })
+            }
         }
     }
 
@@ -37,6 +53,7 @@ impl QuietMode {
             Self::Off => "off",
             Self::Night22To8 => "22-8",
             Self::Night23To7 => "23-7",
+            Self::Custom { .. } => "custom",
         }
     }
 
@@ -45,14 +62,28 @@ impl QuietMode {
             Self::Off => "关",
             Self::Night22To8 => "22–8",
             Self::Night23To7 => "23–7",
+            Self::Custom { .. } => "自定义",
         }
     }
 
+    #[cfg(test)]
     pub fn contains(self, hour: u32) -> bool {
+        self.contains_minute(hour * 60)
+    }
+
+    pub fn contains_minute(self, minute: u32) -> bool {
+        let minute = minute % (24 * 60);
         match self {
             Self::Off => false,
-            Self::Night22To8 => !(8..22).contains(&hour),
-            Self::Night23To7 => !(7..23).contains(&hour),
+            Self::Night22To8 => !(8 * 60..22 * 60).contains(&minute),
+            Self::Night23To7 => !(7 * 60..23 * 60).contains(&minute),
+            Self::Custom { start_min, end_min } => {
+                if start_min < end_min {
+                    (start_min..end_min).contains(&minute)
+                } else {
+                    minute >= start_min || minute < end_min
+                }
+            }
         }
     }
 }
@@ -110,9 +141,9 @@ impl Notifier {
             self.log(now_ms, event, "disabled", "");
             return Outcome::Disabled;
         }
-        let hour = local_hour();
-        if config.quiet.contains(hour) {
-            self.log(now_ms, event, "quiet", &format!("hour={hour}"));
+        let minute = local_minute();
+        if config.quiet.contains_minute(minute) {
+            self.log(now_ms, event, "quiet", &format!("minute={minute}"));
             return Outcome::Quiet;
         }
         if let Some(last) = self.state.last_sent.get(event)
@@ -185,7 +216,37 @@ fn send_system(summary: &str, body: &str) -> Result<(), String> {
     }
 }
 
-fn local_hour() -> u32 {
+pub fn validate_settings(
+    enabled: bool,
+    quiet: &str,
+    min_interval_secs: u64,
+) -> Result<(bool, QuietMode, u64), String> {
+    if min_interval_secs == 0 {
+        return Err("通知最小间隔必须大于 0".to_string());
+    }
+    if min_interval_secs < 60 {
+        return Err("通知最小间隔不能小于 1 分钟".to_string());
+    }
+    if min_interval_secs > 86_400 {
+        return Err("通知最小间隔不能超过 24 小时".to_string());
+    }
+    let mode = QuietMode::parse_strict(quiet)?;
+    Ok((enabled, mode, min_interval_secs))
+}
+
+fn parse_clock(value: &str) -> Result<u32, String> {
+    let (hour, minute) = value
+        .split_once(':')
+        .ok_or_else(|| format!("时间格式无效：{value}"))?;
+    let hour: u32 = hour.parse().map_err(|_| format!("小时无效：{value}"))?;
+    let minute: u32 = minute.parse().map_err(|_| format!("分钟无效：{value}"))?;
+    if hour > 23 || minute > 59 {
+        return Err(format!("时间超出范围：{value}"));
+    }
+    Ok(hour * 60 + minute)
+}
+
+fn local_minute() -> u32 {
     if let Ok(value) = std::env::var("PIGGY_NOTIFY_TEST_HOUR")
         && let Ok(hour) = value.parse::<u32>()
     {
@@ -194,10 +255,11 @@ fn local_hour() -> u32 {
     if let Ok(now) = SystemTime::now().duration_since(UNIX_EPOCH) {
         let millis = now.as_millis() as i64;
         if let Some(time) = chrono::DateTime::from_timestamp_millis(millis) {
-            return time.with_timezone(&Local).hour();
+            let local = time.with_timezone(&Local);
+            return local.hour() * 60 + local.minute();
         }
     }
-    12
+    12 * 60
 }
 
 #[cfg(test)]
@@ -217,5 +279,18 @@ mod tests {
         assert_eq!(QuietMode::parse("22-8"), QuietMode::Night22To8);
         assert_eq!(QuietMode::parse("23-7"), QuietMode::Night23To7);
         assert_eq!(QuietMode::parse("bad"), QuietMode::Off);
+        assert!(matches!(
+            QuietMode::parse_strict("08:00-08:00"),
+            Err(error) if error.contains("不能相同")
+        ));
+        assert!(QuietMode::parse_strict("25:00-08:00").is_err());
+        assert!(QuietMode::parse_strict("bad").is_err());
+        assert!(validate_settings(true, "22-8", 0).is_err());
+        assert!(validate_settings(true, "22-8", 30).is_err());
+        assert!(validate_settings(true, "22-8", 300).is_ok());
+        let custom = QuietMode::parse_strict("23:30-07:30").unwrap();
+        assert!(custom.contains_minute(23 * 60 + 45));
+        assert!(custom.contains_minute(7 * 60));
+        assert!(!custom.contains_minute(12 * 60));
     }
 }

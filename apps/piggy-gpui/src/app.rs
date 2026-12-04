@@ -4,6 +4,20 @@ use gpui::prelude::*;
 
 impl Render for PiggyPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let tray_tooltip = if self.pomodoro.active {
+            let seconds = self
+                .pomodoro
+                .ends_at
+                .map(|end| end.saturating_duration_since(Instant::now()).as_secs())
+                .unwrap_or(0);
+            format!("番茄 {:02}:{:02}", seconds / 60, seconds % 60)
+        } else if let Some(end) = self.pomodoro.break_ends_at {
+            let seconds = end.saturating_duration_since(Instant::now()).as_secs();
+            format!("休息 {:02}:{:02}", seconds / 60, seconds % 60)
+        } else {
+            format!("今天完成 {} 个", self.pomodoro.done_today)
+        };
+        crate::tray::set_tooltip(&tray_tooltip);
         self.settle_offline_once(window, cx);
         self.check_status_notifications(cx);
         self.ensure_travel_timer(cx);

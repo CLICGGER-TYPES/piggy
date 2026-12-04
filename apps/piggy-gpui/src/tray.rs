@@ -1,0 +1,210 @@
+//! Linux StatusNotifierItem tray icon with show/hide/quit and pomodoro tooltip.
+
+#[cfg(target_os = "linux")]
+mod linux {
+    use std::sync::Mutex;
+
+    use ksni::blocking::Handle;
+    use ksni::blocking::TrayMethods;
+    use ksni::menu::{MenuItem, StandardItem};
+    use ksni::{ToolTip, Tray};
+
+    static HANDLE: Mutex<Option<Handle<PiggyTray>>> = Mutex::new(None);
+    static TOOLTIP: Mutex<String> = Mutex::new(String::new());
+
+    #[derive(Debug)]
+    struct PiggyTray {
+        description: String,
+    }
+
+    impl Tray for PiggyTray {
+        fn id(&self) -> String {
+            "piggy-panel".to_string()
+        }
+
+        fn title(&self) -> String {
+            "Piggy".to_string()
+        }
+
+        fn icon_name(&self) -> String {
+            "face-smile".to_string()
+        }
+
+        fn activate(&mut self, _x: i32, _y: i32) {
+            show_window();
+        }
+
+        fn tool_tip(&self) -> ToolTip {
+            ToolTip {
+                icon_name: "face-smile".to_string(),
+                title: "Piggy".to_string(),
+                description: self.description.clone(),
+                ..Default::default()
+            }
+        }
+
+        fn menu(&self) -> Vec<MenuItem<Self>> {
+            vec![
+                StandardItem {
+                    label: "显示面板".to_string(),
+                    activate: Box::new(|_| show_window()),
+                    ..Default::default()
+                }
+                .into(),
+                StandardItem {
+                    label: "隐藏面板".to_string(),
+                    activate: Box::new(|_| hide_window()),
+                    ..Default::default()
+                }
+                .into(),
+                MenuItem::Separator,
+                StandardItem {
+                    label: "退出".to_string(),
+                    icon_name: "application-exit".to_string(),
+                    activate: Box::new(|_| quit()),
+                    ..Default::default()
+                }
+                .into(),
+            ]
+        }
+    }
+
+    pub fn spawn() {
+        std::thread::spawn(|| {
+            let tray = PiggyTray {
+                description: TOOLTIP.lock().map(|text| text.clone()).unwrap_or_default(),
+            };
+            match tray.spawn() {
+                Ok(handle) => {
+                    if let Ok(mut slot) = HANDLE.lock() {
+                        *slot = Some(handle);
+                    }
+                }
+                Err(error) => log(&format!("tray spawn failed: {error}")),
+            }
+        });
+    }
+
+    pub fn set_tooltip(text: &str) {
+        let changed = TOOLTIP
+            .lock()
+            .map(|current| current.as_str() != text)
+            .unwrap_or(false);
+        if !changed {
+            return;
+        }
+        if let Ok(mut current) = TOOLTIP.lock() {
+            *current = text.to_string();
+        }
+        if let Ok(slot) = HANDLE.lock()
+            && let Some(handle) = slot.as_ref()
+        {
+            handle.update(|tray| tray.description = text.to_string());
+        }
+    }
+
+    fn show_window() {
+        if let Err(error) = set_window_visible(true) {
+            log(&format!("show failed: {error}"));
+        }
+    }
+
+    fn hide_window() {
+        if let Err(error) = set_window_visible(false) {
+            log(&format!("hide failed: {error}"));
+        }
+    }
+
+    fn quit() {
+        #[cfg(unix)]
+        unsafe {
+            libc::kill(libc::getpid(), libc::SIGTERM);
+        }
+    }
+
+    fn log(message: &str) {
+        if let Some(root) = crate::save_root() {
+            let path = root.join("piggy.tray.log");
+            if let Ok(mut file) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)
+            {
+                use std::io::Write;
+                let _ = writeln!(file, "{message}");
+            }
+        }
+    }
+
+    fn set_window_visible(visible: bool) -> Result<(), String> {
+        use x11rb::connection::Connection;
+        use x11rb::protocol::xproto::{ConfigureWindowAux, ConnectionExt, InputFocus, StackMode};
+
+        let (connection, screen) = x11rb::connect(None).map_err(|error| error.to_string())?;
+        let root = connection.setup().roots[screen].root;
+        let window = find_window(&connection, root).ok_or_else(|| "未找到面板窗口".to_string())?;
+        if visible {
+            connection
+                .map_window(window)
+                .map_err(|error| error.to_string())?;
+            connection
+                .configure_window(
+                    window,
+                    &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE),
+                )
+                .map_err(|error| error.to_string())?;
+            let _ = connection.set_input_focus(InputFocus::PARENT, window, x11rb::CURRENT_TIME);
+        } else {
+            connection
+                .unmap_window(window)
+                .map_err(|error| error.to_string())?;
+        }
+        let _ = connection.flush();
+        Ok(())
+    }
+
+    fn find_window(
+        connection: &impl x11rb::connection::Connection,
+        parent: x11rb::protocol::xproto::Window,
+    ) -> Option<x11rb::protocol::xproto::Window> {
+        use x11rb::protocol::xproto::ConnectionExt;
+        let tree = connection.query_tree(parent).ok()?.reply().ok()?;
+        for window in tree.children {
+            if is_panel_window(connection, window) {
+                return Some(window);
+            }
+            if let Some(found) = find_window(connection, window) {
+                return Some(found);
+            }
+        }
+        None
+    }
+
+    fn is_panel_window(
+        connection: &impl x11rb::connection::Connection,
+        window: x11rb::protocol::xproto::Window,
+    ) -> bool {
+        use x11rb::protocol::xproto::{AtomEnum, ConnectionExt};
+        let Ok(cookie) =
+            connection.get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 1024)
+        else {
+            return false;
+        };
+        let Ok(property) = cookie.reply() else {
+            return false;
+        };
+        property
+            .value
+            .windows(11)
+            .any(|part| part == b"piggy-panel")
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub use linux::{set_tooltip, spawn};
+
+#[cfg(not(target_os = "linux"))]
+pub fn spawn() {}
+
+#[cfg(not(target_os = "linux"))]
+pub fn set_tooltip(_text: &str) {}

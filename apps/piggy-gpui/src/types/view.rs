@@ -41,6 +41,7 @@ pub(crate) struct PanelView {
     pub(crate) notify_enabled: bool,
     pub(crate) notify_quiet: String,
     pub(crate) notify_interval_secs: u64,
+    pub(crate) notify_warning: Option<String>,
     pub(crate) dex: Value,
     pub(crate) lessons: Value,
     pub(crate) current_skin: String,
@@ -179,20 +180,28 @@ impl PanelView {
         let window_x = pig.get("windowX").and_then(Value::as_i64).unwrap_or(0) as i32;
         let window_y = pig.get("windowY").and_then(Value::as_i64).unwrap_or(0) as i32;
         let quiet = pig.get("quiet").and_then(Value::as_bool).unwrap_or(false);
-        let notify_enabled = pig
+        let raw_notify_enabled = pig
             .get("notifyEnabled")
             .and_then(Value::as_bool)
             .unwrap_or(true);
-        let notify_quiet = pig
+        let raw_notify_quiet = pig
             .get("notifyQuiet")
             .and_then(Value::as_str)
             .unwrap_or("22-8")
             .to_string();
-        let notify_interval_secs = pig
+        let raw_notify_interval_secs = pig
             .get("notifyIntervalSecs")
             .and_then(Value::as_u64)
-            .unwrap_or(300)
-            .clamp(0, 86_400);
+            .unwrap_or(300);
+        let (notify_enabled, notify_quiet, notify_interval_secs, notify_warning) =
+            match crate::notify::validate_settings(
+                raw_notify_enabled,
+                &raw_notify_quiet,
+                raw_notify_interval_secs,
+            ) {
+                Ok((enabled, _, interval)) => (enabled, raw_notify_quiet, interval, None),
+                Err(error) => (true, "22-8".to_string(), 300, Some(error)),
+            };
         let offline_feed = pig
             .get("isOfflineFeedEnabled")
             .and_then(Value::as_bool)
@@ -379,6 +388,7 @@ impl PanelView {
             notify_enabled,
             notify_quiet,
             notify_interval_secs,
+            notify_warning,
             dex,
             lessons,
             current_skin,
@@ -471,6 +481,7 @@ impl PanelView {
             notify_enabled: true,
             notify_quiet: "22-8".to_string(),
             notify_interval_secs: 300,
+            notify_warning: None,
             dex: Value::Object(Default::default()),
             lessons: Value::Object(Default::default()),
             current_skin: "default".to_string(),
@@ -548,6 +559,7 @@ pub(crate) struct PiggyPanel {
     pub(crate) work_trait: Option<&'static str>,
     pub(crate) pomodoro: PomodoroState,
     pub(crate) pomodoro_ticker_generation: Option<u64>,
+    pub(crate) autostart_enabled: bool,
     pub(crate) notifier: notify::Notifier,
     pub(crate) status_notify_prev: Option<(u8, u8)>,
     pub(crate) travel_generation: u64,
