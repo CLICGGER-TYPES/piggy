@@ -1,0 +1,1 @@
+(uint32 0, (0, {'children-display': <'submenu'>}, [<(1, {'label': <'显示面板'>}, @av [])>, <(2, {'label': <'隐藏面板'>}, @av [])>, <(3, {'type': <'separator'>}, @av [])>, <(4, {'icon-name': <'application-exit'>, 'label': <'退出'>}, @av [])>]))
