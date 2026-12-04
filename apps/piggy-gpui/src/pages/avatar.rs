@@ -105,18 +105,10 @@ impl PiggyPanel {
             cx.notify();
             return;
         }
-        let previous = (self.view.avatar_kind == "image")
-            .then(|| self.view.avatar_value.clone())
-            .filter(|value| value != &file_name);
         self.save_avatar("image", &file_name, cx);
         let saved = self.view.avatar_kind == "image" && self.view.avatar_value == file_name;
         if saved {
-            if let Some(previous) = previous
-                && previous.starts_with("avatar")
-                && previous.ends_with(".png")
-            {
-                let _ = std::fs::remove_file(root.join(previous));
-            }
+            cleanup_old_avatars(&root, &file_name);
             self.notice = Some("头像已更新（已保存）".to_string());
         }
         cx.notify();
@@ -139,6 +131,24 @@ impl PiggyPanel {
             None => self.apply_change(change),
         }
         cx.notify();
+    }
+}
+
+fn cleanup_old_avatars(root: &Path, keep: &str) {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|value| value.to_str()) else {
+            continue;
+        };
+        if name == keep || !name.ends_with(".png") {
+            continue;
+        }
+        if name == "avatar.png" || name.starts_with("avatar-") {
+            let _ = std::fs::remove_file(path);
+        }
     }
 }
 
@@ -209,6 +219,22 @@ mod tests {
             .set_len(AVATAR_MAX_BYTES + 1)
             .unwrap();
         assert!(process_avatar(&large, &root.join("out.png")).is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn cleanup_removes_stale_avatar_files_only() {
+        let root = std::env::temp_dir().join(format!("piggy-avatar-clean-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        for name in ["avatar.png", "avatar-1.png", "avatar-2.png", "keep.txt"] {
+            std::fs::write(root.join(name), b"x").unwrap();
+        }
+        cleanup_old_avatars(&root, "avatar-2.png");
+        assert!(!root.join("avatar.png").exists());
+        assert!(!root.join("avatar-1.png").exists());
+        assert!(root.join("avatar-2.png").exists());
+        assert!(root.join("keep.txt").exists());
         let _ = std::fs::remove_dir_all(&root);
     }
 
