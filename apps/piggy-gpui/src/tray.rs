@@ -173,9 +173,7 @@ mod linux {
             {
                 *slot = Some((geometry.x, geometry.y, geometry.width, geometry.height));
             }
-            connection
-                .configure_window(window, &ConfigureWindowAux::new().width(1).height(1))
-                .map_err(|error| error.to_string())?;
+            wm_move_resize(&connection, root, window, geometry.x, geometry.y, 1, 1)?;
         }
         let _ = connection.flush();
         Ok(())
