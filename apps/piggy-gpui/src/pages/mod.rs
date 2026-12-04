@@ -7,3 +7,4 @@ pub(crate) mod settings;
 pub(crate) mod shop;
 pub(crate) mod skins;
 pub(crate) mod status;
+pub(crate) mod travel;
