@@ -181,43 +181,29 @@ mod linux {
     }
 
     fn wm_move_resize(
-        connection: &impl x11rb::connection::Connection,
-        root: x11rb::protocol::xproto::Window,
+        _connection: &impl x11rb::connection::Connection,
+        _root: x11rb::protocol::xproto::Window,
         window: x11rb::protocol::xproto::Window,
         x: i16,
         y: i16,
         width: u16,
         height: u16,
     ) -> Result<(), String> {
-        use x11rb::protocol::xproto::{ClientMessageEvent, ConnectionExt, EventMask};
-        let atom = connection
-            .intern_atom(false, b"_NET_MOVERESIZE_WINDOW")
-            .map_err(|error| error.to_string())?
-            .reply()
-            .map_err(|error| error.to_string())?
-            .atom;
-        let flags = (1 << 8) | (1 << 9) | (1 << 10) | (1 << 11) | 10;
-        let event = ClientMessageEvent::new(
-            32,
-            window,
-            atom,
-            [
-                flags,
-                i32::from(x) as u32,
-                i32::from(y) as u32,
-                u32::from(width),
-                u32::from(height),
-            ],
-        );
-        connection
-            .send_event(
-                false,
-                root,
-                EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
-                event,
-            )
-            .map_err(|error| error.to_string())?;
-        Ok(())
+        let id = format!("0x{:x}", window);
+        let geometry = format!("0,{x},{y},{width},{height}");
+        let output = std::process::Command::new("wmctrl")
+            .args(["-ir", &id, "-e", &geometry])
+            .output()
+            .map_err(|error| format!("wmctrl: {error}"))?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(format!(
+                "wmctrl exit {}: {}",
+                output.status.code().unwrap_or(-1),
+                String::from_utf8_lossy(&output.stderr).trim()
+            ))
+        }
     }
 
     fn find_window(
