@@ -1,5 +1,6 @@
 use crate::*;
 use gpui::prelude::*;
+use piggy_ui::components::{card_dots, card_field};
 
 impl PiggyPanel {
     fn start_card_edit(&mut self, field: CardField, window: &mut Window, cx: &mut Context<Self>) {

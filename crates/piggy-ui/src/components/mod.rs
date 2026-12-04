@@ -2,6 +2,7 @@
 //! must use these instead of reimplementing base controls.
 
 mod button;
+mod card;
 mod chip;
 mod header;
 mod meter;
@@ -13,6 +14,7 @@ mod tile;
 mod toggle;
 
 pub use button::{action_area, button, mini_button};
+pub use card::{card_dots, card_field};
 pub use chip::filter_chip;
 pub use header::app_header;
 pub use meter::{MeterColor, labelled_bar, meter};

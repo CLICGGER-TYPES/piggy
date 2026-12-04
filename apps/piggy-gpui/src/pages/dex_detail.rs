@@ -1,5 +1,6 @@
 use crate::*;
 use gpui::prelude::*;
+use piggy_ui::components::card_dots;
 
 impl PiggyPanel {
     pub(crate) fn render_dex_detail(&mut self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
