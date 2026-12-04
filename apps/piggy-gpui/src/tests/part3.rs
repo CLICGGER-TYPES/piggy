@@ -1,3 +1,5 @@
+use crate::pages::window_scene::scene_event_kind;
+use crate::update_helpers::*;
 use crate::*;
 
 #[test]
