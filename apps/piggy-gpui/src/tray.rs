@@ -146,6 +146,7 @@ mod linux {
         let (connection, screen) = x11rb::connect(None).map_err(|error| error.to_string())?;
         let root = connection.setup().roots[screen].root;
         let window = find_window(&connection, root).ok_or_else(|| "未找到面板窗口".to_string())?;
+        log(&format!("target window 0x{window:x} visible={visible}"));
         if visible {
             let saved = HIDDEN_GEOMETRY.lock().ok().and_then(|mut slot| slot.take());
             if let Some((x, y, width, height)) = saved {
@@ -195,6 +196,11 @@ mod linux {
             .args(["-ir", &id, "-e", &geometry])
             .output()
             .map_err(|error| format!("wmctrl: {error}"))?;
+        log(&format!(
+            "wmctrl id={id} geometry={geometry} status={} stderr={}",
+            output.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
         if output.status.success() {
             Ok(())
         } else {
