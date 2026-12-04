@@ -147,11 +147,62 @@ impl PiggyPanel {
             );
         }
 
+        let mut avatar_choices = div().flex().items_center().gap(px(3.));
+        for emoji in ["🐷", "🐖", "🐽", "👑", "🐹"] {
+            avatar_choices = avatar_choices.child(
+                mini_button(
+                    gpui::SharedString::from(format!("avatar-{emoji}")),
+                    emoji,
+                    self.view.avatar_kind == "emoji" && self.view.avatar_value == emoji,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_avatar_builtin(emoji, window, cx);
+                })),
+            );
+        }
+        avatar_choices = avatar_choices.child(
+            mini_button("avatar-pick-local", "本地图片", false)
+                .on_click(cx.listener(|this, _, _, cx| this.pick_avatar_image(cx))),
+        );
+        let avatar_block = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .mb(px(6.))
+            .child(
+                div()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(px(48.))
+                    .rounded(px(13.))
+                    .bg(rgb(theme::BG_INPUT))
+                    .border_2()
+                    .border_color(rgb(0xd4c4a8))
+                    .child(self.avatar_inner(42.)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .min_w_0()
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .font_weight(FontWeight(700.))
+                            .text_color(rgb(theme::TEXT))
+                            .child("头像"),
+                    )
+                    .child(avatar_choices),
+            );
+
         let mut content = panel_content();
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
         }
         content
+            .child(avatar_block)
             .child(app_header(
                 "🎨",
                 "换肤",

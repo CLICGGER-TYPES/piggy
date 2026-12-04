@@ -107,6 +107,10 @@ pub(crate) enum PendingChange {
     NotifyEnabled(bool),
     NotifyQuiet(String),
     NotifyInterval(u64),
+    Avatar {
+        kind: String,
+        value: String,
+    },
     Bag {
         satiety: u8,
         happiness: u8,

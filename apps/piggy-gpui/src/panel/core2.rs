@@ -33,6 +33,10 @@ impl PiggyPanel {
             PendingChange::NotifyEnabled(on) => self.view.notify_enabled = on,
             PendingChange::NotifyQuiet(value) => self.view.notify_quiet = value,
             PendingChange::NotifyInterval(seconds) => self.view.notify_interval_secs = seconds,
+            PendingChange::Avatar { kind, value } => {
+                self.view.avatar_kind = kind;
+                self.view.avatar_value = value;
+            }
             PendingChange::Bag {
                 satiety,
                 happiness,

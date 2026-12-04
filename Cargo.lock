@@ -3919,6 +3919,7 @@ version = "0.1.0-alpha.0"
 dependencies = [
  "chrono",
  "gpui",
+ "image",
  "ksni",
  "libc",
  "piggy-core",

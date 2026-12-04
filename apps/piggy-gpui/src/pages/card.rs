@@ -185,12 +185,7 @@ impl PiggyPanel {
             .border_2()
             .border_color(rgb(0xd4c4a8))
             .shadow(vec![theme::tile_shadow(3.)])
-            .child(
-                div()
-                    .text_size(px(40.))
-                    .line_height(px(42.))
-                    .child(self.view.skin_emoji()),
-            );
+            .child(self.avatar_inner(56.));
 
         let mut who = div().flex().flex_col().gap(px(3.)).min_w_0().flex_1();
         if editing == Some(CardField::Name) {

@@ -17,7 +17,7 @@ impl Render for PiggyPanel {
         } else {
             format!("今天完成 {} 个", self.pomodoro.done_today)
         };
-        crate::tray::set_tooltip(&tray_tooltip);
+        crate::tray::set_tooltip(&format!("{} · {tray_tooltip}", self.avatar_label()));
         self.settle_offline_once(window, cx);
         self.check_status_notifications(cx);
         self.ensure_travel_timer(cx);

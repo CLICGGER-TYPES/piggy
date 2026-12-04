@@ -42,6 +42,8 @@ pub(crate) struct PanelView {
     pub(crate) notify_quiet: String,
     pub(crate) notify_interval_secs: u64,
     pub(crate) notify_warning: Option<String>,
+    pub(crate) avatar_kind: String,
+    pub(crate) avatar_value: String,
     pub(crate) dex: Value,
     pub(crate) lessons: Value,
     pub(crate) current_skin: String,
@@ -202,6 +204,16 @@ impl PanelView {
                 Ok((enabled, _, interval)) => (enabled, raw_notify_quiet, interval, None),
                 Err(error) => (true, "22-8".to_string(), 300, Some(error)),
             };
+        let avatar_kind = pig
+            .get("avatarKind")
+            .and_then(Value::as_str)
+            .unwrap_or("emoji")
+            .to_string();
+        let avatar_value = pig
+            .get("avatarValue")
+            .and_then(Value::as_str)
+            .unwrap_or("🐷")
+            .to_string();
         let offline_feed = pig
             .get("isOfflineFeedEnabled")
             .and_then(Value::as_bool)
@@ -389,6 +401,8 @@ impl PanelView {
             notify_quiet,
             notify_interval_secs,
             notify_warning,
+            avatar_kind,
+            avatar_value,
             dex,
             lessons,
             current_skin,
@@ -416,6 +430,7 @@ impl PanelView {
         }
     }
 
+    #[allow(dead_code)]
     pub(crate) fn skin_emoji(&self) -> String {
         if self.current_skin == "default" {
             return self.stage_emoji.to_string();
@@ -482,6 +497,8 @@ impl PanelView {
             notify_quiet: "22-8".to_string(),
             notify_interval_secs: 300,
             notify_warning: None,
+            avatar_kind: "emoji".to_string(),
+            avatar_value: "🐷".to_string(),
             dex: Value::Object(Default::default()),
             lessons: Value::Object(Default::default()),
             current_skin: "default".to_string(),
