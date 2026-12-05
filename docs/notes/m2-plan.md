@@ -71,6 +71,8 @@
 
 ### M2.4 长期稳定与性能
 
+- [x] 2h 长跑（本机 qemu VM）：7206s、450,725 帧 p50 16.000ms、239 次交互、0 崩溃；RSS +4.89MiB 归因 frame logger
+- [ ] 24h/72h（挂起，等主人排期）
 - 24h（可选 72h）连续运行：喂食、番茄、更新检查、通知、场景同开
 - 指标：RSS 平台期、fd/线程数、计时漂移、通知失败率、存档写入失败率
 - 验收：无单调增长；计时与奖励在长跑后仍正确；失败路径有日志
@@ -78,6 +80,7 @@
 ### M2.5 发布工程
 
 - [x] `check-release.sh` + `verify-update-manifest` + `release-stable.sh` 自动校验
+- [x] 本机 VM 复核：v0.1.1 check-release / tarball 自校验 / make accept-ci / 全新 Ubuntu 起窗
 - [ ] v0.1.1 之后的下一次发布
 - `VERSION` / 包名 / 清单 / 签名 / 稳定通道一致性
 - 可复现打包参数、SHA256SUMS、发布说明模板
