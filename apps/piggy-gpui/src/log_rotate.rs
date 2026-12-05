@@ -39,7 +39,29 @@ fn append_with(path: &Path, line: &str, max_bytes: u64, backups: usize) -> std::
         .append(true)
         .open(path)?;
     file.write_all(line.as_bytes())?;
+    if fs::metadata(path)
+        .map(|m| m.len() > max_bytes)
+        .unwrap_or(false)
+    {
+        rotate_with(path, backups)?;
+        if let Ok(metadata) = fs::metadata(rotated(path, 1))
+            && metadata.len() > max_bytes
+        {
+            truncate_tail(&rotated(path, 1), max_bytes);
+        }
+    }
     Ok(())
+}
+
+fn truncate_tail(path: &Path, max_bytes: u64) {
+    let Ok(bytes) = fs::read(path) else {
+        return;
+    };
+    if bytes.len() as u64 <= max_bytes {
+        return;
+    }
+    let start = bytes.len() - max_bytes as usize;
+    let _ = fs::write(path, &bytes[start..]);
 }
 
 fn rotate_with(path: &Path, backups: usize) -> std::io::Result<()> {
@@ -78,6 +100,11 @@ fn trim_family(path: &Path, max_bytes: u64, total_max_bytes: u64, backups: usize
         .unwrap_or(false)
     {
         let _ = rotate_with(path, backups);
+        if let Ok(metadata) = fs::metadata(rotated(path, 1))
+            && metadata.len() > max_bytes
+        {
+            truncate_tail(&rotated(path, 1), max_bytes);
+        }
     }
     let mut files: Vec<(usize, PathBuf)> = Vec::new();
     let Some(parent) = path.parent() else {
@@ -186,6 +213,18 @@ mod tests {
                 .filter_map(|index| fs::metadata(rotated(&path, *index)).ok().map(|m| m.len()))
                 .sum::<u64>();
         assert!(total <= 120);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn startup_truncates_oversized_current_file() {
+        let root = root("oversize");
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join("piggy.notify.log");
+        fs::write(&path, vec![b'x'; 300]).unwrap();
+        trim_family(&path, 100, 400, 2);
+        assert!(!path.exists());
+        assert_eq!(fs::metadata(rotated(&path, 1)).unwrap().len(), 100);
         let _ = fs::remove_dir_all(&root);
     }
 
