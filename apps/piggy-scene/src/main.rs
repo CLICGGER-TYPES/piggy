@@ -297,6 +297,7 @@ fn main() {
                 name: Some("piggy-scene".into()),
                 resolution: (WINDOW as u32, WINDOW as u32).into(),
                 transparent: true,
+                composite_alpha_mode: platform.composite_alpha_mode(),
                 decorations: false,
                 present_mode: present,
                 position: platform.window_position(px, py),

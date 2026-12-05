@@ -2,11 +2,13 @@
 //!
 //! Wayland's `xdg-toplevel` has no generic always-on-top request; winit maps
 //! `WindowLevel::AlwaysOnTop` to a no-op there. We therefore request normal
-//! stacking on Wayland and keep the compositor in charge of position. X11
-//! keeps the existing always-on-top/absolute-position behavior.
+//! stacking on Wayland and keep the compositor in charge of position. Wayland
+//! also needs an explicit `PreMultiplied` surface; wgpu's `Auto` can pick an
+//! opaque XRGB buffer. X11 keeps the existing always-on-top/absolute-position
+//! behavior and `Auto` alpha.
 
 use bevy::math::IVec2;
-use bevy::window::{WindowLevel, WindowPosition};
+use bevy::window::{CompositeAlphaMode, WindowLevel, WindowPosition};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ScenePlatform {
@@ -39,6 +41,17 @@ impl ScenePlatform {
         }
     }
 
+    pub(crate) fn composite_alpha_mode(self) -> CompositeAlphaMode {
+        // winit Wayland honours the transparency hint, but wgpu's Auto mode can
+        // still pick an opaque XRGB surface. Wayland reports PreMultiplied (not
+        // PostMultiplied) in its supported list, so request that explicitly.
+        if self == Self::Wayland {
+            CompositeAlphaMode::PreMultiplied
+        } else {
+            CompositeAlphaMode::Auto
+        }
+    }
+
     pub(crate) fn window_position(self, x: i32, y: i32) -> WindowPosition {
         if self.supports_always_on_top() {
             WindowPosition::At(IVec2::new(x, y))
@@ -62,6 +75,7 @@ mod tests {
             platform.window_position(120, 80),
             WindowPosition::At(IVec2::new(120, 80))
         );
+        assert_eq!(platform.composite_alpha_mode(), CompositeAlphaMode::Auto);
     }
 
     #[test]
@@ -71,5 +85,9 @@ mod tests {
         assert!(!platform.supports_always_on_top());
         assert_eq!(platform.window_level(), WindowLevel::Normal);
         assert_eq!(platform.window_position(120, 80), WindowPosition::Automatic);
+        assert_eq!(
+            platform.composite_alpha_mode(),
+            CompositeAlphaMode::PreMultiplied
+        );
     }
 }
