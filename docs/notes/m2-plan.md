@@ -77,6 +77,8 @@
 
 ### M2.5 发布工程
 
+- [x] `check-release.sh` + `verify-update-manifest` + `release-stable.sh` 自动校验
+- [ ] v0.1.1 之后的下一次发布
 - `VERSION` / 包名 / 清单 / 签名 / 稳定通道一致性
 - 可复现打包参数、SHA256SUMS、发布说明模板
 - 全新 Ubuntu 镜像按 `check-deps.sh` 提示可启动
