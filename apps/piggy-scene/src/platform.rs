@@ -1,0 +1,75 @@
+//! Scene-window policy shared by the X11 and Wayland backends.
+//!
+//! Wayland's `xdg-toplevel` has no generic always-on-top request; winit maps
+//! `WindowLevel::AlwaysOnTop` to a no-op there. We therefore request normal
+//! stacking on Wayland and keep the compositor in charge of position. X11
+//! keeps the existing always-on-top/absolute-position behavior.
+
+use bevy::math::IVec2;
+use bevy::window::{WindowLevel, WindowPosition};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ScenePlatform {
+    X11,
+    Wayland,
+}
+
+impl ScenePlatform {
+    pub(crate) fn from_env(wayland_display: bool) -> Self {
+        if wayland_display {
+            Self::Wayland
+        } else {
+            Self::X11
+        }
+    }
+
+    pub(crate) fn detect() -> Self {
+        Self::from_env(std::env::var_os("WAYLAND_DISPLAY").is_some())
+    }
+
+    pub(crate) fn supports_always_on_top(self) -> bool {
+        matches!(self, Self::X11)
+    }
+
+    pub(crate) fn window_level(self) -> WindowLevel {
+        if self.supports_always_on_top() {
+            WindowLevel::AlwaysOnTop
+        } else {
+            WindowLevel::Normal
+        }
+    }
+
+    pub(crate) fn window_position(self, x: i32, y: i32) -> WindowPosition {
+        if self.supports_always_on_top() {
+            WindowPosition::At(IVec2::new(x, y))
+        } else {
+            WindowPosition::Automatic
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn x11_keeps_always_on_top_and_absolute_position() {
+        let platform = ScenePlatform::from_env(false);
+        assert_eq!(platform, ScenePlatform::X11);
+        assert!(platform.supports_always_on_top());
+        assert_eq!(platform.window_level(), WindowLevel::AlwaysOnTop);
+        assert_eq!(
+            platform.window_position(120, 80),
+            WindowPosition::At(IVec2::new(120, 80))
+        );
+    }
+
+    #[test]
+    fn wayland_uses_normal_level_and_compositor_position() {
+        let platform = ScenePlatform::from_env(true);
+        assert_eq!(platform, ScenePlatform::Wayland);
+        assert!(!platform.supports_always_on_top());
+        assert_eq!(platform.window_level(), WindowLevel::Normal);
+        assert_eq!(platform.window_position(120, 80), WindowPosition::Automatic);
+    }
+}

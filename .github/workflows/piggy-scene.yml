@@ -24,6 +24,8 @@ jobs:
             libasound2-dev libudev-dev pkg-config \
             libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
             libx11-xcb-dev libxcb1-dev libfontconfig1-dev libfreetype6-dev
+      - name: Test scene window policy
+        run: cargo test --release -j 8 --manifest-path apps/piggy-scene/Cargo.toml platform::tests
       - name: Build scene
         run: cargo build --release -j 8 --manifest-path apps/piggy-scene/Cargo.toml
       - uses: actions/upload-artifact@v4

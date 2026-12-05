@@ -5,7 +5,7 @@ use bevy::app::AppExit;
 use bevy::prelude::*;
 use bevy::sprite::Text2d;
 use bevy::text::{FontSize, FontSource, Justify, TextColor, TextFont, TextLayout};
-use bevy::window::{PresentMode, PrimaryWindow, WindowLevel, WindowPosition};
+use bevy::window::{PresentMode, PrimaryWindow};
 use bevy::winit::WinitSettings;
 use piggy_core::dialogue::{Mood, event_line, line_for, mood_for};
 use piggy_core::event_auth::{PersistentReplayCache, ProcessSigner, Role};
@@ -14,6 +14,8 @@ use piggy_core::scene_actions;
 use std::fs;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+mod platform;
 
 const WINDOW: f32 = 512.0;
 const BOUNCE_SECS: f32 = 0.45;
@@ -276,6 +278,12 @@ fn main() {
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(100);
+    let platform = platform::ScenePlatform::detect();
+    if !platform.supports_always_on_top() {
+        eprintln!(
+            "piggy-scene: Wayland compositor controls stacking; always-on-top is unavailable (use XWayland for layered mode)"
+        );
+    }
     let present = match std::env::var("PIGGY_PRESENT").as_deref() {
         Ok("immediate") => PresentMode::Immediate,
         Ok("mailbox") => PresentMode::Mailbox,
@@ -291,8 +299,8 @@ fn main() {
                 transparent: true,
                 decorations: false,
                 present_mode: present,
-                position: WindowPosition::At(IVec2::new(px, py)),
-                window_level: WindowLevel::AlwaysOnTop,
+                position: platform.window_position(px, py),
+                window_level: platform.window_level(),
                 ..default()
             }),
             ..default()
