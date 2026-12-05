@@ -2,8 +2,6 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::fs::OpenOptions;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -183,16 +181,8 @@ impl Notifier {
     }
 
     fn log(&self, now_ms: i64, event: &str, outcome: &str, detail: &str) {
-        if let Some(parent) = self.log_path.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
-        if let Ok(mut file) = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&self.log_path)
-        {
-            let _ = writeln!(file, "{now_ms} event={event} outcome={outcome} {detail}");
-        }
+        let line = format!("{now_ms} event={event} outcome={outcome} {detail}");
+        let _ = crate::log_rotate::append(&self.log_path, &line);
     }
 }
 

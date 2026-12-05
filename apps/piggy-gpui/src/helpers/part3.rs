@@ -180,6 +180,7 @@ pub(crate) fn write_diagnostics(
         "save_format": save.map(|save| save.format.clone()),
         "backups": backup_count,
         "update_status": update_status,
+        "logs": crate::log_rotate::diagnostic_snapshot(root),
     });
     std::fs::create_dir_all(root)?;
     let path = root.join("piggy.diagnostics.json");

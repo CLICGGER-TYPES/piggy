@@ -157,14 +157,7 @@ mod linux {
     fn log(message: &str) {
         if let Some(root) = crate::save_root() {
             let path = root.join("piggy.tray.log");
-            if let Ok(mut file) = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(path)
-            {
-                use std::io::Write;
-                let _ = writeln!(file, "{message}");
-            }
+            let _ = crate::log_rotate::append(&path, message);
         }
     }
 

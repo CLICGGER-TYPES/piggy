@@ -60,6 +60,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 mod helpers;
+mod log_rotate;
 mod panel;
 mod platform;
 mod types;
@@ -107,6 +108,9 @@ pub(crate) static PROCESS_START: OnceLock<Instant> = OnceLock::new();
 
 fn main() {
     let _ = PROCESS_START.set(Instant::now());
+    if let Some(root) = save_root() {
+        log_rotate::trim_at_startup(&root);
+    }
     tray::spawn();
     if std::env::var("PIGGY_UPDATE_WATCHDOG").as_deref() == Ok("1") {
         run_update_watchdog();
