@@ -66,6 +66,7 @@ autostart: write/remove ok
 - Wayland 隐藏是 1×1 resize，不是 unmap/minimize；窗口仍在合成器
 - GNOME 绝对定位仍不支持；niri adapter 未在真机验证
 - 通知/自启的 X11/Wayland 实现目前是薄包装，真正差异主要在窗口/托盘
+- 场景窗口（Bevy）不复用 GPUI 的 `WindowOps`；它有自己的 `ScenePlatform` 策略（`apps/piggy-scene/src/platform.rs`），见 `m2.2-scene-wayland.md`
 - 未改默认 X11 行为；未推 tag、未重打 v0.1.1
 
 ## 验证

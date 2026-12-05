@@ -75,7 +75,7 @@
 
 - 在 niri 26.04 真机验证 `NIRI_SOCKET` 适配和 `app_id=piggy` 的 move/reflow。
 - 若 GNOME 必须精确位置，保留 XWayland 启动路径，或另做 GNOME Shell extension。
-- 场景窗口（Bevy）的 Wayland `WindowLevel::AlwaysOnTop` 尚未扩展；本步只处理面板。
+- 场景窗口（Bevy）的 Wayland 层级已测：纯 Wayland 下 winit 忽略 `WindowLevel::AlwaysOnTop`，场景按普通 toplevel 堆叠；代码已改为 Wayland `Normal` + 合成器定位、X11 保持 `AlwaysOnTop`。详见 `m2.2-scene-wayland.md`。
 
 ## 验证
 
