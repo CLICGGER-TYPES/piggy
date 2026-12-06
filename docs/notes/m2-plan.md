@@ -50,11 +50,12 @@
 
 - [x] Wayland 托盘隐藏/显示：GPUI 1×1 resize + 恢复，不再依赖 wmctrl
 - [x] GNOME Wayland 启动 + 隐藏/显示 222 实测
+- [x] 托盘/通知成功路径（XFCE X11）：SNI 注册/菜单/隐藏显示 + xfce4-notifyd 通知/免打扰；见 `m2.2-tray-success.md`
 - [ ] 绝对定位：GNOME 无协议，当前交给合成器；niri IPC adapter 已接、未实测
 - [ ] KDE/Sway 兼容性：Sway 1.11 已验（xdg_shell 启动/透明/焦点重排；layer-shell 可用但未接；裸 Sway 无 SNI host）；KWin 6.6.7 合成器已验（app_id/堆叠/透明/layer-shell v5；无 Plasma 托盘）；完整 KDE 未验
 - [x] 场景窗口 Wayland 层级/置顶：纯 Wayland 无通用置顶（winit 空实现），场景按普通 toplevel 堆叠；Wayland 显式 Normal/合成器定位，X11 保持 AlwaysOnTop；透明底用 PreMultiplied 修复；见 `m2.2-scene-wayland.md`
 - [x] M2.0 平台抽象：窗口/通知/自启/托盘 trait + X11/Wayland 实现 + 单测
-- 细节：`docs/notes/m2-wayland-window.md`、`docs/notes/m2-platform.md`、`docs/notes/m2.2-scene-wayland.md`、`docs/notes/m2.2-sway.md`、`docs/notes/m2.2-kde.md`
+- 细节：`docs/notes/m2-wayland-window.md`、`docs/notes/m2-platform.md`、`docs/notes/m2.2-scene-wayland.md`、`docs/notes/m2.2-sway.md`、`docs/notes/m2.2-kde.md`、`docs/notes/m2.2-tray-success.md`
 
 ### M2.2b 多显示器与 DPI（挂起）
 
