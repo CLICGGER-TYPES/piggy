@@ -1,0 +1,10 @@
+done samples=7 rss_first=148500 rss_last=149204 actions=10 failed=0
+frames=19043 p50=16.000 p95=16.112 p99=16.170 last=305.0s coverage=0.968 status=PASS
+| 运行 | 时长 | RSS 首→末 (MiB) | RSS Δ (MiB) | RSS 斜率 (KiB/min) | fd 首→末 | 线程 首→末 | 帧 p50/p95/p99 (ms) | 崩溃/OOM |
+| --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- |
+| 24h current | 0.08 h | 145.0→145.7 | +0.69 | +140.80 | 33→33 (+0) | 29→27 (-2) | 16.00 / 16.11 / 16.17 | 0/0 |
+| M2.4 2h | 2.00 h | 144.8→149.7 | +4.89 | +41.73 | 33→33 (+0) | 28→27 (-1) | 16.00 / 16.11 / 16.17 | 0/0 |
+| M1.124 baseline | 2.00 h | 160.9→162.4 | +1.43 | +12.20 | 22→22 (+0) | 23→23 (+0) | n/a | 0/0 |
+
+wrote /home/piggy/m24-24h/dry-run-final/comparison.md
+artifacts: /home/piggy/m24-24h/dry-run-final
