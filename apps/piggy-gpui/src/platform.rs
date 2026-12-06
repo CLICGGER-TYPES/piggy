@@ -25,6 +25,18 @@ impl PlatformKind {
     pub(crate) fn detect() -> Self {
         Self::from_env(std::env::var_os("WAYLAND_DISPLAY").is_some())
     }
+
+    /// Wayland must create the window at origin 0,0 even when a nonzero saved
+    /// position exists. GPUI feeds `window.bounds().origin` into
+    /// `xdg_surface.set_window_geometry`; a nonzero origin offsets that
+    /// geometry and makes the 1x1 hide / restore produce a 1x1 or short window.
+    /// The saved position is still passed to `restore_position` for niri IPC.
+    pub(crate) fn initial_window_origin(self, x: f32, y: f32) -> (f32, f32) {
+        match self {
+            Self::X11 => (x, y),
+            Self::Wayland => (0.0, 0.0),
+        }
+    }
 }
 
 pub(crate) trait WindowOps: Send + Sync {
@@ -230,6 +242,18 @@ mod tests {
     fn platform_kind_from_env_is_explicit() {
         assert_eq!(PlatformKind::from_env(false), PlatformKind::X11);
         assert_eq!(PlatformKind::from_env(true), PlatformKind::Wayland);
+    }
+
+    #[test]
+    fn wayland_starts_at_origin_but_x11_keeps_saved_position() {
+        assert_eq!(
+            PlatformKind::Wayland.initial_window_origin(200.0, 140.0),
+            (0.0, 0.0)
+        );
+        assert_eq!(
+            PlatformKind::X11.initial_window_origin(200.0, 140.0),
+            (200.0, 140.0)
+        );
     }
 
     #[test]

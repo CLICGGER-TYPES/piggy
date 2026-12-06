@@ -163,8 +163,10 @@ fn main() {
             eprintln!("failed to load bundled emoji font: {error}");
         }
 
+        let (window_x, window_y) =
+            crate::platform::PlatformKind::detect().initial_window_origin(x, y);
         let bounds = Bounds::new(
-            point(px(x), px(y)),
+            point(px(window_x), px(window_y)),
             size(px(theme::PANEL_WIDTH), px(HOME_HEIGHT)),
         );
         cx.open_window(
