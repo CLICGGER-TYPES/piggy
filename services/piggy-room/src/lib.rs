@@ -5,6 +5,7 @@
 //! async runtime does not change the state machine.
 
 pub mod audit;
+pub mod discovery;
 pub mod hub;
 pub mod limiter;
 pub mod policy;

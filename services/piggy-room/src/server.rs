@@ -7,7 +7,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::io::{self, BufRead, BufReader, Write};
-use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket};
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 #[cfg(unix)]
@@ -18,6 +18,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+
+use crate::discovery::{DISCOVERY_FORMAT, DISCOVERY_VERSION, DiscoveryPacket, RoomAd, parse_query};
 
 use serde_json::{Value, json};
 
@@ -55,6 +57,11 @@ pub struct ServerConfig {
     pub admin_policy_file: Option<PathBuf>,
     /// Append-only audit log; mutations are refused when unset/unwritable.
     pub audit_log: Option<PathBuf>,
+    /// UDP LAN discovery port; `None` disables advertisements/listening.
+    pub discovery_port: Option<u16>,
+    /// IP advertised to LAN clients; `None` auto-detects.
+    pub advertise_addr: Option<IpAddr>,
+    pub discovery_interval_ms: u64,
     pub max_connections: usize,
     pub idle_timeout: Duration,
     pub handshake_timeout: Duration,
@@ -75,6 +82,9 @@ impl Default for ServerConfig {
             admin_socket: None,
             admin_policy_file: None,
             audit_log: None,
+            discovery_port: None,
+            advertise_addr: None,
+            discovery_interval_ms: 2_000,
             max_connections: 512,
             idle_timeout: Duration::from_secs(90),
             handshake_timeout: Duration::from_secs(10),
@@ -97,6 +107,8 @@ struct Shared {
     audit: Option<AuditLog>,
     admin_identity: String,
     admin_policy_file: Option<PathBuf>,
+    game_addr: SocketAddr,
+    discovery_instance: String,
     log: bool,
 }
 
@@ -174,6 +186,8 @@ pub struct Server {
     health_listener: Option<TcpListener>,
     admin_listener: Option<UnixListener>,
     admin_path: Option<PathBuf>,
+    discovery_listener: Option<UdpSocket>,
+    discovery_addr: Option<SocketAddr>,
     shared: Arc<Shared>,
 }
 
@@ -210,6 +224,27 @@ impl Server {
             None => None,
         };
         let admin_path = cfg.admin_socket.clone();
+        let discovery_listener = match cfg.discovery_port {
+            Some(port) => {
+                let socket =
+                    UdpSocket::bind(SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), port))?;
+                socket.set_broadcast(true)?;
+                socket.set_nonblocking(true)?;
+                Some(socket)
+            }
+            None => None,
+        };
+        let discovery_addr = discovery_listener
+            .as_ref()
+            .map(|socket| socket.local_addr())
+            .transpose()?;
+        let game_addr = listener.local_addr()?;
+        let mut instance = [0u8; 4];
+        let _ = getrandom::getrandom(&mut instance);
+        let discovery_instance = instance
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
         let shared = Arc::new(Shared {
             writers: Mutex::new(HashMap::new()),
             connections: AtomicUsize::new(0),
@@ -219,6 +254,8 @@ impl Server {
             audit,
             admin_identity,
             admin_policy_file: policy_file,
+            game_addr,
+            discovery_instance,
             hub,
             cfg,
             log,
@@ -228,6 +265,8 @@ impl Server {
             health_listener,
             admin_listener,
             admin_path,
+            discovery_listener,
+            discovery_addr,
             shared,
         };
 
@@ -276,6 +315,18 @@ impl Server {
                     .shared
                     .log(&format!("event=audit_log path={}", audit.path().display()));
             }
+            if let Some(addr) = server.discovery_addr {
+                server.shared.log(&format!(
+                    "event=discovery addr={addr} game_port={} advertise={}",
+                    server.shared.game_addr.port(),
+                    server
+                        .shared
+                        .cfg
+                        .advertise_addr
+                        .map(|ip| ip.to_string())
+                        .unwrap_or_else(|| "auto".to_string())
+                ));
+            }
             let _ = io::stdout().flush();
         }
 
@@ -297,6 +348,10 @@ impl Server {
         self.admin_path.as_deref()
     }
 
+    pub fn discovery_addr(&self) -> Option<SocketAddr> {
+        self.discovery_addr
+    }
+
     /// Accept until `stop` flips (or forever when `stop` is `None`).
     pub fn run(mut self, stop: Option<Arc<AtomicBool>>) -> io::Result<()> {
         let stop = stop.unwrap_or_else(|| Arc::new(AtomicBool::new(false)));
@@ -314,6 +369,13 @@ impl Server {
             thread::Builder::new()
                 .name("piggy-room-admin".to_string())
                 .spawn(move || serve_admin(listener, shared, flag))?;
+        }
+        if let Some(socket) = self.discovery_listener.take() {
+            let shared = Arc::clone(&self.shared);
+            let flag = Arc::clone(&stop);
+            thread::Builder::new()
+                .name("piggy-room-discovery".to_string())
+                .spawn(move || serve_discovery(socket, shared, flag))?;
         }
 
         loop {
@@ -371,6 +433,7 @@ pub struct RunningServer {
     pub addr: SocketAddr,
     pub health_addr: Option<SocketAddr>,
     pub admin_path: Option<PathBuf>,
+    pub discovery_addr: Option<SocketAddr>,
     stop: Arc<AtomicBool>,
     handle: Option<JoinHandle<()>>,
 }
@@ -381,6 +444,7 @@ impl RunningServer {
         let addr = server.local_addr()?;
         let health_addr = server.health_local_addr()?;
         let admin_path = server.admin_path().map(|path| path.to_path_buf());
+        let discovery_addr = server.discovery_addr();
         let stop = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&stop);
         let handle = thread::Builder::new()
@@ -392,6 +456,7 @@ impl RunningServer {
             addr,
             health_addr,
             admin_path,
+            discovery_addr,
             stop,
             handle: Some(handle),
         })
@@ -636,7 +701,76 @@ fn send_json_line(writer: &mut UnixStream, value: &Value) -> io::Result<()> {
     writer.flush()
 }
 
-#[cfg(unix)]
+fn discovery_packet(shared: &Shared, advertise: IpAddr) -> DiscoveryPacket {
+    let rooms = shared
+        .hub
+        .room_summaries()
+        .into_iter()
+        .map(|(code, players)| RoomAd {
+            code,
+            players: players.min(u8::MAX as usize) as u8,
+            max_players: shared.cfg.hub.max_players.min(u8::MAX as usize) as u8,
+        })
+        .collect();
+    DiscoveryPacket {
+        format: DISCOVERY_FORMAT.to_string(),
+        version: DISCOVERY_VERSION,
+        service: SERVICE_NAME.to_string(),
+        server_version: SERVICE_VERSION.to_string(),
+        instance: shared.discovery_instance.clone(),
+        addr: advertise.to_string(),
+        port: shared.game_addr.port(),
+        rooms,
+        sent_at_ms: now_ms(),
+    }
+}
+
+fn detect_lan_ip() -> IpAddr {
+    UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))
+        .and_then(|socket| {
+            socket.connect((Ipv4Addr::new(8, 8, 8, 8), 80))?;
+            socket.local_addr()
+        })
+        .map(|addr| addr.ip())
+        .unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST))
+}
+
+fn serve_discovery(socket: UdpSocket, shared: Arc<Shared>, stop: Arc<AtomicBool>) {
+    let advertise = shared.cfg.advertise_addr.unwrap_or_else(detect_lan_ip);
+    let interval = Duration::from_millis(shared.cfg.discovery_interval_ms.max(200));
+    let broadcast_port = socket
+        .local_addr()
+        .map(|addr| addr.port())
+        .unwrap_or(crate::discovery::DEFAULT_DISCOVERY_PORT);
+    let mut last_broadcast = Instant::now() - interval;
+    let mut buffer = [0u8; 2048];
+    while !stop.load(Ordering::SeqCst) {
+        if last_broadcast.elapsed() >= interval {
+            let packet = discovery_packet(&shared, advertise);
+            let _ = socket.send_to(
+                &packet.to_bytes(),
+                SocketAddr::new(IpAddr::V4(Ipv4Addr::BROADCAST), broadcast_port),
+            );
+            last_broadcast = Instant::now();
+        }
+        match socket.recv_from(&mut buffer) {
+            Ok((size, source)) => {
+                if parse_query(&buffer[..size]).is_some() {
+                    let packet = discovery_packet(&shared, advertise);
+                    let _ = socket.send_to(&packet.to_bytes(), source);
+                }
+            }
+            Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
+                thread::sleep(Duration::from_millis(100));
+            }
+            Err(err) => {
+                shared.log(&format!("event=discovery_error error={err}"));
+                thread::sleep(Duration::from_millis(200));
+            }
+        }
+    }
+}
+
 fn admin_command(shared: &Shared, value: Value) -> Value {
     let op = value.get("op").and_then(Value::as_str);
     match op {

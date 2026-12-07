@@ -58,6 +58,7 @@ fn parse_args(args: &[String]) -> Result<ServerConfig, Box<dyn Error>> {
     let mut admin_socket: Option<PathBuf> = None;
     let mut policy_file: Option<PathBuf> = None;
     let mut audit_log: Option<PathBuf> = None;
+    let mut discovery_port: Option<u16> = Some(47826);
     let mut health_listen: Option<SocketAddr> = None;
     let mut no_persist = false;
     let mut no_admin = false;
@@ -94,6 +95,13 @@ fn parse_args(args: &[String]) -> Result<ServerConfig, Box<dyn Error>> {
             }
             "--audit-log" => {
                 audit_log = Some(PathBuf::from(take(args, &mut index, "--audit-log")?));
+            }
+            "--discovery-port" => {
+                discovery_port = Some(take(args, &mut index, "--discovery-port")?.parse()?);
+            }
+            "--no-discovery" => discovery_port = None,
+            "--advertise-addr" => {
+                cfg.advertise_addr = Some(take(args, &mut index, "--advertise-addr")?.parse()?);
             }
             "--no-admin" => no_admin = true,
             "--reconnect-grace" => {
@@ -174,6 +182,7 @@ fn parse_args(args: &[String]) -> Result<ServerConfig, Box<dyn Error>> {
             DEFAULT_HEALTH_PORT,
         )));
     }
+    cfg.discovery_port = discovery_port;
 
     Ok(cfg)
 }

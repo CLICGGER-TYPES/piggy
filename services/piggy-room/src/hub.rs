@@ -1205,6 +1205,17 @@ impl Hub {
         Ok(outcome)
     }
 
+    pub fn room_summaries(&self) -> Vec<(String, usize)> {
+        let inner = self.lock();
+        let mut rooms: Vec<(String, usize)> = inner
+            .rooms
+            .values()
+            .map(|room| (room.code.clone(), room.players.len()))
+            .collect();
+        rooms.sort_by(|a, b| a.0.cmp(&b.0));
+        rooms
+    }
+
     pub fn stats(&self) -> HubStats {
         let inner = self.lock();
         HubStats {
