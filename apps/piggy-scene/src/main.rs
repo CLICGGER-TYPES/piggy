@@ -1,7 +1,12 @@
 //! M0.5 scene checkpoint: transparent Bevy window, pig sprite, idle bob,
 //! hover response, click bounce, and optional frame-interval report.
 
+use bevy::animation::AnimationPlugin;
 use bevy::app::AppExit;
+use bevy::audio::AudioPlugin;
+use bevy::gilrs::GilrsPlugin;
+use bevy::gltf::GltfPlugin;
+use bevy::pbr::PbrPlugin;
 use bevy::prelude::*;
 use bevy::sprite::Text2d;
 use bevy::text::{FontSize, FontSource, Justify, TextColor, TextFont, TextLayout};
@@ -305,7 +310,15 @@ fn main() {
                 ..default()
             }),
             ..default()
-        }))
+        })
+        // A transparent 2D sprite/text scene never uses these: dropping the
+        // plugins skips their resources, render pipelines and background
+        // workers without touching the visible scene.
+        .disable::<AudioPlugin>()
+        .disable::<GilrsPlugin>()
+        .disable::<GltfPlugin>()
+        .disable::<AnimationPlugin>()
+        .disable::<PbrPlugin>())
         .insert_resource(ClearColor(Color::NONE))
         .insert_resource(WinitSettings::continuous())
         .insert_resource(FrameLog {
