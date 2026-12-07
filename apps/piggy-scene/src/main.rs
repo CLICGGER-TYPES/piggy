@@ -296,29 +296,32 @@ fn main() {
     };
 
     App::new()
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(Window {
-                title: "piggy scene".into(),
-                name: Some("piggy-scene".into()),
-                resolution: (WINDOW as u32, WINDOW as u32).into(),
-                transparent: true,
-                composite_alpha_mode: platform.composite_alpha_mode(),
-                decorations: false,
-                present_mode: present,
-                position: platform.window_position(px, py),
-                window_level: platform.window_level(),
-                ..default()
-            }),
-            ..default()
-        })
-        // A transparent 2D sprite/text scene never uses these: dropping the
-        // plugins skips their resources, render pipelines and background
-        // workers without touching the visible scene.
-        .disable::<AudioPlugin>()
-        .disable::<GilrsPlugin>()
-        .disable::<GltfPlugin>()
-        .disable::<AnimationPlugin>()
-        .disable::<PbrPlugin>())
+        .add_plugins(
+            DefaultPlugins
+                .set(WindowPlugin {
+                    primary_window: Some(Window {
+                        title: "piggy scene".into(),
+                        name: Some("piggy-scene".into()),
+                        resolution: (WINDOW as u32, WINDOW as u32).into(),
+                        transparent: true,
+                        composite_alpha_mode: platform.composite_alpha_mode(),
+                        decorations: false,
+                        present_mode: present,
+                        position: platform.window_position(px, py),
+                        window_level: platform.window_level(),
+                        ..default()
+                    }),
+                    ..default()
+                })
+                // A transparent 2D sprite/text scene never uses these: dropping the
+                // plugins skips their resources, render pipelines and background
+                // workers without touching the visible scene.
+                .disable::<AudioPlugin>()
+                .disable::<GilrsPlugin>()
+                .disable::<GltfPlugin>()
+                .disable::<AnimationPlugin>()
+                .disable::<PbrPlugin>(),
+        )
         .insert_resource(ClearColor(Color::NONE))
         .insert_resource(WinitSettings::continuous())
         .insert_resource(FrameLog {
