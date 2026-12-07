@@ -8,6 +8,7 @@ pub mod hub;
 pub mod limiter;
 pub mod protocol;
 pub mod room_code;
+pub mod server;
 pub mod token;
 
 /// Stable service name used in logs and the `welcome` frame.
