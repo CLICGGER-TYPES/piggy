@@ -389,7 +389,7 @@ def package(pass_dir: Path) -> dict:
     for rel in ["bin/piggy-panel", "bin/piggy-scene"]:
         files[rel] = (stage / rel).stat().st_size
     files["assets"] = dir_size(stage / "bin/assets")
-    return {
+    result = {
         "version": version,
         "binary_bytes": files,
         "stage_uncompressed_bytes": dir_size(stage),
@@ -397,6 +397,11 @@ def package(pass_dir: Path) -> dict:
         "tarball_mib": round(tarball.stat().st_size / (1024 * 1024), 2),
         "path": str(tarball),
     }
+    # Package output is a build artifact, not evidence: record the sizes and
+    # drop the tree so a 2-pass run does not leave hundreds of MiB behind.
+    shutil.rmtree(stage, ignore_errors=True)
+    tarball.unlink(missing_ok=True)
+    return result
 
 
 def metadata() -> dict:
@@ -733,6 +738,7 @@ def main() -> int:
     finally:
         if compositor is not None:
             stop_compositor(compositor)
+        shutil.rmtree(out / "stage", ignore_errors=True)
 
     results["stability"] = stability(results)
 

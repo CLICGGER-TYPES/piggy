@@ -12,7 +12,8 @@ Bevy scene. It measures:
 | frame pacing @60Hz | `PIGGY_FRAME_LOG` CSV; p50/p95/p99 interval, late frames (>25ms), dropped vsyncs |
 
 Outputs: `results.json`, `summary.csv`, `checks.txt` (contract gate), plus raw
-CSVs under `raw/`.
+CSVs under `raw/`. Staged binaries and the package tree are removed after
+measuring, so only sizes are kept (see `results.json`).
 
 ## Measurement environment
 
