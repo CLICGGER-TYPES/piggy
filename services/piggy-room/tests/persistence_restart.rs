@@ -405,7 +405,7 @@ fn admin_socket_commands_are_read_only_and_private() {
         "dump must not expose hashes"
     );
 
-    let unknown = admin_call(&admin_path, json!({"op": "kick"}));
+    let unknown = admin_call(&admin_path, json!({"op": "nope"}));
     assert_eq!(unknown["ok"], false);
     assert_eq!(unknown["error"], "UNKNOWN_COMMAND");
 

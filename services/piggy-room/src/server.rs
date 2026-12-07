@@ -7,12 +7,13 @@
 use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::io::{self, BufRead, BufReader, Write};
-use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 #[cfg(unix)]
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
+use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
@@ -20,8 +21,10 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use crate::audit::{AuditEntry, AuditLog};
 use crate::hub::{Hub, HubConfig, HubEvent, LoadReport, now_ms};
 use crate::limiter::RateLimiter;
+use crate::policy::{BanRequest, BanScope, Policy, TargetIds};
 use crate::protocol::{self, ErrorCode, MAX_FRAME_BYTES, PROTOCOL, Reply, Request, RoomError};
 use crate::store::Store;
 use crate::{SERVICE_NAME, SERVICE_VERSION};
@@ -48,6 +51,10 @@ pub struct ServerConfig {
     pub health_listen: Option<SocketAddr>,
     /// Local Unix admin socket; `None` disables it.
     pub admin_socket: Option<PathBuf>,
+    /// Persisted bans/whitelist; `None` keeps policy in memory.
+    pub admin_policy_file: Option<PathBuf>,
+    /// Append-only audit log; mutations are refused when unset/unwritable.
+    pub audit_log: Option<PathBuf>,
     pub max_connections: usize,
     pub idle_timeout: Duration,
     pub handshake_timeout: Duration,
@@ -66,6 +73,8 @@ impl Default for ServerConfig {
             state_file: None,
             health_listen: None,
             admin_socket: None,
+            admin_policy_file: None,
+            audit_log: None,
             max_connections: 512,
             idle_timeout: Duration::from_secs(90),
             handshake_timeout: Duration::from_secs(10),
@@ -85,6 +94,9 @@ struct Shared {
     next_conn: AtomicU64,
     started_at: Instant,
     last_persist_error: Mutex<Option<String>>,
+    audit: Option<AuditLog>,
+    admin_identity: String,
+    admin_policy_file: Option<PathBuf>,
     log: bool,
 }
 
@@ -119,6 +131,7 @@ impl Shared {
         } else {
             "ok"
         };
+        let policy = self.hub.policy().snapshot();
         json!({
             "ok": !unhealthy,
             "status": status,
@@ -129,6 +142,11 @@ impl Shared {
             "players": stats.players,
             "connections": self.connections.load(Ordering::SeqCst),
             "persistence": persistence,
+            "policy": {
+                "bans": policy.bans.len(),
+                "whitelist_enabled": policy.whitelist_enabled,
+                "whitelist": policy.whitelist.len(),
+            },
         })
     }
 
@@ -176,7 +194,16 @@ impl Server {
         let log = cfg.log;
         let store = cfg.state_file.clone().map(Store::new);
         let state_file = cfg.state_file.clone();
-        let (hub, report) = Hub::open(cfg.hub.clone(), store, now_ms())?;
+        let policy_file = cfg.admin_policy_file.clone();
+        let (policy, policy_report) = Policy::open(policy_file.clone(), now_ms())?;
+        let (hub, report) =
+            Hub::open_with_policy(cfg.hub.clone(), store, Arc::clone(&policy), now_ms())?;
+        let audit = cfg.audit_log.clone().map(AuditLog::new);
+        let admin_identity = cfg
+            .admin_socket
+            .as_ref()
+            .map(|path| format!("unix:{}", path.display()))
+            .unwrap_or_else(|| "unix:-".to_string());
 
         let admin_listener = match &cfg.admin_socket {
             Some(path) => Some(bind_admin_socket(path)?),
@@ -189,6 +216,9 @@ impl Server {
             next_conn: AtomicU64::new(0),
             started_at: Instant::now(),
             last_persist_error: Mutex::new(None),
+            audit,
+            admin_identity,
+            admin_policy_file: policy_file,
             hub,
             cfg,
             log,
@@ -223,6 +253,28 @@ impl Server {
                 server
                     .shared
                     .log(&format!("event=admin_socket path={}", path.display()));
+            }
+            if let Some(path) = &server.shared.admin_policy_file {
+                server.shared.log(&format!(
+                    "event=admin_policy path={} load={} bans={} whitelist={} whitelist_enabled={}",
+                    path.display(),
+                    policy_report.status,
+                    policy_report.bans,
+                    policy_report.whitelist,
+                    policy_report.whitelist_enabled
+                ));
+                if let Some(backup) = &policy_report.backup {
+                    server.shared.warn(&format!(
+                        "event=admin_policy_corrupt backup={} reason={}",
+                        backup,
+                        sanitize(policy_report.reason.as_deref().unwrap_or("-"))
+                    ));
+                }
+            }
+            if let Some(audit) = &server.shared.audit {
+                server
+                    .shared
+                    .log(&format!("event=audit_log path={}", audit.path().display()));
             }
             let _ = io::stdout().flush();
         }
@@ -601,8 +653,308 @@ fn admin_command(shared: &Shared, value: Value) -> Value {
             "now_ms": now_ms(),
             "state": shared.hub.dump(now_ms()),
         }),
+        Some("kick") => admin_kick(shared, &value),
+        Some("ban") => admin_ban(shared, &value),
+        Some("unban") => admin_unban(shared, &value),
+        Some("list-bans") => admin_list_bans(shared),
+        Some("whitelist") => admin_whitelist(shared, &value),
         Some(other) => json!({"ok": false, "error": "UNKNOWN_COMMAND", "op": other}),
         None => json!({"ok": false, "error": "BAD_REQUEST"}),
+    }
+}
+
+fn admin_fail(code: &str) -> Value {
+    json!({"ok": false, "error": code})
+}
+
+fn admin_fail_detail(code: &str, detail: impl Into<String>) -> Value {
+    json!({"ok": false, "error": code, "detail": detail.into()})
+}
+
+fn admin_string<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
+    value
+        .get(key)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+}
+
+fn require_audit(shared: &Shared) -> Result<&AuditLog, Value> {
+    shared
+        .audit
+        .as_ref()
+        .ok_or_else(|| admin_fail("AUDIT_DISABLED"))
+}
+
+fn audit_entry(shared: &Shared, action: &str, target: Value) -> AuditEntry {
+    AuditEntry {
+        ts_ms: now_ms(),
+        operator: shared.admin_identity.clone(),
+        action: action.to_string(),
+        target,
+        result: "ok".to_string(),
+        detail: None,
+    }
+}
+
+fn kick_connection(shared: &Shared, conn_id: u64) -> bool {
+    let writer = {
+        let writers = shared.writers.lock().unwrap_or_else(|err| err.into_inner());
+        writers.get(&conn_id).cloned()
+    };
+    let Some(writer) = writer else {
+        return false;
+    };
+    let sent = send(
+        &writer,
+        &Reply::error(
+            None,
+            RoomError::new(ErrorCode::Kicked).with_message("removed by admin"),
+        ),
+    )
+    .is_ok();
+    let _ = writer
+        .lock()
+        .unwrap_or_else(|err| err.into_inner())
+        .shutdown(Shutdown::Both);
+    sent
+}
+
+fn admin_kick(shared: &Shared, value: &Value) -> Value {
+    let Some(room) = admin_string(value, "room") else {
+        return admin_fail("BAD_REQUEST");
+    };
+    let Some(player) = admin_string(value, "player") else {
+        return admin_fail("BAD_REQUEST");
+    };
+    let Some(found) = shared
+        .hub
+        .find_players(Some(room), player)
+        .into_iter()
+        .next()
+    else {
+        return admin_fail("NOT_FOUND");
+    };
+    let Ok(audit) = require_audit(shared) else {
+        return admin_fail("AUDIT_DISABLED");
+    };
+    let entry = audit_entry(
+        shared,
+        "kick",
+        json!({
+            "room": found.room,
+            "player_id": found.player_id,
+            "name": found.name,
+            "ip": found.ip,
+        }),
+    );
+    if let Err(err) = audit.append(&entry) {
+        return admin_fail_detail("AUDIT_WRITE_FAILED", err.to_string());
+    }
+    match shared.hub.kick(&found.room, &found.player_id, now_ms()) {
+        Ok(outcome) => {
+            let sent = kick_connection(shared, outcome.conn_id);
+            broadcast(shared, outcome.events, 0);
+            json!({
+                "ok": true,
+                "action": "kick",
+                "room": outcome.room,
+                "player_id": outcome.player_id,
+                "name": outcome.name,
+                "room_closed": outcome.room_closed,
+                "kicked_connection": sent,
+            })
+        }
+        Err(err) => admin_fail_detail(err.code, err.message),
+    }
+}
+
+fn parse_scope(value: &Value) -> Result<BanScope, Value> {
+    match admin_string(value, "scope").unwrap_or("global") {
+        "global" => Ok(BanScope::Global),
+        "room" => {
+            let Some(room) = admin_string(value, "room") else {
+                return Err(admin_fail("BAD_REQUEST"));
+            };
+            let Some(code) = crate::room_code::normalize(room) else {
+                return Err(admin_fail("BAD_REQUEST"));
+            };
+            Ok(BanScope::Room { code })
+        }
+        _ => Err(admin_fail("BAD_REQUEST")),
+    }
+}
+
+fn target_ids(shared: &Shared, scope: &BanScope, player: &str, include_ip: bool) -> TargetIds {
+    if IpAddr::from_str(player).is_ok() {
+        return TargetIds {
+            ip: Some(player.to_string()),
+            ..TargetIds::default()
+        };
+    }
+    let room_filter = match scope {
+        BanScope::Global => None,
+        BanScope::Room { code } => Some(code.as_str()),
+    };
+    if let Some(found) = shared
+        .hub
+        .find_players(room_filter, player)
+        .into_iter()
+        .next()
+    {
+        return TargetIds {
+            player_id: Some(found.player_id),
+            name: Some(found.name),
+            ip: if include_ip { Some(found.ip) } else { None },
+        };
+    }
+    if player.len() == 8 && player.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        TargetIds {
+            player_id: Some(player.to_string()),
+            ..TargetIds::default()
+        }
+    } else {
+        TargetIds {
+            name: Some(player.to_string()),
+            ..TargetIds::default()
+        }
+    }
+}
+
+fn admin_ban(shared: &Shared, value: &Value) -> Value {
+    let Some(player) = admin_string(value, "player") else {
+        return admin_fail("BAD_REQUEST");
+    };
+    let scope = match parse_scope(value) {
+        Ok(scope) => scope,
+        Err(reply) => return reply,
+    };
+    let duration_ms = value
+        .get("duration_ms")
+        .and_then(Value::as_i64)
+        .or_else(|| {
+            value
+                .get("duration_secs")
+                .and_then(Value::as_i64)
+                .map(|seconds| seconds.saturating_mul(1000))
+        });
+    let target = target_ids(shared, &scope, player, false);
+    let Ok(audit) = require_audit(shared) else {
+        return admin_fail("AUDIT_DISABLED");
+    };
+    let request = BanRequest {
+        scope: scope.clone(),
+        target,
+        duration_ms,
+    };
+    let ban = match shared
+        .hub
+        .policy()
+        .ban(request, &shared.admin_identity, audit, now_ms())
+    {
+        Ok(ban) => ban,
+        Err(err) => return err.to_json(),
+    };
+
+    let room_filter = match &scope {
+        BanScope::Global => None,
+        BanScope::Room { code } => Some(code.as_str()),
+    };
+    let matches = shared.hub.find_players(room_filter, player);
+    let mut kicked = 0usize;
+    for found in matches {
+        if let Ok(outcome) = shared.hub.kick(&found.room, &found.player_id, now_ms()) {
+            kicked += 1;
+            kick_connection(shared, outcome.conn_id);
+            broadcast(shared, outcome.events, 0);
+        }
+    }
+    json!({"ok": true, "action": "ban", "ban": ban, "kicked": kicked})
+}
+
+fn admin_unban(shared: &Shared, value: &Value) -> Value {
+    let Some(id) = admin_string(value, "id") else {
+        return admin_fail("BAD_REQUEST");
+    };
+    let Ok(audit) = require_audit(shared) else {
+        return admin_fail("AUDIT_DISABLED");
+    };
+    match shared
+        .hub
+        .policy()
+        .unban(id, &shared.admin_identity, audit, now_ms())
+    {
+        Ok(ban) => json!({"ok": true, "action": "unban", "ban": ban}),
+        Err(err) => err.to_json(),
+    }
+}
+
+fn admin_list_bans(shared: &Shared) -> Value {
+    let now = now_ms();
+    let bans: Vec<Value> = shared
+        .hub
+        .policy()
+        .bans()
+        .into_iter()
+        .map(|ban| {
+            let active = ban.active(now);
+            json!({"ban": ban, "active": active})
+        })
+        .collect();
+    json!({"ok": true, "now_ms": now, "bans": bans})
+}
+
+fn admin_whitelist(shared: &Shared, value: &Value) -> Value {
+    let Some(action) = admin_string(value, "action") else {
+        return admin_fail("BAD_REQUEST");
+    };
+    let Ok(audit) = require_audit(shared) else {
+        return admin_fail("AUDIT_DISABLED");
+    };
+    let operator = &shared.admin_identity;
+    match action {
+        "on" | "off" => {
+            match shared
+                .hub
+                .policy()
+                .set_whitelist(action == "on", operator, audit, now_ms())
+            {
+                Ok(enabled) => json!({"ok": true, "action": "whitelist", "enabled": enabled}),
+                Err(err) => err.to_json(),
+            }
+        }
+        "add" => {
+            let Some(player) = admin_string(value, "player") else {
+                return admin_fail("BAD_REQUEST");
+            };
+            let target = target_ids(shared, &BanScope::Global, player, true);
+            match shared
+                .hub
+                .policy()
+                .add_whitelist(target, operator, audit, now_ms())
+            {
+                Ok(entry) => json!({"ok": true, "action": "whitelist_add", "entry": entry}),
+                Err(err) => err.to_json(),
+            }
+        }
+        "remove" => {
+            let Some(id) = admin_string(value, "id") else {
+                return admin_fail("BAD_REQUEST");
+            };
+            match shared
+                .hub
+                .policy()
+                .remove_whitelist(id, operator, audit, now_ms())
+            {
+                Ok(entry) => json!({"ok": true, "action": "whitelist_remove", "entry": entry}),
+                Err(err) => err.to_json(),
+            }
+        }
+        "list" => {
+            let (enabled, entries) = shared.hub.policy().whitelist();
+            json!({"ok": true, "enabled": enabled, "entries": entries})
+        }
+        _ => admin_fail("BAD_REQUEST"),
     }
 }
 
@@ -708,6 +1060,7 @@ impl FrameReader {
 
 fn handle_connection(stream: TcpStream, peer: SocketAddr, conn_id: u64, shared: Arc<Shared>) {
     let cfg = &shared.cfg;
+    shared.hub.note_peer(conn_id, &peer.ip().to_string());
     shared.log(&format!(
         "event=conn_open conn={conn_id} peer={peer} active={}",
         shared.connections.load(Ordering::SeqCst)
@@ -909,6 +1262,7 @@ fn handle_connection(stream: TcpStream, peer: SocketAddr, conn_id: u64, shared: 
         let mut writers = shared.writers.lock().unwrap_or_else(|err| err.into_inner());
         writers.remove(&conn_id);
     }
+    shared.hub.forget_peer(conn_id);
     shared.connections.fetch_sub(1, Ordering::SeqCst);
     shared.log(&format!(
         "event=conn_closed conn={conn_id} reason={close_reason} active={}",

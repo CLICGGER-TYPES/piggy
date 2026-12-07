@@ -56,6 +56,8 @@ fn parse_args(args: &[String]) -> Result<ServerConfig, Box<dyn Error>> {
     let mut data_dir: Option<PathBuf> = None;
     let mut state_file: Option<PathBuf> = None;
     let mut admin_socket: Option<PathBuf> = None;
+    let mut policy_file: Option<PathBuf> = None;
+    let mut audit_log: Option<PathBuf> = None;
     let mut health_listen: Option<SocketAddr> = None;
     let mut no_persist = false;
     let mut no_admin = false;
@@ -86,6 +88,12 @@ fn parse_args(args: &[String]) -> Result<ServerConfig, Box<dyn Error>> {
             "--no-health" => no_health = true,
             "--admin-socket" => {
                 admin_socket = Some(PathBuf::from(take(args, &mut index, "--admin-socket")?));
+            }
+            "--policy-file" => {
+                policy_file = Some(PathBuf::from(take(args, &mut index, "--policy-file")?));
+            }
+            "--audit-log" => {
+                audit_log = Some(PathBuf::from(take(args, &mut index, "--audit-log")?));
             }
             "--no-admin" => no_admin = true,
             "--reconnect-grace" => {
@@ -144,12 +152,20 @@ fn parse_args(args: &[String]) -> Result<ServerConfig, Box<dyn Error>> {
     }
 
     if !no_admin {
-        if let Some(dir) = &data_dir
-            && admin_socket.is_none()
-        {
-            admin_socket = Some(dir.join("admin.sock"));
+        if let Some(dir) = &data_dir {
+            if admin_socket.is_none() {
+                admin_socket = Some(dir.join("admin.sock"));
+            }
+            if !no_persist && policy_file.is_none() {
+                policy_file = Some(dir.join("admin.json"));
+            }
+            if audit_log.is_none() {
+                audit_log = Some(dir.join("audit.log"));
+            }
         }
         cfg.admin_socket = admin_socket;
+        cfg.admin_policy_file = policy_file;
+        cfg.audit_log = audit_log;
     }
 
     if !no_health {
@@ -226,6 +242,14 @@ mod tests {
             cfg.admin_socket.unwrap().to_string_lossy(),
             "/tmp/room-data/admin.sock"
         );
+        assert_eq!(
+            cfg.admin_policy_file.unwrap().to_string_lossy(),
+            "/tmp/room-data/admin.json"
+        );
+        assert_eq!(
+            cfg.audit_log.unwrap().to_string_lossy(),
+            "/tmp/room-data/audit.log"
+        );
     }
 
     #[test]
@@ -261,6 +285,8 @@ mod tests {
         .unwrap();
         assert!(cfg.state_file.is_none());
         assert!(cfg.admin_socket.is_none());
+        assert!(cfg.admin_policy_file.is_none());
+        assert!(cfg.audit_log.is_none());
         assert!(cfg.health_listen.is_none());
     }
 

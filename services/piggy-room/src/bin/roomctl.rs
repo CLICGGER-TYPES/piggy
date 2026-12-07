@@ -15,7 +15,14 @@ use piggy_room::protocol::PROTOCOL;
 
 const USAGE: &str = "usage: roomctl [--addr ADDR] [--timeout SECS] [--instance NAME]\n\
                      \x20               [--field JSON_POINTER] [--pretty] <op> [options]\n\
-                     \x20       roomctl [--socket PATH] [--field JSON_POINTER] admin <ping|stats|dump>\n\n\
+                     \x20       roomctl [--socket PATH] admin <command> [options]\n\n\
+                     admin commands:\n\
+                     \x20 ping | stats | dump\n\
+                     \x20 kick --room CODE --player ID\n\
+                     \x20 ban [--scope global|room] [--room CODE] --player ID [--duration 30m]\n\
+                     \x20 unban --id BAN_ID | list-bans\n\
+                     \x20 whitelist on|off|list\n\
+                     \x20 whitelist add --player ID | whitelist remove --id WL_ID\n\n\
                      ops:\n\
                      \x20 create --name NAME\n\
                      \x20 join   --code CODE --name NAME [--token TOKEN]\n\
@@ -33,9 +40,15 @@ struct Args {
     pretty: bool,
     op: String,
     admin_op: Option<String>,
+    admin_sub: Option<String>,
     name: Option<String>,
     code: Option<String>,
     token: Option<String>,
+    room: Option<String>,
+    player: Option<String>,
+    ban_id: Option<String>,
+    scope: String,
+    duration_secs: Option<i64>,
 }
 
 fn main() {
@@ -56,6 +69,7 @@ fn main() {
     }
 }
 
+#[derive(Debug)]
 enum Failure {
     Protocol(Value),
     Usage(String),
@@ -78,9 +92,15 @@ fn parse_args() -> Result<Args, Failure> {
     let mut pretty = false;
     let mut op: Option<String> = None;
     let mut admin_op = None;
+    let mut admin_sub = None;
     let mut name = None;
     let mut code = None;
     let mut token = None;
+    let mut room = None;
+    let mut player = None;
+    let mut ban_id = None;
+    let mut scope = "global".to_string();
+    let mut duration_secs = None;
 
     fn take(argv: &[String], index: &mut usize, label: &str) -> Result<String, Failure> {
         *index += 1;
@@ -107,6 +127,15 @@ fn parse_args() -> Result<Args, Failure> {
             "--name" => name = Some(take(&argv, &mut index, "--name")?),
             "--code" => code = Some(take(&argv, &mut index, "--code")?),
             "--token" => token = Some(take(&argv, &mut index, "--token")?),
+            "--room" => room = Some(take(&argv, &mut index, "--room")?),
+            "--player" => player = Some(take(&argv, &mut index, "--player")?),
+            "--id" => ban_id = Some(take(&argv, &mut index, "--id")?),
+            "--scope" => scope = take(&argv, &mut index, "--scope")?,
+            "--global" => scope = "global".to_string(),
+            "--duration" => {
+                let raw = take(&argv, &mut index, "--duration")?;
+                duration_secs = Some(parse_duration_secs(&raw)?);
+            }
             "--help" | "-h" => {
                 println!("{USAGE}");
                 std::process::exit(0);
@@ -117,6 +146,11 @@ fn parse_args() -> Result<Args, Failure> {
             other => {
                 if op.as_deref() == Some("admin") && admin_op.is_none() {
                     admin_op = Some(other.to_string());
+                } else if op.as_deref() == Some("admin")
+                    && admin_op.as_deref() == Some("whitelist")
+                    && admin_sub.is_none()
+                {
+                    admin_sub = Some(other.to_string());
                 } else if op.is_some() {
                     return Err(Failure::Usage(format!("unexpected argument {other}")));
                 } else {
@@ -134,9 +168,55 @@ fn parse_args() -> Result<Args, Failure> {
                 return Err(Failure::Usage("admin requires --socket".into()));
             }
             match admin_op.as_deref() {
-                Some("ping" | "stats" | "dump") => {}
+                Some("ping" | "stats" | "dump" | "list-bans") => {}
+                Some("kick") => {
+                    if room.is_none() || player.is_none() {
+                        return Err(Failure::Usage(
+                            "admin kick requires --room and --player".into(),
+                        ));
+                    }
+                }
+                Some("ban") => {
+                    if player.is_none() {
+                        return Err(Failure::Usage("admin ban requires --player".into()));
+                    }
+                    if scope == "room" && room.is_none() {
+                        return Err(Failure::Usage(
+                            "admin ban --scope room requires --room".into(),
+                        ));
+                    }
+                }
+                Some("unban") => {
+                    if ban_id.is_none() {
+                        return Err(Failure::Usage("admin unban requires --id".into()));
+                    }
+                }
+                Some("whitelist") => match admin_sub.as_deref() {
+                    Some("on" | "off" | "list") => {}
+                    Some("add") => {
+                        if player.is_none() {
+                            return Err(Failure::Usage(
+                                "admin whitelist add requires --player".into(),
+                            ));
+                        }
+                    }
+                    Some("remove") => {
+                        if ban_id.is_none() {
+                            return Err(Failure::Usage(
+                                "admin whitelist remove requires --id".into(),
+                            ));
+                        }
+                    }
+                    _ => {
+                        return Err(Failure::Usage(
+                            "admin whitelist requires on|off|add|remove|list".into(),
+                        ));
+                    }
+                },
                 _ => {
-                    return Err(Failure::Usage("admin requires ping|stats|dump".into()));
+                    return Err(Failure::Usage(
+                        "admin command: ping|stats|dump|kick|ban|unban|list-bans|whitelist".into(),
+                    ));
                 }
             }
         }
@@ -164,9 +244,15 @@ fn parse_args() -> Result<Args, Failure> {
         pretty,
         op,
         admin_op,
+        admin_sub,
         name,
         code,
         token,
+        room,
+        player,
+        ban_id,
+        scope,
+        duration_secs,
     })
 }
 
@@ -245,6 +331,77 @@ fn print_value(value: Value, args: &Args) -> Result<(), Failure> {
     Ok(())
 }
 
+fn parse_duration_secs(raw: &str) -> Result<i64, Failure> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Err(Failure::Usage("--duration must not be empty".into()));
+    }
+    let (number, multiplier) = match raw.chars().last() {
+        Some('s') => (&raw[..raw.len() - 1], 1),
+        Some('m') => (&raw[..raw.len() - 1], 60),
+        Some('h') => (&raw[..raw.len() - 1], 3600),
+        Some('d') => (&raw[..raw.len() - 1], 86400),
+        _ => (raw, 1),
+    };
+    let value: i64 = number
+        .parse()
+        .map_err(|_| Failure::Usage("--duration must be a number with s/m/h/d".into()))?;
+    let seconds = value.saturating_mul(multiplier);
+    if seconds <= 0 {
+        return Err(Failure::Usage("--duration must be positive".into()));
+    }
+    Ok(seconds)
+}
+
+fn admin_request(args: &Args) -> Result<Value, Failure> {
+    let command = args
+        .admin_op
+        .as_deref()
+        .ok_or_else(|| Failure::Usage("missing admin command".into()))?;
+    let mut request = serde_json::Map::new();
+    request.insert("op".to_string(), json!(command));
+    match command {
+        "ping" | "stats" | "dump" | "list-bans" => {}
+        "kick" => {
+            request.insert("room".to_string(), json!(args.room));
+            request.insert("player".to_string(), json!(args.player));
+        }
+        "ban" => {
+            request.insert("scope".to_string(), json!(args.scope));
+            if let Some(room) = &args.room {
+                request.insert("room".to_string(), json!(room));
+            }
+            request.insert("player".to_string(), json!(args.player));
+            if let Some(duration) = args.duration_secs {
+                request.insert("duration_secs".to_string(), json!(duration));
+            }
+        }
+        "unban" => {
+            request.insert("id".to_string(), json!(args.ban_id));
+        }
+        "whitelist" => {
+            let action = args
+                .admin_sub
+                .as_deref()
+                .ok_or_else(|| Failure::Usage("whitelist action required".into()))?;
+            request.insert("action".to_string(), json!(action));
+            match action {
+                "add" => {
+                    request.insert("player".to_string(), json!(args.player));
+                }
+                "remove" => {
+                    request.insert("id".to_string(), json!(args.ban_id));
+                }
+                _ => {}
+            }
+        }
+        other => {
+            return Err(Failure::Usage(format!("unknown admin command {other}")));
+        }
+    }
+    Ok(Value::Object(request))
+}
+
 #[cfg(unix)]
 fn admin_command(args: &Args) -> Result<(), Failure> {
     use std::os::unix::net::UnixStream;
@@ -256,7 +413,7 @@ fn admin_command(args: &Args) -> Result<(), Failure> {
     let mut stream = UnixStream::connect(socket)?;
     stream.set_read_timeout(Some(args.timeout))?;
     stream.set_write_timeout(Some(args.timeout))?;
-    let request = json!({"op": args.admin_op.clone().unwrap_or_default()});
+    let request = admin_request(args)?;
     let mut line = serde_json::to_vec(&request)
         .map_err(|err| Failure::Usage(format!("encode admin request: {err}")))?;
     line.push(b'\n');
@@ -306,5 +463,74 @@ fn read_until(
         if accept(&value) {
             return Ok(value);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(command: &str) -> Args {
+        Args {
+            addr: "127.0.0.1:47824".to_string(),
+            socket: Some(PathBuf::from("/tmp/a.sock")),
+            timeout: Duration::from_secs(1),
+            instance: "test".to_string(),
+            field: None,
+            pretty: false,
+            op: "admin".to_string(),
+            admin_op: Some(command.to_string()),
+            admin_sub: None,
+            name: None,
+            code: None,
+            token: None,
+            room: None,
+            player: None,
+            ban_id: None,
+            scope: "global".to_string(),
+            duration_secs: None,
+        }
+    }
+
+    #[test]
+    fn parses_duration_suffixes() {
+        assert_eq!(parse_duration_secs("30").unwrap(), 30);
+        assert_eq!(parse_duration_secs("30m").unwrap(), 1800);
+        assert_eq!(parse_duration_secs("2h").unwrap(), 7200);
+        assert_eq!(parse_duration_secs("7d").unwrap(), 604_800);
+        assert!(parse_duration_secs("0").is_err());
+        assert!(parse_duration_secs("abc").is_err());
+        assert!(parse_duration_secs("1w").is_err());
+    }
+
+    #[test]
+    fn builds_admin_requests() {
+        let mut kick = args("kick");
+        kick.room = Some("ABC234".to_string());
+        kick.player = Some("00000001".to_string());
+        let value = admin_request(&kick).unwrap();
+        assert_eq!(value["op"], "kick");
+        assert_eq!(value["room"], "ABC234");
+        assert_eq!(value["player"], "00000001");
+
+        let mut ban = args("ban");
+        ban.scope = "room".to_string();
+        ban.room = Some("ABC234".to_string());
+        ban.player = Some("乙".to_string());
+        ban.duration_secs = Some(1800);
+        let value = admin_request(&ban).unwrap();
+        assert_eq!(value["scope"], "room");
+        assert_eq!(value["duration_secs"], 1800);
+
+        let mut unban = args("unban");
+        unban.ban_id = Some("ban-1".to_string());
+        assert_eq!(admin_request(&unban).unwrap()["id"], "ban-1");
+
+        let mut whitelist = args("whitelist");
+        whitelist.admin_sub = Some("add".to_string());
+        whitelist.player = Some("丙".to_string());
+        let value = admin_request(&whitelist).unwrap();
+        assert_eq!(value["action"], "add");
+        assert_eq!(value["player"], "丙");
     }
 }

@@ -49,6 +49,23 @@ roomctl --socket /var/lib/piggy-room/admin.sock --pretty admin dump
 健康判据：`200 ok` 正常；`200 degraded` 表示本次启动从损坏档恢复（历史状态已留档）；
 `503 unhealthy` 表示最近一次写盘失败（内存仍服务，但重启会丢数据）。
 
+## 管理面（M3.4，本地 socket 0600）
+
+```sh
+roomctl --socket /var/lib/piggy-room/admin.sock admin kick --room ABC234 --player 00000001
+roomctl --socket ... admin ban --scope global --player 乙 --duration 1h
+roomctl --socket ... admin unban --id ban-...
+roomctl --socket ... admin list-bans
+roomctl --socket ... admin whitelist on|off|list
+roomctl --socket ... admin whitelist add --player 丙
+```
+
+- kick 发送 `KICKED`（410 语义）并断开；客户端 Fatal 不自动重连。
+- ban 支持 global/单房、player id/昵称/显式 IP、可选时长；落盘 `admin.json`。
+- whitelist 开启后非白名单 join → `WHITELIST_DENIED`；create 不受限。
+- 审计写 `audit.log`（0600，1 MiB 轮转保留 5 份）；审计不可写时变更拒绝。
+- admin/审计文件由 `--data-dir` 自动派生，也可 `--policy-file` / `--audit-log`。
+
 ## 一键脚本
 
 ```sh
