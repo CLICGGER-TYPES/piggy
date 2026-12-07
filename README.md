@@ -93,6 +93,8 @@ M3.3b 已落地：GPUI「联机」页两层入口与状态视图，
 设计见 [docs/notes/m3.3b-ui.md](docs/notes/m3.3b-ui.md)。
 M3.4 已落地：踢人/封禁/白名单/审计（本地 admin socket），
 设计见 [docs/notes/m3.4-admin.md](docs/notes/m3.4-admin.md)。
+M3.5 已落地：UDP LAN 发现 + 跨机 1v1（服务端在 222，客户端 222 侧为 headless），
+设计见 [docs/notes/m3.5-lan.md](docs/notes/m3.5-lan.md)。
 
 ## 贡献者
 
