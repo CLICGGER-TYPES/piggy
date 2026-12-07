@@ -65,3 +65,26 @@ Requirements: release binaries at `target/release/piggy-gpui` and
   20-30%, so `checks.txt` reports them as information only.
 - Startup and frame CSVs are produced by the binary itself, so the harness adds
   no timing instrumentation to the hot path.
+
+## RSS attribution (`rss_attrib.py`)
+
+Runs the panel/scene, the two engine-floor binaries, and measurement variants,
+each in a **fresh** private compositor (unless `--shared` is passed for A/B),
+for 60 s. It keeps the RSS series plus a `/proc` snapshot (`smaps` groups,
+rollup, status, fds, `nvidia-smi` VRAM) per process.
+
+```bash
+/zyx/agents/opencode/scripts/uv.sh run --no-project python scripts/bench/rss_attrib.py \
+  --out output/m4.1-perf-rss/attrib --seconds 60 \
+  --configs gpui-floor,bevy-floor,panel,scene,panel+scene,panel-nvidia,scene-nvidia
+
+# same-compositor A/B (e.g. post/AA off)
+... --shared --configs scene,scene-nopost --seconds 30
+```
+
+Floors: `apps/piggy-gpui/src/bin/gpui_floor.rs` (minimal GPUI window) and
+`apps/piggy-scene/src/bin/bevy_floor.rs` (same Bevy plugins, no content).
+They are measurement binaries and are not copied into the release package.
+
+`VK_ICD_FILENAMES`/`PIGGY_GPU` select the GPU path; see
+`crates/piggy-core/src/gpu.rs`.
