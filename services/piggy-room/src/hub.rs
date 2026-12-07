@@ -5,13 +5,15 @@
 //! That keeps the state machine deterministic and directly unit testable.
 
 use std::collections::HashMap;
+use std::io;
 use std::sync::{Mutex, MutexGuard};
 
 use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::protocol::{ErrorCode, RoomError};
-use crate::{room_code, token};
+use crate::store::{LoadResult, Store, StoredPlayer, StoredRoom, StoredState};
+use crate::{SERVICE_VERSION, room_code, token};
 
 pub const DEFAULT_MAX_ROOMS: usize = 256;
 pub const DEFAULT_MAX_PLAYERS: usize = 2;
@@ -149,6 +151,45 @@ pub struct HubStats {
     pub players: usize,
 }
 
+/// Persistence state exposed to health/admin probes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PersistInfo {
+    pub enabled: bool,
+    pub state_file: Option<String>,
+    pub load_status: String,
+    pub corrupt_backup: Option<String>,
+    pub last_save_ms: Option<i64>,
+    pub last_save_error: Option<String>,
+    pub rooms_loaded: usize,
+    pub players_loaded: usize,
+}
+
+impl Default for PersistInfo {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            state_file: None,
+            load_status: "disabled".to_string(),
+            corrupt_backup: None,
+            last_save_ms: None,
+            last_save_error: None,
+            rooms_loaded: 0,
+            players_loaded: 0,
+        }
+    }
+}
+
+/// Startup load result for logs and evidence.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LoadReport {
+    pub status: String,
+    pub state_file: Option<String>,
+    pub backup: Option<String>,
+    pub reason: Option<String>,
+    pub rooms: usize,
+    pub players: usize,
+}
+
 #[derive(Debug)]
 struct Player {
     player_id: String,
@@ -225,6 +266,7 @@ struct Inner {
     rooms: HashMap<String, Room>,
     tokens: HashMap<String, TokenRecord>,
     next_player: u64,
+    persist: PersistInfo,
 }
 
 impl Inner {
@@ -631,7 +673,7 @@ impl Inner {
         ))
     }
 
-    fn disconnect(&mut self, conn_id: u64, now_ms: i64) {
+    fn disconnect(&mut self, conn_id: u64, now_ms: i64) -> bool {
         for room in self.rooms.values_mut() {
             if let Some(player) = room
                 .players
@@ -641,9 +683,113 @@ impl Inner {
                 player.connected = false;
                 player.disconnected_at_ms = Some(now_ms);
                 room.seq += 1;
-                return;
+                return true;
             }
         }
+        false
+    }
+
+    fn to_stored(&self, now_ms: i64) -> StoredState {
+        let mut rooms: Vec<&Room> = self.rooms.values().collect();
+        rooms.sort_by(|a, b| a.code.cmp(&b.code));
+        let rooms = rooms
+            .into_iter()
+            .map(|room| {
+                let mut players: Vec<&Player> = room.players.iter().collect();
+                players.sort_by_key(|player| player.seat);
+                StoredRoom {
+                    code: room.code.clone(),
+                    created_at_ms: room.created_at_ms,
+                    seq: room.seq,
+                    host: room.host.clone(),
+                    players: players
+                        .into_iter()
+                        .map(|player| StoredPlayer {
+                            player_id: player.player_id.clone(),
+                            name: player.name.clone(),
+                            seat: player.seat,
+                            role: player.role.as_str().to_string(),
+                            joined_at_ms: player.joined_at_ms,
+                            token_hash: player.token_hash.clone(),
+                            disconnected_at_ms: if player.connected {
+                                None
+                            } else {
+                                player.disconnected_at_ms
+                            },
+                        })
+                        .collect(),
+                }
+            })
+            .collect();
+        StoredState::new(now_ms, SERVICE_VERSION, self.next_player, rooms)
+    }
+
+    fn apply_stored(&mut self, state: StoredState, now_ms: i64) -> (usize, usize) {
+        self.next_player = state.next_player;
+        let mut players_total = 0;
+        for room in state.rooms {
+            let mut players = Vec::with_capacity(room.players.len());
+            for stored in room.players {
+                let role = if stored.role == "host" {
+                    Role::Host
+                } else {
+                    Role::Guest
+                };
+                players.push(Player {
+                    player_id: stored.player_id,
+                    name: stored.name,
+                    seat: stored.seat,
+                    role,
+                    connected: false,
+                    joined_at_ms: stored.joined_at_ms,
+                    token_hash: stored.token_hash,
+                    conn_id: 0,
+                    disconnected_at_ms: Some(now_ms),
+                });
+            }
+            players_total += players.len();
+            for player in &players {
+                self.tokens.insert(
+                    player.token_hash.clone(),
+                    TokenRecord {
+                        code: room.code.clone(),
+                        seat: player.seat,
+                        consumed: false,
+                    },
+                );
+            }
+            self.rooms.insert(
+                room.code.clone(),
+                Room {
+                    code: room.code,
+                    created_at_ms: room.created_at_ms,
+                    seq: room.seq,
+                    host: room.host,
+                    players,
+                },
+            );
+        }
+        (self.rooms.len(), players_total)
+    }
+
+    fn dump(&self, now_ms: i64) -> Value {
+        let mut rooms: Vec<&Room> = self.rooms.values().collect();
+        rooms.sort_by(|a, b| a.code.cmp(&b.code));
+        let active_tokens = self
+            .tokens
+            .values()
+            .filter(|record| !record.consumed)
+            .count();
+        let consumed_tokens = self.tokens.len().saturating_sub(active_tokens);
+        json!({
+            "now_ms": now_ms,
+            "next_player": self.next_player,
+            "tokens": {
+                "active": active_tokens,
+                "consumed": consumed_tokens,
+            },
+            "rooms": rooms.iter().map(|room| room.view()).collect::<Vec<_>>(),
+        })
     }
 }
 
@@ -652,6 +798,7 @@ impl Inner {
 pub struct Hub {
     inner: Mutex<Inner>,
     cfg: HubConfig,
+    store: Option<Store>,
 }
 
 impl Hub {
@@ -659,7 +806,81 @@ impl Hub {
         Self {
             inner: Mutex::new(Inner::default()),
             cfg,
+            store: None,
         }
+    }
+
+    /// Open a hub, loading persisted state when a store is supplied.
+    ///
+    /// Corrupt files are quarantined by [`Store::load`] and the hub starts
+    /// empty; I/O failures (cannot read, quarantine or write the fresh
+    /// snapshot) abort startup so we never silently run without persistence.
+    pub fn open(
+        cfg: HubConfig,
+        store: Option<Store>,
+        now_ms: i64,
+    ) -> io::Result<(Self, LoadReport)> {
+        let Some(store) = store else {
+            return Ok((
+                Self::new(cfg),
+                LoadReport {
+                    status: "disabled".to_string(),
+                    state_file: None,
+                    backup: None,
+                    reason: None,
+                    rooms: 0,
+                    players: 0,
+                },
+            ));
+        };
+        let state_file = store.path().display().to_string();
+        let mut inner = Inner::default();
+        inner.persist.enabled = true;
+        inner.persist.state_file = Some(state_file.clone());
+
+        let mut report = LoadReport {
+            status: "fresh".to_string(),
+            state_file: Some(state_file),
+            backup: None,
+            reason: None,
+            rooms: 0,
+            players: 0,
+        };
+        match store.load(now_ms)? {
+            LoadResult::Missing => {
+                inner.persist.load_status = "fresh".to_string();
+            }
+            LoadResult::Loaded(state) => {
+                let (rooms, players) = inner.apply_stored(*state, now_ms);
+                report.status = "restored".to_string();
+                report.rooms = rooms;
+                report.players = players;
+                inner.persist.load_status = "restored".to_string();
+                inner.persist.rooms_loaded = rooms;
+                inner.persist.players_loaded = players;
+            }
+            LoadResult::Corrupt { backup, reason } => {
+                let backup = backup.display().to_string();
+                report.status = "recovered_corrupt".to_string();
+                report.backup = Some(backup.clone());
+                report.reason = Some(reason);
+                inner.persist.load_status = "recovered_corrupt".to_string();
+                inner.persist.corrupt_backup = Some(backup);
+            }
+        }
+
+        let hub = Self {
+            inner: Mutex::new(inner),
+            cfg,
+            store: Some(store),
+        };
+        {
+            let mut inner = hub.lock();
+            let snapshot = inner.to_stored(now_ms);
+            hub.store.as_ref().expect("store is set").save(&snapshot)?;
+            inner.persist.last_save_ms = Some(now_ms);
+        }
+        Ok((hub, report))
     }
 
     pub fn config(&self) -> &HubConfig {
@@ -668,6 +889,30 @@ impl Hub {
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|err| err.into_inner())
+    }
+
+    fn persist(&self, inner: &mut Inner, now_ms: i64) {
+        let Some(store) = self.store.as_ref() else {
+            return;
+        };
+        let snapshot = inner.to_stored(now_ms);
+        match store.save(&snapshot) {
+            Ok(()) => {
+                inner.persist.last_save_ms = Some(now_ms);
+                inner.persist.last_save_error = None;
+            }
+            Err(err) => {
+                inner.persist.last_save_error = Some(err.to_string());
+            }
+        }
+    }
+
+    pub fn persistence(&self) -> PersistInfo {
+        self.lock().persist.clone()
+    }
+
+    pub fn dump(&self, now_ms: i64) -> Value {
+        self.lock().dump(now_ms)
     }
 
     pub fn create(
@@ -679,13 +924,15 @@ impl Hub {
         let name = validate_name(name, self.cfg.max_name_chars)?;
         let mut inner = self.lock();
         let mut events = inner.sweep(now_ms, &self.cfg);
-        match inner.create(&self.cfg, &name, conn_id, now_ms) {
+        let result = match inner.create(&self.cfg, &name, conn_id, now_ms) {
             Ok((issued, mut more)) => {
                 events.append(&mut more);
                 Ok((issued, events))
             }
             Err(err) => Err(err),
-        }
+        };
+        self.persist(&mut inner, now_ms);
+        result
     }
 
     pub fn join(
@@ -708,13 +955,15 @@ impl Hub {
         };
         let mut inner = self.lock();
         let mut events = inner.sweep(now_ms, &self.cfg);
-        match inner.join(&self.cfg, &code, name.as_deref(), token, conn_id, now_ms) {
+        let result = match inner.join(&self.cfg, &code, name.as_deref(), token, conn_id, now_ms) {
             Ok((issued, mut more)) => {
                 events.append(&mut more);
                 Ok((issued, events))
             }
             Err(err) => Err(err),
-        }
+        };
+        self.persist(&mut inner, now_ms);
+        result
     }
 
     pub fn state(
@@ -728,7 +977,9 @@ impl Hub {
             room_code::normalize(code).ok_or_else(|| RoomError::new(ErrorCode::BadRoomCode))?;
         let mut inner = self.lock();
         let _ = inner.sweep(now_ms, &self.cfg);
-        inner.state(&code, token, conn_id)
+        let result = inner.state(&code, token, conn_id);
+        self.persist(&mut inner, now_ms);
+        result
     }
 
     pub fn leave(
@@ -741,18 +992,22 @@ impl Hub {
             room_code::normalize(code).ok_or_else(|| RoomError::new(ErrorCode::BadRoomCode))?;
         let mut inner = self.lock();
         let mut events = inner.sweep(now_ms, &self.cfg);
-        match inner.leave(&code, token) {
+        let result = match inner.leave(&code, token) {
             Ok((left, mut more)) => {
                 events.append(&mut more);
                 Ok((left, events))
             }
             Err(err) => Err(err),
-        }
+        };
+        self.persist(&mut inner, now_ms);
+        result
     }
 
     pub fn disconnect(&self, conn_id: u64, now_ms: i64) {
         let mut inner = self.lock();
-        inner.disconnect(conn_id, now_ms);
+        if inner.disconnect(conn_id, now_ms) {
+            self.persist(&mut inner, now_ms);
+        }
     }
 
     pub fn stats(&self) -> HubStats {
@@ -793,8 +1048,23 @@ pub fn now_ms() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     const T0: i64 = 1_765_000_000_000;
+
+    fn test_dir(name: &str) -> PathBuf {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/test-tmp/m3.2")
+            .join(format!("hub-{name}-{}-{unique}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
 
     fn hub() -> Hub {
         Hub::new(HubConfig::default())
@@ -1076,5 +1346,154 @@ mod tests {
             .state(&a.room.code, a.you.token.as_deref().unwrap(), 1, T0)
             .unwrap();
         assert_eq!(state.room.seq, 3);
+    }
+
+    #[test]
+    fn persistence_roundtrip_restores_rooms_and_tokens() {
+        let dir = test_dir("restore");
+        let path = dir.join("state.json");
+        let cfg = HubConfig::default();
+        let (hub, report) = Hub::open(cfg.clone(), Some(Store::new(&path)), T0).unwrap();
+        assert_eq!(report.status, "fresh");
+
+        let a = hub.create("甲", 1, T0).unwrap().0;
+        let token_a = a.you.token.clone().unwrap();
+        let b = hub
+            .join(&a.room.code, Some("乙"), None, 2, T0 + 1)
+            .unwrap()
+            .0;
+        let token_b = b.you.token.clone().unwrap();
+        hub.disconnect(1, T0 + 2);
+        hub.disconnect(2, T0 + 3);
+        assert_eq!(hub.persistence().last_save_error, None);
+
+        let raw = fs::read_to_string(&path).unwrap();
+        assert!(
+            !raw.contains(&token_a),
+            "plaintext token must not be stored"
+        );
+        assert!(raw.contains(&token::hash(&token_a)));
+
+        let (reopened, report) = Hub::open(cfg, Some(Store::new(&path)), T0 + 10).unwrap();
+        assert_eq!(report.status, "restored");
+        assert_eq!(report.rooms, 1);
+        assert_eq!(report.players, 2);
+        assert_eq!(
+            reopened.stats(),
+            HubStats {
+                rooms: 1,
+                players: 2
+            }
+        );
+        assert_eq!(reopened.persistence().load_status, "restored");
+
+        let state = reopened.state(&a.room.code, &token_a, 9, T0 + 11).unwrap();
+        assert_eq!(state.you.player_id, a.you.player_id);
+        assert_eq!(state.you.seat, 0);
+        assert_eq!(state.room.players.len(), 2);
+        assert!(state.room.players[0].connected);
+
+        let state_b = reopened.state(&a.room.code, &token_b, 10, T0 + 12).unwrap();
+        assert_eq!(state_b.you.player_id, b.you.player_id);
+        assert_eq!(state_b.you.seat, 1);
+
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn corrupt_persisted_file_starts_empty_and_quarantines() {
+        let dir = test_dir("corrupt");
+        let path = dir.join("state.json");
+        fs::write(&path, b"{broken").unwrap();
+        let (hub, report) = Hub::open(HubConfig::default(), Some(Store::new(&path)), T0).unwrap();
+        assert_eq!(report.status, "recovered_corrupt");
+        let backup = report.backup.expect("backup path");
+        assert!(PathBuf::from(&backup).exists());
+        assert_eq!(fs::read(&backup).unwrap(), b"{broken");
+        assert_eq!(
+            hub.stats(),
+            HubStats {
+                rooms: 0,
+                players: 0
+            }
+        );
+        assert_eq!(hub.persistence().load_status, "recovered_corrupt");
+        assert_eq!(
+            hub.persistence().corrupt_backup.as_deref(),
+            Some(backup.as_str())
+        );
+
+        // The fresh snapshot is valid and new rooms work.
+        let recreated = fs::read_to_string(&path).unwrap();
+        assert!(recreated.contains("\"rooms\": []"), "{recreated}");
+        let created = hub.create("新", 1, T0 + 1).unwrap().0;
+        assert_eq!(created.room.players.len(), 1);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn save_failure_sets_last_error_but_keeps_serving() {
+        let dir = test_dir("save-error");
+        let path = dir.join("state.json");
+        let (hub, _) = Hub::open(HubConfig::default(), Some(Store::new(&path)), T0).unwrap();
+        assert_eq!(hub.persistence().last_save_error, None);
+
+        fs::remove_dir_all(&dir).unwrap();
+        fs::write(&dir, b"now a file").unwrap();
+
+        let created = hub.create("甲", 1, T0 + 1).unwrap().0;
+        assert_eq!(created.room.players.len(), 1);
+        let persistence = hub.persistence();
+        assert!(persistence.last_save_error.is_some(), "{persistence:?}");
+        assert_eq!(
+            hub.stats(),
+            HubStats {
+                rooms: 1,
+                players: 1
+            }
+        );
+        fs::remove_file(&dir).unwrap();
+    }
+
+    #[test]
+    fn restored_seat_uses_fresh_grace_then_closes_room() {
+        let dir = test_dir("grace");
+        let path = dir.join("state.json");
+        let cfg = HubConfig {
+            reconnect_grace_ms: 100,
+            ..HubConfig::default()
+        };
+        let (hub, _) = Hub::open(cfg.clone(), Some(Store::new(&path)), T0).unwrap();
+        let a = hub.create("甲", 1, T0).unwrap().0;
+        let token = a.you.token.unwrap();
+        drop(hub);
+
+        let (reopened, report) = Hub::open(cfg, Some(Store::new(&path)), T0 + 1_000).unwrap();
+        assert_eq!(report.status, "restored");
+        let state = reopened.state(&a.room.code, &token, 9, T0 + 1_050).unwrap();
+        assert_eq!(state.you.player_id, a.you.player_id);
+
+        // Reconnecting resets the seat, but the saved seat expires if untouched.
+        let (reopened, _) = Hub::open(
+            HubConfig {
+                reconnect_grace_ms: 100,
+                ..HubConfig::default()
+            },
+            Some(Store::new(&path)),
+            T0 + 2_000,
+        )
+        .unwrap();
+        let err = reopened
+            .state(&a.room.code, &token, 10, T0 + 2_200)
+            .unwrap_err();
+        assert!(err.is(ErrorCode::UnknownRoom));
+        assert_eq!(
+            reopened.stats(),
+            HubStats {
+                rooms: 0,
+                players: 0
+            }
+        );
+        fs::remove_dir_all(dir).unwrap();
     }
 }
