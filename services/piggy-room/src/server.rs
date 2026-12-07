@@ -5,18 +5,25 @@
 //! outbound replies and broadcast events are written under a per-socket lock.
 
 use std::collections::{HashMap, VecDeque};
+use std::fs;
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
+#[cfg(unix)]
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use crate::hub::{Hub, HubConfig, HubEvent, now_ms};
+use crate::hub::{Hub, HubConfig, HubEvent, LoadReport, now_ms};
 use crate::limiter::RateLimiter;
 use crate::protocol::{self, ErrorCode, MAX_FRAME_BYTES, PROTOCOL, Reply, Request, RoomError};
+use crate::store::Store;
 use crate::{SERVICE_NAME, SERVICE_VERSION};
 
 /// Default loopback port for local play and integration evidence.
@@ -35,6 +42,12 @@ const SEEN_ID_WINDOW: usize = 64;
 pub struct ServerConfig {
     pub listen: SocketAddr,
     pub hub: HubConfig,
+    /// Persisted state file; `None` keeps the service in-memory.
+    pub state_file: Option<PathBuf>,
+    /// Loopback HTTP `/health` listener; `None` disables it.
+    pub health_listen: Option<SocketAddr>,
+    /// Local Unix admin socket; `None` disables it.
+    pub admin_socket: Option<PathBuf>,
     pub max_connections: usize,
     pub idle_timeout: Duration,
     pub handshake_timeout: Duration,
@@ -50,6 +63,9 @@ impl Default for ServerConfig {
         Self {
             listen: SocketAddr::from(([127, 0, 0, 1], DEFAULT_LISTEN_PORT)),
             hub: HubConfig::default(),
+            state_file: None,
+            health_listen: None,
+            admin_socket: None,
             max_connections: 512,
             idle_timeout: Duration::from_secs(90),
             handshake_timeout: Duration::from_secs(10),
@@ -67,6 +83,8 @@ struct Shared {
     writers: Mutex<HashMap<u64, Arc<Mutex<TcpStream>>>>,
     connections: AtomicUsize,
     next_conn: AtomicU64,
+    started_at: Instant,
+    last_persist_error: Mutex<Option<String>>,
     log: bool,
 }
 
@@ -77,11 +95,67 @@ impl Shared {
             let _ = io::stdout().flush();
         }
     }
+
+    fn warn(&self, message: &str) {
+        if self.log {
+            println!("ts={} level=warn {}", now_ms(), message);
+            let _ = io::stdout().flush();
+        }
+    }
+
+    fn uptime_ms(&self) -> u64 {
+        self.started_at.elapsed().as_millis().min(u64::MAX as u128) as u64
+    }
+
+    fn health_json(&self) -> Value {
+        let stats = self.hub.stats();
+        let persistence = self.hub.persistence();
+        let unhealthy = persistence.last_save_error.is_some();
+        let degraded = persistence.load_status == "recovered_corrupt";
+        let status = if unhealthy {
+            "unhealthy"
+        } else if degraded {
+            "degraded"
+        } else {
+            "ok"
+        };
+        json!({
+            "ok": !unhealthy,
+            "status": status,
+            "service": SERVICE_NAME,
+            "version": SERVICE_VERSION,
+            "uptime_ms": self.uptime_ms(),
+            "rooms": stats.rooms,
+            "players": stats.players,
+            "connections": self.connections.load(Ordering::SeqCst),
+            "persistence": persistence,
+        })
+    }
+
+    fn check_persist_change(&self) {
+        let current = self.hub.persistence().last_save_error;
+        let mut previous = self
+            .last_persist_error
+            .lock()
+            .unwrap_or_else(|err| err.into_inner());
+        if *previous == current {
+            return;
+        }
+        match &current {
+            Some(error) => self.warn(&format!("event=persist_error error={}", sanitize(error))),
+            None if previous.is_some() => self.log("event=persist_recovered"),
+            None => {}
+        }
+        *previous = current;
+    }
 }
 
 /// Bound server, ready to run.
 pub struct Server {
     listener: TcpListener,
+    health_listener: Option<TcpListener>,
+    admin_listener: Option<UnixListener>,
+    admin_path: Option<PathBuf>,
     shared: Arc<Shared>,
 }
 
@@ -89,17 +163,45 @@ impl Server {
     pub fn bind(cfg: ServerConfig) -> io::Result<Self> {
         let listener = TcpListener::bind(cfg.listen)?;
         listener.set_nonblocking(true)?;
+
+        let health_listener = match cfg.health_listen {
+            Some(addr) => {
+                let listener = TcpListener::bind(addr)?;
+                listener.set_nonblocking(true)?;
+                Some(listener)
+            }
+            None => None,
+        };
+
+        let admin_listener = match &cfg.admin_socket {
+            Some(path) => Some(bind_admin_socket(path)?),
+            None => None,
+        };
+        let admin_path = cfg.admin_socket.clone();
+
         let log = cfg.log;
+        let store = cfg.state_file.clone().map(Store::new);
+        let state_file = cfg.state_file.clone();
+        let (hub, report) = Hub::open(cfg.hub.clone(), store, now_ms())?;
         let shared = Arc::new(Shared {
-            hub: Hub::new(cfg.hub.clone()),
             writers: Mutex::new(HashMap::new()),
             connections: AtomicUsize::new(0),
             next_conn: AtomicU64::new(0),
+            started_at: Instant::now(),
+            last_persist_error: Mutex::new(None),
+            hub,
             cfg,
             log,
         });
-        let server = Self { listener, shared };
-        if server.shared.cfg.log {
+        let server = Self {
+            listener,
+            health_listener,
+            admin_listener,
+            admin_path,
+            shared,
+        };
+
+        if server.shared.log {
             let listen = server.local_addr()?;
             println!(
                 "ts={} level=info event=start service={} version={} listen={} max_connections={} max_rooms={} max_players={}",
@@ -111,8 +213,20 @@ impl Server {
                 server.shared.cfg.hub.max_rooms,
                 server.shared.cfg.hub.max_players,
             );
+            log_load_report(&server.shared, state_file.as_deref(), &report);
+            if let Some(addr) = server.health_local_addr()? {
+                server
+                    .shared
+                    .log(&format!("event=health_listen addr={addr}"));
+            }
+            if let Some(path) = &server.admin_path {
+                server
+                    .shared
+                    .log(&format!("event=admin_socket path={}", path.display()));
+            }
             let _ = io::stdout().flush();
         }
+
         Ok(server)
     }
 
@@ -120,14 +234,38 @@ impl Server {
         self.listener.local_addr()
     }
 
+    pub fn health_local_addr(&self) -> io::Result<Option<SocketAddr>> {
+        self.health_listener
+            .as_ref()
+            .map(|listener| listener.local_addr())
+            .transpose()
+    }
+
+    pub fn admin_path(&self) -> Option<&std::path::Path> {
+        self.admin_path.as_deref()
+    }
+
     /// Accept until `stop` flips (or forever when `stop` is `None`).
-    pub fn run(self, stop: Option<Arc<AtomicBool>>) -> io::Result<()> {
+    pub fn run(mut self, stop: Option<Arc<AtomicBool>>) -> io::Result<()> {
+        let stop = stop.unwrap_or_else(|| Arc::new(AtomicBool::new(false)));
+
+        if let Some(listener) = self.health_listener.take() {
+            let shared = Arc::clone(&self.shared);
+            let flag = Arc::clone(&stop);
+            thread::Builder::new()
+                .name("piggy-room-health".to_string())
+                .spawn(move || serve_health(listener, shared, flag))?;
+        }
+        if let Some(listener) = self.admin_listener.take() {
+            let shared = Arc::clone(&self.shared);
+            let flag = Arc::clone(&stop);
+            thread::Builder::new()
+                .name("piggy-room-admin".to_string())
+                .spawn(move || serve_admin(listener, shared, flag))?;
+        }
+
         loop {
-            if stop
-                .as_ref()
-                .map(|flag| flag.load(Ordering::SeqCst))
-                .unwrap_or(false)
-            {
+            if stop.load(Ordering::SeqCst) {
                 break;
             }
             match self.listener.accept() {
@@ -168,9 +306,19 @@ impl Server {
     }
 }
 
+impl Drop for Server {
+    fn drop(&mut self) {
+        if let Some(path) = &self.admin_path {
+            let _ = fs::remove_file(path);
+        }
+    }
+}
+
 /// Server running on a background thread (used by tests and embedders).
 pub struct RunningServer {
     pub addr: SocketAddr,
+    pub health_addr: Option<SocketAddr>,
+    pub admin_path: Option<PathBuf>,
     stop: Arc<AtomicBool>,
     handle: Option<JoinHandle<()>>,
 }
@@ -179,6 +327,8 @@ impl RunningServer {
     pub fn start(cfg: ServerConfig) -> io::Result<Self> {
         let server = Server::bind(cfg)?;
         let addr = server.local_addr()?;
+        let health_addr = server.health_local_addr()?;
+        let admin_path = server.admin_path().map(|path| path.to_path_buf());
         let stop = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&stop);
         let handle = thread::Builder::new()
@@ -188,6 +338,8 @@ impl RunningServer {
             })?;
         Ok(Self {
             addr,
+            health_addr,
+            admin_path,
             stop,
             handle: Some(handle),
         })
@@ -200,6 +352,9 @@ impl Drop for RunningServer {
         if let Some(handle) = self.handle.take() {
             let _ = handle.join();
         }
+        if let Some(path) = &self.admin_path {
+            let _ = fs::remove_file(path);
+        }
     }
 }
 
@@ -210,6 +365,245 @@ fn reject_connection(stream: &TcpStream) {
     let _ = stream.write_all(&line);
     let _ = stream.flush();
     let _ = stream.shutdown(Shutdown::Both);
+}
+
+fn log_load_report(shared: &Shared, state_file: Option<&std::path::Path>, report: &LoadReport) {
+    let Some(path) = state_file else {
+        shared.log("event=persist disabled");
+        return;
+    };
+    shared.log(&format!(
+        "event=persist state_file={} load={} rooms={} players={}",
+        path.display(),
+        report.status,
+        report.rooms,
+        report.players
+    ));
+    if let Some(backup) = &report.backup {
+        shared.warn(&format!(
+            "event=state_corrupt backup={} reason={}",
+            backup,
+            sanitize(report.reason.as_deref().unwrap_or("-"))
+        ));
+    }
+}
+
+#[cfg(unix)]
+fn bind_admin_socket(path: &std::path::Path) -> io::Result<UnixListener> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
+    if path.exists() {
+        match UnixStream::connect(path) {
+            Ok(_) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::AddrInUse,
+                    format!("admin socket {} is already in use", path.display()),
+                ));
+            }
+            Err(_) => {
+                // Stale socket left by a previous run.
+                fs::remove_file(path)?;
+            }
+        }
+    }
+    let listener = UnixListener::bind(path)?;
+    listener.set_nonblocking(true)?;
+    if let Err(err) = fs::set_permissions(path, fs::Permissions::from_mode(0o600)) {
+        drop(listener);
+        let _ = fs::remove_file(path);
+        return Err(err);
+    }
+    Ok(listener)
+}
+
+fn serve_health(listener: TcpListener, shared: Arc<Shared>, stop: Arc<AtomicBool>) {
+    loop {
+        if stop.load(Ordering::SeqCst) {
+            break;
+        }
+        match listener.accept() {
+            Ok((stream, _peer)) => {
+                let shared = Arc::clone(&shared);
+                let _ = thread::Builder::new()
+                    .name("piggy-room-health-conn".to_string())
+                    .spawn(move || handle_health(stream, shared));
+            }
+            Err(err) if err.kind() == io::ErrorKind::WouldBlock => thread::sleep(ACCEPT_POLL),
+            Err(err) => {
+                shared.log(&format!("event=health_accept_error error={err}"));
+                thread::sleep(Duration::from_millis(50));
+            }
+        }
+    }
+}
+
+const HEALTH_REQUEST_LIMIT: usize = 4096;
+
+fn handle_health(stream: TcpStream, shared: Arc<Shared>) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+    let mut writer = match stream.try_clone() {
+        Ok(clone) => clone,
+        Err(_) => return,
+    };
+    let mut reader = BufReader::new(stream);
+    let mut first_line = String::new();
+    let mut total = 0usize;
+    loop {
+        let mut line = String::new();
+        match reader.read_line(&mut line) {
+            Ok(0) => break,
+            Ok(n) => {
+                total += n;
+                if total > HEALTH_REQUEST_LIMIT {
+                    http_json(
+                        &mut writer,
+                        400,
+                        "Bad Request",
+                        &json!({"ok": false, "error": "REQUEST_TOO_LARGE"}),
+                    );
+                    return;
+                }
+                if first_line.is_empty() {
+                    first_line = line.trim_end().to_string();
+                }
+                if line == "\r\n" || line == "\n" {
+                    break;
+                }
+            }
+            Err(_) => return,
+        }
+    }
+
+    let mut parts = first_line.split_whitespace();
+    let method = parts.next().unwrap_or("");
+    let path = parts.next().unwrap_or("");
+    if method != "GET" {
+        http_json(
+            &mut writer,
+            405,
+            "Method Not Allowed",
+            &json!({"ok": false, "error": "METHOD_NOT_ALLOWED"}),
+        );
+        return;
+    }
+    if path.split('?').next() != Some("/health") {
+        http_json(
+            &mut writer,
+            404,
+            "Not Found",
+            &json!({"ok": false, "error": "NOT_FOUND"}),
+        );
+        return;
+    }
+    let body = shared.health_json();
+    if body["ok"] == true {
+        http_json(&mut writer, 200, "OK", &body);
+    } else {
+        http_json(&mut writer, 503, "Service Unavailable", &body);
+    }
+}
+
+fn http_json(stream: &mut TcpStream, code: u16, reason: &str, body: &Value) {
+    let text = serde_json::to_string(body).unwrap_or_else(|_| "{\"ok\":false}".to_string());
+    let response = format!(
+        "HTTP/1.1 {code} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n{}",
+        text.len(),
+        text
+    );
+    let _ = stream.write_all(response.as_bytes());
+    let _ = stream.flush();
+    let _ = stream.shutdown(Shutdown::Both);
+}
+
+#[cfg(unix)]
+fn serve_admin(listener: UnixListener, shared: Arc<Shared>, stop: Arc<AtomicBool>) {
+    loop {
+        if stop.load(Ordering::SeqCst) {
+            break;
+        }
+        match listener.accept() {
+            Ok((stream, _peer)) => {
+                let shared = Arc::clone(&shared);
+                let _ = thread::Builder::new()
+                    .name("piggy-room-admin-conn".to_string())
+                    .spawn(move || handle_admin(stream, shared));
+            }
+            Err(err) if err.kind() == io::ErrorKind::WouldBlock => thread::sleep(ACCEPT_POLL),
+            Err(err) => {
+                shared.log(&format!("event=admin_accept_error error={err}"));
+                thread::sleep(Duration::from_millis(50));
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+fn handle_admin(stream: UnixStream, shared: Arc<Shared>) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+    let mut writer = match stream.try_clone() {
+        Ok(clone) => clone,
+        Err(_) => return,
+    };
+    let mut reader = BufReader::new(stream);
+    const ADMIN_LINE_LIMIT: usize = 4096;
+    loop {
+        let mut line = String::new();
+        match reader.read_line(&mut line) {
+            Ok(0) => break,
+            Ok(_) => {
+                if line.len() > ADMIN_LINE_LIMIT {
+                    let reply = json!({"ok": false, "error": "REQUEST_TOO_LARGE"});
+                    let _ = send_json_line(&mut writer, &reply);
+                    break;
+                }
+                let reply = match serde_json::from_str::<Value>(line.trim_end()) {
+                    Ok(value) => admin_command(&shared, value),
+                    Err(_) => json!({"ok": false, "error": "BAD_REQUEST"}),
+                };
+                if send_json_line(&mut writer, &reply).is_err() {
+                    break;
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    let _ = writer.shutdown(Shutdown::Both);
+}
+
+#[cfg(unix)]
+fn send_json_line(writer: &mut UnixStream, value: &Value) -> io::Result<()> {
+    let mut line =
+        serde_json::to_vec(value).map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
+    line.push(b'\n');
+    writer.write_all(&line)?;
+    writer.flush()
+}
+
+#[cfg(unix)]
+fn admin_command(shared: &Shared, value: Value) -> Value {
+    let op = value.get("op").and_then(Value::as_str);
+    match op {
+        Some("ping") => json!({
+            "ok": true,
+            "pong": true,
+            "now_ms": now_ms(),
+            "service": SERVICE_NAME,
+            "version": SERVICE_VERSION,
+        }),
+        Some("stats") => shared.health_json(),
+        Some("dump") => json!({
+            "ok": true,
+            "now_ms": now_ms(),
+            "state": shared.hub.dump(now_ms()),
+        }),
+        Some(other) => json!({"ok": false, "error": "UNKNOWN_COMMAND", "op": other}),
+        None => json!({"ok": false, "error": "BAD_REQUEST"}),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -501,10 +895,12 @@ fn handle_connection(stream: TcpStream, peer: SocketAddr, conn_id: u64, shared: 
         }
 
         broadcast(&shared, events, conn_id);
+        shared.check_persist_change();
     }
 
     if let Some((code, _token)) = conn.member.take() {
         shared.hub.disconnect(conn_id, now_ms());
+        shared.check_persist_change();
         shared.log(&format!(
             "event=seat_detached conn={conn_id} room={code} reason=disconnect"
         ));

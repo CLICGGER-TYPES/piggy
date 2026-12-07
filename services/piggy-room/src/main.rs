@@ -1,12 +1,16 @@
-//! `piggy-room` service entry point (M3.1 protocol core).
+//! `piggy-room` service entry point (M3.1 protocol core, M3.2 persistence).
 //!
-//! M3.1 serves in-memory rooms over TCP. Deployment, persistence, health checks
-//! and the admin socket land in M3.2.
+//! Persistence, health, the local admin socket and the one-click lifecycle
+//! script are described in `docs/notes/m3.2-persist.md`.
 
 use std::error::Error;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
 
 use piggy_room::server::{DEFAULT_LISTEN_PORT, Server, ServerConfig};
+
+/// Default loopback HTTP health port.
+const DEFAULT_HEALTH_PORT: u16 = 47825;
 
 fn main() {
     if let Err(err) = run() {
@@ -25,11 +29,16 @@ fn run() -> Result<(), Box<dyn Error>> {
 
 fn usage() -> &'static str {
     "usage: piggy-room [--addr IP:PORT] [--listen IP] [--port PORT]\n\
+     \x20                  [--data-dir DIR] [--state-file PATH] [--no-persist]\n\
+     \x20                  [--health-listen IP:PORT] [--no-health]\n\
+     \x20                  [--admin-socket PATH] [--no-admin]\n\
+     \x20                  [--reconnect-grace SECS]\n\
      \x20                  [--max-rooms N] [--max-players N] [--max-connections N]\n\
      \x20                  [--idle-timeout SECS] [--rate CAPACITY] [--refill PER_SEC]\n\
      \x20                  [--no-log] [--help]\n\n\
-     Defaults: 127.0.0.1:47824, 256 rooms, 2 players/room, 512 connections,\n\
-     20-frame burst / 10 fps refill, 90s idle timeout."
+     Defaults: 127.0.0.1:47824, 127.0.0.1:47825 health, no persistence,\n\
+     256 rooms, 2 players/room, 512 connections, 20-frame burst / 10 fps refill,\n\
+     90s idle timeout. --data-dir enables state.json and admin.sock under DIR."
 }
 
 fn take(args: &[String], index: &mut usize, name: &str) -> Result<String, Box<dyn Error>> {
@@ -44,6 +53,13 @@ fn parse_args(args: &[String]) -> Result<ServerConfig, Box<dyn Error>> {
     let mut addr: Option<SocketAddr> = None;
     let mut ip: Option<IpAddr> = None;
     let mut port: Option<u16> = None;
+    let mut data_dir: Option<PathBuf> = None;
+    let mut state_file: Option<PathBuf> = None;
+    let mut admin_socket: Option<PathBuf> = None;
+    let mut health_listen: Option<SocketAddr> = None;
+    let mut no_persist = false;
+    let mut no_admin = false;
+    let mut no_health = false;
 
     let mut index = 0;
     while index < args.len() {
@@ -56,6 +72,25 @@ fn parse_args(args: &[String]) -> Result<ServerConfig, Box<dyn Error>> {
             }
             "--port" => {
                 port = Some(take(args, &mut index, "--port")?.parse()?);
+            }
+            "--data-dir" => {
+                data_dir = Some(PathBuf::from(take(args, &mut index, "--data-dir")?));
+            }
+            "--state-file" => {
+                state_file = Some(PathBuf::from(take(args, &mut index, "--state-file")?));
+            }
+            "--no-persist" => no_persist = true,
+            "--health-listen" => {
+                health_listen = Some(take(args, &mut index, "--health-listen")?.parse()?);
+            }
+            "--no-health" => no_health = true,
+            "--admin-socket" => {
+                admin_socket = Some(PathBuf::from(take(args, &mut index, "--admin-socket")?));
+            }
+            "--no-admin" => no_admin = true,
+            "--reconnect-grace" => {
+                let secs: i64 = take(args, &mut index, "--reconnect-grace")?.parse()?;
+                cfg.hub.reconnect_grace_ms = secs.max(1) * 1000;
             }
             "--max-rooms" => {
                 cfg.hub.max_rooms = take(args, &mut index, "--max-rooms")?.parse()?;
@@ -98,6 +133,32 @@ fn parse_args(args: &[String]) -> Result<ServerConfig, Box<dyn Error>> {
             port.unwrap_or(DEFAULT_LISTEN_PORT),
         )
     });
+
+    if !no_persist {
+        if let Some(dir) = &data_dir
+            && state_file.is_none()
+        {
+            state_file = Some(dir.join("state.json"));
+        }
+        cfg.state_file = state_file;
+    }
+
+    if !no_admin {
+        if let Some(dir) = &data_dir
+            && admin_socket.is_none()
+        {
+            admin_socket = Some(dir.join("admin.sock"));
+        }
+        cfg.admin_socket = admin_socket;
+    }
+
+    if !no_health {
+        cfg.health_listen = health_listen.or(Some(SocketAddr::new(
+            IpAddr::V4(Ipv4Addr::LOCALHOST),
+            DEFAULT_HEALTH_PORT,
+        )));
+    }
+
     Ok(cfg)
 }
 
@@ -114,6 +175,9 @@ mod tests {
         let cfg = parse_args(&args(&[])).unwrap();
         assert_eq!(cfg.listen.to_string(), "127.0.0.1:47824");
         assert_eq!(cfg.hub.max_players, 2);
+        assert_eq!(cfg.health_listen.unwrap().to_string(), "127.0.0.1:47825");
+        assert!(cfg.state_file.is_none());
+        assert!(cfg.admin_socket.is_none());
     }
 
     #[test]
@@ -149,6 +213,61 @@ mod tests {
         ]))
         .unwrap();
         assert_eq!(cfg.listen.to_string(), "127.0.0.1:49999");
+    }
+
+    #[test]
+    fn data_dir_derives_state_and_admin_paths() {
+        let cfg = parse_args(&args(&["--data-dir", "/tmp/room-data"])).unwrap();
+        assert_eq!(
+            cfg.state_file.unwrap().to_string_lossy(),
+            "/tmp/room-data/state.json"
+        );
+        assert_eq!(
+            cfg.admin_socket.unwrap().to_string_lossy(),
+            "/tmp/room-data/admin.sock"
+        );
+    }
+
+    #[test]
+    fn explicit_state_and_admin_override_data_dir() {
+        let cfg = parse_args(&args(&[
+            "--data-dir",
+            "/tmp/room-data",
+            "--state-file",
+            "/tmp/custom/state.json",
+            "--admin-socket",
+            "/tmp/custom/admin.sock",
+        ]))
+        .unwrap();
+        assert_eq!(
+            cfg.state_file.unwrap().to_string_lossy(),
+            "/tmp/custom/state.json"
+        );
+        assert_eq!(
+            cfg.admin_socket.unwrap().to_string_lossy(),
+            "/tmp/custom/admin.sock"
+        );
+    }
+
+    #[test]
+    fn disable_flags_turn_optional_services_off() {
+        let cfg = parse_args(&args(&[
+            "--data-dir",
+            "/tmp/room-data",
+            "--no-persist",
+            "--no-admin",
+            "--no-health",
+        ]))
+        .unwrap();
+        assert!(cfg.state_file.is_none());
+        assert!(cfg.admin_socket.is_none());
+        assert!(cfg.health_listen.is_none());
+    }
+
+    #[test]
+    fn reconnect_grace_is_seconds() {
+        let cfg = parse_args(&args(&["--reconnect-grace", "5"])).unwrap();
+        assert_eq!(cfg.hub.reconnect_grace_ms, 5_000);
     }
 
     #[test]
