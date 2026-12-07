@@ -24,11 +24,13 @@ pub enum ClientErrorCode {
     Server,
     Busy,
     InviteInvalid,
+    Banned,
+    WhitelistDenied,
     Unknown,
 }
 
 impl ClientErrorCode {
-    pub const ALL: [ClientErrorCode; 16] = [
+    pub const ALL: [ClientErrorCode; 18] = [
         ClientErrorCode::RoomNotFound,
         ClientErrorCode::RoomFull,
         ClientErrorCode::TokenInvalid,
@@ -44,6 +46,8 @@ impl ClientErrorCode {
         ClientErrorCode::Server,
         ClientErrorCode::Busy,
         ClientErrorCode::InviteInvalid,
+        ClientErrorCode::Banned,
+        ClientErrorCode::WhitelistDenied,
         ClientErrorCode::Unknown,
     ];
 
@@ -64,6 +68,8 @@ impl ClientErrorCode {
             ClientErrorCode::Server => "server",
             ClientErrorCode::Busy => "busy",
             ClientErrorCode::InviteInvalid => "invite_invalid",
+            ClientErrorCode::Banned => "banned",
+            ClientErrorCode::WhitelistDenied => "whitelist_denied",
             ClientErrorCode::Unknown => "unknown",
         }
     }
@@ -75,7 +81,7 @@ impl ClientErrorCode {
             ClientErrorCode::RoomFull => "房间已满",
             ClientErrorCode::TokenInvalid => "加入凭证无效或已过期",
             ClientErrorCode::ProtocolMismatch => "客户端与服务端版本不匹配",
-            ClientErrorCode::Kicked => "你已被房主移出房间",
+            ClientErrorCode::Kicked => "你已被移出房间",
             ClientErrorCode::SeatInUse => "座位仍被旧连接占用",
             ClientErrorCode::RateLimited => "操作太频繁，请稍后再试",
             ClientErrorCode::AlreadyInRoom => "已在其他房间中",
@@ -86,6 +92,8 @@ impl ClientErrorCode {
             ClientErrorCode::Server => "服务器暂时不可用",
             ClientErrorCode::Busy => "请等待上一个操作完成",
             ClientErrorCode::InviteInvalid => "邀请串格式不正确",
+            ClientErrorCode::Banned => "你已被禁止进入该房间",
+            ClientErrorCode::WhitelistDenied => "该房间仅允许白名单玩家",
             ClientErrorCode::Unknown => "未知错误",
         }
     }
@@ -96,7 +104,7 @@ impl ClientErrorCode {
             ClientErrorCode::RoomFull => "Room is full",
             ClientErrorCode::TokenInvalid => "Join credential is invalid or expired",
             ClientErrorCode::ProtocolMismatch => "Client and server protocol versions do not match",
-            ClientErrorCode::Kicked => "You were removed from the room by the host",
+            ClientErrorCode::Kicked => "You were removed from the room",
             ClientErrorCode::SeatInUse => "Seat is still attached to another connection",
             ClientErrorCode::RateLimited => "Too many requests, please retry shortly",
             ClientErrorCode::AlreadyInRoom => "Already in another room",
@@ -107,6 +115,8 @@ impl ClientErrorCode {
             ClientErrorCode::Server => "Server is temporarily unavailable",
             ClientErrorCode::Busy => "Please wait for the previous operation",
             ClientErrorCode::InviteInvalid => "Invite link is invalid",
+            ClientErrorCode::Banned => "You are banned from this room",
+            ClientErrorCode::WhitelistDenied => "This room only allows whitelisted players",
             ClientErrorCode::Unknown => "Unknown error",
         }
     }
@@ -137,6 +147,8 @@ impl ClientErrorCode {
             "ALREADY_IN_ROOM" => Self::AlreadyInRoom,
             "NAME_TAKEN" => Self::NameTaken,
             "ROOM_CLOSED" => Self::RoomClosed,
+            "BANNED" => Self::Banned,
+            "WHITELIST_DENIED" => Self::WhitelistDenied,
             "ROOM_LIMIT" | "CONNECTION_LIMIT" | "INTERNAL" => Self::Server,
             _ => Self::Unknown,
         }
@@ -243,6 +255,14 @@ mod tests {
         assert_eq!(
             ClientErrorCode::from_wire("TOKEN_IN_USE"),
             ClientErrorCode::SeatInUse
+        );
+        assert_eq!(
+            ClientErrorCode::from_wire("BANNED"),
+            ClientErrorCode::Banned
+        );
+        assert_eq!(
+            ClientErrorCode::from_wire("WHITELIST_DENIED"),
+            ClientErrorCode::WhitelistDenied
         );
     }
 

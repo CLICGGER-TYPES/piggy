@@ -517,6 +517,26 @@ impl RoomClient {
             _ => None,
         };
         let Some(kind) = kind else {
+            // Server-initiated errors (kick/ban) arrive while we have no
+            // pending request; they must still reach the UI.
+            let code = frame
+                .data
+                .as_ref()
+                .and_then(|data| data.get("code"))
+                .and_then(Value::as_str)
+                .unwrap_or("UNKNOWN");
+            let message = frame
+                .data
+                .as_ref()
+                .and_then(|data| data.get("message"))
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            let error = ClientError::from_wire(code, message);
+            if error.retryable() {
+                self.emit_error(error);
+            } else {
+                self.fatal(error);
+            }
             return;
         };
         self.awaiting = None;

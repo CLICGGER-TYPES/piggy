@@ -83,11 +83,11 @@ fi
 
 note "error mapping snapshot"
 "$ERROR_TABLE" >"$RUN/error-table.json"
-check_jq "error table has 16 codes" "$RUN/error-table.json" 'length == 16'
+check_jq "error table has 18 codes" "$RUN/error-table.json" 'length == 18'
 check_jq "error table has zh and en for every code" "$RUN/error-table.json" \
   'all(.[]; (.code | length) > 0 and (.zh | length) > 0 and (.en | length) > 0)'
 check_jq "required error codes exist" "$RUN/error-table.json" \
-  '[.[].code] | (index("room_not_found") != null) and (index("room_full") != null) and (index("token_invalid") != null) and (index("protocol_mismatch") != null) and (index("kicked") != null)'
+  '[.[].code] | (index("room_not_found") != null) and (index("room_full") != null) and (index("token_invalid") != null) and (index("protocol_mismatch") != null) and (index("kicked") != null) and (index("banned") != null) and (index("whitelist_denied") != null)'
 
 note "start real server"
 "$SERVE" start >"$RUN/server-start.txt" 2>&1

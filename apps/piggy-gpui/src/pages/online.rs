@@ -473,7 +473,7 @@ impl PiggyPanel {
     fn render_online_fatal(&mut self, cx: &mut Context<Self>) -> Div {
         let error = self.online.error().cloned();
         let title = error.as_ref().map(|error| error.zh()).unwrap_or("连接失败");
-        let detail = "请检查地址、房间码或网络后重试".to_string();
+        let detail = "可以重试，或返回入口换一个房间".to_string();
         let retry =
             button("online-fatal-retry", "↻", "重试").on_click(cx.listener(|this, _, _, cx| {
                 let _ = this.online.retry();

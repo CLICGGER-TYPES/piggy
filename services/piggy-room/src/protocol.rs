@@ -44,11 +44,14 @@ pub enum ErrorCode {
     ConnectionLimit,
     RoomClosed,
     Internal,
+    Kicked,
+    Banned,
+    WhitelistDenied,
 }
 
 impl ErrorCode {
     /// Every code, in stable id order. Used by tests and future docs generators.
-    pub const ALL: [ErrorCode; 23] = [
+    pub const ALL: [ErrorCode; 26] = [
         ErrorCode::MalformedFrame,
         ErrorCode::FrameTooLarge,
         ErrorCode::UnsupportedProtocol,
@@ -72,6 +75,9 @@ impl ErrorCode {
         ErrorCode::ConnectionLimit,
         ErrorCode::RoomClosed,
         ErrorCode::Internal,
+        ErrorCode::Kicked,
+        ErrorCode::Banned,
+        ErrorCode::WhitelistDenied,
     ];
 
     pub const fn id(self) -> u16 {
@@ -99,6 +105,9 @@ impl ErrorCode {
             ErrorCode::ConnectionLimit => 21,
             ErrorCode::RoomClosed => 22,
             ErrorCode::Internal => 23,
+            ErrorCode::Kicked => 24,
+            ErrorCode::Banned => 25,
+            ErrorCode::WhitelistDenied => 26,
         }
     }
 
@@ -127,6 +136,17 @@ impl ErrorCode {
             ErrorCode::ConnectionLimit => "CONNECTION_LIMIT",
             ErrorCode::RoomClosed => "ROOM_CLOSED",
             ErrorCode::Internal => "INTERNAL",
+            ErrorCode::Kicked => "KICKED",
+            ErrorCode::Banned => "BANNED",
+            ErrorCode::WhitelistDenied => "WHITELIST_DENIED",
+        }
+    }
+
+    const fn default_status(self) -> Option<u16> {
+        match self {
+            ErrorCode::Kicked => Some(410),
+            ErrorCode::Banned | ErrorCode::WhitelistDenied => Some(403),
+            _ => None,
         }
     }
 
@@ -155,6 +175,9 @@ impl ErrorCode {
             ErrorCode::ConnectionLimit => "connection capacity on this server is exhausted",
             ErrorCode::RoomClosed => "room was closed",
             ErrorCode::Internal => "internal server error",
+            ErrorCode::Kicked => "you were removed from the room by the host",
+            ErrorCode::Banned => "you are banned from this room",
+            ErrorCode::WhitelistDenied => "this room only allows whitelisted players",
         }
     }
 }
@@ -173,6 +196,9 @@ pub struct RoomError {
     pub message: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retry_after_ms: Option<u64>,
+    /// Optional HTTP-style status used by admin actions (kick = 410 Gone).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<u16>,
 }
 
 impl RoomError {
@@ -182,6 +208,7 @@ impl RoomError {
             code: code.as_str(),
             message: code.default_message(),
             retry_after_ms: None,
+            status: code.default_status(),
         }
     }
 
@@ -192,6 +219,11 @@ impl RoomError {
 
     pub const fn with_retry_after(mut self, retry_after_ms: u64) -> Self {
         self.retry_after_ms = Some(retry_after_ms);
+        self
+    }
+
+    pub const fn with_status(mut self, status: u16) -> Self {
+        self.status = Some(status);
         self
     }
 
@@ -433,7 +465,7 @@ mod tests {
         ids.dedup();
         assert_eq!(ids.len(), ErrorCode::ALL.len());
         assert_eq!(ids.first(), Some(&1));
-        assert_eq!(ids.last(), Some(&23));
+        assert_eq!(ids.last(), Some(&26));
 
         let mut names: Vec<&str> = ErrorCode::ALL.iter().map(|c| c.as_str()).collect();
         names.sort_unstable();

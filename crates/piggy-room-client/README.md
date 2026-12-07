@@ -7,7 +7,7 @@ M3.3a 客户端联机网络层（纯逻辑，不含 GPUI 界面）。
 - 断线重连：250ms 起指数退避、30s 封顶、token 重新 `join`、重连后 diff 座位/成员
 - 事件：`StateChanged` / `PlayerJoined` / `PlayerLeft` / `SeatChanged` /
   `RoomState` / `Escalation` / `Left`
-- 错误映射：16 个 `ClientErrorCode`，中英文案集中在 `src/error.rs`
+- 错误映射：18 个 `ClientErrorCode`，中英文案集中在 `src/error.rs`
 - 时钟 `Clock` 与传输 `Transport` 可注入；真实实现 `SystemClock` / `TcpTransport`
 
 设计：`docs/notes/m3.3a-client.md`。

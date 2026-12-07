@@ -638,3 +638,36 @@ fn request_state_applies_fresh_snapshot() {
         ClientEvent::PlayerJoined { player } if player.player_id == "00000002"
     )));
 }
+
+#[test]
+fn unsolicited_kick_is_fatal() {
+    let (mut client, handle, clock) = make(config(), Plan::Ok);
+    establish_create(&mut client, &handle, &clock);
+    push(
+        &handle,
+        0,
+        json!({
+            "op": "error",
+            "data": {"id": 24, "code": "KICKED", "message": "removed by admin", "status": 410}
+        }),
+    );
+    let events = client.poll();
+    assert_eq!(
+        client.state(),
+        piggy_room_client::client::ConnectionState::Fatal
+    );
+    assert_eq!(
+        client.last_error().map(|error| error.code),
+        Some(ClientErrorCode::Kicked)
+    );
+    assert!(events.iter().any(|event| matches!(
+        event,
+        ClientEvent::Escalation { error } if error.code == ClientErrorCode::Kicked
+    )));
+    assert_eq!(client.room(), None);
+
+    let attempts = handle.attempts.load(Ordering::SeqCst);
+    clock.advance(3_600_000);
+    client.poll();
+    assert_eq!(handle.attempts.load(Ordering::SeqCst), attempts);
+}
