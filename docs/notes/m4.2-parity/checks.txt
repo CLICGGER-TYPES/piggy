@@ -1,0 +1,47 @@
+M4.2 parity audit checks
+date: 2026-12-07
+baseline: dsh-piggy Electron v0.37.3-rc.7, HEAD cee4545
+  /zyx/agents/DSH/workspaces/dsh-piggy/.work/dsh-piggy/ARCHIVEUI01-PI-01/src/repo
+
+[hard numbers]
+pages=29
+consistent=7
+differences=22
+  intentional=8
+  defect=13
+  unimplemented=1
+difference_items=31
+  intentional=9
+  defect=9
+  unimplemented=13
+unexplained_gaps=0
+owner_decision_items=15
+
+[matrix]
+rows=29
+every row has page/entry/controls/impl/tests/screenshot/class/reason
+class values in {一致,有意变更,缺陷,未实现}
+differences.csv rows=31, every row has a reason
+screenshots.csv rows=29
+
+[screenshots]
+count=29, all present and non-empty
+display=1280x800@60 private mutter; real client-window captures (no compositing)
+panel windows 292xN, scene 512x512; full X11-root grab is black because the
+private compositor does not paint client windows into root
+dimensions checked per file; see screenshots.csv
+
+[build/test]
+repo has no code change for this task
+cargo fmt --all -- --check                                      PASS
+cargo fmt --manifest-path apps/piggy-scene/Cargo.toml -- --check PASS
+cargo clippy --workspace --all-targets -- -D warnings           PASS
+cargo clippy --manifest-path apps/piggy-scene/Cargo.toml --all-targets -- -D warnings PASS
+cargo test --workspace                                          PASS (0 failed)
+cargo test --manifest-path apps/piggy-scene/Cargo.toml          PASS (4 passed)
+
+[scope]
+No feature/code change; defects only registered.
+222 soak / tag / release untouched.
+The /work/20261118-ui-redesign/platform GPU prototype path was confirmed wrong
+by the coordinator and ignored.
