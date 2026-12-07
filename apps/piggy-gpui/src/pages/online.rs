@@ -5,7 +5,9 @@ use piggy_room_client::model::{PlayerSnapshot, RoomSnapshot, SessionInfo};
 
 impl PiggyPanel {
     pub(crate) fn ensure_online_ticker(&mut self, cx: &mut Context<Self>) {
-        if self.online.ticker_started || self.online.client.is_none() {
+        if self.online.ticker_started
+            || (self.online.client.is_none() && self.online.discovery_rx.is_none())
+        {
             return;
         }
         self.online.ticker_started = true;
@@ -14,10 +16,6 @@ impl PiggyPanel {
                 Timer::after(Duration::from_millis(120)).await;
                 let keep = this
                     .update(cx, |state, cx| {
-                        if state.online.client.is_none() {
-                            state.online.ticker_started = false;
-                            return false;
-                        }
                         let events = state
                             .online
                             .client
@@ -28,14 +26,25 @@ impl PiggyPanel {
                         let drop_client = state.online.apply_events(events);
                         if drop_client {
                             state.online.client = None;
+                        }
+                        let discovery_changed = state.online.poll_discovery();
+                        if state.online.client.is_none() && state.online.discovery_rx.is_none() {
                             state.online.ticker_started = false;
+                            if state.route == Route::App(AppKey::Online)
+                                && (had_events || discovery_changed)
+                            {
+                                cx.notify();
+                            }
+                            return false;
                         }
                         if state.route == Route::App(AppKey::Online)
-                            && (had_events || state.online.state() == ConnectionState::Reconnecting)
+                            && (had_events
+                                || discovery_changed
+                                || state.online.state() == ConnectionState::Reconnecting)
                         {
                             cx.notify();
                         }
-                        state.online.client.is_some()
+                        state.online.client.is_some() || state.online.discovery_rx.is_some()
                     })
                     .unwrap_or(false);
                 if !keep {
@@ -313,6 +322,107 @@ impl PiggyPanel {
                 "可粘贴 piggy-room://地址/房间码（可带 token）",
                 invite_input,
             ));
+        }
+
+        let discover = mini_button("online-discovery", "🔎 发现附近房间", false).on_click(
+            cx.listener(|this, _, _, cx| {
+                this.online.start_discovery();
+                this.ensure_online_ticker(cx);
+                cx.notify();
+            }),
+        );
+        let mut discovery = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .mb(px(4.))
+            .child(discover);
+        if self.online.discovery_busy {
+            discovery = discovery.child(
+                div()
+                    .text_size(px(9.5))
+                    .text_color(rgb(theme::TEXT_MUTED))
+                    .child("正在发现…"),
+            );
+        }
+        form = form.child(discovery);
+        if let Some(error) = &self.online.discovery_error {
+            form = form.child(
+                div()
+                    .mb(px(4.))
+                    .text_size(px(9.))
+                    .text_color(rgb(0xc0392b))
+                    .child(format!("发现失败：{error}")),
+            );
+        }
+        let discovered = self.online.discovered.clone();
+        if !discovered.is_empty() {
+            let mut list = div()
+                .flex()
+                .flex_col()
+                .gap(px(3.))
+                .mb(px(6.))
+                .p(px(6.))
+                .rounded(px(theme::RADIUS_SM))
+                .bg(rgb(theme::BG_CONTENT));
+            for packet in discovered.iter().take(3) {
+                let addr = format!("{}:{}", packet.addr, packet.port);
+                let code = packet.rooms.first().map(|room| room.code.clone());
+                let rooms = if packet.rooms.is_empty() {
+                    "暂无房间，可创建".to_string()
+                } else {
+                    packet
+                        .rooms
+                        .iter()
+                        .map(|room| {
+                            format!("{} ({}/{})", room.code, room.players, room.max_players)
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" · ")
+                };
+                let label = format!("{addr}  {rooms}");
+                let instance = packet.instance.clone();
+                let click_addr = addr.clone();
+                list = list.child(
+                    div()
+                        .id(gpui::SharedString::from(format!(
+                            "online-discovery-{instance}"
+                        )))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(4.))
+                        .px(px(6.))
+                        .py(px(4.))
+                        .rounded(px(theme::RADIUS_SM))
+                        .border_2()
+                        .border_color(rgb(theme::BORDER_LIGHT))
+                        .bg(rgb(theme::BG_INPUT))
+                        .cursor_pointer()
+                        .hover(|style| style.bg(rgb(theme::PRIMARY_SOFT)))
+                        .child(
+                            div()
+                                .text_size(px(9.))
+                                .text_color(rgb(theme::TEXT_BODY))
+                                .child(label),
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(input) = this.online.addr_input.as_ref() {
+                                input.update(cx, |field, cx| {
+                                    field.set_content(click_addr.clone(), cx)
+                                });
+                            }
+                            if let Some(code) = code.as_ref()
+                                && let Some(input) = this.online.code_input.as_ref()
+                            {
+                                input.update(cx, |field, cx| field.set_content(code.clone(), cx));
+                            }
+                            this.online.notice = Some(format!("已填入 {click_addr}"));
+                            cx.notify();
+                        })),
+                );
+            }
+            form = form.child(list);
         }
 
         form.child(action_area().child(create).child(join))

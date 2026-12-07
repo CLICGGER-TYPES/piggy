@@ -49,6 +49,12 @@ roomctl --socket /var/lib/piggy-room/admin.sock --pretty admin dump
 健康判据：`200 ok` 正常；`200 degraded` 表示本次启动从损坏档恢复（历史状态已留档）；
 `503 unhealthy` 表示最近一次写盘失败（内存仍服务，但重启会丢数据）。
 
+## LAN 发现（M3.5）
+
+- UDP 47826，广播自身 + 响应客户端查询；报文含 `addr/port/rooms`。
+- 启动参数：`--discovery-port N`（默认 47826）、`--no-discovery`、`--advertise-addr IP`。
+- 只在同一广播域有效；发现列表由客户端联机页消费。
+
 ## 管理面（M3.4，本地 socket 0600）
 
 ```sh

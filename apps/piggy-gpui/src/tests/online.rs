@@ -143,3 +143,37 @@ fn online_start_validates_address_and_retry_requires_request() {
     let err = online.retry().unwrap_err();
     assert_eq!(err.code, ClientErrorCode::Busy);
 }
+
+#[test]
+fn discovery_results_update_online_state() {
+    use piggy_room_client::discovery::{
+        DISCOVERY_FORMAT, DISCOVERY_VERSION, DiscoveryPacket, RoomAd,
+    };
+    use std::sync::mpsc;
+
+    let mut online = OnlineUiState::new("团子", "127.0.0.1:47824");
+    let (tx, rx) = mpsc::channel();
+    online.discovery_rx = Some(rx);
+    online.discovery_busy = true;
+    tx.send(Ok(vec![DiscoveryPacket {
+        format: DISCOVERY_FORMAT.to_string(),
+        version: DISCOVERY_VERSION,
+        service: "piggy-room".to_string(),
+        server_version: "test".to_string(),
+        instance: "abc".to_string(),
+        addr: "192.168.31.222".to_string(),
+        port: 47824,
+        rooms: vec![RoomAd {
+            code: "ABC234".to_string(),
+            players: 1,
+            max_players: 2,
+        }],
+        sent_at_ms: 1,
+    }]))
+    .unwrap();
+    assert!(online.poll_discovery());
+    assert!(!online.discovery_busy);
+    assert_eq!(online.discovered.len(), 1);
+    assert_eq!(online.discovered[0].addr, "192.168.31.222");
+    assert!(online.notice.as_deref().unwrap().contains("发现 1"));
+}

@@ -4,10 +4,13 @@ use std::collections::VecDeque;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver};
+use std::time::Duration;
 
 use gpui::Entity;
 use piggy_room_client::client::{ClientConfig, ConnectionState, RoomClient};
 use piggy_room_client::clock::SystemClock;
+use piggy_room_client::discovery::{DEFAULT_DISCOVERY_PORT, discover_on};
 use piggy_room_client::error::{ClientError, ClientErrorCode};
 use piggy_room_client::event::ClientEvent;
 use piggy_room_client::model::{PlayerSnapshot, RoomInvite};
@@ -80,6 +83,12 @@ pub(crate) struct OnlineUiState {
     pub(crate) invite_seed: String,
     pub(crate) ticker_started: bool,
     pub(crate) last_state: ConnectionState,
+    pub(crate) discovery_port: u16,
+    pub(crate) discovered: Vec<piggy_room_client::discovery::DiscoveryPacket>,
+    pub(crate) discovery_rx:
+        Option<Receiver<std::io::Result<Vec<piggy_room_client::discovery::DiscoveryPacket>>>>,
+    pub(crate) discovery_busy: bool,
+    pub(crate) discovery_error: Option<String>,
 }
 
 impl OnlineUiState {
@@ -111,6 +120,59 @@ impl OnlineUiState {
             invite_seed,
             ticker_started: false,
             last_state: ConnectionState::Disconnected,
+            discovery_port: std::env::var("PIGGY_DISCOVERY_PORT")
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(DEFAULT_DISCOVERY_PORT),
+            discovered: Vec::new(),
+            discovery_rx: None,
+            discovery_busy: false,
+            discovery_error: None,
+        }
+    }
+
+    pub(crate) fn start_discovery(&mut self) {
+        if self.discovery_busy {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        let port = self.discovery_port;
+        std::thread::spawn(move || {
+            let result = discover_on(port, Duration::from_millis(900));
+            let _ = tx.send(result);
+        });
+        self.discovery_busy = true;
+        self.discovery_error = None;
+        self.notice = Some("正在发现附近房间…".to_string());
+        self.discovery_rx = Some(rx);
+    }
+
+    pub(crate) fn poll_discovery(&mut self) -> bool {
+        let Some(rx) = self.discovery_rx.as_ref() else {
+            return false;
+        };
+        match rx.try_recv() {
+            Ok(Ok(found)) => {
+                let count = found.len();
+                self.discovered = found;
+                self.discovery_busy = false;
+                self.discovery_rx = None;
+                self.notice = Some(format!("发现 {count} 个附近服务"));
+                true
+            }
+            Ok(Err(error)) => {
+                self.discovery_busy = false;
+                self.discovery_rx = None;
+                self.discovery_error = Some(error.to_string());
+                self.notice = Some("发现失败，请检查网络".to_string());
+                true
+            }
+            Err(mpsc::TryRecvError::Empty) => false,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                self.discovery_busy = false;
+                self.discovery_rx = None;
+                true
+            }
         }
     }
 
