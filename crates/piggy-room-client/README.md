@@ -64,6 +64,11 @@ cargo fmt --all -- --check
 服务端断开自动重连、重连期间 state 保留、座位变化、被踢不重连、退避封顶、
 满房/版本不匹配、leave、state 同步）。回环见 `scripts/m3.3a-evidence.sh`。
 
+## UI（M3.3b）
+
+GPUI「联机」页已接入本 crate（`apps/piggy-gpui/src/pages/online.rs`），
+两层入口/状态视图/事件接线见 `docs/notes/m3.3b-ui.md`。
+
 ## M3.3b 需要的 UI 入口清单
 
 - 入口：面板「联机」两层 —— 本地 `127.0.0.1` / 服务器地址；「创建房间」「加入房间」
