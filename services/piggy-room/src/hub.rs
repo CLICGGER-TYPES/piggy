@@ -6,11 +6,12 @@
 
 use std::collections::HashMap;
 use std::io;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::policy::Policy;
 use crate::protocol::{ErrorCode, RoomError};
 use crate::store::{LoadResult, Store, StoredPlayer, StoredRoom, StoredState};
 use crate::{SERVICE_VERSION, room_code, token};
@@ -151,6 +152,26 @@ pub struct HubStats {
     pub players: usize,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PlayerLookup {
+    pub room: String,
+    pub player_id: String,
+    pub name: String,
+    pub conn_id: u64,
+    pub connected: bool,
+    pub ip: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct KickOutcome {
+    pub conn_id: u64,
+    pub room: String,
+    pub player_id: String,
+    pub name: String,
+    pub room_closed: bool,
+    pub events: Vec<HubEvent>,
+}
+
 /// Persistence state exposed to health/admin probes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PersistInfo {
@@ -259,17 +280,32 @@ struct TokenRecord {
     code: String,
     seat: u8,
     consumed: bool,
+    player_id: String,
+    name: String,
 }
 
 #[derive(Debug, Default)]
 struct Inner {
     rooms: HashMap<String, Room>,
     tokens: HashMap<String, TokenRecord>,
+    peers: HashMap<u64, String>,
     next_player: u64,
     persist: PersistInfo,
 }
 
 impl Inner {
+    fn peer_ip(&self, conn_id: u64) -> String {
+        self.peers.get(&conn_id).cloned().unwrap_or_default()
+    }
+
+    fn resume_identity(&self, code: &str, token: &str) -> Option<(String, String)> {
+        let record = self.tokens.get(&token::hash(token))?;
+        if record.code != code {
+            return None;
+        }
+        Some((record.player_id.clone(), record.name.clone()))
+    }
+
     fn issue_player_id(&mut self) -> String {
         self.next_player = self.next_player.wrapping_add(1);
         format!("{:08x}", self.next_player)
@@ -426,6 +462,8 @@ impl Inner {
                 code,
                 seat: 0,
                 consumed: false,
+                player_id: player_id.clone(),
+                name: name.to_string(),
             },
         );
         self.rooms.insert(view.code.clone(), room);
@@ -551,6 +589,8 @@ impl Inner {
                 code: code.to_string(),
                 seat,
                 consumed: false,
+                player_id: player_id.clone(),
+                name: name.to_string(),
             },
         );
         Ok((
@@ -755,6 +795,8 @@ impl Inner {
                         code: room.code.clone(),
                         seat: player.seat,
                         consumed: false,
+                        player_id: player.player_id.clone(),
+                        name: player.name.clone(),
                     },
                 );
             }
@@ -799,6 +841,7 @@ pub struct Hub {
     inner: Mutex<Inner>,
     cfg: HubConfig,
     store: Option<Store>,
+    policy: Arc<Policy>,
 }
 
 impl Hub {
@@ -807,7 +850,21 @@ impl Hub {
             inner: Mutex::new(Inner::default()),
             cfg,
             store: None,
+            policy: Policy::in_memory(),
         }
+    }
+
+    pub fn policy(&self) -> &Arc<Policy> {
+        &self.policy
+    }
+
+    /// Open a hub without admin policy (tests / in-memory embedders).
+    pub fn open(
+        cfg: HubConfig,
+        store: Option<Store>,
+        now_ms: i64,
+    ) -> io::Result<(Self, LoadReport)> {
+        Self::open_with_policy(cfg, store, Policy::in_memory(), now_ms)
     }
 
     /// Open a hub, loading persisted state when a store is supplied.
@@ -815,14 +872,20 @@ impl Hub {
     /// Corrupt files are quarantined by [`Store::load`] and the hub starts
     /// empty; I/O failures (cannot read, quarantine or write the fresh
     /// snapshot) abort startup so we never silently run without persistence.
-    pub fn open(
+    pub fn open_with_policy(
         cfg: HubConfig,
         store: Option<Store>,
+        policy: Arc<Policy>,
         now_ms: i64,
     ) -> io::Result<(Self, LoadReport)> {
         let Some(store) = store else {
             return Ok((
-                Self::new(cfg),
+                Self {
+                    inner: Mutex::new(Inner::default()),
+                    cfg,
+                    store: None,
+                    policy,
+                },
                 LoadReport {
                     status: "disabled".to_string(),
                     state_file: None,
@@ -873,6 +936,7 @@ impl Hub {
             inner: Mutex::new(inner),
             cfg,
             store: Some(store),
+            policy,
         };
         {
             let mut inner = hub.lock();
@@ -924,6 +988,14 @@ impl Hub {
         let name = validate_name(name, self.cfg.max_name_chars)?;
         let mut inner = self.lock();
         let mut events = inner.sweep(now_ms, &self.cfg);
+        let peer_ip = inner.peer_ip(conn_id);
+        if let Err(code) = self
+            .policy
+            .check_create(Some(&name), Some(&peer_ip), now_ms)
+        {
+            self.persist(&mut inner, now_ms);
+            return Err(RoomError::new(code));
+        }
         let result = match inner.create(&self.cfg, &name, conn_id, now_ms) {
             Ok((issued, mut more)) => {
                 events.append(&mut more);
@@ -955,6 +1027,24 @@ impl Hub {
         };
         let mut inner = self.lock();
         let mut events = inner.sweep(now_ms, &self.cfg);
+        if inner.rooms.contains_key(&code) {
+            let peer_ip = inner.peer_ip(conn_id);
+            let (resume_id, resume_name) = token
+                .and_then(|token| inner.resume_identity(&code, token))
+                .map(|(id, name)| (Some(id), Some(name)))
+                .unwrap_or((None, None));
+            let candidate_name = resume_name.as_deref().or(name.as_deref());
+            if let Err(error_code) = self.policy.check_join(
+                &code,
+                resume_id.as_deref(),
+                candidate_name,
+                Some(&peer_ip),
+                now_ms,
+            ) {
+                self.persist(&mut inner, now_ms);
+                return Err(RoomError::new(error_code));
+            }
+        }
         let result = match inner.join(&self.cfg, &code, name.as_deref(), token, conn_id, now_ms) {
             Ok((issued, mut more)) => {
                 events.append(&mut more);
@@ -1008,6 +1098,111 @@ impl Hub {
         if inner.disconnect(conn_id, now_ms) {
             self.persist(&mut inner, now_ms);
         }
+    }
+
+    pub fn note_peer(&self, conn_id: u64, ip: &str) {
+        self.lock().peers.insert(conn_id, ip.to_string());
+    }
+
+    pub fn forget_peer(&self, conn_id: u64) {
+        self.lock().peers.remove(&conn_id);
+    }
+
+    pub fn peer_ip(&self, conn_id: u64) -> String {
+        self.lock().peer_ip(conn_id)
+    }
+
+    /// Resolve a live/known player by id, name (case-insensitive) or peer IP.
+    pub fn find_players(&self, room_filter: Option<&str>, target: &str) -> Vec<PlayerLookup> {
+        let filter = room_filter.and_then(room_code::normalize);
+        let inner = self.lock();
+        let mut found = Vec::new();
+        for room in inner.rooms.values() {
+            if let Some(filter) = &filter
+                && &room.code != filter
+            {
+                continue;
+            }
+            for player in &room.players {
+                let ip = inner.peer_ip(player.conn_id);
+                if player.player_id == target
+                    || player.name.eq_ignore_ascii_case(target)
+                    || (!ip.is_empty() && ip == target)
+                {
+                    found.push(PlayerLookup {
+                        room: room.code.clone(),
+                        player_id: player.player_id.clone(),
+                        name: player.name.clone(),
+                        conn_id: player.conn_id,
+                        connected: player.connected,
+                        ip,
+                    });
+                }
+            }
+        }
+        found
+    }
+
+    /// Remove one seat and return the connection that must be kicked.
+    pub fn kick(&self, code: &str, player_id: &str, now_ms: i64) -> Result<KickOutcome, RoomError> {
+        let code =
+            room_code::normalize(code).ok_or_else(|| RoomError::new(ErrorCode::BadRoomCode))?;
+        let mut inner = self.lock();
+        let mut events = inner.sweep(now_ms, &self.cfg);
+        let (removed, room_closed) = {
+            let room = inner
+                .rooms
+                .get_mut(&code)
+                .ok_or_else(|| RoomError::new(ErrorCode::UnknownRoom))?;
+            let pos = room
+                .players
+                .iter()
+                .position(|player| player.player_id == player_id)
+                .ok_or_else(|| RoomError::new(ErrorCode::NotInRoom))?;
+            let removed = room.players.remove(pos);
+            room.seq += 1;
+            if let Some(record) = inner.tokens.get_mut(&removed.token_hash) {
+                record.consumed = true;
+            }
+            let is_host = removed.role == Role::Host;
+            (removed, is_host)
+        };
+
+        let mut outcome = KickOutcome {
+            conn_id: removed.conn_id,
+            room: code.clone(),
+            player_id: removed.player_id.clone(),
+            name: removed.name.clone(),
+            room_closed,
+            events: Vec::new(),
+        };
+        if room_closed {
+            let (mut closed, _) = inner.close_room(&code, "kicked_host");
+            events.append(&mut closed);
+            outcome.events = events;
+            self.persist(&mut inner, now_ms);
+            return Ok(outcome);
+        }
+
+        if let Some(room) = inner.rooms.get_mut(&code) {
+            let targets = room.target_conns();
+            let view = room.view();
+            let empty = room.players.is_empty();
+            if empty {
+                inner.rooms.remove(&code);
+            } else {
+                events.push(HubEvent {
+                    targets,
+                    kind: EventKind::PlayerLeft {
+                        room: view,
+                        player: removed.view(),
+                    },
+                });
+            }
+        }
+        outcome.events = events;
+        self.persist(&mut inner, now_ms);
+        Ok(outcome)
     }
 
     pub fn stats(&self) -> HubStats {
@@ -1495,5 +1690,130 @@ mod tests {
             }
         );
         fs::remove_dir_all(dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod m34_tests {
+    use super::*;
+    use crate::audit::AuditLog;
+    use crate::policy::{BanRequest, BanScope, TargetIds};
+    use std::fs;
+
+    const T0: i64 = 1_765_000_000_000;
+
+    fn dir(name: &str) -> std::path::PathBuf {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/test-tmp/m3.4")
+            .join(format!("hub-{name}-{}-{unique}", std::process::id()));
+        fs::create_dir_all(&path).unwrap();
+        path
+    }
+
+    fn audit(dir: &std::path::Path) -> AuditLog {
+        AuditLog::new(dir.join("audit.log"))
+    }
+
+    #[test]
+    fn global_ban_blocks_join_until_unban() {
+        let dir = dir("ban");
+        let hub = Hub::new(HubConfig::default());
+        hub.note_peer(1, "10.1.1.1");
+        let a = hub.create("甲", 1, T0).unwrap().0;
+        let ban = hub
+            .policy()
+            .ban(
+                BanRequest {
+                    scope: BanScope::Global,
+                    target: TargetIds {
+                        player_id: Some(a.you.player_id.clone()),
+                        name: Some("甲".to_string()),
+                        ip: None,
+                    },
+                    duration_ms: None,
+                },
+                "unix:test",
+                &audit(&dir),
+                T0,
+            )
+            .unwrap();
+
+        hub.note_peer(2, "10.1.1.2");
+        let err = hub.join(&a.room.code, Some("甲"), None, 2, T0).unwrap_err();
+        assert!(err.is(ErrorCode::Banned), "{err}");
+
+        hub.policy()
+            .unban(&ban.id, "unix:test", &audit(&dir), T0 + 1)
+            .unwrap();
+        hub.note_peer(3, "10.1.1.3");
+        assert!(hub.join(&a.room.code, Some("乙"), None, 3, T0 + 2).is_ok());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn whitelist_denies_strangers_and_allows_member() {
+        let dir = dir("whitelist");
+        let hub = Hub::new(HubConfig::default());
+        hub.note_peer(1, "10.2.2.1");
+        let a = hub.create("甲", 1, T0).unwrap().0;
+        hub.policy()
+            .set_whitelist(true, "unix:test", &audit(&dir), T0)
+            .unwrap();
+        hub.note_peer(2, "10.2.2.2");
+        let err = hub.join(&a.room.code, Some("乙"), None, 2, T0).unwrap_err();
+        assert!(err.is(ErrorCode::WhitelistDenied), "{err}");
+
+        hub.policy()
+            .add_whitelist(
+                TargetIds {
+                    player_id: None,
+                    name: Some("乙".to_string()),
+                    ip: None,
+                },
+                "unix:test",
+                &audit(&dir),
+                T0 + 1,
+            )
+            .unwrap();
+        assert!(hub.join(&a.room.code, Some("乙"), None, 2, T0 + 2).is_ok());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn kick_removes_seat_and_consumes_token() {
+        let hub = Hub::new(HubConfig::default());
+        let a = hub.create("甲", 1, T0).unwrap().0;
+        let b = hub.join(&a.room.code, Some("乙"), None, 2, T0).unwrap().0;
+        let token_b = b.you.token.unwrap();
+        let outcome = hub.kick(&a.room.code, &b.you.player_id, T0 + 1).unwrap();
+        assert_eq!(outcome.player_id, b.you.player_id);
+        assert!(!outcome.room_closed);
+        assert_eq!(outcome.conn_id, 2);
+        assert_eq!(outcome.events.len(), 1);
+
+        let state = hub
+            .state(&a.room.code, a.you.token.as_deref().unwrap(), 1, T0 + 2)
+            .unwrap();
+        assert_eq!(state.room.players.len(), 1);
+        let err = hub.state(&a.room.code, &token_b, 2, T0 + 2).unwrap_err();
+        assert!(err.is(ErrorCode::TokenConsumed), "{err}");
+    }
+
+    #[test]
+    fn kick_host_closes_room_and_blocks_resume() {
+        let hub = Hub::new(HubConfig::default());
+        let a = hub.create("甲", 1, T0).unwrap().0;
+        let b = hub.join(&a.room.code, Some("乙"), None, 2, T0).unwrap().0;
+        let outcome = hub.kick(&a.room.code, &a.you.player_id, T0 + 1).unwrap();
+        assert!(outcome.room_closed);
+        assert_eq!(outcome.events.len(), 1);
+        let err = hub
+            .join(&a.room.code, None, b.you.token.as_deref(), 3, T0 + 2)
+            .unwrap_err();
+        assert!(err.is(ErrorCode::UnknownRoom), "{err}");
     }
 }

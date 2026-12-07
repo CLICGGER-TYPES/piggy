@@ -4,8 +4,10 @@
 //! target is 1v1/LAN scale; `RoomHub` is transport-free so a later switch to an
 //! async runtime does not change the state machine.
 
+pub mod audit;
 pub mod hub;
 pub mod limiter;
+pub mod policy;
 pub mod protocol;
 pub mod room_code;
 pub mod server;
