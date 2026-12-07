@@ -3942,6 +3942,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "piggy-room-client"
+version = "0.1.0-alpha.0"
+dependencies = [
+ "piggy-room",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "piggy-ui"
 version = "0.1.0-alpha.0"
 dependencies = [
