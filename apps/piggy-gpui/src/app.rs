@@ -98,9 +98,16 @@ impl PiggyPanel {
     }
 
     fn benchmark_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let now = Instant::now();
         let mut finished = false;
         if let Some(bench) = self.frame_bench.as_mut() {
+            if bench.target_hz > 0.0 {
+                let period = Duration::from_secs_f64(1.0 / bench.target_hz);
+                let since_last = Instant::now().duration_since(bench.last);
+                if since_last < period {
+                    std::thread::sleep(period - since_last);
+                }
+            }
+            let now = Instant::now();
             let elapsed = now.duration_since(bench.started).as_secs_f64();
             let delta = now.duration_since(bench.last).as_secs_f64() * 1000.0;
             bench.last = now;

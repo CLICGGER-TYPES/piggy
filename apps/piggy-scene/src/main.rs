@@ -622,8 +622,7 @@ fn report_frames(mut log: ResMut<FrameLog>, mut exit: MessageWriter<AppExit>) {
         log.deltas.push(delta.as_secs_f32() * 1000.0);
     }
     let enough_frames = log.limit > 0 && log.deltas.len() >= log.limit;
-    let enough_time =
-        log.limit == 0 && elapsed >= log.warmup_secs + log.run_secs.max(0.0);
+    let enough_time = log.limit == 0 && elapsed >= log.warmup_secs + log.run_secs.max(0.0);
     if !enough_frames && !enough_time {
         return;
     }

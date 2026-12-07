@@ -272,6 +272,10 @@ pub(crate) struct FrameBench {
     pub(crate) last: Instant,
     pub(crate) warmup_secs: f64,
     pub(crate) run_secs: f64,
+    /// Benchmark-only pacing cap (0 = uncapped). Matches the scene's
+    /// PIGGY_FRAME_TARGET_HZ so 60Hz frame intervals can be measured on a
+    /// high-refresh display without changing runtime behaviour.
+    pub(crate) target_hz: f64,
     pub(crate) values: Vec<f64>,
 }
 
@@ -286,6 +290,10 @@ impl FrameBench {
             .ok()
             .and_then(|value| value.parse().ok())
             .unwrap_or(2.0);
+        let target_hz = std::env::var("PIGGY_FRAME_TARGET_HZ")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0.0);
         let now = Instant::now();
         Some(Self {
             path: path.into(),
@@ -293,6 +301,7 @@ impl FrameBench {
             last: now,
             warmup_secs,
             run_secs,
+            target_hz,
             values: Vec::new(),
         })
     }
