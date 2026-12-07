@@ -7,6 +7,7 @@
 
 pub mod client;
 pub mod clock;
+pub mod discovery;
 pub mod error;
 pub mod event;
 pub mod model;

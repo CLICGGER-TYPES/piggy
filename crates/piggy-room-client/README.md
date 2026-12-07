@@ -52,6 +52,18 @@ loop {
 
 M3.3a 不持久化 token；应用重启后的恢复由 M3.3b 决定是否保存到本地。
 
+## LAN 发现
+
+```rust
+let found = piggy_room_client::discovery::discover_on(47826, Duration::from_millis(900))?;
+for packet in found {
+    println!("{}:{} {:?}", packet.addr, packet.port, packet.rooms);
+}
+```
+
+UDP 广播查询 + 900ms 收集，按 `instance` 去重取最新；只接受
+`piggy-room-discovery` v1 且字段合法的包。示例：`examples/discover.rs`。
+
 ## 测试
 
 ```sh
