@@ -215,7 +215,7 @@ impl From<ErrorCode> for RoomError {
 }
 
 /// Inbound request frame.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Request {
     pub id: Option<u64>,
     pub op: String,
@@ -230,6 +230,24 @@ impl Request {
             data,
         }
     }
+
+    /// Serialize as one NDJSON line (newline included).
+    pub fn to_line(&self) -> Vec<u8> {
+        let mut line = serde_json::to_vec(self).expect("request serializes");
+        line.push(b'\n');
+        line
+    }
+}
+
+/// Server frame as seen by a client. `Reply` keeps `&'static str` for outbound
+/// construction, so inbound parsing uses this owned-string mirror.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct InboundReply {
+    pub op: String,
+    #[serde(default)]
+    pub re: Option<u64>,
+    #[serde(default)]
+    pub data: Option<Value>,
 }
 
 /// Outbound reply/event frame.
@@ -486,6 +504,25 @@ mod tests {
 
         let req = parse(r#"{"op":"state","data":{"code":"ABC234"}}"#).unwrap();
         assert!(parse_seat(&req).unwrap_err().is(ErrorCode::BadRequest));
+    }
+
+    #[test]
+    fn request_to_line_is_ndjson() {
+        let req = Request::new(Some(7), "ping", serde_json::json!({}));
+        let line = req.to_line();
+        assert!(line.ends_with(b"\n"));
+        let value: Value = serde_json::from_slice(&line).unwrap();
+        assert_eq!(value["id"], 7);
+        assert_eq!(value["op"], "ping");
+    }
+
+    #[test]
+    fn inbound_reply_parses_server_frames() {
+        let line = Reply::error(Some(3), RoomError::new(ErrorCode::RoomFull)).to_line();
+        let inbound: InboundReply = serde_json::from_slice(&line).unwrap();
+        assert_eq!(inbound.op, "error");
+        assert_eq!(inbound.re, Some(3));
+        assert_eq!(inbound.data.unwrap()["code"], "ROOM_FULL");
     }
 
     #[test]
