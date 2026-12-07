@@ -8,3 +8,6 @@ license = "MIT"
 bevy = "0.20.1"
 piggy-core = { path = "../../crates/piggy-core" }
 serde_json = "1"
+
+[profile.release]
+strip = "symbols"

@@ -18,3 +18,7 @@ rust-version = "1.97"
 
 [patch.crates-io]
 xattr = { path = "vendor/xattr" }
+
+[profile.release]
+# Ship without symbols: package size only, runtime behaviour is unchanged.
+strip = "symbols"
