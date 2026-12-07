@@ -83,6 +83,9 @@ alpha 按模块推进，不设总周期：
 | G3 | 新房间服务 + 联机 + 管理面 |
 | G4 | 性能、逐页对等、迁移回滚、自用验收 |
 
+M3.1 已落地：房间协议 v1 + 服务核心在 `services/piggy-room`，设计见
+[docs/notes/m3.1-room-protocol.md](docs/notes/m3.1-room-protocol.md)。
+
 ## 贡献者
 
 alpha 刚开工，贡献者名单暂时留空。
