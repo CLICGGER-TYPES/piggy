@@ -33,8 +33,11 @@ driver, `sudo` requires a password); the `x11` leg is the only X11 server the
 machine can provide.
 
 Optional: `--compositor host --legs host-xwayland` measures the real desktop
-XWayland (`:0`). Use `--frame-target-hz 60` there because the desktop runs at
-143.94Hz (the panel and scene both support `PIGGY_FRAME_TARGET_HZ`).
+XWayland (`:0`). Use `--frame-target-hz 60 --scene-present immediate` there:
+the desktop runs at 143.94Hz, and the scene's FIFO present is throttled to
+1fps when a full-screen window occludes its transparent surface. Immediate
+plus the software 60Hz cap is the only usable desktop measurement; keep it as
+a smoke/二次确认, not the signed baseline.
 
 ## Run
 

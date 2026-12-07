@@ -48,6 +48,7 @@ RUN_SCENE = SCENE
 WAYLAND_DISPLAY = os.environ.get("WAYLAND_DISPLAY", "wayland-0")
 X11_DISPLAY = os.environ.get("DISPLAY", ":0")
 FRAME_TARGET_HZ = 0.0  # software pacing cap; 0 relies on the 60Hz display
+SCENE_PRESENT = ""  # optional PIGGY_PRESENT override for the scene
 TARGET_HZ = 60.0
 PERIOD_MS = 1000.0 / TARGET_HZ
 LATE_MS = PERIOD_MS * 1.5
@@ -313,6 +314,8 @@ def run_frames_scene(leg: Leg, run_dir: Path, seconds: float) -> dict:
         "PIGGY_X": "200",
         "PIGGY_Y": "150",
     })
+    if SCENE_PRESENT:
+        env["PIGGY_PRESENT"] = SCENE_PRESENT
     proc = subprocess.Popen(
         [str(RUN_SCENE)], env=env, cwd=str(RUN_SCENE_DIR),
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
@@ -685,12 +688,15 @@ def main() -> int:
     ap.add_argument("--modes", default="startup,rss,frames,package")
     ap.add_argument("--compositor", choices=("headless", "host"), default="headless")
     ap.add_argument("--frame-target-hz", type=float, default=0.0)
+    ap.add_argument("--scene-present", choices=("fifo", "immediate", "mailbox"),
+                    default="", help="override PIGGY_PRESENT for the scene")
     ap.add_argument("--startup-runs", type=int, default=10)
     ap.add_argument("--rss-seconds", type=float, default=60.0)
     ap.add_argument("--frame-seconds", type=float, default=15.0)
     args = ap.parse_args()
-    global FRAME_TARGET_HZ
+    global FRAME_TARGET_HZ, SCENE_PRESENT
     FRAME_TARGET_HZ = args.frame_target_hz
+    SCENE_PRESENT = args.scene_present
 
     for binary in (PANEL, SCENE):
         if not binary.exists():
