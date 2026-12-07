@@ -634,4 +634,5 @@ pub(crate) struct PiggyPanel {
     pub(crate) onboarding_input: Option<Entity<TextField>>,
     pub(crate) recall_confirm: bool,
     pub(crate) startup_settled: bool,
+    pub(crate) online: OnlineUiState,
 }

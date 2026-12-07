@@ -4,7 +4,7 @@ use crate::*;
 fn home_has_two_pages_of_nine() {
     let panel = PiggyPanel::new();
     assert_eq!(panel.home_pages(), 2);
-    assert_eq!(AppKey::ALL.len(), 14);
+    assert_eq!(AppKey::ALL.len(), 15);
 }
 
 #[test]

@@ -100,6 +100,8 @@ const FISH_ROWS_SHOWN: usize = 10;
 const FISH_UNDO_MS: i64 = 30_000;
 /// Extensions page height (installed + not installed).
 const EXTENSIONS_HEIGHT: f32 = 360.0;
+/// Online page: two entry paths, room roster and reconnect/fatal cards.
+const ONLINE_HEIGHT: f32 = 620.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
 const BAG_CONFIRM_HEIGHT: f32 = 124.0;
 const STATUS_HISTORY_HEIGHT: f32 = 112.0;

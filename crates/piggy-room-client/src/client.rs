@@ -196,6 +196,13 @@ impl RoomClient {
         self.state == ConnectionState::Joined
     }
 
+    /// Skip the remaining backoff wait (UI "立即重试").
+    pub fn retry_now(&mut self) {
+        if self.state == ConnectionState::Reconnecting {
+            self.next_retry_at_ms = self.clock.now_ms();
+        }
+    }
+
     /// Address + room code only; never exposes the seat credential token.
     pub fn room_invite(&self) -> Option<RoomInvite> {
         let session = self.session.as_ref()?;

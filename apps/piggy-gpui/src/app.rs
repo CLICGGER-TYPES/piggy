@@ -56,6 +56,7 @@ impl Render for PiggyPanel {
             Route::App(AppKey::Fishing) => self.render_fishing(cx).into_any_element(),
             Route::App(AppKey::Extensions) => self.render_extensions(cx).into_any_element(),
             Route::App(AppKey::Stats) => self.render_stats(cx).into_any_element(),
+            Route::App(AppKey::Online) => self.render_online(window, cx).into_any_element(),
             Route::App(AppKey::Settings) => self.render_settings(cx).into_any_element(),
         };
         panel_shell_width(self.panel_width())

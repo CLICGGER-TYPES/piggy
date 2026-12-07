@@ -98,6 +98,12 @@ impl PiggyPanel {
         } else {
             Route::Onboarding
         };
+        let route = if std::env::var("PIGGY_START_ROUTE").as_deref() == Ok("online") {
+            Route::App(AppKey::Online)
+        } else {
+            route
+        };
+        let online = OnlineUiState::new(&view.name, "127.0.0.1:47824");
         let pomodoro = pomodoro_from_save(save.as_ref(), now_ms());
         let platform = crate::platform::Platform::detect();
         let autostart_enabled = platform.autostart.enabled();
@@ -183,6 +189,7 @@ impl PiggyPanel {
                 .unwrap_or_else(|| now_ms() as u64),
             recall_confirm: false,
             startup_settled: false,
+            online,
         }
     }
 
@@ -384,6 +391,14 @@ impl PiggyPanel {
                     }
             }
             Route::App(AppKey::Stats) => STATS_HEIGHT,
+            Route::App(AppKey::Online) => {
+                ONLINE_HEIGHT
+                    + if self.notice.is_some() {
+                        self.notice_height()
+                    } else {
+                        0.
+                    }
+            }
             Route::App(AppKey::Settings) => {
                 pages::settings::HEIGHT
                     + if self.notice.is_some() {

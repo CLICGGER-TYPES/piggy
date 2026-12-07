@@ -3923,6 +3923,7 @@ dependencies = [
  "ksni",
  "libc",
  "piggy-core",
+ "piggy-room-client",
  "piggy-ui",
  "serde",
  "serde_json",

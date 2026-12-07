@@ -9,6 +9,7 @@ pub(crate) mod home;
 pub(crate) mod interests;
 pub(crate) mod notifications;
 pub(crate) mod onboarding;
+pub(crate) mod online;
 pub(crate) mod pomodoro;
 pub(crate) mod settings;
 pub(crate) mod settings_actions;

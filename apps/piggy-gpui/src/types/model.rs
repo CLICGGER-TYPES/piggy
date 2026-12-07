@@ -480,12 +480,13 @@ pub(crate) enum AppKey {
     Fishing,
     Extensions,
     Stats,
+    Online,
     Settings,
 }
 
 impl AppKey {
     /// Old home order; settings stays last.
-    pub(crate) const ALL: [Self; 14] = [
+    pub(crate) const ALL: [Self; 15] = [
         Self::Status,
         Self::Card,
         Self::Dex,
@@ -499,6 +500,7 @@ impl AppKey {
         Self::Fishing,
         Self::Extensions,
         Self::Stats,
+        Self::Online,
         Self::Settings,
     ];
 
@@ -517,6 +519,7 @@ impl AppKey {
             Self::Fishing => "fishing",
             Self::Extensions => "extensions",
             Self::Stats => "stats",
+            Self::Online => "online",
             Self::Settings => "settings",
         }
     }
@@ -536,6 +539,7 @@ impl AppKey {
             Self::Fishing => "钓鱼",
             Self::Extensions => "扩展",
             Self::Stats => "统计",
+            Self::Online => "联机",
             Self::Settings => "设置",
         }
     }
@@ -555,6 +559,7 @@ impl AppKey {
             Self::Fishing => "🎣",
             Self::Extensions => "🧩",
             Self::Stats => "📊",
+            Self::Online => "🌐",
             Self::Settings => "⚙️",
         }
     }
@@ -571,6 +576,7 @@ impl AppKey {
             Self::Bag => TileColor::Teal,
             Self::Pomodoro => TileColor::Red,
             Self::Stats => TileColor::Blue,
+            Self::Online => TileColor::Green,
             Self::Settings => TileColor::Peach,
         }
     }
