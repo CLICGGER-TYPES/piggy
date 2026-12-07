@@ -2,7 +2,10 @@ use crate::*;
 
 impl PiggyPanel {
     pub(crate) fn new() -> Self {
-        let lock_root = save_root();
+        // Unit tests must not read the developer's real save: two tests assert
+        // panel heights/values that ambient status history changes. A test
+        // panel starts from demo data instead.
+        let lock_root = if cfg!(test) { None } else { save_root() };
         let panel_lock = if cfg!(test) {
             piggy_core::panel_lock::PanelLock::unavailable()
         } else {
