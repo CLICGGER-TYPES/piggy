@@ -91,6 +91,8 @@ M3.3a 已落地：客户端网络层 `crates/piggy-room-client`（RoomClient/重
 设计见 [docs/notes/m3.3a-client.md](docs/notes/m3.3a-client.md)。
 M3.3b 已落地：GPUI「联机」页两层入口与状态视图，
 设计见 [docs/notes/m3.3b-ui.md](docs/notes/m3.3b-ui.md)。
+M3.4 已落地：踢人/封禁/白名单/审计（本地 admin socket），
+设计见 [docs/notes/m3.4-admin.md](docs/notes/m3.4-admin.md)。
 
 ## 贡献者
 
