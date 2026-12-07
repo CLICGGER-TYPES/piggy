@@ -499,6 +499,33 @@ fn disconnected_seat_resumes_with_token() {
 }
 
 #[test]
+fn connection_cannot_operate_another_room() {
+    let server = start();
+    let mut a = Client::connect(server.addr);
+    a.hello();
+    let (code_a, token_a, _) = create_room(&mut a, "甲");
+
+    let mut b = Client::connect(server.addr);
+    b.hello();
+    let (code_b, token_b, _) = create_room(&mut b, "乙");
+
+    let reply = a.request("state", json!({"code": code_b, "token": token_b}));
+    assert_eq!(code_of(&reply), "ALREADY_IN_ROOM", "{reply}");
+    let reply = a.request("leave", json!({"code": code_b, "token": token_b}));
+    assert_eq!(code_of(&reply), "ALREADY_IN_ROOM", "{reply}");
+
+    // Room B is untouched and A can still operate its own room.
+    let state_b = b.request("state", json!({"code": code_b, "token": token_b}));
+    assert_eq!(state_b["op"], "ok", "{state_b}");
+    assert_eq!(
+        state_b["data"]["room"]["players"].as_array().unwrap().len(),
+        1
+    );
+    let state_a = a.request("state", json!({"code": code_a, "token": token_a}));
+    assert_eq!(state_a["op"], "ok", "{state_a}");
+}
+
+#[test]
 fn state_from_second_live_connection_is_rejected() {
     let server = start();
     let mut a = Client::connect(server.addr);

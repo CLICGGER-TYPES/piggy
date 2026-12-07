@@ -532,6 +532,12 @@ impl Inner {
     }
 
     fn state(&mut self, code: &str, token: &str, conn_id: u64) -> Result<RoomState, RoomError> {
+        if self
+            .member_of_conn(conn_id)
+            .is_some_and(|member| member != code)
+        {
+            return Err(RoomError::new(ErrorCode::AlreadyInRoom));
+        }
         let record = self.authorize(code, token)?;
         let room = self.rooms.get_mut(code).expect("authorize checked");
         let (seat, player_id, role) = {
@@ -1000,6 +1006,21 @@ mod tests {
         assert!(err.is(ErrorCode::AlreadyInRoom));
         let err = hub.create("乙", 1, T0).unwrap_err();
         assert!(err.is(ErrorCode::AlreadyInRoom));
+    }
+
+    #[test]
+    fn state_cannot_switch_rooms_on_one_connection() {
+        let hub = hub();
+        let a = create(&hub, 1, "甲");
+        let b = create(&hub, 2, "乙");
+        let err = hub
+            .state(&b.room.code, b.you.token.as_deref().unwrap(), 1, T0)
+            .unwrap_err();
+        assert!(err.is(ErrorCode::AlreadyInRoom));
+        assert!(
+            hub.state(&a.room.code, a.you.token.as_deref().unwrap(), 1, T0)
+                .is_ok()
+        );
     }
 
     #[test]

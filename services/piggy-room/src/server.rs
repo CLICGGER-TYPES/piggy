@@ -572,6 +572,12 @@ fn dispatch(
         }
         "state" => {
             let seat = protocol::parse_seat(req)?;
+            if let Some((member_code, _)) = &conn.member
+                && let Some(code) = crate::room_code::normalize(&seat.code)
+                && code != *member_code
+            {
+                return Err(RoomError::new(ErrorCode::AlreadyInRoom));
+            }
             let state = shared.hub.state(&seat.code, &seat.token, conn_id, ts)?;
             conn.member = Some((state.room.code.clone(), seat.token.clone()));
             conn.phase = Phase::InRoom;
@@ -583,6 +589,12 @@ fn dispatch(
         }
         "leave" => {
             let seat = protocol::parse_seat(req)?;
+            if let Some((member_code, _)) = &conn.member
+                && let Some(code) = crate::room_code::normalize(&seat.code)
+                && code != *member_code
+            {
+                return Err(RoomError::new(ErrorCode::AlreadyInRoom));
+            }
             let (left, more) = shared.hub.leave(&seat.code, &seat.token, ts)?;
             conn.member = None;
             conn.phase = Phase::Idle;
