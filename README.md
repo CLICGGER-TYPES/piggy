@@ -87,6 +87,8 @@ M3.1 已落地：房间协议 v1 + 服务核心在 `services/piggy-room`，设�
 [docs/notes/m3.1-room-protocol.md](docs/notes/m3.1-room-protocol.md)。
 M3.2 已落地：持久化/重启恢复、`/health`、本地 admin socket、`scripts/room-serve.sh`，
 设计见 [docs/notes/m3.2-persist.md](docs/notes/m3.2-persist.md)。
+M3.3a 已落地：客户端网络层 `crates/piggy-room-client`（RoomClient/重连/错误映射），
+设计见 [docs/notes/m3.3a-client.md](docs/notes/m3.3a-client.md)；GPUI 入口在 M3.3b。
 
 ## 贡献者
 
