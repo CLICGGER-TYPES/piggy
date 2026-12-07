@@ -6,6 +6,7 @@
 use std::error::Error;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -13,7 +14,8 @@ use serde_json::{Value, json};
 use piggy_room::protocol::PROTOCOL;
 
 const USAGE: &str = "usage: roomctl [--addr ADDR] [--timeout SECS] [--instance NAME]\n\
-                     \x20               [--field JSON_POINTER] [--pretty] <op> [options]\n\n\
+                     \x20               [--field JSON_POINTER] [--pretty] <op> [options]\n\
+                     \x20       roomctl [--socket PATH] [--field JSON_POINTER] admin <ping|stats|dump>\n\n\
                      ops:\n\
                      \x20 create --name NAME\n\
                      \x20 join   --code CODE --name NAME [--token TOKEN]\n\
@@ -24,11 +26,13 @@ const USAGE: &str = "usage: roomctl [--addr ADDR] [--timeout SECS] [--instance N
 
 struct Args {
     addr: String,
+    socket: Option<PathBuf>,
     timeout: Duration,
     instance: String,
     field: Option<String>,
     pretty: bool,
     op: String,
+    admin_op: Option<String>,
     name: Option<String>,
     code: Option<String>,
     token: Option<String>,
@@ -67,11 +71,13 @@ impl From<std::io::Error> for Failure {
 fn parse_args() -> Result<Args, Failure> {
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let mut addr = "127.0.0.1:47824".to_string();
+    let mut socket = None;
     let mut timeout = Duration::from_secs(5);
     let mut instance = "roomctl".to_string();
     let mut field = None;
     let mut pretty = false;
-    let mut op = None;
+    let mut op: Option<String> = None;
+    let mut admin_op = None;
     let mut name = None;
     let mut code = None;
     let mut token = None;
@@ -88,6 +94,7 @@ fn parse_args() -> Result<Args, Failure> {
         let arg = argv[index].as_str();
         match arg {
             "--addr" => addr = take(&argv, &mut index, "--addr")?,
+            "--socket" => socket = Some(PathBuf::from(take(&argv, &mut index, "--socket")?)),
             "--timeout" => {
                 let secs: u64 = take(&argv, &mut index, "--timeout")?
                     .parse()
@@ -108,10 +115,13 @@ fn parse_args() -> Result<Args, Failure> {
                 return Err(Failure::Usage(format!("unknown option {other}")));
             }
             other => {
-                if op.is_some() {
+                if op.as_deref() == Some("admin") && admin_op.is_none() {
+                    admin_op = Some(other.to_string());
+                } else if op.is_some() {
                     return Err(Failure::Usage(format!("unexpected argument {other}")));
+                } else {
+                    op = Some(other.to_string());
                 }
-                op = Some(other.to_string());
             }
         }
         index += 1;
@@ -119,6 +129,17 @@ fn parse_args() -> Result<Args, Failure> {
 
     let op = op.ok_or_else(|| Failure::Usage("missing operation".into()))?;
     match op.as_str() {
+        "admin" => {
+            if socket.is_none() {
+                return Err(Failure::Usage("admin requires --socket".into()));
+            }
+            match admin_op.as_deref() {
+                Some("ping" | "stats" | "dump") => {}
+                _ => {
+                    return Err(Failure::Usage("admin requires ping|stats|dump".into()));
+                }
+            }
+        }
         "create" if name.is_none() => {
             return Err(Failure::Usage("create requires --name".into()));
         }
@@ -136,11 +157,13 @@ fn parse_args() -> Result<Args, Failure> {
 
     Ok(Args {
         addr,
+        socket,
         timeout,
         instance,
         field,
         pretty,
         op,
+        admin_op,
         name,
         code,
         token,
@@ -149,6 +172,9 @@ fn parse_args() -> Result<Args, Failure> {
 
 fn run() -> Result<(), Failure> {
     let args = parse_args()?;
+    if args.op == "admin" {
+        return admin_command(&args);
+    }
     let mut stream = TcpStream::connect(&args.addr)?;
     stream.set_read_timeout(Some(args.timeout))?;
     stream.set_write_timeout(Some(args.timeout))?;
@@ -200,9 +226,13 @@ fn run() -> Result<(), Failure> {
         return Err(Failure::Protocol(reply));
     }
 
+    print_value(reply, &args)
+}
+
+fn print_value(value: Value, args: &Args) -> Result<(), Failure> {
     let output = match &args.field {
-        Some(pointer) => reply.pointer(pointer).cloned().unwrap_or(Value::Null),
-        None => reply,
+        Some(pointer) => value.pointer(pointer).cloned().unwrap_or(Value::Null),
+        None => value,
     };
     if args.pretty {
         println!(
@@ -213,6 +243,41 @@ fn run() -> Result<(), Failure> {
         println!("{}", serde_json::to_string(&output).unwrap_or_default());
     }
     Ok(())
+}
+
+#[cfg(unix)]
+fn admin_command(args: &Args) -> Result<(), Failure> {
+    use std::os::unix::net::UnixStream;
+
+    let socket = args
+        .socket
+        .as_ref()
+        .ok_or_else(|| Failure::Usage("admin requires --socket".into()))?;
+    let mut stream = UnixStream::connect(socket)?;
+    stream.set_read_timeout(Some(args.timeout))?;
+    stream.set_write_timeout(Some(args.timeout))?;
+    let request = json!({"op": args.admin_op.clone().unwrap_or_default()});
+    let mut line = serde_json::to_vec(&request)
+        .map_err(|err| Failure::Usage(format!("encode admin request: {err}")))?;
+    line.push(b'\n');
+    stream.write_all(&line)?;
+    stream.flush()?;
+    let mut reader = BufReader::new(stream);
+    let mut reply = String::new();
+    reader.read_line(&mut reply)?;
+    let value: Value = serde_json::from_str(reply.trim_end())
+        .map_err(|_| Failure::Usage("admin returned invalid json".into()))?;
+    if value["ok"] != true {
+        return Err(Failure::Protocol(value));
+    }
+    print_value(value, args)
+}
+
+#[cfg(not(unix))]
+fn admin_command(_args: &Args) -> Result<(), Failure> {
+    Err(Failure::Usage(
+        "admin socket is not supported on this platform".into(),
+    ))
 }
 
 fn write_frame(stream: &mut TcpStream, value: &Value) -> Result<(), Failure> {

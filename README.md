@@ -85,6 +85,8 @@ alpha 按模块推进，不设总周期：
 
 M3.1 已落地：房间协议 v1 + 服务核心在 `services/piggy-room`，设计见
 [docs/notes/m3.1-room-protocol.md](docs/notes/m3.1-room-protocol.md)。
+M3.2 已落地：持久化/重启恢复、`/health`、本地 admin socket、`scripts/room-serve.sh`，
+设计见 [docs/notes/m3.2-persist.md](docs/notes/m3.2-persist.md)。
 
 ## 贡献者
 
