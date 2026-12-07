@@ -92,6 +92,11 @@ note "started pid=$PID1"
 check_true "second start is idempotent" "$(grep -q 'already running' "$RUN/start-2-idempotent.txt"; echo $?)"
 check_true "second start keeps same pid" "$([[ "$(cat "$DATA/run/piggy-room.pid")" == "$PID1" ]]; echo $?)"
 
+if "$SERVE" status >"$RUN/status-1.txt" 2>&1; then STATUS1=0; else STATUS1=$?; fi
+tail -n 1 "$RUN/status-1.txt" >"$RUN/status-1.json"
+check_true "status exits 0 while running" "$([[ "$STATUS1" == "0" ]]; echo $?)"
+check_jq "status body is ok" "$RUN/status-1.json" '.ok == true and .status == "ok"' 
+
 note "create/join through two instances"
 "$ROOMCTL" --addr "$ADDR" --instance persist-a create --name 甲 >"$RUN/before-create.json"
 CODE="$(jq -r '.data.room.code' "$RUN/before-create.json")"
@@ -123,6 +128,8 @@ cp -p "$STATE" "$RUN/before-restart-state.json"
 "$SERVE" stop >"$RUN/stop-2-idempotent.txt" 2>&1
 check_true "stop removes pid file" "$([[ ! -e "$DATA/run/piggy-room.pid" ]]; echo $?)"
 check_true "second stop is idempotent" "$(grep -q 'not running' "$RUN/stop-2-idempotent.txt"; echo $?)"
+if "$SERVE" status >"$RUN/status-2.txt" 2>&1; then STATUS2=0; else STATUS2=$?; fi
+check_true "status exits 3 when stopped" "$([[ "$STATUS2" == "3" ]]; echo $?)"
 
 note "start #2 (restart recovery)"
 "$SERVE" start >"$RUN/start-3-restart.txt" 2>&1
@@ -176,6 +183,18 @@ check_true "post-corrupt start is idempotent" "$(grep -q 'already running' "$RUN
 "$SERVE" stop >"$RUN/stop-5.txt" 2>&1
 "$SERVE" stop >"$RUN/stop-6-idempotent.txt" 2>&1
 check_true "post-corrupt stop is idempotent" "$(grep -q 'not running' "$RUN/stop-6-idempotent.txt"; echo $?)"
+
+note "log rotation (>= 1 MiB on start)"
+ROTATE_DATA="$RUN/rotate-data"
+mkdir -p "$ROTATE_DATA/logs"
+head -c 1100000 /dev/zero | tr '\0' 'x' >"$ROTATE_DATA/logs/server.log"
+PIGGY_ROOM_DATA="$ROTATE_DATA" PIGGY_ROOM_ADDR="127.0.0.1:47863" PIGGY_ROOM_HEALTH="127.0.0.1:47864" \
+  "$SERVE" start >"$RUN/rotate-start.txt" 2>&1
+ROTATED_COUNT="$(ls -1 "$ROTATE_DATA"/logs/server-*.log 2>/dev/null | wc -l)"
+check_true "log rotation archives oversized log" "$([[ "$ROTATED_COUNT" -ge 1 ]]; echo $?)"
+check_true "log rotation starts a fresh log" "$([[ -f "$ROTATE_DATA/logs/server.log" && "$(stat -c '%s' "$ROTATE_DATA/logs/server.log")" -lt 1048576 ]]; echo $?)"
+PIGGY_ROOM_DATA="$ROTATE_DATA" PIGGY_ROOM_ADDR="127.0.0.1:47863" PIGGY_ROOM_HEALTH="127.0.0.1:47864" \
+  "$SERVE" stop >"$RUN/rotate-stop.txt" 2>&1
 
 note "M3.1 loopback regression"
 if "$REPO_ROOT/scripts/m3.1-loopback.sh" >"$RUN/regression/m3.1-loopback.log" 2>&1; then
