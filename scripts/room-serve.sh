@@ -85,6 +85,12 @@ read_pid() {
   cat "$PID_FILE"
 }
 
+cleanup_socket() {
+  if [[ -S "$ADMIN_SOCKET" ]]; then
+    rm -f "$ADMIN_SOCKET"
+  fi
+}
+
 wait_health() {
   local tries="${1:-100}"
   local i
@@ -164,6 +170,7 @@ cmd_stop() {
   if ! [[ "$pid" =~ ^[0-9]+$ ]] || ! kill -0 "$pid" 2>/dev/null; then
     log "not running (stale pid file); removing pid file"
     rm -f "$PID_FILE"
+    cleanup_socket
     exit 0
   fi
   local cmdline=""
@@ -180,6 +187,7 @@ cmd_stop() {
   for ((i = 0; i < 100; i++)); do
     if ! kill -0 "$pid" 2>/dev/null; then
       rm -f "$PID_FILE"
+      cleanup_socket
       log "stopped"
       exit 0
     fi
