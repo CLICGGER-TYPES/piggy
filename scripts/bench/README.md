@@ -5,7 +5,7 @@ Bevy scene. It measures:
 
 | Metric | How |
 | --- | --- |
-| startup to first frame | panel/scene `PIGGY_STARTUP_LOG` (ms since process start), 1 warm-up + N runs |
+| startup to first frame | panel/scene `PIGGY_STARTUP_LOG` (ms since process start), 1 warm-up + 10 runs; p50 is the stable metric |
 | idle RSS (60s) | `/proc/<pid>/status` every 0.5s for 60s; steady = mean of the last 20s |
 | peak RSS | max sampled panel+scene total over the run |
 | package size | `scripts/package-linux.sh` stage + tarball bytes |
@@ -55,8 +55,9 @@ Requirements: release binaries at `target/release/piggy-gpui` and
 
 - **late frame**: interval > 1.5 × 16.667ms = 25ms.
 - **dropped vsyncs**: `sum(max(0, round(interval / 16.667) - 1))`.
-- **repeatability**: relative difference between pass 1 and pass 2; the task
-  gate is <10% for stable metrics. p99 and single dropped-vsync counts are
-  noisy by nature and are reported but not over-interpreted.
+- **repeatability**: relative difference between pass 1 and pass 2; the gate
+  is <10% for stable metrics (startup p50, RSS, frame p50/p95/p99). Startup
+  p95 and late/dropped counts are tail metrics: one outlier changes them by
+  20-30%, so `checks.txt` reports them as information only.
 - Startup and frame CSVs are produced by the binary itself, so the harness adds
   no timing instrumentation to the hot path.

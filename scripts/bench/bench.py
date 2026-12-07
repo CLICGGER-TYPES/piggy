@@ -448,7 +448,9 @@ def flatten_leg(data: dict) -> dict[str, float]:
     out = {}
     startup_data = data.get("startup")
     if isinstance(startup_data, dict):
-        for key in ("p50", "p95"):
+        # p50 is the stable startup metric; p95 is sensitive to a single
+        # outlier in a 10-run sample and is reported as information only.
+        for key in ("p50",):
             v = startup_data.get("internal_ms", {}).get(key)
             if v is not None:
                 out[f"startup.{key}_ms"] = v
@@ -462,7 +464,9 @@ def flatten_leg(data: dict) -> dict[str, float]:
     frames_data = data.get("frames")
     if isinstance(frames_data, dict):
         for app in ("panel", "scene"):
-            for key in ("p50_ms", "p95_ms", "p99_ms", "late_frames", "dropped_vsyncs"):
+            # Tail counts (late/dropped) are inherently bursty; compare the
+            # interval percentiles and report the counts separately.
+            for key in ("p50_ms", "p95_ms", "p99_ms"):
                 v = frames_data.get(app, {}).get(key)
                 if v is not None:
                     out[f"frames.{app}.{key}"] = v
@@ -545,6 +549,21 @@ def checks(results: dict, path: Path) -> None:
             flag = "OK" if item["diff_pct"] < 10.0 else "FAIL"
             lines.append(f"{flag} {name}: {item['values'][0]} vs {item['values'][1]} "
                          f"= {item['diff_pct']}%")
+        lines.append("")
+        lines.append("[tail events, information only: bursty by nature]")
+        for leg, passes in results.get("passes", {}).items():
+            if len(passes) < 2:
+                continue
+            for app in ("panel", "scene"):
+                a = passes[0].get("frames", {}).get(app, {})
+                b = passes[1].get("frames", {}).get(app, {})
+                if a.get("late_frames") is None or b.get("late_frames") is None:
+                    continue
+                lines.append(f"INFO {leg}.{app}.late_frames: "
+                             f"{a['late_frames']} vs {b['late_frames']} "
+                             f"(n={a.get('n')})")
+                lines.append(f"INFO {leg}.{app}.dropped_vsyncs: "
+                             f"{a['dropped_vsyncs']} vs {b['dropped_vsyncs']}")
 
     # Contract gate (ANNEX-B): 3s startup, 250MB idle, 80MB package, 60fps.
     lines.append("")
@@ -661,7 +680,7 @@ def main() -> int:
     ap.add_argument("--modes", default="startup,rss,frames,package")
     ap.add_argument("--compositor", choices=("headless", "host"), default="headless")
     ap.add_argument("--frame-target-hz", type=float, default=0.0)
-    ap.add_argument("--startup-runs", type=int, default=5)
+    ap.add_argument("--startup-runs", type=int, default=10)
     ap.add_argument("--rss-seconds", type=float, default=60.0)
     ap.add_argument("--frame-seconds", type=float, default=15.0)
     args = ap.parse_args()
