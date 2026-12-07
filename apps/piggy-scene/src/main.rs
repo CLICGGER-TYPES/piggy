@@ -2,11 +2,13 @@
 //! hover response, click bounce, and optional frame-interval report.
 
 use bevy::animation::AnimationPlugin;
+use bevy::anti_alias::AntiAliasPlugin;
 use bevy::app::AppExit;
 use bevy::audio::AudioPlugin;
 use bevy::gilrs::GilrsPlugin;
 use bevy::gltf::GltfPlugin;
 use bevy::pbr::PbrPlugin;
+use bevy::post_process::PostProcessPlugin;
 use bevy::prelude::*;
 use bevy::sprite::Text2d;
 use bevy::text::{FontSize, FontSource, Justify, TextColor, TextFont, TextLayout};
@@ -257,6 +259,7 @@ struct FrameLog {
 }
 
 fn main() {
+    piggy_core::gpu::prefer_integrated_vulkan();
     let _ = PROCESS_START.set(Instant::now());
     let frames = std::env::var("PIGGY_FRAMES")
         .ok()
@@ -295,33 +298,44 @@ fn main() {
         _ => PresentMode::Fifo,
     };
 
+    let mut plugins = DefaultPlugins
+        .set(WindowPlugin {
+            primary_window: Some(Window {
+                title: "piggy scene".into(),
+                name: Some("piggy-scene".into()),
+                resolution: (WINDOW as u32, WINDOW as u32).into(),
+                transparent: true,
+                composite_alpha_mode: platform.composite_alpha_mode(),
+                decorations: false,
+                present_mode: present,
+                position: platform.window_position(px, py),
+                window_level: platform.window_level(),
+                ..default()
+            }),
+            ..default()
+        })
+        // A transparent 2D sprite/text scene never uses these: dropping the
+        // plugins skips their resources, render pipelines and background
+        // workers without touching the visible scene.
+        .disable::<AudioPlugin>()
+        .disable::<GilrsPlugin>()
+        .disable::<GltfPlugin>()
+        .disable::<AnimationPlugin>()
+        .disable::<PbrPlugin>();
+    // M4.1 RSS attribution: opt-in measurement switches. Unset means the
+    // shipped behaviour above is unchanged.
+    macro_rules! maybe_disable {
+        ($flag:literal, $ty:ty) => {
+            if std::env::var_os($flag).is_some() {
+                plugins = plugins.disable::<$ty>();
+            }
+        };
+    }
+    maybe_disable!("PIGGY_NO_POST", PostProcessPlugin);
+    maybe_disable!("PIGGY_NO_AA", AntiAliasPlugin);
+
     App::new()
-        .add_plugins(
-            DefaultPlugins
-                .set(WindowPlugin {
-                    primary_window: Some(Window {
-                        title: "piggy scene".into(),
-                        name: Some("piggy-scene".into()),
-                        resolution: (WINDOW as u32, WINDOW as u32).into(),
-                        transparent: true,
-                        composite_alpha_mode: platform.composite_alpha_mode(),
-                        decorations: false,
-                        present_mode: present,
-                        position: platform.window_position(px, py),
-                        window_level: platform.window_level(),
-                        ..default()
-                    }),
-                    ..default()
-                })
-                // A transparent 2D sprite/text scene never uses these: dropping the
-                // plugins skips their resources, render pipelines and background
-                // workers without touching the visible scene.
-                .disable::<AudioPlugin>()
-                .disable::<GilrsPlugin>()
-                .disable::<GltfPlugin>()
-                .disable::<AnimationPlugin>()
-                .disable::<PbrPlugin>(),
-        )
+        .add_plugins(plugins)
         .insert_resource(ClearColor(Color::NONE))
         .insert_resource(WinitSettings::continuous())
         .insert_resource(FrameLog {

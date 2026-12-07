@@ -18,6 +18,7 @@ pub mod dialogue;
 pub mod event_auth;
 pub mod extensions;
 pub mod fishing;
+pub mod gpu;
 pub mod growth;
 pub mod interests;
 pub mod items;

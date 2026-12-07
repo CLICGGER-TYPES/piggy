@@ -109,6 +109,7 @@ const STATUS_HISTORY_HEIGHT: f32 = 112.0;
 pub(crate) static PROCESS_START: OnceLock<Instant> = OnceLock::new();
 
 fn main() {
+    piggy_core::gpu::prefer_integrated_vulkan();
     let _ = PROCESS_START.set(Instant::now());
     if let Some(root) = save_root() {
         log_rotate::trim_at_startup(&root);
@@ -156,11 +157,14 @@ fn main() {
         ]);
         // Emoji are the icon set; bundle the font so a clean Linux box and
         // the AppImage do not depend on Noto Color Emoji being installed.
-        if let Err(error) = cx
-            .text_system()
-            .add_fonts(vec![Cow::Borrowed(
-                include_bytes!("../assets/NotoColorEmoji.ttf") as &[u8],
-            )])
+        // M4.1 RSS attribution: PIGGY_NO_EMOJI_FONT skips the bundled emoji
+        // font so its parse/atlas cost can be measured. Unset in normal runs.
+        if std::env::var_os("PIGGY_NO_EMOJI_FONT").is_none()
+            && let Err(error) = cx
+                .text_system()
+                .add_fonts(vec![Cow::Borrowed(
+                    include_bytes!("../assets/NotoColorEmoji.ttf") as &[u8],
+                )])
         {
             eprintln!("failed to load bundled emoji font: {error}");
         }
