@@ -173,16 +173,16 @@ impl Server {
             None => None,
         };
 
+        let log = cfg.log;
+        let store = cfg.state_file.clone().map(Store::new);
+        let state_file = cfg.state_file.clone();
+        let (hub, report) = Hub::open(cfg.hub.clone(), store, now_ms())?;
+
         let admin_listener = match &cfg.admin_socket {
             Some(path) => Some(bind_admin_socket(path)?),
             None => None,
         };
         let admin_path = cfg.admin_socket.clone();
-
-        let log = cfg.log;
-        let store = cfg.state_file.clone().map(Store::new);
-        let state_file = cfg.state_file.clone();
-        let (hub, report) = Hub::open(cfg.hub.clone(), store, now_ms())?;
         let shared = Arc::new(Shared {
             writers: Mutex::new(HashMap::new()),
             connections: AtomicUsize::new(0),
