@@ -78,6 +78,10 @@ pub(crate) struct PanelView {
     pub(crate) form: String,
     pub(crate) birthday_today: bool,
     pub(crate) cake_taken: bool,
+    pub(crate) achievements: Vec<piggy_core::achievements::AchievementView>,
+    pub(crate) needed_cure: Option<String>,
+    pub(crate) body_class: String,
+    pub(crate) worn: Vec<String>,
 }
 
 impl PanelView {
@@ -343,6 +347,17 @@ impl PanelView {
                                 .and_then(Value::as_str)
                                 .unwrap_or("玩家")
                                 .to_string(),
+                            scenes: entry
+                                .get("scenes")
+                                .and_then(Value::as_array)
+                                .map(|scenes| {
+                                    scenes
+                                        .iter()
+                                        .filter_map(Value::as_str)
+                                        .map(str::to_string)
+                                        .collect()
+                                })
+                                .unwrap_or_else(|| vec!["idle".to_string()]),
                         })
                     })
                     .collect()
@@ -471,6 +486,26 @@ impl PanelView {
             form,
             birthday_today,
             cake_taken,
+            achievements: piggy_core::achievements::view(save),
+            needed_cure: piggy_core::life::current_illness(save)
+                .map(|illness| illness.cure_key.to_string()),
+            body_class: pig
+                .get("bodyWeight")
+                .and_then(|body| body.get("class"))
+                .and_then(Value::as_str)
+                .unwrap_or("normal")
+                .to_string(),
+            worn: pig
+                .get("worn")
+                .and_then(Value::as_array)
+                .map(|entries| {
+                    entries
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default(),
         }
     }
 
@@ -582,6 +617,10 @@ impl PanelView {
             form: String::new(),
             birthday_today: false,
             cake_taken: false,
+            achievements: piggy_core::achievements::view(&NativeSave::empty()),
+            needed_cure: None,
+            body_class: "normal".to_string(),
+            worn: Vec::new(),
         }
     }
 }
@@ -640,6 +679,9 @@ pub(crate) struct PiggyPanel {
     pub(crate) dex_section: Option<DexSection>,
     pub(crate) dex_detail: Option<DexDetail>,
     pub(crate) work_trait: Option<&'static str>,
+    pub(crate) study_stage: Option<&'static str>,
+    pub(crate) switch_ask: Option<SwitchTarget>,
+    pub(crate) skin_guide: bool,
     pub(crate) pomodoro: PomodoroState,
     pub(crate) pomodoro_ticker_generation: Option<u64>,
     pub(crate) frame_bench: Option<FrameBench>,
@@ -688,6 +730,7 @@ pub(crate) struct PiggyPanel {
     pub(crate) offline_report: Option<OfflineReport>,
     pub(crate) bag_confirm: Option<String>,
     pub(crate) bag_confirm_qty: i64,
+    pub(crate) bag_souvenir: Option<usize>,
     pub(crate) bag_hold_direction: i64,
     pub(crate) bag_hold_generation: u64,
     pub(crate) fish_sell_confirm: Option<Vec<usize>>,

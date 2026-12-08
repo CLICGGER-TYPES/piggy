@@ -137,6 +137,9 @@ impl PiggyPanel {
             dex_section: None,
             dex_detail: None,
             work_trait: None,
+            study_stage: None,
+            switch_ask: None,
+            skin_guide: false,
             pomodoro,
             pomodoro_ticker_generation: None,
             frame_bench: FrameBench::from_env(),
@@ -186,6 +189,7 @@ impl PiggyPanel {
             offline_report: None,
             bag_confirm: None,
             bag_confirm_qty: 1,
+            bag_souvenir: None,
             bag_hold_direction: 0,
             bag_hold_generation: 0,
             fish_sell_confirm: None,
@@ -207,11 +211,17 @@ impl PiggyPanel {
     }
 
     pub(crate) fn shop_height(&self) -> f32 {
-        match (self.shop_shelf.is_some(), self.shop_pick.is_some()) {
-            (false, _) => 300.,
-            (true, true) => 440.,
-            (true, false) => 400.,
-        }
+        let Some(shelf) = self.shop_shelf else {
+            return 300.;
+        };
+        let rows = ITEMS
+            .iter()
+            .filter(|item| piggy_core::items::shelf_of(item.kind) == shelf.kind() && item.price > 0)
+            .count()
+            .div_ceil(3);
+        let base = 210. + (rows.max(1) as f32) * 70.;
+        let base = base.min(560.);
+        base + if self.shop_pick.is_some() { 40. } else { 0. }
     }
 
     pub(crate) fn notice_height(&self) -> f32 {
@@ -338,6 +348,7 @@ impl PiggyPanel {
             }
             Route::App(AppKey::Skins) => {
                 SKINS_HEIGHT
+                    + if self.skin_guide { 140. } else { 0. }
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -365,6 +376,7 @@ impl PiggyPanel {
                     } else {
                         0.
                     }
+                    + if self.switch_ask.is_some() { 72. } else { 0. }
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -391,6 +403,7 @@ impl PiggyPanel {
                     } else {
                         0.
                     }
+                    + if self.switch_ask.is_some() { 72. } else { 0. }
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -406,8 +419,18 @@ impl PiggyPanel {
                     if rows == 0 {
                         APP_HEIGHT
                     } else {
-                        (BAG_BASE_HEIGHT + (rows.saturating_sub(1) as f32) * BAG_ROW_HEIGHT)
-                            .min(520.)
+                        (BAG_BASE_HEIGHT
+                            + (rows.saturating_sub(1) as f32) * BAG_ROW_HEIGHT
+                            + if section == DexSection::Achievements {
+                                180.
+                            } else {
+                                0.
+                            })
+                        .min(if section == DexSection::Achievements {
+                            780.
+                        } else {
+                            520.
+                        })
                     }
                 } else {
                     250.
@@ -447,6 +470,11 @@ impl PiggyPanel {
                 self.bag_height()
                     + if self.bag_confirm.is_some() {
                         BAG_CONFIRM_HEIGHT
+                    } else {
+                        0.
+                    }
+                    + if self.bag_souvenir.is_some() {
+                        104.
                     } else {
                         0.
                     }
@@ -569,7 +597,36 @@ impl PiggyPanel {
                 pig.insert("satiety".to_string(), Value::from(satiety as u8));
                 pig.insert("happiness".to_string(), Value::from(happiness as u8));
                 pig.insert("cleanliness".to_string(), Value::from(cleanliness as u8));
+                if item.kind == ItemKind::Body {
+                    let body = pig
+                        .entry("bodyWeight")
+                        .or_insert_with(|| serde_json::json!({}));
+                    if let Some(body) = body.as_object_mut() {
+                        if let Some(class) = piggy_core::items::body_class(key) {
+                            body.insert("class".to_string(), Value::from(class));
+                        }
+                        match key {
+                            "body-lock" => {
+                                body.insert("locked".to_string(), Value::Bool(true));
+                            }
+                            "body-reset" => {
+                                body.insert("locked".to_string(), Value::Bool(false));
+                            }
+                            _ => {}
+                        }
+                    }
+                }
             }
+            let stat = match item.kind {
+                ItemKind::Food => Some("feeds"),
+                ItemKind::Bath => Some("baths"),
+                ItemKind::Toy => Some("plays"),
+                _ => None,
+            };
+            if let Some(stat) = stat {
+                piggy_core::life::bump_stat(save, stat, count);
+            }
+            piggy_core::life::record_dex(save, "items", key, now_ms());
             if let Some(owner) = save.owner.as_object_mut() {
                 let inventory_json: serde_json::Map<String, Value> = inventory
                     .iter()

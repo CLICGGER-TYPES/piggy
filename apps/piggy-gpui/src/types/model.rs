@@ -7,24 +7,30 @@ pub(crate) enum BagShelf {
     Toy,
     Bait,
     Medicine,
+    Dress,
+    Souvenir,
 }
 
 impl BagShelf {
-    pub(crate) const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 7] = [
         Self::Food,
         Self::Bath,
         Self::Toy,
         Self::Bait,
         Self::Medicine,
+        Self::Dress,
+        Self::Souvenir,
     ];
 
-    pub(crate) fn kind(self) -> ItemKind {
+    pub(crate) fn kind(self) -> Option<ItemKind> {
         match self {
-            Self::Food => ItemKind::Food,
-            Self::Bath => ItemKind::Bath,
-            Self::Toy => ItemKind::Toy,
-            Self::Bait => ItemKind::Bait,
-            Self::Medicine => ItemKind::Medicine,
+            Self::Food => Some(ItemKind::Food),
+            Self::Bath => Some(ItemKind::Bath),
+            Self::Toy => Some(ItemKind::Toy),
+            Self::Bait => Some(ItemKind::Bait),
+            Self::Medicine => Some(ItemKind::Medicine),
+            Self::Dress => Some(ItemKind::Dress),
+            Self::Souvenir => None,
         }
     }
 
@@ -35,6 +41,8 @@ impl BagShelf {
             Self::Toy => "玩具",
             Self::Bait => "鱼饵",
             Self::Medicine => "药品",
+            Self::Dress => "家当",
+            Self::Souvenir => "纪念品",
         }
     }
 
@@ -45,6 +53,8 @@ impl BagShelf {
             Self::Toy => "🪀",
             Self::Bait => "🪱",
             Self::Medicine => "💊",
+            Self::Dress => "👕",
+            Self::Souvenir => "🎁",
         }
     }
 
@@ -55,6 +65,8 @@ impl BagShelf {
             Self::Toy => TileColor::Yellow,
             Self::Bait => TileColor::Blue,
             Self::Medicine => TileColor::Green,
+            Self::Dress => TileColor::Orange,
+            Self::Souvenir => TileColor::Blue,
         }
     }
 }
@@ -326,16 +338,18 @@ pub(crate) enum ShopShelf {
     Toy,
     Bait,
     Medicine,
+    Dress,
     Promotion,
 }
 
 impl ShopShelf {
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 7] = [
         Self::Food,
         Self::Bath,
         Self::Toy,
         Self::Bait,
         Self::Medicine,
+        Self::Dress,
         Self::Promotion,
     ];
 
@@ -346,6 +360,7 @@ impl ShopShelf {
             Self::Toy => ItemKind::Toy,
             Self::Bait => ItemKind::Bait,
             Self::Medicine => ItemKind::Medicine,
+            Self::Dress => ItemKind::Dress,
             Self::Promotion => ItemKind::Promotion,
         }
     }
@@ -357,6 +372,7 @@ impl ShopShelf {
             Self::Toy => "玩具",
             Self::Bait => "鱼饵",
             Self::Medicine => "药品",
+            Self::Dress => "家当",
             Self::Promotion => "晋升",
         }
     }
@@ -368,6 +384,7 @@ impl ShopShelf {
             Self::Toy => "🪀",
             Self::Bait => "🪱",
             Self::Medicine => "💊",
+            Self::Dress => "👕",
             Self::Promotion => "👑",
         }
     }
@@ -379,6 +396,7 @@ impl ShopShelf {
             Self::Toy => TileColor::Yellow,
             Self::Bait => TileColor::Blue,
             Self::Medicine => TileColor::Green,
+            Self::Dress => TileColor::Orange,
             Self::Promotion => TileColor::Purple,
         }
     }
@@ -392,6 +410,7 @@ pub(crate) struct ShopPick {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DexSection {
+    Achievements,
     Forms,
     Skins,
     Fish,
@@ -400,7 +419,8 @@ pub(crate) enum DexSection {
 }
 
 impl DexSection {
-    pub(crate) const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 6] = [
+        Self::Achievements,
         Self::Forms,
         Self::Skins,
         Self::Fish,
@@ -410,6 +430,7 @@ impl DexSection {
 
     pub(crate) fn key(self) -> &'static str {
         match self {
+            Self::Achievements => "achievements",
             Self::Forms => "forms",
             Self::Skins => "skins",
             Self::Fish => "fish",
@@ -420,6 +441,7 @@ impl DexSection {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
+            Self::Achievements => "成就",
             Self::Forms => "形态",
             Self::Skins => "皮肤",
             Self::Fish => "鱼类",
@@ -430,6 +452,7 @@ impl DexSection {
 
     pub(crate) fn emoji(self) -> &'static str {
         match self {
+            Self::Achievements => "🏆",
             Self::Forms => "🐷",
             Self::Skins => "🎨",
             Self::Fish => "🐟",
@@ -440,6 +463,7 @@ impl DexSection {
 
     pub(crate) fn color(self) -> TileColor {
         match self {
+            Self::Achievements => TileColor::Teal,
             Self::Forms => TileColor::Pink,
             Self::Skins => TileColor::Purple,
             Self::Fish => TileColor::Blue,
@@ -447,20 +471,12 @@ impl DexSection {
             Self::Souvenirs => TileColor::Teal,
         }
     }
+}
 
-    pub(crate) fn total(self, dex: &Value) -> usize {
-        match self {
-            Self::Forms => FORMS.len(),
-            Self::Skins => SKINS.len(),
-            Self::Fish => FISH.len(),
-            Self::Items => ITEMS.len(),
-            Self::Souvenirs => dex
-                .get("souvenirs")
-                .and_then(Value::as_object)
-                .map(|map| map.len())
-                .unwrap_or(0),
-        }
-    }
+#[derive(Clone, Copy)]
+pub(crate) enum SwitchTarget {
+    Study(&'static Subject),
+    Work(&'static Job, bool),
 }
 
 #[derive(Clone)]
@@ -476,6 +492,7 @@ pub(crate) struct CustomSkin {
     pub(crate) emoji: String,
     pub(crate) description: String,
     pub(crate) author: String,
+    pub(crate) scenes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1,11 +1,13 @@
 use crate::*;
 
 pub(crate) fn bag_item_tile(
-    emoji: &'static str,
-    label: &'static str,
+    emoji: impl Into<gpui::SharedString>,
+    label: impl Into<gpui::SharedString>,
     count: i64,
     color: TileColor,
 ) -> Div {
+    let emoji: gpui::SharedString = emoji.into();
+    let label: gpui::SharedString = label.into();
     div()
         .flex()
         .flex_col()

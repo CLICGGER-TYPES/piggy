@@ -203,6 +203,8 @@ pub(crate) fn shop_item_tile(
     item: &'static piggy_core::items::Item,
     owned: i64,
     color: TileColor,
+    note: &str,
+    needed: bool,
 ) -> Div {
     let mut badge = div()
         .absolute()
@@ -261,8 +263,16 @@ pub(crate) fn shop_item_tile(
             div()
                 .text_size(px(9.5))
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(theme::TEXT_2))
-                .child(format!("{} 🪙", item.price)),
+                .text_color(if needed {
+                    rgb(theme::PRIMARY)
+                } else {
+                    rgb(theme::TEXT_2)
+                })
+                .child(if needed {
+                    format!("需要 · {note}")
+                } else {
+                    note.to_string()
+                }),
         )
 }
 

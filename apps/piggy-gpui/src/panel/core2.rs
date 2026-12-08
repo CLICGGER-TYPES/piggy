@@ -246,11 +246,40 @@ impl PiggyPanel {
         stamp_last_seen(&mut candidate);
         record_coin_stats(&mut candidate, &self.save, self.view.coins, now_ms());
         record_status_sample(&mut candidate, now_ms());
+        let achievements = piggy_core::achievements::settle(&mut candidate, now_ms());
         let event = pages::window_scene::scene_event_kind(&change, &self.view);
         match self.write_candidate(&candidate) {
             Ok(backed_up) => {
                 self.save = Some(candidate);
                 self.apply_change(change);
+                let saved = self.save.as_ref().expect("save was just written");
+                self.view.achievements = piggy_core::achievements::view(saved);
+                self.view.needed_cure = piggy_core::life::current_illness(saved)
+                    .map(|illness| illness.cure_key.to_string());
+                self.view.body_class = saved
+                    .pig
+                    .get("bodyWeight")
+                    .and_then(|body| body.get("class"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("normal")
+                    .to_string();
+                self.view.worn = saved
+                    .pig
+                    .get("worn")
+                    .and_then(Value::as_array)
+                    .map(|entries| {
+                        entries
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_string)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if !achievements.is_empty() {
+                    self.view.memories = piggy_core::life::memories(
+                        self.save.as_ref().expect("save was just written"),
+                    );
+                }
                 if let (Some(kind), Some(store), Some(signer)) =
                     (event, &self.store, &self.event_signer)
                 {
@@ -323,7 +352,23 @@ impl PiggyPanel {
         if item.price <= 0 {
             return format!("{} {}是自带物品，不卖。", item.emoji, item.label);
         }
-        let quantity = i64::from(quantity.max(1));
+        let mut quantity = i64::from(quantity.max(1));
+        if item.kind == ItemKind::Dress {
+            quantity = 1;
+            let level = piggy_core::growth::level_for(self.view.xp);
+            let need = piggy_core::items::dress_level(key);
+            if i64::from(level) < need {
+                return format!("{} 需要 Lv.{need}，现在 Lv.{level}。", item.label);
+            }
+            if self
+                .view
+                .inventory
+                .iter()
+                .any(|(inventory_key, count)| inventory_key == key && *count > 0)
+            {
+                return format!("{} 已经拥有了。", item.label);
+            }
+        }
         let total = item.price * quantity;
         if self.view.coins < total {
             return format!("金币不够：{} ×{quantity} 需要 {total} 金币。", item.label);
@@ -350,6 +395,9 @@ impl PiggyPanel {
                 .map(|(key, count)| (key.clone(), Value::from(*count)))
                 .collect();
             owner.insert("inventory".to_string(), Value::Object(inventory_json));
+        }
+        if let Some(save) = candidate.as_mut() {
+            piggy_core::life::record_dex(save, "items", key, now_ms());
         }
         let has_save = candidate.is_some();
         let change = PendingChange::Purchase { coins, inventory };
@@ -385,6 +433,7 @@ impl PiggyPanel {
             && let Some(pig) = save.pig.as_object_mut()
         {
             pig.insert("happiness".to_string(), Value::from(happiness));
+            piggy_core::life::bump_stat(save, "pets", 1);
         }
         let change = PendingChange::Pet(happiness);
         let result = match candidate {
@@ -398,6 +447,56 @@ impl PiggyPanel {
             Ok(_) => "摸摸头，心情 +10".to_string(),
             Err(error) => format!("摸摸保存失败，可点重试：{error}"),
         }
+    }
+
+    pub(crate) fn apply_dress_toggle(
+        &mut self,
+        key: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(item) = item_by_key(key) else {
+            return;
+        };
+        if item.kind != ItemKind::Dress {
+            return;
+        }
+        let worn = self.view.worn.iter().any(|entry| entry == key);
+        let mut worn_list = self.view.worn.clone();
+        if worn {
+            worn_list.retain(|entry| entry != key);
+        } else {
+            worn_list.push(key.to_string());
+        }
+        let mut candidate = self.save.clone();
+        if let Some(save) = candidate.as_mut()
+            && let Some(pig) = save.pig.as_object_mut()
+        {
+            pig.insert("worn".to_string(), Value::from(worn_list.clone()));
+        }
+        let view = candidate
+            .as_ref()
+            .map(PanelView::from_native)
+            .unwrap_or_else(|| self.view.clone());
+        let result = match candidate {
+            Some(candidate) => self.save_change(candidate, PendingChange::View(view)),
+            None => {
+                self.view.worn = worn_list.clone();
+                Ok(false)
+            }
+        };
+        self.notice = Some(match result {
+            Ok(_) => {
+                if worn {
+                    format!("{} 收进衣柜了。", item.label)
+                } else {
+                    format!("穿上了 {}。", item.label)
+                }
+            }
+            Err(error) => format!("家当保存失败，可点重试：{error}"),
+        });
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
     }
 
     pub(crate) fn apply_pet(&mut self, window: &mut Window, cx: &mut Context<Self>) {

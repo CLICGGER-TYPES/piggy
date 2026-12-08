@@ -19,6 +19,7 @@ pub(crate) mod skins;
 pub(crate) mod stats;
 pub(crate) mod status;
 pub(crate) mod study;
+mod switch_activity;
 pub(crate) mod travel;
 pub(crate) mod update;
 pub(crate) mod window_scene;

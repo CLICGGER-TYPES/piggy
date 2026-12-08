@@ -110,6 +110,7 @@ fn skin_unlock_uses_dex_and_custom_entries() {
         emoji: "🧪".to_string(),
         description: String::new(),
         author: "测试".to_string(),
+        scenes: vec!["idle".to_string()],
     });
     assert!(panel.skin_unlocked("custom-test"));
 }

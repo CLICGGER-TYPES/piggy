@@ -3,13 +3,26 @@ use crate::*;
 impl PiggyPanel {
     pub(crate) fn bag_height(&self) -> f32 {
         let shelf = self.bag_shelf;
-        let rows = self
-            .view
-            .inventory
-            .iter()
-            .filter(|(key, _)| item_by_key(key).map(|item| item.kind) == Some(shelf.kind()))
-            .count()
-            .div_ceil(3);
+        let rows = if shelf == BagShelf::Souvenir {
+            self.view
+                .souvenir_list
+                .as_array()
+                .map(|list| list.len())
+                .unwrap_or(0)
+                .div_ceil(3)
+        } else {
+            let kind = shelf.kind();
+            self.view
+                .inventory
+                .iter()
+                .filter(|(key, _)| {
+                    item_by_key(key)
+                        .map(|item| Some(piggy_core::items::shelf_of(item.kind)) == kind)
+                        .unwrap_or(false)
+                })
+                .count()
+                .div_ceil(3)
+        };
         let wrap_extra = if self.panel_width() < theme::PANEL_WIDTH {
             28.
         } else {
@@ -18,7 +31,7 @@ impl PiggyPanel {
         if rows == 0 {
             APP_HEIGHT
         } else {
-            BAG_BASE_HEIGHT + wrap_extra + (rows.saturating_sub(1) as f32) * BAG_ROW_HEIGHT
+            BAG_BASE_HEIGHT + 56. + wrap_extra + (rows.saturating_sub(1) as f32) * BAG_ROW_HEIGHT
         }
     }
 
@@ -320,6 +333,14 @@ impl PiggyPanel {
     }
 
     pub(crate) fn dex_acquired(&self, section: DexSection, key: &str) -> Option<i64> {
+        if section == DexSection::Achievements {
+            return self
+                .view
+                .achievements
+                .iter()
+                .find(|entry| entry.def.key == key && entry.acquired)
+                .map(|entry| entry.progress.max(1));
+        }
         let entries = self.view.dex.get(section.key())?.as_object()?;
         let entry = entries.get(key)?;
         let count = entry
@@ -332,20 +353,30 @@ impl PiggyPanel {
 
     pub(crate) fn dex_got(&self, section: DexSection) -> usize {
         match section {
+            DexSection::Achievements => self
+                .view
+                .achievements
+                .iter()
+                .filter(|entry| entry.acquired)
+                .count(),
             DexSection::Forms => FORMS
                 .iter()
                 .filter(|entry| self.dex_acquired(section, entry.key).is_some())
                 .count(),
-            DexSection::Skins => SKINS
-                .iter()
-                .filter(|entry| self.dex_acquired(section, entry.key).is_some())
-                .count(),
+            DexSection::Skins => {
+                SKINS
+                    .iter()
+                    .filter(|entry| self.dex_acquired(section, entry.key).is_some())
+                    .count()
+                    + self.view.custom_skins.len()
+            }
             DexSection::Fish => FISH
                 .iter()
                 .filter(|entry| self.dex_acquired(section, entry.key).is_some())
                 .count(),
             DexSection::Items => ITEMS
                 .iter()
+                .filter(|entry| entry.kind != ItemKind::Dress)
                 .filter(|entry| self.dex_acquired(section, entry.key).is_some())
                 .count(),
             DexSection::Souvenirs => self.dex_entries_len(section),
@@ -354,10 +385,14 @@ impl PiggyPanel {
 
     pub(crate) fn dex_entries_len(&self, section: DexSection) -> usize {
         match section {
+            DexSection::Achievements => piggy_core::achievements::ACHIEVEMENTS.len(),
             DexSection::Forms => FORMS.len(),
-            DexSection::Skins => SKINS.len(),
+            DexSection::Skins => SKINS.len() + self.view.custom_skins.len(),
             DexSection::Fish => FISH.len(),
-            DexSection::Items => ITEMS.len(),
+            DexSection::Items => ITEMS
+                .iter()
+                .filter(|entry| entry.kind != ItemKind::Dress)
+                .count(),
             DexSection::Souvenirs => self
                 .view
                 .dex
