@@ -22,7 +22,7 @@ pub fn button(
         .border_2()
         .border_color(rgb(theme::BORDER))
         .bg(rgb(theme::BG_INPUT))
-        .shadow(vec![theme::soft_shadow()])
+        .shadow(vec![theme::button_edge(), theme::soft_shadow()])
         .text_size(px(11.))
         .font_weight(FontWeight::BOLD)
         .text_color(rgb(theme::TEXT_BODY))
@@ -66,6 +66,11 @@ pub fn mini_button(
             rgb(theme::PRIMARY)
         } else {
             rgb(theme::BG_INPUT)
+        })
+        .shadow(if primary {
+            vec![theme::button_edge()]
+        } else {
+            vec![theme::soft_shadow()]
         })
         .text_size(px(10.))
         .font_weight(FontWeight::BOLD)

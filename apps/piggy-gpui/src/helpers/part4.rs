@@ -1,4 +1,5 @@
 use crate::*;
+use gpui::relative;
 
 pub(crate) fn pomodoro_break_seconds_with(override_seconds: Option<u64>) -> u64 {
     override_seconds
@@ -60,6 +61,25 @@ pub(crate) fn dex_section_tile(section: DexSection, got: usize, total: usize) ->
                 } else {
                     format!("{got}/{total}")
                 }),
+        )
+        .child(
+            div()
+                .w(px(52.))
+                .h(px(5.))
+                .rounded(px(3.))
+                .bg(rgb(theme::BG_DISABLED))
+                .overflow_hidden()
+                .child(
+                    div()
+                        .h_full()
+                        .w(relative(if total == 0 {
+                            0.
+                        } else {
+                            (got as f32 / total as f32).clamp(0., 1.)
+                        }))
+                        .rounded(px(3.))
+                        .bg(rgb(section.color().hex())),
+                ),
         )
 }
 

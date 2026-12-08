@@ -77,6 +77,16 @@ pub fn tile_shadow(lift: f32) -> BoxShadow {
     }
 }
 
+/// Primary button edge: the old 3px `box-shadow` that gives the pill depth.
+pub fn button_edge() -> BoxShadow {
+    BoxShadow {
+        color: rgba(0xd4c4a8cc).into(),
+        offset: point(px(0.), px(3.)),
+        blur_radius: px(0.),
+        spread_radius: px(0.),
+    }
+}
+
 /// Soft control shadow: `0 2px 4px rgba(61,52,40,.06)`.
 pub fn soft_shadow() -> BoxShadow {
     BoxShadow {
