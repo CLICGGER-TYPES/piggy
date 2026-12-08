@@ -246,6 +246,7 @@ impl PiggyPanel {
         let mut candidate = self.save.clone();
         if let Some(save) = candidate.as_mut() {
             set_skin_in_save(save, key);
+            piggy_core::life::record_dex(save, "skins", key, now_ms());
         }
         let change = PendingChange::Skin(key.to_string());
         let has_save = candidate.is_some();
