@@ -37,6 +37,7 @@ impl PiggyPanel {
                             ShopShelf::Toy => "shop-shelf-toy",
                             ShopShelf::Bait => "shop-shelf-bait",
                             ShopShelf::Medicine => "shop-shelf-medicine",
+                            ShopShelf::Dress => "shop-shelf-dress",
                             ShopShelf::Promotion => "shop-shelf-promotion",
                         },
                         candidate.emoji(),
@@ -70,9 +71,10 @@ impl PiggyPanel {
 
         let mut grid = div().grid().grid_cols(3).gap(px(8.)).pt(px(4.));
         let mut count = 0;
+        let level = piggy_core::growth::level_for(self.view.xp);
         for item in ITEMS
             .iter()
-            .filter(|item| item.kind == shelf.kind() && item.price > 0)
+            .filter(|item| piggy_core::items::shelf_of(item.kind) == shelf.kind() && item.price > 0)
         {
             count += 1;
             let owned = self
@@ -84,12 +86,28 @@ impl PiggyPanel {
                 .unwrap_or(0);
             let key = item.key;
             let kind = item.kind;
+            let dress_level = piggy_core::items::dress_level(key);
+            let locked = kind == ItemKind::Dress && i64::from(level) < dress_level;
+            let note = if kind == ItemKind::Dress && owned > 0 {
+                "已拥有".to_string()
+            } else if locked {
+                format!("🔒 Lv.{dress_level}")
+            } else {
+                format!("{} 🪙", item.price)
+            };
+            let needed = self.view.needed_cure.as_deref() == Some(key);
             grid = grid.child(
-                shop_item_tile(item, owned, shelf.color())
+                shop_item_tile(item, owned, shelf.color(), &note, needed)
                     .id(gpui::SharedString::from(format!("shop-buy-{key}")))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        if kind == ItemKind::Promotion && owned > 0 {
+                        if (kind == ItemKind::Promotion || kind == ItemKind::Dress) && owned > 0 {
                             this.notice = Some(format!("{} 已拥有。", item.label));
+                            this.shop_pick = None;
+                        } else if kind == ItemKind::Dress && locked {
+                            this.notice = Some(format!(
+                                "{} 需要 Lv.{dress_level}，现在 Lv.{level}。",
+                                item.label
+                            ));
                             this.shop_pick = None;
                         } else {
                             this.shop_pick = Some(ShopPick {
