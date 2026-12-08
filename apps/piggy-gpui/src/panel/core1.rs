@@ -324,6 +324,11 @@ impl PiggyPanel {
             }
             Route::App(AppKey::Fishing) => {
                 FISHING_HEIGHT
+                    + if matches!(self.fishing_phase, FishingPhase::Fight { .. }) {
+                        56.
+                    } else {
+                        0.
+                    }
                     + if self.view.fish_bag > 0 { 30. } else { 0. }
                     + if fish_over_cap(self.view.fish_bag, self.view.fish_bag_cap) {
                         20.

@@ -1,5 +1,6 @@
 use crate::*;
 use gpui::prelude::*;
+use gpui::relative;
 
 impl PiggyPanel {
     pub(crate) fn fishing_manual_panel(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -160,12 +161,14 @@ impl PiggyPanel {
                                 }),
                             )),
                     )
-                    .child(labelled_bar(
-                        "搏斗",
-                        format!("{progress}%"),
-                        f32::from(progress),
-                        MeterColor::Warning,
-                    ))
+                    .child(fight_visual(mode, progress, pulls))
+                    .child(
+                        div()
+                            .text_size(px(9.5))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::TEXT_2))
+                            .child(format!("搏斗 {progress}% · 已拉 {pulls} 次")),
+                    )
                     .into_any_element()
             }
             FishingPhase::Caught(fish) => div()
@@ -207,5 +210,155 @@ impl PiggyPanel {
                 .into_any_element(),
         };
         manual
+    }
+}
+
+fn fight_visual(mode: piggy_core::fishing::fight::FightMode, progress: u8, pulls: u32) -> Div {
+    use piggy_core::fishing::fight::FightMode;
+    use std::f32::consts::{FRAC_PI_2, TAU};
+
+    let p = f32::from(progress).clamp(0., 100.) / 100.;
+    let label = |text: &'static str| {
+        div()
+            .text_size(px(11.5))
+            .font_weight(FontWeight::BOLD)
+            .text_color(rgb(theme::TEXT))
+            .child(text)
+    };
+    let hint = |text: &str| {
+        div()
+            .text_size(px(9.5))
+            .text_color(rgb(theme::TEXT_2))
+            .child(text.to_string())
+    };
+
+    match mode {
+        FightMode::Ring => {
+            let angle = p * TAU - FRAC_PI_2;
+            let dot_left = 38. + 30. * angle.cos() - 6.;
+            let dot_top = 38. + 30. * angle.sin() - 6.;
+            div()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .child(
+                    div()
+                        .relative()
+                        .size(px(76.))
+                        .rounded(px(38.))
+                        .bg(rgb(theme::BG_DISABLED))
+                        .child(
+                            div()
+                                .absolute()
+                                .inset(px(7.))
+                                .rounded(px(31.))
+                                .bg(rgb(0xf3ead6))
+                                .border_2()
+                                .border_color(rgb(theme::BORDER_LIGHT)),
+                        )
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px(dot_left))
+                                .top(px(dot_top))
+                                .size(px(12.))
+                                .rounded(px(6.))
+                                .bg(rgb(0x11a89b))
+                                .shadow(vec![theme::soft_shadow()]),
+                        )
+                        .child(
+                            div()
+                                .absolute()
+                                .inset(px(0.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(theme::TEXT))
+                                .child(format!("{progress}%")),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .child(label("圆盘"))
+                        .child(hint("指针绕一圈")),
+                )
+        }
+        FightMode::Bar => div()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .child(
+                div()
+                    .relative()
+                    .w(px(22.))
+                    .h(px(84.))
+                    .rounded(px(11.))
+                    .bg(rgb(theme::BG_DISABLED))
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .absolute()
+                            .bottom(px(0.))
+                            .left(px(0.))
+                            .w_full()
+                            .h(relative(p))
+                            .bg(rgb(0xf5c31c)),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(label("竖条"))
+                    .child(hint("连点顶水位")),
+            ),
+        FightMode::Pull => div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(div().text_size(px(22.)).child("🐟"))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .h(px(16.))
+                    .rounded(px(8.))
+                    .bg(rgb(theme::BG_DISABLED))
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(0.))
+                            .top(px(0.))
+                            .h_full()
+                            .w(relative(p))
+                            .bg(rgb(0xe07a5f)),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .right(px(2.))
+                            .top(px(0.))
+                            .h_full()
+                            .flex()
+                            .items_center()
+                            .text_size(px(10.))
+                            .child("💪"),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(label("拉扯"))
+                    .child(hint(&format!("已拉 {pulls} 次"))),
+            ),
     }
 }
