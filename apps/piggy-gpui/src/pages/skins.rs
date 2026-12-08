@@ -52,9 +52,10 @@ impl PiggyPanel {
         }
 
         let unlocked_count = entries.iter().filter(|entry| entry.5).count();
-        let mut list = div().flex().flex_col();
+        let mut list = div().flex().flex_col().gap(px(6.));
         for (key, label, emoji, description, source, unlocked) in entries {
             let current = self.view.current_skin == key;
+            let art = Self::custom_skin_art_path(&key).or_else(|| super::skin_art::art_path(&key));
             let control = if current {
                 div()
                     .flex_none()
@@ -95,37 +96,59 @@ impl PiggyPanel {
                 }))
                 .into_any_element()
             };
+            let art_box: AnyElement = if let Some(path) = art {
+                gpui::img(path)
+                    .size(px(46.))
+                    .object_fit(gpui::ObjectFit::Contain)
+                    .into_any_element()
+            } else {
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(1.))
+                    .child(div().text_size(px(20.)).child(emoji))
+                    .child(
+                        div()
+                            .text_size(px(7.5))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::TEXT_MUTED))
+                            .child("立绘待补"),
+                    )
+                    .into_any_element()
+            };
             list = list.child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .py(px(6.))
-                    .border_b(px(1.5))
-                    .border_color(rgb(theme::BORDER_LIGHT))
-                    .border_dashed()
+                    .px(px(8.))
+                    .py(px(7.))
+                    .rounded(px(14.))
+                    .border_2()
+                    .border_color(rgb(if current {
+                        theme::PRIMARY_ACTIVE
+                    } else {
+                        theme::BORDER_LIGHT
+                    }))
+                    .bg(rgb(if current {
+                        theme::PRIMARY_SOFT
+                    } else {
+                        theme::BG_INPUT
+                    }))
+                    .shadow(vec![theme::soft_shadow()])
                     .child(
                         div()
                             .flex()
                             .flex_none()
                             .items_center()
                             .justify_center()
-                            .size(px(34.))
-                            .rounded(px(10.))
-                            .bg(if unlocked {
-                                rgb(TileColor::Purple.hex())
-                            } else {
-                                rgb(theme::BG_DISABLED)
-                            })
-                            .opacity(if unlocked { 1. } else { 0.5 })
-                            .child(if let Some(path) = Self::custom_skin_art_path(&key) {
-                                gpui::img(path)
-                                    .size(px(30.))
-                                    .object_fit(gpui::ObjectFit::Contain)
-                                    .into_any_element()
-                            } else {
-                                div().text_size(px(18.)).child(emoji).into_any_element()
-                            }),
+                            .size(px(54.))
+                            .rounded(px(12.))
+                            .bg(rgb(0xf3ead6))
+                            .opacity(if unlocked { 1. } else { 0.35 })
+                            .child(art_box),
                     )
                     .child(
                         div()

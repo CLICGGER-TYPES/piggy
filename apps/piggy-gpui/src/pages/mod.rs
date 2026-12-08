@@ -15,6 +15,7 @@ pub(crate) mod settings;
 pub(crate) mod settings_actions;
 pub(crate) mod shop;
 pub(crate) mod shop_pick;
+pub(crate) mod skin_art;
 pub(crate) mod skins;
 pub(crate) mod stats;
 pub(crate) mod status;
