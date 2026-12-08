@@ -23,9 +23,14 @@ fn bag_confirmation_adds_height() {
 
 #[test]
 fn bag_shelves_cover_the_four_catalog_kinds() {
-    let kinds: Vec<_> = BagShelf::ALL.iter().map(|shelf| shelf.kind()).collect();
-    assert_eq!(kinds.len(), 5);
+    let kinds: Vec<_> = BagShelf::ALL
+        .iter()
+        .filter_map(|shelf| shelf.kind())
+        .collect();
+    assert_eq!(kinds.len(), 6);
     assert!(kinds.contains(&ItemKind::Medicine));
+    assert!(kinds.contains(&ItemKind::Dress));
+    assert!(BagShelf::ALL.contains(&BagShelf::Souvenir));
     assert!(kinds.contains(&ItemKind::Food));
     assert!(kinds.contains(&ItemKind::Bath));
     assert!(kinds.contains(&ItemKind::Toy));
@@ -537,4 +542,41 @@ fn dead_pig_refuses_bag_items() {
     panel.view.dead = false;
     panel.view.hatched = false;
     assert!(panel.use_bag_items("apple", 1).contains("不能"));
+}
+
+#[test]
+fn achievements_section_counts_earned_badges() {
+    let mut panel = PiggyPanel::new();
+    panel.view.achievements = piggy_core::achievements::ACHIEVEMENTS
+        .iter()
+        .map(|def| piggy_core::achievements::AchievementView {
+            def,
+            acquired: def.key == "first-meal",
+            progress: if def.key == "first-meal" { 1 } else { 0 },
+            first_at: None,
+            recovered: false,
+        })
+        .collect();
+    assert_eq!(panel.dex_got(DexSection::Achievements), 1);
+    assert_eq!(
+        panel.dex_entries_len(DexSection::Achievements),
+        piggy_core::achievements::ACHIEVEMENTS.len()
+    );
+}
+
+#[test]
+fn dress_purchase_needs_level_and_is_unique() {
+    let mut panel = PiggyPanel::new();
+    panel.save = None;
+    panel.store = None;
+    panel.view.coins = 20_000;
+    panel.view.xp = 0;
+    panel.view.inventory.clear();
+    let message = panel.buy_item("scarf", 1);
+    assert!(message.contains("买了"));
+    assert!(panel.view.inventory.iter().any(|(key, _)| key == "scarf"));
+    let again = panel.buy_item("scarf", 1);
+    assert!(again.contains("已经拥有"));
+    let wings = panel.buy_item("wings", 1);
+    assert!(wings.contains("需要 Lv.50"));
 }
