@@ -72,7 +72,7 @@ fn dex_sections_count_unlocked_entries() {
     assert_eq!(panel.dex_entries_len(DexSection::Forms), 2);
     assert_eq!(panel.dex_entries_len(DexSection::Skins), 13);
     assert_eq!(panel.dex_entries_len(DexSection::Fish), 100);
-    assert_eq!(panel.dex_entries_len(DexSection::Items), 90);
+    assert_eq!(panel.dex_entries_len(DexSection::Items), 91);
 }
 
 #[test]

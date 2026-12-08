@@ -24,7 +24,8 @@ fn bag_confirmation_adds_height() {
 #[test]
 fn bag_shelves_cover_the_four_catalog_kinds() {
     let kinds: Vec<_> = BagShelf::ALL.iter().map(|shelf| shelf.kind()).collect();
-    assert_eq!(kinds.len(), 4);
+    assert_eq!(kinds.len(), 5);
+    assert!(kinds.contains(&ItemKind::Medicine));
     assert!(kinds.contains(&ItemKind::Food));
     assert!(kinds.contains(&ItemKind::Bath));
     assert!(kinds.contains(&ItemKind::Toy));
@@ -473,9 +474,67 @@ fn offline_decay_text_summarizes_elapsed_and_loss() {
 fn status_height_grows_only_when_a_notice_is_shown() {
     let mut panel = PiggyPanel::new();
     panel.route = Route::App(AppKey::Status);
-    assert_eq!(panel.height_for(), STATUS_HEIGHT + 70.);
+    assert_eq!(panel.height_for(), STATUS_HEIGHT + 70. + 30.);
     panel.view.quiet = true;
+    assert_eq!(panel.height_for(), STATUS_HEIGHT + 30.);
+    panel.view.daily.can_sign_in = false;
     assert_eq!(panel.height_for(), STATUS_HEIGHT);
     panel.notice = Some("x".to_string());
     assert_eq!(panel.height_for(), STATUS_HEIGHT + NOTICE_HEIGHT);
+}
+
+#[test]
+fn home_labels_show_status_alerts() {
+    let mut panel = PiggyPanel::new();
+    assert!(panel.home_tile_label(AppKey::Status).ends_with("状态"));
+    panel.view.illness = Some(piggy_core::life::IllnessView {
+        chain: 0,
+        stage: 1,
+        name: "感冒",
+        emoji: "🤧",
+        cure_key: "banlangen",
+        cure_label: "板蓝根",
+        cure_emoji: "🌿",
+        cure_price: 30,
+        stage_index: 1,
+    });
+    assert!(panel.home_tile_label(AppKey::Status).starts_with("🤒"));
+    panel.view.dead = true;
+    assert!(panel.home_tile_label(AppKey::Status).starts_with("🪦"));
+    panel.view.dead = false;
+    panel.view.illness = None;
+    panel.view.activity = Some(piggy_core::travel::TripActivity::start(
+        &piggy_core::travel::TRIPS[0],
+        0,
+        60,
+    ));
+    assert!(panel.home_tile_label(AppKey::Status).starts_with("🚪"));
+    panel.update_manifest =
+        Some(serde_json::from_value(serde_json::json!({"version": "9.9.9"})).unwrap());
+    assert!(panel.home_tile_label(AppKey::Settings).starts_with("🔴"));
+}
+
+#[test]
+fn home_wheel_steps_pages_and_clamps() {
+    let mut panel = PiggyPanel::new();
+    let pages = panel.home_pages();
+    assert!(pages > 1);
+    panel.home_page = 0;
+    assert!(panel.home_page_step(1));
+    assert_eq!(panel.home_page, 1);
+    assert!(panel.home_page_step(-1));
+    assert_eq!(panel.home_page, 0);
+    assert!(!panel.home_page_step(-1));
+    assert_eq!(panel.home_page, 0);
+}
+
+#[test]
+fn dead_pig_refuses_bag_items() {
+    let mut panel = PiggyPanel::new();
+    panel.view.dead = true;
+    panel.view.inventory = vec![("apple".to_string(), 2)];
+    assert!(panel.use_bag_items("apple", 1).contains("不能"));
+    panel.view.dead = false;
+    panel.view.hatched = false;
+    assert!(panel.use_bag_items("apple", 1).contains("不能"));
 }
