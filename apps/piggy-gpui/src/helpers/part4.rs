@@ -536,6 +536,9 @@ pub(crate) fn update_onboarding_field(save: &mut NativeSave, name: &str, skin: &
     pig.insert("name".to_string(), Value::String(name.to_string()));
     pig.insert("skin".to_string(), Value::String(skin.to_string()));
     pig.insert("onboardingDone".to_string(), Value::Bool(true));
+    pig.insert("hatched".to_string(), Value::Bool(false));
+    pig.insert("dead".to_string(), Value::Bool(false));
+    pig.insert("stage".to_string(), Value::String("box".into()));
     pig.remove("onboardingStep");
     pig.remove("onboardingName");
     pig.remove("onboardingSkin");

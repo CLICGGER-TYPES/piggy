@@ -17,6 +17,10 @@ impl Render for PiggyPanel {
             });
         }
         self.benchmark_frame(window, cx);
+        if !self.online_clock_started {
+            self.online_clock_started = true;
+            self.start_online_clock(cx);
+        }
         let tray_tooltip = if self.pomodoro.active {
             let seconds = self
                 .pomodoro

@@ -76,7 +76,7 @@ const APP_HEIGHT: f32 = 120.0;
 const STATUS_HEIGHT: f32 = 405.0;
 const NOTICE_HEIGHT: f32 = 39.0;
 /// Resident card height (header, 5 fields, footer).
-const CARD_HEIGHT: f32 = 372.0;
+const CARD_HEIGHT: f32 = 430.0;
 /// Bag base height for one row of items (header, chips, grid row).
 const BAG_BASE_HEIGHT: f32 = 168.0;
 const STATS_HEIGHT: f32 = 700.0;

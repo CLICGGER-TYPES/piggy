@@ -6,10 +6,17 @@ pub(crate) enum BagShelf {
     Bath,
     Toy,
     Bait,
+    Medicine,
 }
 
 impl BagShelf {
-    pub(crate) const ALL: [Self; 4] = [Self::Food, Self::Bath, Self::Toy, Self::Bait];
+    pub(crate) const ALL: [Self; 5] = [
+        Self::Food,
+        Self::Bath,
+        Self::Toy,
+        Self::Bait,
+        Self::Medicine,
+    ];
 
     pub(crate) fn kind(self) -> ItemKind {
         match self {
@@ -17,6 +24,7 @@ impl BagShelf {
             Self::Bath => ItemKind::Bath,
             Self::Toy => ItemKind::Toy,
             Self::Bait => ItemKind::Bait,
+            Self::Medicine => ItemKind::Medicine,
         }
     }
 
@@ -26,6 +34,7 @@ impl BagShelf {
             Self::Bath => "洗浴",
             Self::Toy => "玩具",
             Self::Bait => "鱼饵",
+            Self::Medicine => "药品",
         }
     }
 
@@ -35,6 +44,7 @@ impl BagShelf {
             Self::Bath => "🧼",
             Self::Toy => "🪀",
             Self::Bait => "🪱",
+            Self::Medicine => "💊",
         }
     }
 
@@ -44,6 +54,7 @@ impl BagShelf {
             Self::Bath => TileColor::Teal,
             Self::Toy => TileColor::Yellow,
             Self::Bait => TileColor::Blue,
+            Self::Medicine => TileColor::Green,
         }
     }
 }

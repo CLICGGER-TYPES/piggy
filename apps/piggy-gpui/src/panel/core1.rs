@@ -117,11 +117,18 @@ impl PiggyPanel {
         Self {
             route,
             home_page: 0,
+            home_drag_start: None,
+            home_drag_moved: false,
             view,
             notice,
             bag_shelf: BagShelf::Food,
             bag_back: Route::Home,
             card_edit: None,
+            owner_edit: None,
+            personality_picker: false,
+            birthday_edit: None,
+            last_online_poll: 0,
+            online_clock_started: false,
             save,
             store,
             retry_save: None,
@@ -234,6 +241,27 @@ impl PiggyPanel {
             Route::App(AppKey::Status) => {
                 STATUS_HEIGHT
                     + if self.view.quiet { 0. } else { 70. }
+                    + if !self.view.hatched { 62. } else { 0. }
+                    + if self.view.dead { 92. } else { 0. }
+                    + if self.view.illness.is_some() { 72. } else { 0. }
+                    + if self.activity_banner().is_some() {
+                        46.
+                    } else {
+                        0.
+                    }
+                    + if self.view.daily.can_sign_in
+                        || self.view.daily.unclaimed > 0
+                        || (self.view.birthday_today && !self.view.cake_taken)
+                    {
+                        30.
+                    } else {
+                        0.
+                    }
+                    + if self.view.memories.is_empty() {
+                        0.
+                    } else {
+                        58.
+                    }
                     + self.status_hints().len() as f32 * 18.
                     + if self.offline_status_text().is_some() {
                         20.
@@ -254,6 +282,8 @@ impl PiggyPanel {
             Route::App(AppKey::Card) => {
                 CARD_HEIGHT
                     + if self.card_edit.is_some() { 12. } else { 0. }
+                    + if self.personality_picker { 76. } else { 0. }
+                    + self.crown_extra_height()
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -490,6 +520,9 @@ impl PiggyPanel {
     }
 
     pub(crate) fn use_bag_items(&mut self, key: &str, quantity: i64) -> String {
+        if self.view.dead || !self.view.hatched {
+            return "猪猪现在不能使用物品。".to_string();
+        }
         let Some(item) = item_by_key(key) else {
             return "这个物品不在目录里。".to_string();
         };
@@ -594,6 +627,33 @@ impl PiggyPanel {
                 }
             }
             Err(error) => format!("保存失败：{error}"),
+        }
+    }
+}
+
+impl PiggyPanel {
+    fn crown_extra_height(&self) -> f32 {
+        let Some(save) = self.save.as_ref() else {
+            return 0.;
+        };
+        if !self.view.form.is_empty() {
+            return 0.;
+        }
+        let owned = piggy_core::life::FORMS
+            .iter()
+            .filter(|form| {
+                save.owner
+                    .get("inventory")
+                    .and_then(|inventory| inventory.get(form.item))
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0)
+                    > 0
+            })
+            .count();
+        if owned > 1 {
+            (owned - 1) as f32 * 30.
+        } else {
+            0.
         }
     }
 }

@@ -401,6 +401,11 @@ impl PiggyPanel {
     }
 
     pub(crate) fn apply_pet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.view.dead || !self.view.hatched {
+            self.notice = Some("猪猪现在不能互动".into());
+            cx.notify();
+            return;
+        }
         let happiness = (self.view.happiness + 10).min(100);
         let mut candidate = self.save.clone();
         if let Some(save) = candidate.as_mut()

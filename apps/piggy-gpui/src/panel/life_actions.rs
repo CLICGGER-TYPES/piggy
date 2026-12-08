@@ -1,0 +1,290 @@
+use crate::*;
+use piggy_core::life;
+
+impl PiggyPanel {
+    fn life_commit(
+        &mut self,
+        mut candidate: NativeSave,
+        message: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let now = now_ms();
+        let _ = life::remember(&mut candidate, &message, now);
+        let view = PanelView::from_native(&candidate);
+        match self.save_change(candidate, PendingChange::View(view)) {
+            Ok(_) => self.notice = Some(message),
+            Err(error) => self.notice = Some(format!("保存失败，可点重试：{error}")),
+        }
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
+    pub(crate) fn apply_sign_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut candidate) = self.save.clone() else {
+            self.notice = Some("没有可写入的存档".into());
+            cx.notify();
+            return;
+        };
+        let day = local_day_key(now_ms());
+        match life::sign_in(&mut candidate, &day) {
+            Ok(message) => self.life_commit(candidate, message, window, cx),
+            Err(error) => {
+                self.notice = Some(error.zh().into());
+                cx.notify();
+            }
+        }
+    }
+
+    pub(crate) fn apply_open_gift(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut candidate) = self.save.clone() else {
+            self.notice = Some("没有可写入的存档".into());
+            cx.notify();
+            return;
+        };
+        let now = now_ms();
+        let roll =
+            ((now as u64).wrapping_mul(6364136223846793005) >> 33) as f64 / (1u64 << 31) as f64;
+        match life::open_gift(&mut candidate, roll) {
+            Ok(reward) => self.life_commit(candidate, format!("在线礼包：{reward}"), window, cx),
+            Err(error) => {
+                self.notice = Some(error.zh().into());
+                cx.notify();
+            }
+        }
+    }
+
+    pub(crate) fn apply_cake(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut candidate) = self.save.clone() else {
+            return;
+        };
+        let day = local_day_key(now_ms());
+        match life::take_cake(&mut candidate, &day) {
+            Ok(()) => self.life_commit(candidate, "🎂 生日快乐！".into(), window, cx),
+            Err(error) => {
+                self.notice = Some(error.zh().into());
+                cx.notify();
+            }
+        }
+    }
+
+    pub(crate) fn apply_hatch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut candidate) = self.save.clone() else {
+            return;
+        };
+        match life::hatch(&mut candidate, now_ms()) {
+            Ok(()) => self.life_commit(
+                candidate,
+                "纸盒打开了，一只小猪蹦了出来 🐷".into(),
+                window,
+                cx,
+            ),
+            Err(error) => {
+                self.notice = Some(error.zh().into());
+                cx.notify();
+            }
+        }
+    }
+
+    pub(crate) fn apply_adopt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut candidate) = self.save.clone() else {
+            return;
+        };
+        match life::adopt(&mut candidate, now_ms()) {
+            Ok(()) => self.life_commit(
+                candidate,
+                "领养了新的小猪，纸盒在等你 📦".into(),
+                window,
+                cx,
+            ),
+            Err(error) => {
+                self.notice = Some(error.zh().into());
+                cx.notify();
+            }
+        }
+    }
+
+    pub(crate) fn apply_revive(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut candidate) = self.save.clone() else {
+            return;
+        };
+        if item_count(&candidate, "soul") <= 0 {
+            self.notice = Some("没有还魂丹，可以去商店买或用签到礼包".into());
+            cx.notify();
+            return;
+        }
+        match life::revive(&mut candidate, now_ms()) {
+            Ok(()) => {
+                spend_item(&mut candidate, "soul", 1);
+                self.life_commit(candidate, "还魂丹把猪猪叫回来了 ✨".into(), window, cx)
+            }
+            Err(error) => {
+                self.notice = Some(error.zh().into());
+                cx.notify();
+            }
+        }
+    }
+
+    pub(crate) fn apply_doctor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut candidate) = self.save.clone() else {
+            return;
+        };
+        match life::see_doctor(&mut candidate, now_ms()) {
+            Ok(fee) => {
+                self.life_commit(candidate, format!("看了医生，花了 {fee} 金币"), window, cx)
+            }
+            Err(error) => {
+                self.notice = Some(error.zh().into());
+                cx.notify();
+            }
+        }
+    }
+
+    pub(crate) fn apply_use_medicine(
+        &mut self,
+        key: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(mut candidate) = self.save.clone() else {
+            return;
+        };
+        if self.view.dead || !self.view.hatched {
+            self.notice = Some("猪猪现在不能吃药".into());
+            cx.notify();
+            return;
+        }
+        if item_count(&candidate, key) <= 0 {
+            self.notice = Some("背包里没有这个".into());
+            cx.notify();
+            return;
+        }
+        spend_item(&mut candidate, key, 1);
+        match life::medicate(&mut candidate, key, now_ms()) {
+            Ok(label) => {
+                self.life_commit(candidate, format!("吃了 {label}，病好了 💚"), window, cx)
+            }
+            Err(life::LifeError::WrongMedicine) => {
+                self.life_commit(candidate, "吃错药了，病情加重".into(), window, cx)
+            }
+            Err(error) => {
+                self.notice = Some(error.zh().into());
+                cx.notify();
+            }
+        }
+    }
+
+    pub(crate) fn apply_crown(&mut self, form: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut candidate) = self.save.clone() else {
+            return;
+        };
+        match life::crown(&mut candidate, form, now_ms()) {
+            Ok(()) => self.life_commit(candidate, "加冕完成 👑".into(), window, cx),
+            Err(error) => {
+                self.notice = Some(error.zh().into());
+                cx.notify();
+            }
+        }
+    }
+
+    pub(crate) fn apply_owner_name(
+        &mut self,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(mut candidate) = self.save.clone() else {
+            return;
+        };
+        match life::set_owner_name(&mut candidate, name) {
+            Ok(name) => self.life_commit(candidate, format!("以后叫你「{name}」"), window, cx),
+            Err(error) => {
+                self.notice = Some(error.zh().into());
+                cx.notify();
+            }
+        }
+    }
+
+    pub(crate) fn apply_profile_edit(
+        &mut self,
+        personality: Option<&'static str>,
+        month: Option<u8>,
+        day: Option<u8>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(mut candidate) = self.save.clone() else {
+            return;
+        };
+        let edit = life::ProfileEdit {
+            personality,
+            month,
+            day,
+        };
+        match life::edit_profile(&mut candidate, edit) {
+            Ok(()) => self.life_commit(candidate, "资料已更新".into(), window, cx),
+            Err(error) => {
+                self.notice = Some(error.zh().into());
+                cx.notify();
+            }
+        }
+    }
+}
+
+pub(crate) fn item_count(save: &NativeSave, key: &str) -> i64 {
+    save.owner
+        .get("inventory")
+        .and_then(|inventory| inventory.get(key))
+        .and_then(Value::as_i64)
+        .unwrap_or(0)
+}
+
+pub(crate) fn spend_item(save: &mut NativeSave, key: &str, count: i64) {
+    if let Some(inventory) = save
+        .owner
+        .get_mut("inventory")
+        .and_then(Value::as_object_mut)
+    {
+        let have = inventory.get(key).and_then(Value::as_i64).unwrap_or(0);
+        inventory.insert(key.to_string(), Value::from((have - count).max(0)));
+    }
+}
+
+impl PiggyPanel {
+    pub(crate) fn start_online_clock(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            loop {
+                Timer::after(Duration::from_secs(30)).await;
+                let keep = this
+                    .update(cx, |state, cx| {
+                        state.tick_online(cx);
+                        true
+                    })
+                    .unwrap_or(false);
+                if !keep {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn tick_online(&mut self, cx: &mut Context<Self>) {
+        let now = now_ms();
+        let last = self.last_online_poll;
+        self.last_online_poll = now;
+        if last <= 0 || self.save.is_none() {
+            return;
+        }
+        let day = local_day_key(now);
+        let Some(mut candidate) = self.save.clone() else {
+            return;
+        };
+        if !piggy_core::life::record_online(&mut candidate, last, now, &day) {
+            return;
+        }
+        let view = PanelView::from_native(&candidate);
+        let _ = self.save_change(candidate, PendingChange::View(view));
+        cx.notify();
+    }
+}
