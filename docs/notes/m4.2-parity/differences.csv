@@ -18,15 +18,15 @@ D16,13,皮肤 ZIP 导入/制作指南/胖体型提示/立绘,未实现,老 skin 
 D17,14,学段层与切换活动确认,缺陷,老 study 先选 5 个学段再选科目，切换活动有确认；GPUI 平铺当前科目,B2 已补（M4.2 B2）
 D18,16,打工短班,缺陷,老 jobDetails 有短班按钮；GPUI 只有上工,B2 已补（M4.2 B2）
 D19,16,技能方块层扁平化,有意变更,改为筛选 chips+内联详情，功能保留,已定
-D20,17,扩展货架/家当商品/需要标签,未实现,老 shop 有 extShelves、dress 商品和 needed 标签；GPUI 只有 6 内置货架,B2 部分（家当/需要标签已补；扩展货架待扩展动作层）
+D20,17,扩展货架/家当商品/需要标签,未实现,老 shop 有 extShelves、dress 商品和 needed 标签；GPUI 只有 6 内置货架,B3 已补（本地扩展货架）
 D21,20,背包药品/家当/纪念品分类,未实现,GPUI BagShelf 只有 food/bath/toy/bait；老 bag 有 medicine/dress/souvenir,B2 已补（M4.2 B2）
-D22,23,自动钓鱼 30/60/升级/鱼篓/收取,缺陷,GPUI 只有单一开关；老有 30/60 分钟、自动补饵/扩容、6h 鱼篓/收取,需拍板
-D23,24,三种搏斗玩法,未实现,老 ring/bar/pull 随机；GPUI 只有单段「拉！」,需拍板
-D24,25,在线扩展目录/安装升级/多扩展,未实现,老有 registry 在线目录、blindbox/gacha/farm/mine 等；GPUI 仅 pomodoro/fishing 内置,需拍板
+D22,23,自动钓鱼 30/60/升级/鱼篓/收取,缺陷,GPUI 只有单一开关；老有 30/60 分钟、自动补饵/扩容、6h 鱼篓/收取,B3 已补（M4.2 B3）
+D23,24,三种搏斗玩法,未实现,老 ring/bar/pull 随机；GPUI 只有单段「拉！」,B3 已补（M4.2 B3）
+D24,25,在线扩展目录/安装升级/多扩展,未实现,老有 registry 在线目录、blindbox/gacha/farm/mine 等；GPUI 仅 pomodoro/fishing 内置,B3 已补（M4.2 B3）
 D25,28,存档 ZIP 导入导出,未实现,老 settings 有 save-transfer ZIP 预览/备份/恢复；GPUI 只有备份清理/诊断,需拍板
 D26,28,手感/音量/Emoji 样式/点击外部收起/桌面散步/全屏/代理,未实现,老设置项未迁；GPUI 新增时间倍率/鱼篓/通知/自启,需拍板
 D27,29,更新页签并入设置,有意变更,独立 update tab 取消，功能保留,已定
 D28,26,统计页新增,有意变更,无老页面,已定
 D29,27,联机页迁自老 room 页签（协议/UI 重写）,有意变更,GPUI 用 piggy-room v1 两层入口替代 DSH room bridge；面板成员/重连保留,已定
-D30,27,老房间窗口（好友的猪出现在桌面）,未实现,GPUI 联机只做面板成员/状态，没有独立房间场景窗口,需拍板：是否进入 alpha
+D30,27,老房间窗口（好友的猪出现在桌面）,未实现,GPUI 联机只做面板成员/状态，没有独立房间场景窗口,B3 已补（M4.2 B3）
 D31,28,云存档设置（cloud-save/owner-cloud-save）,未实现,老设置有云仓库 provider/remote/branch 与恢复；GPUI 未实现,需拍板
