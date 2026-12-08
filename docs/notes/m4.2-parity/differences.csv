@@ -1,18 +1,18 @@
 id,page_id,item,class,reason,owner_decision
-D01,01,首页 tile 提醒/红点/角标,缺陷,状态生病/出门/离开、更新、扩展更新角标未迁；老客户端在 tile 左上角显示,需拍板：是否补
-D02,01,首页滑动/滚轮翻页,缺陷,GPUI 只有圆点点击；老客户端支持拖动/滚轮翻页,低风险，可补
+D01,01,首页 tile 提醒/红点/角标,缺陷,状态生病/出门/离开、更新、扩展更新角标未迁；老客户端在 tile 左上角显示,B1 已补（M4.2 B1）
+D02,01,首页滑动/滚轮翻页,缺陷,GPUI 只有圆点点击；老客户端支持拖动/滚轮翻页,B1 已补（M4.2 B1）
 D03,02,更新入口从首页移入设置,有意变更,减少首页格子；设置里有更新区块,已定
 D04,02,统计/联机新增,有意变更,M1/M3 新增页面，无老基线,已定
 D05,01,版本号连点解锁调试模式,有意变更,调试入口未迁；开发者功能，非用户功能,已定
 D06,03-05,新手引导三步替代老下载/蛋/拆盒,有意变更,GPUI 用起名/外观/操作三步，写 onboardingDone,已定
-D07,03,老 hatch/adopt/box 流程,未实现,蛋、拆盒、领养新猪、纸盒状态、复活未迁；新引导直接从猪开始,需拍板：alpha 是否需要
-D08,07,生病/疾病链/药品/死亡/领养/复活,未实现,GPUI 无 illness/dead/adopt/revive 状态与药品使用；老 status 有横幅和对应操作,需拍板：alpha 是否补
-D09,07,回忆 memories,缺陷,老 status 显示最近 3 条回忆；GPUI view 无 memories,需拍板
-D10,07,签到/礼包/生日蛋糕操作,缺陷,GPUI 只显示签到天数，无 signIn/openGift/cake 按钮,需拍板
+D07,03,老 hatch/adopt/box 流程,未实现,蛋、拆盒、领养新猪、纸盒状态、复活未迁；新引导直接从猪开始,B1 已补（M4.2 B1）
+D08,07,生病/疾病链/药品/死亡/领养/复活,未实现,GPUI 无 illness/dead/adopt/revive 状态与药品使用；老 status 有横幅和对应操作,B1 已补（M4.2 B1）
+D09,07,回忆 memories,缺陷,老 status 显示最近 3 条回忆；GPUI view 无 memories,B1 已补（M4.2 B1）
+D10,07,签到/礼包/生日蛋糕操作,缺陷,GPUI 只显示签到天数，无 signIn/openGift/cake 按钮,B1 已补（M4.2 B1）
 D11,07,24 小时走势,有意变更,GPUI 新增 statusHistory 三条 sparkline,已定
-D12,08,「叫你」owner 称呼编辑,缺陷,老 card 可改 ownerName；GPUI 无 CardField::Owner,需拍板
-D13,08,形态行与加冕,未实现,老 card 显示形态，crown App 可加冕；GPUI 无形态/加冕,需拍板
-D14,08,性格/生日编辑,缺陷,老 profileEditor 可改；GPUI 只读展示,需拍板
+D12,08,「叫你」owner 称呼编辑,缺陷,老 card 可改 ownerName；GPUI 无 CardField::Owner,B1 已补（M4.2 B1）
+D13,08,形态行与加冕,未实现,老 card 显示形态，crown App 可加冕；GPUI 无形态/加冕,B1 已补（M4.2 B1）
+D14,08,性格/生日编辑,缺陷,老 profileEditor 可改；GPUI 只读展示,B1 已补（M4.2 B1）
 D15,10,图鉴成就分区,未实现,老 dex 有 achievements section；GPUI DexSection 只有 5 个,需拍板
 D16,13,皮肤 ZIP 导入/制作指南/胖体型提示/立绘,未实现,老 skin 有 import/guide/chubby note/art；GPUI 只有 emoji 列表+头像,需拍板
 D17,14,学段层与切换活动确认,缺陷,老 study 先选 5 个学段再选科目，切换活动有确认；GPUI 平铺当前科目,需拍板
