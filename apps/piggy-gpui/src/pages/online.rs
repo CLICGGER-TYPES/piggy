@@ -245,7 +245,9 @@ impl PiggyPanel {
                         .child(line.clone()),
                 );
             }
-            content = content.child(section_title("最近事件", None)).child(feed);
+            content = content
+                .child(section_title("最近事件", None).mt(px(10.)))
+                .child(feed);
         }
 
         content
