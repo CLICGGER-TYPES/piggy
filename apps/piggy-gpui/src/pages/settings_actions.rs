@@ -327,3 +327,152 @@ impl PiggyPanel {
         cx.notify();
     }
 }
+
+impl PiggyPanel {
+    pub(crate) fn apply_setting(
+        &mut self,
+        key: &'static str,
+        value: Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(mut candidate) = self.save.clone() else {
+            self.notice = Some("没有可写入的存档".to_string());
+            cx.notify();
+            return;
+        };
+        if let Some(pig) = candidate.pig.as_object_mut() {
+            pig.insert(key.to_string(), value.clone());
+        }
+        if key == "proxy" {
+            let proxy = value.as_str().unwrap_or("").trim().to_string();
+            // The update/download path reads HTTPS_PROXY; setting it here makes
+            // the proxy choice effective without introducing a second HTTP stack.
+            unsafe {
+                if proxy.is_empty() {
+                    std::env::remove_var("HTTPS_PROXY");
+                } else {
+                    std::env::set_var("HTTPS_PROXY", proxy);
+                }
+            }
+        }
+        let view = PanelView::from_native(&candidate);
+        let result = self.save_change(candidate, PendingChange::View(view));
+        self.notice = Some(match result {
+            Ok(_) => "设置已保存".to_string(),
+            Err(error) => format!("设置保存失败，可点重试：{error}"),
+        });
+        if key == "fullscreen" && value.as_bool().unwrap_or(false) {
+            window.toggle_fullscreen();
+        }
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
+    pub(crate) fn export_save_pack(&mut self, cx: &mut Context<Self>) {
+        let Some(root) = save_root() else {
+            self.notice = Some("没有可写入的存档目录".to_string());
+            cx.notify();
+            return;
+        };
+        let path = std::env::var("PIGGY_SAVE_EXPORT_PATH")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| root.join(format!("piggy-save-{}.zip", now_ms())));
+        match piggy_core::save::transfer::export_pack(&root, now_ms()) {
+            Ok(bytes) => match std::fs::write(&path, bytes) {
+                Ok(_) => self.notice = Some(format!("存档已导出：{}", path.display())),
+                Err(error) => self.notice = Some(format!("导出失败：{error}")),
+            },
+            Err(error) => self.notice = Some(format!("导出失败：{}", error.zh())),
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn import_save_pack(&mut self, cx: &mut Context<Self>) {
+        if let Ok(path) = std::env::var("PIGGY_SAVE_IMPORT_PATH") {
+            self.apply_import_path(std::path::Path::new(&path), cx);
+            return;
+        }
+        let receiver = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("选择 piggy 存档 ZIP".into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let path = match receiver.await {
+                Ok(Ok(Some(paths))) => paths.into_iter().next(),
+                Ok(Ok(None)) => None,
+                _ => None,
+            };
+            if let Some(path) = path {
+                let _ = this.update(cx, |this, cx| this.apply_import_path(&path, cx));
+            }
+        })
+        .detach();
+    }
+
+    fn apply_import_path(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
+        let bytes = match std::fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                self.notice = Some(format!("导入失败：读不到 ZIP（{error}）"));
+                cx.notify();
+                return;
+            }
+        };
+        let imported = match piggy_core::save::transfer::validate_pack(&bytes) {
+            Ok(imported) => imported,
+            Err(error) => {
+                self.notice = Some(format!("导入失败：{}", error.zh()));
+                cx.notify();
+                return;
+            }
+        };
+        let Some(root) = save_root() else {
+            self.notice = Some("导入失败：没有存档目录".to_string());
+            cx.notify();
+            return;
+        };
+        match piggy_core::save::transfer::apply_pack(&root, &imported, now_ms()) {
+            Ok(_) => match std::fs::read(root.join("piggy.save.json"))
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<NativeSave>(&bytes).ok())
+            {
+                Some(save) => {
+                    self.view = PanelView::from_native(&save);
+                    self.save = Some(save);
+                    self.notice = Some("存档导入成功，已重新读取".to_string());
+                }
+                None => self.notice = Some("导入已写入，但重新读取失败".to_string()),
+            },
+            Err(error) => self.notice = Some(format!("导入失败：{}", error.zh())),
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn sync_cloud_save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(root) = save_root() else {
+            self.notice = Some("没有存档目录".to_string());
+            cx.notify();
+            return;
+        };
+        let dir = if self.view.cloud_dir.trim().is_empty() {
+            root.join("cloud-save")
+        } else {
+            std::path::PathBuf::from(self.view.cloud_dir.trim())
+        };
+        match piggy_core::save::transfer::sync_cloud(&root, &dir, now_ms()) {
+            Ok(path) => {
+                self.apply_setting("cloudLastSync", Value::from(now_ms()), window, cx);
+                self.notice = Some(format!(
+                    "已同步到本地云目录：{}（重启/离线仍保留）",
+                    path.parent().unwrap_or(&dir).display()
+                ));
+            }
+            Err(error) => self.notice = Some(format!("云同步失败：{}", error.zh())),
+        }
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+}

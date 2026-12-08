@@ -80,6 +80,112 @@ impl PiggyPanel {
             );
         }
 
+        let mut volume_control = segmented_control();
+        for volume in [0u8, 50, 70, 100] {
+            volume_control = volume_control.child(
+                segment_button(
+                    gpui::SharedString::from(format!("volume-{volume}")),
+                    format!("{volume}%"),
+                    self.view.volume == volume,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_setting("volume", Value::from(volume), window, cx);
+                })),
+            );
+        }
+        let mut anim_control = segmented_control();
+        for intensity in [50u8, 100, 150] {
+            anim_control = anim_control.child(
+                segment_button(
+                    gpui::SharedString::from(format!("anim-{intensity}")),
+                    format!("{intensity}%"),
+                    self.view.anim_intensity == intensity,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_setting("animIntensity", Value::from(intensity), window, cx);
+                })),
+            );
+        }
+        let mut emoji_control = segmented_control();
+        for (key, label) in [("color", "默认"), ("text", "简洁")] {
+            emoji_control = emoji_control.child(
+                segment_button(
+                    gpui::SharedString::from(format!("emoji-{key}")),
+                    label,
+                    self.view.emoji_style == key,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_setting("emojiStyle", Value::from(key), window, cx);
+                })),
+            );
+        }
+        let click_outside = switch("setting-click-outside", self.view.click_outside).on_click(
+            cx.listener(|this, _, window, cx| {
+                this.apply_setting(
+                    "clickOutsideCollapse",
+                    Value::Bool(!this.view.click_outside),
+                    window,
+                    cx,
+                );
+            }),
+        );
+        let desktop_walk = switch("setting-desktop-walk", self.view.desktop_walk).on_click(
+            cx.listener(|this, _, window, cx| {
+                this.apply_setting(
+                    "desktopWalk",
+                    Value::Bool(!this.view.desktop_walk),
+                    window,
+                    cx,
+                );
+            }),
+        );
+        let fullscreen = switch("setting-fullscreen", self.view.fullscreen).on_click(cx.listener(
+            |this, _, window, cx| {
+                this.apply_setting("fullscreen", Value::Bool(!this.view.fullscreen), window, cx);
+            },
+        ));
+        let proxy_control = div()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .child(
+                mini_button("proxy-direct", "直连", self.view.proxy.is_empty()).on_click(
+                    cx.listener(|this, _, window, cx| {
+                        this.apply_setting("proxy", Value::from(""), window, cx);
+                    }),
+                ),
+            )
+            .child(
+                mini_button(
+                    "proxy-local",
+                    "本机 7890",
+                    self.view.proxy == "http://127.0.0.1:7890",
+                )
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.apply_setting("proxy", Value::from("http://127.0.0.1:7890"), window, cx);
+                })),
+            );
+        let cloud_switch = switch("setting-cloud-save", self.view.cloud_save).on_click(
+            cx.listener(|this, _, window, cx| {
+                this.apply_setting("cloudSave", Value::Bool(!this.view.cloud_save), window, cx);
+            }),
+        );
+        let cloud_sync = mini_button("cloud-sync", "同步现在", true)
+            .on_click(cx.listener(|this, _, window, cx| this.sync_cloud_save(window, cx)));
+        let cloud_note = if self.view.cloud_last_sync > 0 {
+            format!(
+                "最近同步：{} · 目录 {}",
+                self.view.cloud_last_sync,
+                if self.view.cloud_dir.trim().is_empty() {
+                    "<存档目录>/cloud-save"
+                } else {
+                    self.view.cloud_dir.as_str()
+                }
+            )
+        } else {
+            "尚未同步；本地目录副本，不接外部云服务".to_string()
+        };
+
         if self.update_status.is_none() {
             self.start_update_check(cx);
         }
@@ -374,6 +480,67 @@ impl PiggyPanel {
         }
         content
             .child(app_header("⚙️", "设置", None, on_back))
+            .child(setting_body_block(
+                "存档包",
+                "导出/导入完整存档 ZIP；导入失败不覆盖当前存档",
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(
+                        mini_button("export-save-pack", "导出 ZIP", false)
+                            .on_click(cx.listener(|this, _, _, cx| this.export_save_pack(cx))),
+                    )
+                    .child(
+                        mini_button("import-save-pack", "导入 ZIP", true)
+                            .on_click(cx.listener(|this, _, _, cx| this.import_save_pack(cx))),
+                    ),
+            ))
+            .child(setting_body_block(
+                "云存档（本地目录）",
+                cloud_note,
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(cloud_switch)
+                    .child(cloud_sync),
+            ))
+            .child(setting_body_block(
+                "代理",
+                "更新/下载使用的 HTTPS 代理；写入 piggy.save.json",
+                proxy_control,
+            ))
+            .child(setting_body_block(
+                "音量",
+                "0% 静音；写入 piggy.save.json",
+                volume_control,
+            ))
+            .child(setting_body_block(
+                "手感 / 动画强度",
+                "影响滑动阈值与操作反馈；写入 piggy.save.json",
+                anim_control,
+            ))
+            .child(setting_body_block(
+                "Emoji 样式",
+                "默认彩色 / 简洁文字；写入 piggy.save.json",
+                emoji_control,
+            ))
+            .child(setting_switch_block(
+                "点击外部收起",
+                "点击面板外时回到首页；写入 piggy.save.json",
+                click_outside,
+            ))
+            .child(setting_switch_block(
+                "桌面散步",
+                "允许桌面猪在屏幕上散步；写入 piggy.save.json",
+                desktop_walk,
+            ))
+            .child(setting_switch_block(
+                "全屏",
+                "切换窗口全屏；写入 piggy.save.json",
+                fullscreen,
+            ))
             .child(setting_switch_block(
                 "音效",
                 "播放提示音；写入 piggy.save.json",

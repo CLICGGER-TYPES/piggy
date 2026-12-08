@@ -580,3 +580,27 @@ fn dress_purchase_needs_level_and_is_unique() {
     let wings = panel.buy_item("wings", 1);
     assert!(wings.contains("需要 Lv.50"));
 }
+
+#[test]
+fn b4_settings_round_trip_through_view() {
+    let mut save = NativeSave::empty();
+    save.owner = serde_json::json!({"coins": 1});
+    save.pig = serde_json::json!({
+        "name": "团子", "hatched": true, "health": 5,
+        "volume": 0, "animIntensity": 150, "emojiStyle": "text",
+        "clickOutsideCollapse": true, "desktopWalk": true, "fullscreen": true,
+        "proxy": "http://127.0.0.1:7890",
+        "cloudSave": true, "cloudDir": "/tmp/piggy-cloud", "cloudLastSync": 123
+    });
+    let view = PanelView::from_native(&save);
+    assert_eq!(view.volume, 0);
+    assert_eq!(view.anim_intensity, 150);
+    assert_eq!(view.emoji_style, "text");
+    assert!(view.click_outside);
+    assert!(view.desktop_walk);
+    assert!(view.fullscreen);
+    assert_eq!(view.proxy, "http://127.0.0.1:7890");
+    assert!(view.cloud_save);
+    assert_eq!(view.cloud_dir, "/tmp/piggy-cloud");
+    assert_eq!(view.cloud_last_sync, 123);
+}

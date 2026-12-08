@@ -183,6 +183,8 @@ impl PiggyPanel {
             panel_lock,
             event_signer,
             _window_bounds_subscription: None,
+            focus_lost_subscription: None,
+            focus_lost_hooked: false,
             window_watch_since: None,
             window_save_pending: None,
             window_save_generation: 0,
@@ -686,7 +688,7 @@ impl PiggyPanel {
         match result {
             Ok(_) => {
                 if self.view.sound_on {
-                    sound::play_click();
+                    sound::play_click(self.view.volume);
                 }
                 if has_save {
                     format!("{effect}（已保存）")

@@ -9,7 +9,10 @@ use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 
 #[cfg(target_os = "linux")]
-pub fn play_click() {
+pub fn play_click(volume: u8) {
+    if volume == 0 {
+        return;
+    }
     let Some(path) = sound_path() else {
         return;
     };
@@ -30,7 +33,7 @@ pub fn play_click() {
 }
 
 #[cfg(not(target_os = "linux"))]
-pub fn play_click() {}
+pub fn play_click(_volume: u8) {}
 
 #[cfg(target_os = "linux")]
 fn sound_path() -> Option<PathBuf> {

@@ -200,6 +200,11 @@ fn main() {
                     panel.watch_window_bounds(window, cx);
                     panel.start_update_heartbeat(cx);
                     panel.start_rollback_retry(cx);
+                    if !panel.view.proxy.trim().is_empty() {
+                        unsafe {
+                            std::env::set_var("HTTPS_PROXY", panel.view.proxy.trim());
+                        }
+                    }
                     if std::env::var("PIGGY_ROOM_AUTO").is_ok_and(|value| !value.trim().is_empty())
                     {
                         panel.route = Route::App(AppKey::Online);

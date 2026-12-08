@@ -33,6 +33,7 @@ static PROCESS_START: OnceLock<Instant> = OnceLock::new();
 struct Pig {
     base_y: f32,
     scale: f32,
+    walk: bool,
 }
 
 #[derive(Component, Default)]
@@ -146,6 +147,22 @@ fn mood_from_save() -> Option<Mood> {
         .and_then(serde_json::Value::as_u64)
         .unwrap_or(5) as u8;
     Some(mood_for(satiety, happiness, health))
+}
+
+fn desktop_walk_from_save() -> bool {
+    let Some(path) = save_root().map(|root| root.join("piggy.save.json")) else {
+        return false;
+    };
+    let Ok(bytes) = fs::read(path) else {
+        return false;
+    };
+    let Ok(save) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+        return false;
+    };
+    save.get("pig")
+        .and_then(|pig| pig.get("desktopWalk"))
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
 }
 
 fn scene_scale_from_save() -> Option<f32> {
@@ -468,6 +485,7 @@ fn setup(mut commands: Commands, asset_server: Res<AssetServer>, dialogue: Res<D
         Pig {
             base_y: 0.0,
             scale: scene_scale,
+            walk: desktop_walk_from_save(),
         },
         Bounce::default(),
     ));
@@ -517,6 +535,11 @@ fn animate_pig(
             scale += arc * 0.08;
         }
         transform.translation.y = y;
+        transform.translation.x = if pig.walk {
+            (time.elapsed_secs() * 0.45).sin() * 46.0
+        } else {
+            0.0
+        };
         transform.scale = Vec3::splat(1.35 * pig.scale * scale);
     }
 }

@@ -521,7 +521,7 @@ impl PiggyPanel {
             }
         };
         if result.is_ok() && self.view.sound_on {
-            sound::play_click();
+            sound::play_click(self.view.volume);
         }
         let message = match result {
             Ok(true) => "❤️ 摸摸：心情 +10（已保存）".to_string(),

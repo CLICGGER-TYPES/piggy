@@ -417,7 +417,7 @@ impl PiggyPanel {
             }
         };
         if on {
-            sound::play_click();
+            sound::play_click(self.view.volume);
         }
         match result {
             Ok(backed_up) => {

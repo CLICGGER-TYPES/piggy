@@ -17,6 +17,17 @@ impl Render for PiggyPanel {
             });
         }
         self.benchmark_frame(window, cx);
+        if !self.focus_lost_hooked {
+            self.focus_lost_hooked = true;
+            self.focus_lost_subscription = Some(cx.on_focus_lost(window, |this, window, cx| {
+                if this.view.click_outside && this.route != Route::Home {
+                    this.route = Route::Home;
+                    this.notice = None;
+                    window.resize(size(px(this.panel_width()), px(this.height_for())));
+                    cx.notify();
+                }
+            }));
+        }
         if !self.online_clock_started {
             self.online_clock_started = true;
             self.start_online_clock(cx);

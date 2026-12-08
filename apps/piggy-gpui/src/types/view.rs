@@ -84,6 +84,16 @@ pub(crate) struct PanelView {
     pub(crate) worn: Vec<String>,
     pub(crate) ext_catalog: Vec<piggy_core::extensions::ExtStatus>,
     pub(crate) ext_shelves: Vec<piggy_core::extensions::ExtShelfView>,
+    pub(crate) volume: u8,
+    pub(crate) anim_intensity: u8,
+    pub(crate) emoji_style: String,
+    pub(crate) click_outside: bool,
+    pub(crate) desktop_walk: bool,
+    pub(crate) fullscreen: bool,
+    pub(crate) proxy: String,
+    pub(crate) cloud_save: bool,
+    pub(crate) cloud_dir: String,
+    pub(crate) cloud_last_sync: i64,
 }
 
 impl PanelView {
@@ -510,6 +520,51 @@ impl PanelView {
                 .unwrap_or_default(),
             ext_catalog: piggy_core::extensions::statuses(save),
             ext_shelves: piggy_core::extensions::shelves(save),
+            volume: pig
+                .get("volume")
+                .and_then(Value::as_u64)
+                .unwrap_or(70)
+                .min(100) as u8,
+            anim_intensity: pig
+                .get("animIntensity")
+                .and_then(Value::as_u64)
+                .unwrap_or(100)
+                .clamp(50, 150) as u8,
+            emoji_style: pig
+                .get("emojiStyle")
+                .and_then(Value::as_str)
+                .unwrap_or("color")
+                .to_string(),
+            click_outside: pig
+                .get("clickOutsideCollapse")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            desktop_walk: pig
+                .get("desktopWalk")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            fullscreen: pig
+                .get("fullscreen")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            proxy: pig
+                .get("proxy")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            cloud_save: pig
+                .get("cloudSave")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            cloud_dir: pig
+                .get("cloudDir")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            cloud_last_sync: pig
+                .get("cloudLastSync")
+                .and_then(Value::as_i64)
+                .unwrap_or(0),
         }
     }
 
@@ -627,6 +682,16 @@ impl PanelView {
             worn: Vec::new(),
             ext_catalog: Vec::new(),
             ext_shelves: Vec::new(),
+            volume: 70,
+            anim_intensity: 100,
+            emoji_style: "color".to_string(),
+            click_outside: false,
+            desktop_walk: false,
+            fullscreen: false,
+            proxy: String::new(),
+            cloud_save: false,
+            cloud_dir: String::new(),
+            cloud_last_sync: 0,
         }
     }
 }
@@ -733,6 +798,8 @@ pub(crate) struct PiggyPanel {
     pub(crate) panel_lock: piggy_core::panel_lock::PanelLock,
     pub(crate) event_signer: Option<piggy_core::event_auth::ProcessSigner>,
     pub(crate) _window_bounds_subscription: Option<gpui::Subscription>,
+    pub(crate) focus_lost_subscription: Option<gpui::Subscription>,
+    pub(crate) focus_lost_hooked: bool,
     pub(crate) window_watch_since: Option<Instant>,
     pub(crate) window_save_pending: Option<(i32, i32)>,
     pub(crate) window_save_generation: u64,
