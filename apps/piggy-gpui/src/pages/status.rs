@@ -19,7 +19,12 @@ impl PiggyPanel {
             cx.notify();
         });
 
-        let mut content = panel_content();
+        let mut content = panel_content().child(app_header(
+            "📋",
+            "状态",
+            Some(format!("🪙 {}", self.view.coins).into()),
+            on_back,
+        ));
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
         }
@@ -182,12 +187,6 @@ impl PiggyPanel {
         }
 
         content
-            .child(app_header(
-                "📋",
-                "状态",
-                Some(format!("🪙 {}", self.view.coins).into()),
-                on_back,
-            ))
             .child(labelled_bar(
                 level_label,
                 level_value,
