@@ -23,7 +23,23 @@ fn catalog_has_all_six_shelves() {
         ItemKind::Medicine,
         ItemKind::Promotion,
         ItemKind::Revive,
+        ItemKind::Dress,
+        ItemKind::Body,
     ] {
         assert!(ITEMS.iter().any(|item| item.kind == kind));
     }
+    assert_eq!(ITEMS.len(), 109);
+}
+
+#[test]
+fn household_items_keep_old_levels_and_shelves() {
+    assert_eq!(dress_level("scarf"), 1);
+    assert_eq!(dress_level("wings"), 50);
+    assert_eq!(dress_level("missing"), 1);
+    assert_eq!(shelf_of(ItemKind::Dress), ItemKind::Dress);
+    assert_eq!(shelf_of(ItemKind::Body), ItemKind::Medicine);
+    assert_eq!(shelf_of(ItemKind::Revive), ItemKind::Medicine);
+    assert_eq!(body_class("body-round"), Some("round"));
+    assert_eq!(use_label(item_by_key("body-fat").unwrap()), "变巨胖");
+    assert_eq!(use_label(item_by_key("scarf").unwrap()), "家当");
 }

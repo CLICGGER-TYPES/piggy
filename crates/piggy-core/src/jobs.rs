@@ -575,19 +575,31 @@ pub fn job_by_key(key: &str) -> Option<&'static Job> {
 }
 
 /// A shift in progress, stored in `pig.activity`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct WorkActivity {
     pub job_key: String,
     pub started_at: i64,
     pub ends_at: i64,
+    /// 1.0 for a full shift, <1 for the 10-minute short shift.
+    pub share: f64,
 }
 
 impl WorkActivity {
     pub fn start(job: &'static Job, started_at: i64, duration_seconds: u64) -> Self {
+        Self::start_share(job, started_at, duration_seconds, 1.0)
+    }
+
+    pub fn start_share(
+        job: &'static Job,
+        started_at: i64,
+        duration_seconds: u64,
+        share: f64,
+    ) -> Self {
         Self {
             job_key: job.key.to_string(),
             started_at,
             ends_at: started_at + (duration_seconds.max(1) as i64) * 1_000,
+            share: share.clamp(0.01, 1.0),
         }
     }
 
@@ -601,6 +613,11 @@ impl WorkActivity {
             job_key: job_key.to_string(),
             started_at: value.get("startedAt").and_then(Value::as_i64).unwrap_or(0),
             ends_at: value.get("endsAt").and_then(Value::as_i64)?,
+            share: value
+                .get("share")
+                .and_then(Value::as_f64)
+                .unwrap_or(1.0)
+                .clamp(0.01, 1.0),
         })
     }
 
@@ -614,6 +631,7 @@ impl WorkActivity {
             "minutes": job.map(|job| job.minutes).unwrap_or(0),
             "startedAt": self.started_at,
             "endsAt": self.ends_at,
+            "share": self.share,
         })
     }
 

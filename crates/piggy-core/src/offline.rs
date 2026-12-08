@@ -180,6 +180,11 @@ fn settle_study(save: &mut NativeSave, raw: &RawActivity) -> Option<OfflineStudy
         .unwrap_or_else(|| stage_for_next_lesson(taken));
     lessons.insert(subject.key.to_string(), Value::from(taken + 1));
     pig.insert("lessons".to_string(), Value::Object(lessons));
+    let stats = pig.entry("stats").or_insert_with(|| json!({}));
+    if let Some(stats) = stats.as_object_mut() {
+        let courses = stats.get("courses").and_then(Value::as_i64).unwrap_or(0) + 1;
+        stats.insert("courses".to_string(), Value::from(courses));
+    }
 
     let mut traits = pig
         .get("traits")
@@ -323,13 +328,22 @@ fn settle_work(save: &mut NativeSave, raw: &RawActivity) -> Option<OfflineWork> 
             .and_then(Value::as_object)
             .cloned()
             .unwrap_or_default();
-        let jobs = stats.get("jobs").and_then(Value::as_i64).unwrap_or(0) + 1;
+        if share < 1.0 {
+            let shifts = stats
+                .get("shortShifts")
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+                + 1;
+            stats.insert("shortShifts".to_string(), Value::from(shifts));
+        } else {
+            let jobs = stats.get("jobs").and_then(Value::as_i64).unwrap_or(0) + 1;
+            stats.insert("jobs".to_string(), Value::from(jobs));
+        }
         let earned = stats
             .get("coinsEarned")
             .and_then(Value::as_i64)
             .unwrap_or(0)
             + coins;
-        stats.insert("jobs".to_string(), Value::from(jobs));
         stats.insert("coinsEarned".to_string(), Value::from(earned));
         owner.insert("stats".to_string(), Value::Object(stats));
     }
@@ -357,6 +371,7 @@ pub fn settle_due_activity(save: &mut NativeSave, now_ms: i64) -> OfflineReport 
             "trip" => {
                 if let Some(trip) = trip_by_key(&raw.key) {
                     report.trip = Some(award_souvenir(save, trip.label, &raw.key, now_ms));
+                    crate::life::bump_stat(save, "trips", 1);
                 }
                 handled = true;
             }
@@ -539,6 +554,23 @@ mod tests {
         assert!(report.changed);
         assert_eq!(save.pig["illness"]["stage"], 2);
         assert_eq!(save.pig["health"], 3);
+    }
+
+    #[test]
+    fn short_shift_pays_a_share_and_skips_job_count() {
+        let now = 10_000_000;
+        let mut save = save_with(Value::Null, Some(now - 11 * 60_000), false, 1, 60, 60);
+        save.owner = json!({"coins": 0, "stats": {}, "souvenirs": [], "dex": {}});
+        save.pig["activity"] = json!({
+            "kind": "work", "key": "bricks", "label": "搬砖", "emoji": "🧱",
+            "startedAt": now - 11 * 60_000, "endsAt": now, "share": 0.25
+        });
+        let report = settle_offline(&mut save, now);
+        let work = report.work.unwrap();
+        assert_eq!(work.coins, 10);
+        assert_eq!(save.owner["stats"]["jobs"], Value::Null);
+        assert_eq!(save.owner["stats"]["shortShifts"], 1);
+        assert_eq!(save.owner["coins"], 10);
     }
 
     #[test]

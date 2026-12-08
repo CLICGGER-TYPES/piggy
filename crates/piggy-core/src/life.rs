@@ -223,6 +223,7 @@ pub fn migrate(save: &mut NativeSave) {
     }
     pig.entry("form").or_insert(Value::Null);
     pig.entry("profileEdits").or_insert(json!(1));
+    pig.entry("worn").or_insert(json!([]));
     pig.entry("cakeDay").or_insert(Value::Null);
     pig.entry("memories").or_insert(json!([]));
     let memories: Vec<String> = pig
@@ -285,6 +286,8 @@ pub fn migrate(save: &mut NativeSave) {
         }
     }
     owner.entry("stats").or_insert_with(|| json!({}));
+    crate::achievements::ensure(save);
+    crate::achievements::settle_quiet(save, 0);
 }
 
 pub fn hatched(save: &NativeSave) -> bool {
@@ -320,6 +323,44 @@ pub fn memories(save: &NativeSave) -> Vec<String> {
 fn clock_label(now_ms: i64) -> String {
     let minutes = (now_ms / 60_000).rem_euclid(24 * 60);
     format!("{:02}:{:02}", minutes / 60, minutes % 60)
+}
+
+/// Record a dex acquisition, keeping the first timestamp and adding the count.
+pub fn record_dex(save: &mut NativeSave, section: &str, key: &str, now_ms: i64) {
+    let Some(owner) = save.owner.as_object_mut() else {
+        return;
+    };
+    let dex = owner
+        .entry("dex")
+        .or_insert_with(|| json!({"forms":{},"skins":{},"fish":{},"items":{},"souvenirs":{}}));
+    let Some(dex) = dex.as_object_mut() else {
+        return;
+    };
+    let section = dex.entry(section).or_insert_with(|| json!({}));
+    let Some(section) = section.as_object_mut() else {
+        return;
+    };
+    let record = section
+        .entry(key)
+        .or_insert_with(|| json!({"firstAt":now_ms,"count":0}));
+    let count = record.get("count").and_then(Value::as_i64).unwrap_or(0) + 1;
+    let first_at = record
+        .get("firstAt")
+        .and_then(Value::as_i64)
+        .unwrap_or(now_ms);
+    *record = json!({"firstAt": first_at, "count": count});
+}
+
+/// Add to a pig generation counter used by achievements and forms.
+pub fn bump_stat(save: &mut NativeSave, key: &str, amount: i64) {
+    let Some(pig) = save.pig.as_object_mut() else {
+        return;
+    };
+    let stats = pig.entry("stats").or_insert_with(|| json!({}));
+    if let Some(stats) = stats.as_object_mut() {
+        let current = stats.get(key).and_then(Value::as_i64).unwrap_or(0);
+        stats.insert(key.to_string(), json!(current + amount));
+    }
 }
 
 pub fn remember(save: &mut NativeSave, text: &str, now_ms: i64) -> Result<(), LifeError> {
@@ -1019,6 +1060,10 @@ pub const FORMS: [FormInfo; 2] = [
     },
 ];
 
+pub fn form_for_item(item_key: &str) -> Option<&'static FormInfo> {
+    FORMS.iter().find(|form| form.item == item_key)
+}
+
 pub fn form_info(key: &str) -> Option<&'static FormInfo> {
     FORMS.iter().find(|form| form.key == key)
 }
@@ -1085,6 +1130,7 @@ pub fn crown(save: &mut NativeSave, form_key: &str, now_ms: i64) -> Result<(), L
         .unwrap()
         .insert(form.item.into(), json!(have - 1));
     pig_mut(save)?.insert("form".into(), json!(form.key));
+    record_dex(save, "forms", form.key, now_ms);
     let _ = remember(
         save,
         &format!("加冕成了{} {}", form.emoji, form.label),

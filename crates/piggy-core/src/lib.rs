@@ -13,6 +13,8 @@ mod tests {
     }
 }
 
+pub mod achievements;
+pub mod activity;
 pub mod dex_catalog;
 pub mod dialogue;
 pub mod event_auth;
@@ -30,6 +32,7 @@ pub mod profile;
 pub mod save;
 pub mod scene_actions;
 pub mod school;
+pub mod skins;
 pub mod stats;
 pub mod travel;
 pub mod update;

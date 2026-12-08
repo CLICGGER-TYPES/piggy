@@ -168,6 +168,25 @@ pub const SCHOOL_STAGES: &[SchoolStage] = &[
     },
 ];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standing {
+    Done,
+    Current,
+    Ahead,
+}
+
+/// Where a subject's lesson count sits relative to one stage.
+pub fn standing_for(taken: u32, stage: &SchoolStage) -> Standing {
+    if stage.up_to.is_some_and(|up_to| taken >= up_to) {
+        return Standing::Done;
+    }
+    if stage_for_next_lesson(taken).key == stage.key {
+        Standing::Current
+    } else {
+        Standing::Ahead
+    }
+}
+
 /// Stage the next lesson belongs to. 0 taken → lesson 1 → primary.
 pub fn stage_by_key(key: &str) -> Option<&'static SchoolStage> {
     SCHOOL_STAGES.iter().find(|stage| stage.key == key)
@@ -275,6 +294,16 @@ mod tests {
         assert_eq!(stage_for_next_lesson(94).key, "graduate");
         assert_eq!(stage_for_next_lesson(95).key, "beyond");
     }
+    #[test]
+    fn standing_tracks_done_current_and_ahead() {
+        let primary = stage_by_key("primary").unwrap();
+        let middle = stage_by_key("middle").unwrap();
+        assert_eq!(standing_for(0, primary), Standing::Current);
+        assert_eq!(standing_for(12, primary), Standing::Done);
+        assert_eq!(standing_for(12, middle), Standing::Current);
+        assert_eq!(standing_for(0, middle), Standing::Ahead);
+    }
+
     #[test]
     fn study_activity_round_trips() {
         let subject = subject_by_key("chinese").unwrap();
