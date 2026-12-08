@@ -481,6 +481,36 @@ impl PiggyPanel {
         content
             .child(app_header("⚙️", "设置", None, on_back))
             .child(setting_body_block(
+                "音量",
+                "0% 静音；写入 piggy.save.json",
+                volume_control,
+            ))
+            .child(setting_body_block(
+                "手感 / 动画强度",
+                "影响滑动阈值与操作反馈；写入 piggy.save.json",
+                anim_control,
+            ))
+            .child(setting_body_block(
+                "Emoji 样式",
+                "默认彩色 / 简洁文字；写入 piggy.save.json",
+                emoji_control,
+            ))
+            .child(setting_switch_block(
+                "点击外部收起",
+                "点击面板外时回到首页；写入 piggy.save.json",
+                click_outside,
+            ))
+            .child(setting_switch_block(
+                "桌面散步",
+                "允许桌面猪在屏幕上散步；写入 piggy.save.json",
+                desktop_walk,
+            ))
+            .child(setting_switch_block(
+                "全屏",
+                "切换窗口全屏；写入 piggy.save.json",
+                fullscreen,
+            ))
+            .child(setting_body_block(
                 "存档包",
                 "导出/导入完整存档 ZIP；导入失败不覆盖当前存档",
                 div()
@@ -510,36 +540,6 @@ impl PiggyPanel {
                 "代理",
                 "更新/下载使用的 HTTPS 代理；写入 piggy.save.json",
                 proxy_control,
-            ))
-            .child(setting_body_block(
-                "音量",
-                "0% 静音；写入 piggy.save.json",
-                volume_control,
-            ))
-            .child(setting_body_block(
-                "手感 / 动画强度",
-                "影响滑动阈值与操作反馈；写入 piggy.save.json",
-                anim_control,
-            ))
-            .child(setting_body_block(
-                "Emoji 样式",
-                "默认彩色 / 简洁文字；写入 piggy.save.json",
-                emoji_control,
-            ))
-            .child(setting_switch_block(
-                "点击外部收起",
-                "点击面板外时回到首页；写入 piggy.save.json",
-                click_outside,
-            ))
-            .child(setting_switch_block(
-                "桌面散步",
-                "允许桌面猪在屏幕上散步；写入 piggy.save.json",
-                desktop_walk,
-            ))
-            .child(setting_switch_block(
-                "全屏",
-                "切换窗口全屏；写入 piggy.save.json",
-                fullscreen,
             ))
             .child(setting_switch_block(
                 "音效",
