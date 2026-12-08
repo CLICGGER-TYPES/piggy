@@ -151,6 +151,7 @@ impl PiggyPanel {
             quiet_end_min,
             quiet_start_input: None,
             quiet_end_input: None,
+            proxy_input: None,
             notifier: notify::Notifier::load(
                 lock_root.as_deref().unwrap_or_else(|| Path::new(".")),
             ),
@@ -283,7 +284,7 @@ impl PiggyPanel {
                     + if self.view.memories.is_empty() {
                         0.
                     } else {
-                        58.
+                        78.
                     }
                     + self.status_hints().len() as f32 * 18.
                     + if self.offline_status_text().is_some() {

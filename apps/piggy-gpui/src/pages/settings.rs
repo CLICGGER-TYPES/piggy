@@ -144,38 +144,71 @@ impl PiggyPanel {
                 this.apply_setting("fullscreen", Value::Bool(!this.view.fullscreen), window, cx);
             },
         ));
+        if self.proxy_input.is_none() {
+            let seed = self.view.proxy.clone();
+            self.proxy_input =
+                Some(cx.new(|cx| TextField::new(seed, "http://主机:端口", Some(200), cx)));
+        }
+        let proxy_input = self.proxy_input.clone().expect("proxy input");
+        let proxy_save_input = proxy_input.clone();
         let proxy_control = div()
             .flex()
-            .items_center()
-            .gap(px(4.))
+            .flex_col()
+            .gap(px(5.))
             .child(
-                mini_button("proxy-direct", "直连", self.view.proxy.is_empty()).on_click(
-                    cx.listener(|this, _, window, cx| {
-                        this.apply_setting("proxy", Value::from(""), window, cx);
-                    }),
-                ),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .child(
+                        mini_button("proxy-direct", "直连", self.view.proxy.is_empty()).on_click(
+                            cx.listener(|this, _, window, cx| {
+                                this.apply_setting("proxy", Value::from(""), window, cx);
+                            }),
+                        ),
+                    )
+                    .child(
+                        mini_button(
+                            "proxy-local",
+                            "本机 7890",
+                            self.view.proxy == "http://127.0.0.1:7890",
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.apply_setting(
+                                "proxy",
+                                Value::from("http://127.0.0.1:7890"),
+                                window,
+                                cx,
+                            );
+                        })),
+                    ),
             )
             .child(
-                mini_button(
-                    "proxy-local",
-                    "本机 7890",
-                    self.view.proxy == "http://127.0.0.1:7890",
-                )
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.apply_setting("proxy", Value::from("http://127.0.0.1:7890"), window, cx);
-                })),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .child(div().flex_1().min_w_0().child(proxy_input))
+                    .child(
+                        mini_button("proxy-save", "保存", true).on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                let value = proxy_save_input.read(cx).content().trim().to_string();
+                                this.apply_setting("proxy", Value::from(value), window, cx);
+                            },
+                        )),
+                    ),
             );
         let cloud_switch = switch("setting-cloud-save", self.view.cloud_save).on_click(
             cx.listener(|this, _, window, cx| {
                 this.apply_setting("cloudSave", Value::Bool(!this.view.cloud_save), window, cx);
             }),
         );
-        let cloud_sync = mini_button("cloud-sync", "同步现在", true)
+        let cloud_sync = mini_button("cloud-sync", "立即同步", true)
             .on_click(cx.listener(|this, _, window, cx| this.sync_cloud_save(window, cx)));
         let cloud_note = if self.view.cloud_last_sync > 0 {
             format!(
                 "最近同步：{} · 目录 {}",
-                self.view.cloud_last_sync,
+                format_cloud_time(self.view.cloud_last_sync),
                 if self.view.cloud_dir.trim().is_empty() {
                     "<存档目录>/cloud-save"
                 } else {
@@ -474,42 +507,37 @@ impl PiggyPanel {
             .child(clean_backups)
             .child(export_diagnostics);
 
-        let mut content = panel_content();
+        let mut content = panel_content().child(app_header("⚙️", "设置", None, on_back));
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
         }
         content
-            .child(app_header("⚙️", "设置", None, on_back))
             .child(setting_body_block(
                 "音量",
-                "0% 静音；写入 piggy.save.json",
+                "0% 静音；拖动即生效",
                 volume_control,
             ))
             .child(setting_body_block(
                 "手感 / 动画强度",
-                "影响滑动阈值与操作反馈；写入 piggy.save.json",
+                "影响滑动阈值与操作反馈",
                 anim_control,
             ))
             .child(setting_body_block(
                 "Emoji 样式",
-                "默认彩色 / 简洁文字；写入 piggy.save.json",
+                "默认彩色 / 简洁文字",
                 emoji_control,
             ))
             .child(setting_switch_block(
                 "点击外部收起",
-                "点击面板外时回到首页；写入 piggy.save.json",
+                "点击面板外时回到首页",
                 click_outside,
             ))
             .child(setting_switch_block(
                 "桌面散步",
-                "允许桌面猪在屏幕上散步；写入 piggy.save.json",
+                "允许桌面猪在屏幕上散步",
                 desktop_walk,
             ))
-            .child(setting_switch_block(
-                "全屏",
-                "切换窗口全屏；写入 piggy.save.json",
-                fullscreen,
-            ))
+            .child(setting_switch_block("全屏", "切换窗口全屏", fullscreen))
             .child(setting_body_block(
                 "存档包",
                 "导出/导入完整存档 ZIP；导入失败不覆盖当前存档",
@@ -538,52 +566,40 @@ impl PiggyPanel {
             ))
             .child(setting_body_block(
                 "代理",
-                "更新/下载使用的 HTTPS 代理；写入 piggy.save.json",
+                "更新/下载使用的 HTTPS 代理",
                 proxy_control,
             ))
-            .child(setting_switch_block(
-                "音效",
-                "播放提示音；写入 piggy.save.json",
-                sound,
-            ))
-            .child(setting_body_block(
-                "时间倍率",
-                "小猪时间流速；写入 piggy.save.json",
-                time_control,
-            ))
+            .child(setting_switch_block("音效", "播放提示音", sound))
+            .child(setting_body_block("时间倍率", "小猪时间流速", time_control))
             .child(setting_switch_block(
                 "离线自动照顾",
-                "关闭后不自动喂食/洗澡；写入 piggy.save.json",
+                "关闭后不自动喂食/洗澡",
                 offline,
             ))
             .child(setting_body_block(
                 "面板尺寸",
-                "宽度即时生效；写入 pig.panelScale",
+                "宽度即时生效",
                 panel_control,
             ))
             .child(setting_body_block(
                 "气泡大小",
-                "各页气泡字号；写入 pig.bubbleScale",
+                "各页气泡字号",
                 bubble_control,
             ))
             .child(setting_body_block(
                 "小猪尺寸",
-                "场景小猪缩放；写入 pig.sceneScale，5 秒内跟随",
+                "场景小猪缩放，5 秒内跟随",
                 scene_control,
             ))
             .child(setting_body_block(
                 "鱼篓容量",
-                "鱼篓上限；写入 pig.fishBagCap",
+                "鱼篓最多能放多少条",
                 fish_cap_control,
             ))
-            .child(setting_switch_block(
-                "免打扰",
-                "不主动弹气泡；写入 pig.quiet",
-                quiet,
-            ))
+            .child(setting_switch_block("免打扰", "不主动弹气泡", quiet))
             .child(setting_switch_block(
                 "开机自启",
-                "写入 ~/.config/autostart/piggy-panel.desktop；可随时关闭",
+                "随桌面登录自动启动；可随时关闭",
                 autostart_switch,
             ))
             .child(setting_notify_block(
@@ -595,7 +611,7 @@ impl PiggyPanel {
             .child(setting_body_block(
                 "窗口位置",
                 format!(
-                    "记录 ({}, {})；写入 pig.windowX/Y，下次恢复",
+                    "记录 ({}, {})；下次启动恢复",
                     self.view.window_x, self.view.window_y
                 ),
                 remember_window,
@@ -736,4 +752,13 @@ fn setting_notify_block(
                 )
                 .child(interval),
         )
+}
+
+fn format_cloud_time(ms: i64) -> String {
+    use chrono::{Local, TimeZone};
+    Local
+        .timestamp_millis_opt(ms)
+        .single()
+        .map(|dt| dt.format("%Y-%m-%d %H:%M").to_string())
+        .unwrap_or_else(|| "刚刚".to_string())
 }
