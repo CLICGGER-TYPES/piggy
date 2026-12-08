@@ -219,7 +219,6 @@ pub fn migrate(save: &mut NativeSave) {
     }
     pig.entry("dead").or_insert(json!(false));
     if pig.get("dead").and_then(Value::as_bool) == Some(true) {
-        pig.insert("stage".into(), json!("grave"));
         pig.insert("health".into(), json!(0));
     }
     pig.entry("form").or_insert(Value::Null);
@@ -389,10 +388,10 @@ pub fn edit_profile(save: &mut NativeSave, edit: ProfileEdit) -> Result<(), Life
         Some(key) => Some(personality_by_key(key).ok_or(LifeError::Unknown)?),
         None => None,
     };
-    if let (Some(month), Some(day)) = (edit.month, edit.day) {
-        if !valid_birthday(month, day) {
-            return Err(LifeError::BadDate);
-        }
+    if let (Some(month), Some(day)) = (edit.month, edit.day)
+        && !valid_birthday(month, day)
+    {
+        return Err(LifeError::BadDate);
     }
     if next.is_none() && (edit.month.is_none() || edit.day.is_none()) {
         return Err(LifeError::Empty);
@@ -656,6 +655,7 @@ pub struct IllnessView {
     pub chain: usize,
     pub stage: u8,
     pub name: &'static str,
+    pub emoji: &'static str,
     pub cure_key: &'static str,
     pub cure_label: &'static str,
     pub cure_emoji: &'static str,
@@ -673,6 +673,7 @@ pub fn current_illness(save: &NativeSave) -> Option<IllnessView> {
         chain,
         stage: stage as u8,
         name: stage_data.name,
+        emoji: chain_data.emoji,
         cure_key: stage_data.cure_key,
         cure_label: stage_data.cure_label,
         cure_emoji: stage_data.cure_emoji,
@@ -709,7 +710,6 @@ pub fn die(save: &mut NativeSave, reason: &str, now_ms: i64) {
     pig.insert("health".into(), json!(0));
     pig.insert("illness".into(), Value::Null);
     pig.insert("activity".into(), Value::Null);
-    pig.insert("stage".into(), json!("grave"));
     pig.insert("diedAt".into(), json!(now_ms));
     let stats = pig.entry("stats").or_insert_with(|| json!({}));
     if let Some(stats) = stats.as_object_mut() {
@@ -736,7 +736,6 @@ pub fn revive(save: &mut NativeSave, now_ms: i64) -> Result<(), LifeError> {
     pig.insert("happiness".into(), json!(happiness));
     pig.insert("illness".into(), Value::Null);
     pig.insert("activity".into(), Value::Null);
-    pig.insert("stage".into(), json!("piglet"));
     let stats = pig.entry("stats").or_insert_with(|| json!({}));
     if let Some(stats) = stats.as_object_mut() {
         let revives = stats.get("revives").and_then(Value::as_i64).unwrap_or(0) + 1;
@@ -985,6 +984,7 @@ pub struct FormInfo {
     pub label: &'static str,
     pub emoji: &'static str,
     pub item: &'static str,
+    pub stage: &'static str,
     pub intel: i64,
     pub charm: i64,
     pub strong: i64,
@@ -998,6 +998,7 @@ pub const FORMS: [FormInfo; 2] = [
         label: "猪猪王",
         emoji: "👑",
         item: "crown",
+        stage: "middle",
         intel: 20,
         charm: 20,
         strong: 20,
@@ -1009,6 +1010,7 @@ pub const FORMS: [FormInfo; 2] = [
         label: "恶魔猪",
         emoji: "😈",
         item: "contract",
+        stage: "middle",
         intel: 0,
         charm: 20,
         strong: 20,
@@ -1021,11 +1023,24 @@ pub fn form_info(key: &str) -> Option<&'static FormInfo> {
     FORMS.iter().find(|form| form.key == key)
 }
 
+fn stage_rank(key: &str) -> u8 {
+    match key {
+        "middle" => 3,
+        "young" => 2,
+        "piglet" => 1,
+        _ => 0,
+    }
+}
+
 pub fn form_requirements_met(save: &NativeSave, form: &FormInfo) -> bool {
     let pig = match pig(save) {
         Ok(p) => p,
         Err(_) => return false,
     };
+    let stage = pig.get("stage").and_then(Value::as_str).unwrap_or("box");
+    if stage_rank(stage) < stage_rank(form.stage) {
+        return false;
+    }
     let trait_of = |key: &str| {
         pig.get("traits")
             .and_then(|t| t.get(key))
@@ -1062,19 +1077,13 @@ pub fn crown(save: &mut NativeSave, form_key: &str, now_ms: i64) -> Result<(), L
         .get(form.item)
         .and_then(Value::as_i64)
         .unwrap_or(0);
-    if form.item == "crown" {
-        if have <= 0 {
-            return Err(LifeError::Empty);
-        }
-        inventory
-            .as_object_mut()
-            .unwrap()
-            .insert(form.item.into(), json!(have - 1));
+    if have <= 0 {
+        return Err(LifeError::Empty);
     }
-    // Devil requires a contract; only the crown form is exposed in B1.
-    if form.item != "crown" {
-        return Err(LifeError::Unknown);
-    }
+    inventory
+        .as_object_mut()
+        .unwrap()
+        .insert(form.item.into(), json!(have - 1));
     pig_mut(save)?.insert("form".into(), json!(form.key));
     let _ = remember(
         save,
@@ -1111,6 +1120,13 @@ mod tests {
         assert_eq!(s.pig["dialogue"]["ownerName"], "主人");
         assert_eq!(s.owner["daily"]["signIn"]["cycle7"], true);
         assert_eq!(s.pig["profileEdits"], 1);
+
+        let mut dead = save();
+        dead.pig["dead"] = json!(true);
+        dead.pig["stage"] = json!("young");
+        migrate(&mut dead);
+        assert_eq!(dead.pig["stage"], "young");
+        assert_eq!(dead.pig["health"], 0);
     }
 
     #[test]
@@ -1209,6 +1225,7 @@ mod tests {
     #[test]
     fn illness_progresses_to_death_and_revive() {
         let mut s = save();
+        s.pig["stage"] = json!("young");
         catch_illness(&mut s, 0, 100).unwrap();
         assert_eq!(s.pig["health"], 4);
         advance_illness(&mut s, STAGE_MS[0], false, 0.99, 200);
@@ -1221,6 +1238,7 @@ mod tests {
         revive(&mut s, 600).unwrap();
         assert!(!dead(&s));
         assert_eq!(s.pig["health"], 5);
+        assert_eq!(s.pig["stage"], "young");
     }
 
     #[test]
@@ -1238,13 +1256,37 @@ mod tests {
     }
 
     #[test]
+    fn birthday_cake_is_visual_and_once_per_day() {
+        let mut s = save();
+        s.pig["birthday"] = json!({"month": 12, "day": 8});
+        assert!(birthday_today(&s, 12, 8));
+        assert!(!birthday_today(&s, 12, 9));
+        assert!(!cake_taken(&s, "2026-12-08"));
+        take_cake(&mut s, "2026-12-08").unwrap();
+        assert!(cake_taken(&s, "2026-12-08"));
+        assert_eq!(take_cake(&mut s, "2026-12-08"), Err(LifeError::Empty));
+        assert_eq!(s.owner["coins"], 1000);
+        take_cake(&mut s, "2026-12-09").unwrap();
+    }
+
+    #[test]
     fn crown_requires_item_and_requirements() {
         let mut s = save();
         s.owner["inventory"]["crown"] = json!(1);
+        assert_eq!(crown(&mut s, "king", 5), Err(LifeError::Empty));
+        s.pig["stage"] = json!("middle");
         assert!(crown(&mut s, "king", 10).is_ok());
         assert_eq!(s.pig["form"], "king");
         assert_eq!(s.owner["inventory"]["crown"], 0);
         s.pig["traits"]["intel"] = json!(0);
         assert_eq!(crown(&mut s, "king", 20), Err(LifeError::Empty));
+
+        let mut d = save();
+        d.pig["stage"] = json!("middle");
+        d.pig["stats"]["plays"] = json!(20);
+        d.owner["inventory"]["contract"] = json!(1);
+        assert!(crown(&mut d, "devil", 30).is_ok());
+        assert_eq!(d.pig["form"], "devil");
+        assert_eq!(d.owner["inventory"]["contract"], 0);
     }
 }
