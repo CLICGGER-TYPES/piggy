@@ -52,23 +52,14 @@ impl PiggyPanel {
                 "charm" => TileColor::Pink,
                 _ => TileColor::Orange,
             };
-            let blocked = if self.view.work_activity.is_some() {
-                Some("打工中".to_string())
-            } else if self.view.study_activity.is_some()
-                || self.view.activity.is_some()
-                || self.view.interest_activity.is_some()
-            {
-                Some("活动中".to_string())
-            } else {
-                work_block_reason(
-                    job,
-                    level,
-                    &self.view.lessons,
-                    &self.view.interests,
-                    self.view.satiety,
-                    self.view.health,
-                )
-            };
+            let blocked = work_block_reason(
+                job,
+                level,
+                &self.view.lessons,
+                &self.view.interests,
+                self.view.satiety,
+                self.view.health,
+            );
             let control = if let Some(reason) = blocked {
                 div()
                     .flex_none()
@@ -84,15 +75,33 @@ impl PiggyPanel {
                     .child(reason)
                     .into_any_element()
             } else {
-                mini_button(
-                    gpui::SharedString::from(format!("work-{}", job.key)),
-                    "上工",
-                    true,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.apply_work_job(job, window, cx);
-                }))
-                .into_any_element()
+                let mut buttons = div().flex().flex_none().flex_col().gap(px(3.)).child(
+                    mini_button(
+                        gpui::SharedString::from(format!("work-{}", job.key)),
+                        "上工",
+                        true,
+                    )
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.apply_work_job(job, false, window, cx);
+                    })),
+                );
+                if job.minutes > 10 {
+                    let share = 10.0 / job.minutes as f64;
+                    let coins = ((job.coins as f64) * share).round().max(1.0) as i64;
+                    buttons = buttons.child(
+                        mini_button(
+                            gpui::SharedString::from(format!("work-short-{}", job.key)),
+                            format!("短班 10 分钟 · {coins}🪙"),
+                            false,
+                        )
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                this.apply_work_job(job, true, window, cx);
+                            },
+                        )),
+                    );
+                }
+                buttons.into_any_element()
             };
             list = list.child(
                 div()
@@ -209,6 +218,7 @@ impl PiggyPanel {
                 Some(format!("{} 职业 · {}🪙", JOBS.len(), self.view.coins).into()),
                 on_back,
             ))
+            .child(self.switch_banner(cx))
             .child(active_banner)
             .child(chips)
             .child(
@@ -227,15 +237,14 @@ impl PiggyPanel {
     pub(crate) fn apply_work_job(
         &mut self,
         job: &'static Job,
+        short: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.view.activity.is_some()
-            || self.view.study_activity.is_some()
-            || self.view.work_activity.is_some()
-            || self.view.interest_activity.is_some()
-        {
-            self.notice = Some("活动中，先结束当前活动。".to_string());
+        if self.has_activity() {
+            self.switch_ask = Some(SwitchTarget::Work(job, short));
+            self.notice = Some("猪正在活动，确认是否结束当前活动再上工。".to_string());
+            window.resize(size(px(self.panel_width()), px(self.height_for())));
             cx.notify();
             return;
         }
@@ -253,7 +262,18 @@ impl PiggyPanel {
             return;
         }
         let now = now_ms();
-        let activity = WorkActivity::start(job, now, activity_duration_seconds(job.minutes));
+        let nominal = if short {
+            job.minutes.min(10)
+        } else {
+            job.minutes
+        };
+        let share = if short && job.minutes > 0 {
+            (nominal as f64 / job.minutes as f64).clamp(0.01, 1.0)
+        } else {
+            1.0
+        };
+        let activity =
+            WorkActivity::start_share(job, now, activity_duration_seconds(nominal), share);
         let activity_value = activity.to_value();
         let change = PendingChange::WorkStart {
             activity: activity_value.clone(),
@@ -272,14 +292,22 @@ impl PiggyPanel {
         };
         let succeeded = result.is_ok();
         let left = format_clock(activity.seconds_left(now));
+        let coins = ((job.coins as f64) * share).round().max(1.0) as i64;
+        let satiety = ((job.satiety as f64) * share).round() as i64;
+        let cleanliness = ((job.cleanliness as f64) * share).round() as i64;
+        let label = if short {
+            format!("{}（短班 {nominal} 分钟）", job.label)
+        } else {
+            job.label.to_string()
+        };
         self.notice = Some(match result {
             Ok(_) if has_save => format!(
-                "开始{}：{} 后收工 · 预计 +{}🪙 · 饱食{} · 清洁{}（已保存）",
-                job.label, left, job.coins, job.satiety, job.cleanliness
+                "开始{label}：{} 后收工 · 预计 +{coins}🪙 · 饱食{satiety} · 清洁{cleanliness}（已保存）",
+                left
             ),
             Ok(_) => format!(
-                "开始{}：{} 后收工 · 预计 +{}🪙 · 饱食{} · 清洁{}（未找到可写入的存档）",
-                job.label, left, job.coins, job.satiety, job.cleanliness
+                "开始{label}：{} 后收工 · 预计 +{coins}🪙 · 饱食{satiety} · 清洁{cleanliness}（未找到可写入的存档）",
+                left
             ),
             Err(error) => format!("上工保存失败，可点重试：{error}"),
         });

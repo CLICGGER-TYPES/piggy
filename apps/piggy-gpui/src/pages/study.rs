@@ -2,13 +2,87 @@ use crate::*;
 use gpui::prelude::*;
 
 impl PiggyPanel {
-    pub(crate) fn render_study(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn render_study(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
-            this.route = Route::Home;
+            if this.study_stage.is_some() {
+                this.study_stage = None;
+            } else {
+                this.route = Route::Home;
+            }
             window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
+        if self.study_stage.is_none() {
+            let mut content = panel_content();
+            if let Some(message) = self.notice.clone() {
+                content = content.child(self.notice_block(message, cx));
+            }
+            let mut grid = div()
+                .grid()
+                .grid_cols(3)
+                .gap_x(px(8.))
+                .gap_y(px(10.))
+                .pt(px(4.));
+            let lessons = self.view.lessons.as_object();
+            for stage in piggy_core::school::SCHOOL_STAGES {
+                let done = lessons
+                    .map(|map| {
+                        SUBJECTS
+                            .iter()
+                            .filter(|subject| {
+                                let count =
+                                    map.get(subject.key).and_then(Value::as_u64).unwrap_or(0);
+                                stage
+                                    .up_to
+                                    .map(|up_to| count >= u64::from(up_to))
+                                    .unwrap_or(false)
+                            })
+                            .count()
+                    })
+                    .unwrap_or(0);
+                let color = match stage.key {
+                    "primary" => TileColor::Yellow,
+                    "middle" => TileColor::Teal,
+                    "college" => TileColor::Blue,
+                    "graduate" => TileColor::Purple,
+                    _ => TileColor::Pink,
+                };
+                let key = stage.key;
+                grid = grid.child(
+                    tile(stage.key, stage.emoji, stage.label, color)
+                        .id(gpui::SharedString::from(format!("study-stage-tile-{key}")))
+                        .child(
+                            div()
+                                .text_size(px(9.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(theme::TEXT_2))
+                                .child(format!("{done}/{} 门毕业", SUBJECTS.len())),
+                        )
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.study_stage = Some(key);
+                            this.notice = None;
+                            window.resize(size(px(this.panel_width()), px(this.height_for())));
+                            cx.notify();
+                        })),
+                );
+            }
+            return content
+                .child(app_header("📚", "学习", Some("选学段".into()), on_back))
+                .child(
+                    div()
+                        .mb(px(4.))
+                        .text_size(px(9.5))
+                        .text_color(rgb(theme::TEXT_2))
+                        .child("先选学段，再选这一段的课；念完的课会打勾。"),
+                )
+                .child(grid)
+                .into_any_element();
+        }
+        let selected = self
+            .study_stage
+            .and_then(piggy_core::school::stage_by_key)
+            .unwrap_or(&piggy_core::school::SCHOOL_STAGES[0]);
         let lessons = self.view.lessons.as_object();
         let total: u64 = SUBJECTS
             .iter()
@@ -53,7 +127,12 @@ impl PiggyPanel {
                 .and_then(|map| map.get(subject.key))
                 .and_then(Value::as_u64)
                 .unwrap_or(0);
-            let stage = stage_for_next_lesson(count.min(u64::from(u32::MAX)) as u32);
+            let next_stage = stage_for_next_lesson(count.min(u64::from(u32::MAX)) as u32);
+            let standing =
+                piggy_core::school::standing_for(count.min(u64::from(u32::MAX)) as u32, selected);
+            let done = standing == piggy_core::school::Standing::Done;
+            let current = standing == piggy_core::school::Standing::Current;
+            let stage = selected;
             let color = match subject.primary_trait {
                 "intel" => TileColor::Blue,
                 "charm" => TileColor::Pink,
@@ -65,7 +144,31 @@ impl PiggyPanel {
                 .filter(|_| stage.secondary_gain > 0)
                 .map(|trait_key| format!(" / +{} {}", stage.secondary_gain, trait_label(trait_key)))
                 .unwrap_or_default();
-            let control = if let Some(reason) = study_block_reason(
+            let control = if done {
+                div()
+                    .flex_none()
+                    .px(px(6.))
+                    .py(px(3.))
+                    .rounded(px(50.))
+                    .bg(rgb(theme::BG_DISABLED))
+                    .text_size(px(9.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(theme::TEXT_2))
+                    .child("✓ 已毕业")
+                    .into_any_element()
+            } else if !current {
+                div()
+                    .flex_none()
+                    .px(px(6.))
+                    .py(px(3.))
+                    .rounded(px(50.))
+                    .bg(rgb(theme::BG_DISABLED))
+                    .text_size(px(9.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(theme::TEXT_DISABLED))
+                    .child(format!("🔒 {}", next_stage.label))
+                    .into_any_element()
+            } else if let Some(reason) = study_block_reason(
                 self.view.coins,
                 stage.tuition,
                 self.view.satiety,
@@ -197,16 +300,27 @@ impl PiggyPanel {
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
         }
+        let switch_banner = self.switch_banner(cx);
         content
             .child(app_header(
-                "📚",
-                "学习",
-                Some(format!("{total} 节 · {}🪙", self.view.coins).into()),
+                selected.emoji,
+                format!("学习 · {}", selected.label),
+                Some(format!("{} 分钟 · {}🪙", selected.minutes, selected.tuition).into()),
                 on_back,
             ))
+            .child(switch_banner)
             .child(active_banner)
+            .child(
+                div()
+                    .mb(px(3.))
+                    .text_size(px(9.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::TEXT_2))
+                    .child(format!("{total} 节累计 · 这一学段 {} 门课", SUBJECTS.len())),
+            )
             .child(interests_row)
             .child(list)
+            .into_any_element()
     }
 }
 
@@ -217,18 +331,10 @@ impl PiggyPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.view.activity.is_some() {
-            self.notice = Some("旅途中，先回来再上课。".to_string());
-            cx.notify();
-            return;
-        }
-        if self.view.work_activity.is_some() {
-            self.notice = Some("打工中，先收工再上课。".to_string());
-            cx.notify();
-            return;
-        }
-        if self.view.interest_activity.is_some() {
-            self.notice = Some("兴趣课中，先下课再上课。".to_string());
+        if self.has_activity() {
+            self.switch_ask = Some(SwitchTarget::Study(subject));
+            self.notice = Some("猪正在活动，确认是否结束当前活动再上课。".to_string());
+            window.resize(size(px(self.panel_width()), px(self.height_for())));
             cx.notify();
             return;
         }
