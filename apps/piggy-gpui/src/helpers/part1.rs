@@ -219,6 +219,7 @@ pub(crate) fn set_skin_in_save(save: &mut NativeSave, key: &str) {
     }
 }
 
+#[allow(dead_code)]
 pub(crate) fn set_extension_enabled_in_save(save: &mut NativeSave, key: &str, on: bool) {
     if let Some(owner) = save.owner.as_object_mut() {
         let mut values = owner
@@ -231,6 +232,7 @@ pub(crate) fn set_extension_enabled_in_save(save: &mut NativeSave, key: &str, on
     }
 }
 
+#[allow(dead_code)]
 pub(crate) fn set_extension_installed_in_save(save: &mut NativeSave, key: &str, installed: bool) {
     if let Some(owner) = save.owner.as_object_mut() {
         let mut removed: Vec<String> = owner

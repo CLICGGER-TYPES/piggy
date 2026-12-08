@@ -145,6 +145,7 @@ pub(crate) enum PendingChange {
         coins: i64,
         inventory: Vec<(String, i64)>,
     },
+    #[allow(dead_code)]
     Extensions {
         values: Value,
         removed: Vec<String>,

@@ -12,6 +12,7 @@ fn player(id: &str, name: &str, seat: u8, role: &str) -> PlayerSnapshot {
         role: role.to_string(),
         connected: true,
         joined_at_ms: 1,
+        pig: None,
     }
 }
 

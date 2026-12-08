@@ -82,6 +82,8 @@ pub(crate) struct PanelView {
     pub(crate) needed_cure: Option<String>,
     pub(crate) body_class: String,
     pub(crate) worn: Vec<String>,
+    pub(crate) ext_catalog: Vec<piggy_core::extensions::ExtStatus>,
+    pub(crate) ext_shelves: Vec<piggy_core::extensions::ExtShelfView>,
 }
 
 impl PanelView {
@@ -506,6 +508,8 @@ impl PanelView {
                         .collect()
                 })
                 .unwrap_or_default(),
+            ext_catalog: piggy_core::extensions::statuses(save),
+            ext_shelves: piggy_core::extensions::shelves(save),
         }
     }
 
@@ -621,6 +625,8 @@ impl PanelView {
             needed_cure: None,
             body_class: "normal".to_string(),
             worn: Vec::new(),
+            ext_catalog: Vec::new(),
+            ext_shelves: Vec::new(),
         }
     }
 }
@@ -639,6 +645,7 @@ pub(crate) struct FishingPreview {
     pub(crate) label: String,
     pub(crate) emoji: &'static str,
     pub(crate) rarity: &'static str,
+    pub(crate) fight: piggy_core::fishing::fight::FightMode,
 }
 
 #[derive(Clone)]
@@ -647,6 +654,8 @@ pub(crate) enum FishingPhase {
     Bite(FishingPreview),
     Fight {
         fish: FishingPreview,
+        mode: piggy_core::fishing::fight::FightMode,
+        misses: u8,
         progress: u8,
         gain: u8,
         decay: u8,
@@ -675,6 +684,7 @@ pub(crate) struct PiggyPanel {
     pub(crate) store: Option<SaveStore>,
     pub(crate) retry_save: Option<PendingSave>,
     pub(crate) shop_shelf: Option<ShopShelf>,
+    pub(crate) shop_ext: Option<String>,
     pub(crate) shop_pick: Option<ShopPick>,
     pub(crate) dex_section: Option<DexSection>,
     pub(crate) dex_detail: Option<DexDetail>,

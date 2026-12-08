@@ -89,6 +89,10 @@ pub(crate) struct OnlineUiState {
         Option<Receiver<std::io::Result<Vec<piggy_room_client::discovery::DiscoveryPacket>>>>,
     pub(crate) discovery_busy: bool,
     pub(crate) discovery_error: Option<String>,
+    pub(crate) auto_join: Option<(String, String, String)>,
+    pub(crate) auto_join_started: bool,
+    pub(crate) instance_label: String,
+    pub(crate) pose_tick: u64,
 }
 
 impl OnlineUiState {
@@ -128,6 +132,17 @@ impl OnlineUiState {
             discovery_rx: None,
             discovery_busy: false,
             discovery_error: None,
+            auto_join: std::env::var("PIGGY_ROOM_AUTO").ok().and_then(|raw| {
+                let mut parts = raw.split('|');
+                let addr = parts.next()?.trim().to_string();
+                let code = parts.next()?.trim().to_string();
+                let name = parts.next()?.trim().to_string();
+                (!addr.is_empty() && !name.is_empty()).then_some((addr, code, name))
+            }),
+            auto_join_started: false,
+            instance_label: std::env::var("PIGGY_INSTANCE_NAME")
+                .unwrap_or_else(|_| "本机".to_string()),
+            pose_tick: 0,
         }
     }
 

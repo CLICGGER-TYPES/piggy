@@ -133,6 +133,7 @@ impl PiggyPanel {
             store,
             retry_save: None,
             shop_shelf: None,
+            shop_ext: None,
             shop_pick: None,
             dex_section: None,
             dex_detail: None,
@@ -211,6 +212,16 @@ impl PiggyPanel {
     }
 
     pub(crate) fn shop_height(&self) -> f32 {
+        if let Some(ext) = self.shop_ext.as_deref() {
+            let rows = self
+                .view
+                .ext_shelves
+                .iter()
+                .find(|shelf| shelf.extension == ext)
+                .map(|shelf| shelf.items.len().div_ceil(3))
+                .unwrap_or(1);
+            return (210. + (rows.max(1) as f32) * 70.).min(560.);
+        }
         let Some(shelf) = self.shop_shelf else {
             return 300.;
         };

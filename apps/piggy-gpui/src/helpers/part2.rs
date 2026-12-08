@@ -13,12 +13,15 @@ pub(crate) fn update_card_field(save: &mut NativeSave, field: CardField, text: &
 }
 
 pub(crate) fn extension_card(
-    emoji: &'static str,
-    label: &'static str,
-    description: &'static str,
+    emoji: impl Into<gpui::SharedString>,
+    label: impl Into<gpui::SharedString>,
+    description: impl Into<gpui::SharedString>,
     installed: bool,
     control: impl IntoElement,
 ) -> Div {
+    let emoji: gpui::SharedString = emoji.into();
+    let label: gpui::SharedString = label.into();
+    let description: gpui::SharedString = description.into();
     div()
         .flex()
         .items_center()

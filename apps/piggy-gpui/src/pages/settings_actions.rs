@@ -97,6 +97,7 @@ impl PiggyPanel {
         cx.notify();
     }
 
+    #[allow(dead_code)]
     pub(crate) fn apply_extension_toggle(
         &mut self,
         key: &str,
@@ -139,6 +140,7 @@ impl PiggyPanel {
         cx.notify();
     }
 
+    #[allow(dead_code)]
     pub(crate) fn apply_extension_installed(
         &mut self,
         key: &str,

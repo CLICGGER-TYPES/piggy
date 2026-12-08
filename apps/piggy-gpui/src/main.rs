@@ -99,7 +99,7 @@ const FISH_CONFIRM_HEIGHT: f32 = 78.0;
 const FISH_ROWS_SHOWN: usize = 10;
 const FISH_UNDO_MS: i64 = 30_000;
 /// Extensions page height (installed + not installed).
-const EXTENSIONS_HEIGHT: f32 = 360.0;
+const EXTENSIONS_HEIGHT: f32 = 600.0;
 /// Online page: two entry paths, room roster and reconnect/fatal cards.
 const ONLINE_HEIGHT: f32 = 620.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
@@ -200,6 +200,12 @@ fn main() {
                     panel.watch_window_bounds(window, cx);
                     panel.start_update_heartbeat(cx);
                     panel.start_rollback_retry(cx);
+                    if std::env::var("PIGGY_ROOM_AUTO").is_ok_and(|value| !value.trim().is_empty())
+                    {
+                        panel.route = Route::App(AppKey::Online);
+                        window.resize(size(px(panel.panel_width()), px(panel.height_for())));
+                        panel.ensure_online_ticker(cx);
+                    }
                 });
                 cx.on_app_quit(|_| {
                     mark_update_clean_exit();
