@@ -147,7 +147,7 @@ impl PiggyPanel {
                             .size(px(54.))
                             .rounded(px(12.))
                             .bg(rgb(0xf3ead6))
-                            .opacity(if unlocked { 1. } else { 0.35 })
+                            .opacity(if unlocked { 1. } else { 0.5 })
                             .child(art_box),
                     )
                     .child(
