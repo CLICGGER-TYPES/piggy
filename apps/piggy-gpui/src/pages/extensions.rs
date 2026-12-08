@@ -11,25 +11,23 @@ impl PiggyPanel {
         });
         let catalog = self.view.ext_catalog.clone();
         let installed = catalog.iter().filter(|entry| entry.installed).count();
-        let mut content = panel_content();
+        let mut content = panel_content().child(app_header(
+            "🧩",
+            "扩展",
+            Some(format!("{installed} / {} 已安装", catalog.len()).into()),
+            on_back,
+        ));
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
         }
-        content = content
-            .child(app_header(
-                "🧩",
-                "扩展",
-                Some(format!("{installed} / {} 已安装", catalog.len()).into()),
-                on_back,
-            ))
-            .child(
-                div()
-                    .mb(px(6.))
-                    .text_size(px(9.5))
-                    .line_height(px(14.))
-                    .text_color(rgb(theme::TEXT_2))
-                    .child("本地目录安装，不访问外网。"),
-            );
+        content = content.child(
+            div()
+                .mb(px(6.))
+                .text_size(px(9.5))
+                .line_height(px(14.))
+                .text_color(rgb(theme::TEXT_2))
+                .child("本地目录安装，不访问外网。"),
+        );
         for entry in catalog {
             let key = entry.key;
             let mut controls = div().flex().flex_none().flex_col().items_end().gap(px(3.));

@@ -207,13 +207,8 @@ impl PiggyPanel {
             .on_click(cx.listener(|this, _, window, cx| this.sync_cloud_save(window, cx)));
         let cloud_note = if self.view.cloud_last_sync > 0 {
             format!(
-                "最近同步：{} · 目录 {}",
-                format_cloud_time(self.view.cloud_last_sync),
-                if self.view.cloud_dir.trim().is_empty() {
-                    "<存档目录>/cloud-save"
-                } else {
-                    self.view.cloud_dir.as_str()
-                }
+                "最近同步：{} · 本地目录",
+                format_cloud_time(self.view.cloud_last_sync)
             )
         } else {
             "尚未同步；本地目录副本，不接外部云服务".to_string()

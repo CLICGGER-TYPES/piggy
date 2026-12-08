@@ -185,17 +185,16 @@ impl PiggyPanel {
             );
         }
 
-        let mut content = panel_content();
+        let mut content = panel_content().child(app_header(
+            "🎯",
+            "兴趣课",
+            Some(format!("{} 门 · 已学 {total} 次", INTERESTS.len()).into()),
+            on_back,
+        ));
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
         }
         content
-            .child(app_header(
-                "🎯",
-                "兴趣课",
-                Some(format!("{} 门 · 已学 {total} 次", INTERESTS.len()).into()),
-                on_back,
-            ))
             .child(active_banner)
             .child(
                 div()

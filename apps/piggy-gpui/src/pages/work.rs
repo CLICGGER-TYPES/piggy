@@ -207,17 +207,16 @@ impl PiggyPanel {
         } else {
             div().into_any_element()
         };
-        let mut content = panel_content();
+        let mut content = panel_content().child(app_header(
+            "💼",
+            "打工",
+            Some(format!("{} 职业 · {}🪙", JOBS.len(), self.view.coins).into()),
+            on_back,
+        ));
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
         }
         content
-            .child(app_header(
-                "💼",
-                "打工",
-                Some(format!("{} 职业 · {}🪙", JOBS.len(), self.view.coins).into()),
-                on_back,
-            ))
             .child(self.switch_banner(cx))
             .child(active_banner)
             .child(chips)

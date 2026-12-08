@@ -510,38 +510,36 @@ impl PiggyPanel {
                 .child(foot),
         );
 
-        let mut content = panel_content();
+        let mut content = panel_content().child(app_header("🪪", "居民卡", None, on_back));
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
         }
-        content
-            .child(app_header("🪪", "居民卡", None, on_back))
-            .child(
-                div()
-                    .relative()
-                    .rounded(px(20.))
-                    .border(px(1.5))
-                    .border_color(rgb(0xd4c4a8))
-                    .bg(rgb(0xf7f3df))
-                    .overflow_hidden()
-                    .child(card_dots())
-                    .child(
-                        div()
-                            .relative()
-                            .flex()
-                            .flex_col()
-                            .p(px(14.))
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(12.))
-                                    .mb(px(12.))
-                                    .child(avatar)
-                                    .child(who),
-                            )
-                            .child(details),
-                    ),
-            )
+        content.child(
+            div()
+                .relative()
+                .rounded(px(20.))
+                .border(px(1.5))
+                .border_color(rgb(0xd4c4a8))
+                .bg(rgb(0xf7f3df))
+                .overflow_hidden()
+                .child(card_dots())
+                .child(
+                    div()
+                        .relative()
+                        .flex()
+                        .flex_col()
+                        .p(px(14.))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(12.))
+                                .mb(px(12.))
+                                .child(avatar)
+                                .child(who),
+                        )
+                        .child(details),
+                ),
+        )
     }
 }
