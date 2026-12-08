@@ -96,14 +96,20 @@ impl PiggyPanel {
             if item.cleanliness != 0 {
                 effects.push(format!("清洁 {:+}", i64::from(item.cleanliness) * qty));
             }
-            if effects.is_empty() {
+            if item.kind == ItemKind::Medicine {
+                effects.push("对症的药吃了病就好，吃错药会加重。".to_string());
+            } else if effects.is_empty() {
                 effects.push("这个物品没有数值效果。".to_string());
             }
             let confirm = mini_button("bag-confirm-use", "确认使用", true).on_click(cx.listener(
                 move |this, _, window, cx| {
-                    let message = this.use_bag_items(&key, qty);
                     this.bag_confirm = None;
                     this.bag_confirm_qty = 1;
+                    if item.kind == ItemKind::Medicine {
+                        this.apply_use_medicine(&key, window, cx);
+                        return;
+                    }
+                    let message = this.use_bag_items(&key, qty);
                     this.notice = Some(message);
                     window.resize(size(px(this.panel_width()), px(this.height_for())));
                     cx.notify();
