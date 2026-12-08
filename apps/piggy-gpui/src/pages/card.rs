@@ -2,6 +2,24 @@ use crate::*;
 use gpui::prelude::*;
 use piggy_ui::components::{card_dots, card_field};
 
+fn edit_row(label: &'static str, editor: Div) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .mt(px(7.))
+        .child(
+            div()
+                .w(px(44.))
+                .flex_none()
+                .text_size(px(10.5))
+                .font_weight(FontWeight::BOLD)
+                .text_color(rgb(theme::TEXT))
+                .child(label),
+        )
+        .child(div().flex_1().min_w_0().child(editor))
+}
+
 impl PiggyPanel {
     fn start_card_edit(&mut self, field: CardField, window: &mut Window, cx: &mut Context<Self>) {
         let value = match field {
@@ -21,6 +39,204 @@ impl PiggyPanel {
         self.card_edit = Some(CardEdit { field, input });
         window.focus(&focus);
         cx.notify();
+    }
+
+    pub(crate) fn start_owner_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let input =
+            cx.new(|cx| TextField::new(self.view.owner_name.clone(), "猪怎么称呼你", Some(12), cx));
+        let focus = input.read(cx).focus_handle(cx);
+        self.owner_edit = Some(input);
+        window.focus(&focus);
+        cx.notify();
+    }
+
+    pub(crate) fn commit_owner_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(input) = self.owner_edit.clone() else {
+            return;
+        };
+        let text = input.read(cx).content().trim().to_string();
+        self.owner_edit = None;
+        if text.is_empty() {
+            self.notice = Some("称呼不能为空".into());
+            cx.notify();
+            return;
+        }
+        self.apply_owner_name(&text, window, cx);
+    }
+
+    fn owner_editor(&self, cx: &mut Context<Self>) -> Div {
+        let Some(input) = self.owner_edit.clone() else {
+            return div();
+        };
+        div()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .child(div().flex_1().min_w_0().child(input))
+            .child(
+                mini_button("owner-save", "好", true).on_click(
+                    cx.listener(|this, _, window, cx| this.commit_owner_edit(window, cx)),
+                ),
+            )
+            .child(
+                mini_button("owner-cancel", "算了", false).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.owner_edit = None;
+                        cx.notify();
+                    },
+                )),
+            )
+    }
+
+    pub(crate) fn start_birthday_edit(&mut self, cx: &mut Context<Self>) {
+        let (month, day) = self.view.birthday.unwrap_or((1, 1));
+        let month = cx.new(|cx| TextField::new(month.to_string(), "月", Some(2), cx));
+        let day = cx.new(|cx| TextField::new(day.to_string(), "日", Some(2), cx));
+        self.birthday_edit = Some((month, day));
+        cx.notify();
+    }
+
+    pub(crate) fn commit_birthday_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((month, day)) = self.birthday_edit.clone() else {
+            return;
+        };
+        let parse = |input: &Entity<TextField>| -> Option<u8> {
+            input.read(cx).content().trim().parse::<u8>().ok()
+        };
+        let Some(month) = parse(&month) else {
+            self.notice = Some("月份要是 1–12".into());
+            cx.notify();
+            return;
+        };
+        let Some(day) = parse(&day) else {
+            self.notice = Some("日期要填数字".into());
+            cx.notify();
+            return;
+        };
+        self.birthday_edit = None;
+        self.apply_profile_edit(None, Some(month), Some(day), window, cx);
+    }
+
+    fn birthday_editor(&self, cx: &mut Context<Self>) -> Div {
+        let Some((month, day)) = self.birthday_edit.clone() else {
+            return div();
+        };
+        div()
+            .flex()
+            .items_center()
+            .gap(px(3.))
+            .child(div().w(px(46.)).child(month))
+            .child(div().text_size(px(10.)).child("月"))
+            .child(div().w(px(46.)).child(day))
+            .child(div().text_size(px(10.)).child("日"))
+            .child(
+                mini_button("birthday-save", "好", true).on_click(
+                    cx.listener(|this, _, window, cx| this.commit_birthday_edit(window, cx)),
+                ),
+            )
+            .child(
+                mini_button("birthday-cancel", "算了", false).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.birthday_edit = None;
+                        cx.notify();
+                    },
+                )),
+            )
+    }
+
+    fn profile_picker(&self, cx: &mut Context<Self>) -> Div {
+        let mut row = div().flex().flex_wrap().gap(px(4.)).mt(px(3.));
+        for personality in piggy_core::profile::PERSONALITIES {
+            let key = personality.key;
+            row = row.child(
+                mini_button(
+                    gpui::SharedString::from(format!("personality-{key}")),
+                    format!("{} {}", personality.emoji, personality.label),
+                    self.view.personality.map(|p| p.key) == Some(key),
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.personality_picker = false;
+                    this.apply_profile_edit(Some(key), None, None, window, cx);
+                })),
+            );
+        }
+        row
+    }
+
+    fn crown_block(&self, cx: &mut Context<Self>) -> AnyElement {
+        let Some(save) = self.save.as_ref() else {
+            return div().into_any_element();
+        };
+        if let Some(form) = piggy_core::life::form_info(&self.view.form) {
+            return key_value_row("形态", format!("{} {}", form.emoji, form.label))
+                .into_any_element();
+        }
+        let mut column = div().flex().flex_col().gap(px(4.)).mt(px(6.));
+        let mut shown = false;
+        for form in piggy_core::life::FORMS {
+            let owned = save
+                .owner
+                .get("inventory")
+                .and_then(|i| i.get(form.item))
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
+            if owned <= 0 {
+                continue;
+            }
+            shown = true;
+            if piggy_core::life::form_requirements_met(save, &form) {
+                let key = form.key;
+                let verb = if form.item == "crown" {
+                    "加冕"
+                } else {
+                    "签约"
+                };
+                let label = format!("{} {} {}", form.emoji, verb, form.label);
+                column = column.child(
+                    mini_button(
+                        gpui::SharedString::from(format!("crown-{key}")),
+                        label,
+                        true,
+                    )
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.apply_crown(key, window, cx)),
+                    ),
+                );
+            } else {
+                let mut needs = Vec::new();
+                if form.intel > 0 {
+                    needs.push(format!("智力 {}", form.intel));
+                }
+                if form.charm > 0 {
+                    needs.push(format!("魅力 {}", form.charm));
+                }
+                if form.strong > 0 {
+                    needs.push(format!("强壮 {}", form.strong));
+                }
+                if form.jobs > 0 {
+                    needs.push(format!("打工 {}", form.jobs));
+                }
+                if form.plays > 0 {
+                    needs.push(format!("玩耍 {}", form.plays));
+                }
+                column = column.child(
+                    div()
+                        .text_size(px(9.5))
+                        .text_color(rgb(theme::TEXT_2))
+                        .child(format!(
+                            "{} {}：成年猪后还差 {}",
+                            form.emoji,
+                            form.label,
+                            needs.join(" / ")
+                        )),
+                );
+            }
+        }
+        if shown {
+            column.into_any_element()
+        } else {
+            div().into_any_element()
+        }
     }
 
     pub(crate) fn commit_card_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -228,10 +444,41 @@ impl PiggyPanel {
             );
 
         let mut details = div().flex().flex_col();
-        details = details
-            .child(card_field("生日", birthday, false))
-            .child(card_field("星座", zodiac, false))
-            .child(card_field("性格", personality, false));
+        if self.owner_edit.is_some() {
+            details = details.child(edit_row("称呼", self.owner_editor(cx)));
+        } else {
+            details = details.child(
+                card_field("称呼", self.view.owner_name.clone(), false).child(
+                    mini_button("owner-edit", "✏️", false).on_click(
+                        cx.listener(|this, _, window, cx| this.start_owner_edit(window, cx)),
+                    ),
+                ),
+            );
+        }
+        if self.birthday_edit.is_some() {
+            details = details.child(edit_row("生日", self.birthday_editor(cx)));
+        } else {
+            details = details.child(
+                card_field("生日", birthday, false).child(
+                    mini_button("birthday-edit", "✏️", false)
+                        .on_click(cx.listener(|this, _, _, cx| this.start_birthday_edit(cx))),
+                ),
+            );
+        }
+        details = details.child(card_field("星座", zodiac, false));
+        if self.personality_picker {
+            details = details.child(edit_row("性格", self.profile_picker(cx)));
+        } else {
+            details = details.child(card_field("性格", personality, false).child(
+                mini_button("personality-edit", "✏️", false).on_click(cx.listener(
+                    |this, _, window, cx| {
+                        this.personality_picker = true;
+                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        cx.notify();
+                    },
+                )),
+            ));
+        }
         if editing == Some(CardField::Catchphrase) {
             details = details.child(self.render_card_editor(Some("口头禅"), cx));
         } else {
@@ -248,6 +495,7 @@ impl PiggyPanel {
                     .child(self.card_pencil(CardField::Motto, cx)),
             );
         }
+        details = details.child(self.crown_block(cx));
         details = details.child(
             div()
                 .mt(px(12.))
