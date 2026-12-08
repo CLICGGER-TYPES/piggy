@@ -256,6 +256,14 @@ impl PiggyPanel {
             label: fish.label.to_string(),
             emoji: fish.emoji,
             rarity: fish.rarity,
+            fight: match std::env::var("PIGGY_FIGHT_MODE").as_deref() {
+                Ok("ring") => piggy_core::fishing::fight::FightMode::Ring,
+                Ok("bar") => piggy_core::fishing::fight::FightMode::Bar,
+                Ok("pull") => piggy_core::fishing::fight::FightMode::Pull,
+                _ => {
+                    piggy_core::fishing::fight::pick_mode(self.fishing_seed ^ fish.key.len() as u64)
+                }
+            },
         };
         let bait_label = item_by_key(&bait_key)
             .map(|item| item.label)
@@ -278,8 +286,11 @@ impl PiggyPanel {
             .find(|rod| u32::from(rod.level) == u32::from(self.view.fishing_rod))
             .unwrap_or(&RODS[0]);
         let (gain, decay, seconds) = fish_fight_params(&fish.key, fish.rarity, rod);
+        let mode = fish.fight;
         self.fishing_phase = FishingPhase::Fight {
             fish,
+            mode,
+            misses: 0,
             progress: 20,
             gain,
             decay,
@@ -305,6 +316,8 @@ impl PiggyPanel {
                         }
                         let FishingPhase::Fight {
                             fish,
+                            mode,
+                            misses,
                             progress,
                             gain,
                             decay,
@@ -320,7 +333,11 @@ impl PiggyPanel {
                             cx.notify();
                             return false;
                         }
-                        let progress = progress.saturating_sub(decay);
+                        let progress = if mode == piggy_core::fishing::fight::FightMode::Ring {
+                            progress
+                        } else {
+                            progress.saturating_sub(decay)
+                        };
                         if progress == 0 {
                             state.fishing_phase = FishingPhase::Idle;
                             state.notice = Some("鱼脱钩了…再抛一竿试试。".to_string());
@@ -329,6 +346,8 @@ impl PiggyPanel {
                         } else {
                             state.fishing_phase = FishingPhase::Fight {
                                 fish,
+                                mode,
+                                misses,
                                 progress,
                                 gain,
                                 decay,
@@ -351,6 +370,8 @@ impl PiggyPanel {
     pub(crate) fn pull_fishing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let FishingPhase::Fight {
             fish,
+            mode,
+            misses,
             progress,
             gain,
             decay,
@@ -373,14 +394,41 @@ impl PiggyPanel {
         let chance = fish_escape_chance(&fish.key, rod, &self.view.fishing_bait, pulls);
         let (seed, roll) = fishing_roll(self.fishing_seed);
         self.fishing_seed = seed;
-        if roll < chance {
-            self.fishing_phase = FishingPhase::Idle;
-            self.fishing_fight_generation = self.fishing_fight_generation.wrapping_add(1);
-            self.notice = Some(format!("鱼挣脱了！逃脱风险 {:.0}%", chance * 100.));
-            cx.notify();
-            return;
-        }
-        let next = progress.saturating_add(gain);
+        let (next, misses) = match mode {
+            piggy_core::fishing::fight::FightMode::Ring => {
+                if roll < 0.35 {
+                    let misses = misses + 1;
+                    if misses >= 3 {
+                        self.fishing_phase = FishingPhase::Idle;
+                        self.fishing_fight_generation =
+                            self.fishing_fight_generation.wrapping_add(1);
+                        self.notice = Some("圆盘空了三次，鱼跑掉了。".to_string());
+                        cx.notify();
+                        return;
+                    }
+                    (progress, misses)
+                } else {
+                    (progress.saturating_add(25), misses)
+                }
+            }
+            piggy_core::fishing::fight::FightMode::Bar => {
+                if roll < 0.12 {
+                    (progress.saturating_sub(8), misses)
+                } else {
+                    (progress.saturating_add(18), misses)
+                }
+            }
+            piggy_core::fishing::fight::FightMode::Pull => {
+                if roll < chance {
+                    self.fishing_phase = FishingPhase::Idle;
+                    self.fishing_fight_generation = self.fishing_fight_generation.wrapping_add(1);
+                    self.notice = Some(format!("鱼挣脱了！逃脱风险 {:.0}%", chance * 100.));
+                    cx.notify();
+                    return;
+                }
+                (progress.saturating_add(gain), misses)
+            }
+        };
         if next >= 100 {
             self.fishing_phase = FishingPhase::Idle;
             self.fishing_fight_generation = self.fishing_fight_generation.wrapping_add(1);
@@ -388,6 +436,8 @@ impl PiggyPanel {
         } else {
             self.fishing_phase = FishingPhase::Fight {
                 fish,
+                mode,
+                misses,
                 progress: next,
                 gain,
                 decay,

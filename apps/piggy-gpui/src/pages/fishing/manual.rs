@@ -111,6 +111,7 @@ impl PiggyPanel {
                 progress,
                 pulls,
                 ends_at,
+                mode,
                 ..
             } => {
                 let left = ends_at.saturating_duration_since(Instant::now()).as_secs();
@@ -120,6 +121,16 @@ impl PiggyPanel {
                     .unwrap_or(&RODS[0]);
                 let escape =
                     fish_escape_chance(&fish.key, rod, &self.view.fishing_bait, pulls) * 100.;
+                let mode_label = match mode {
+                    piggy_core::fishing::fight::FightMode::Ring => "圆盘 · 点一下",
+                    piggy_core::fishing::fight::FightMode::Bar => "竖条 · 连点",
+                    piggy_core::fishing::fight::FightMode::Pull => "拉力 · 拉",
+                };
+                let action_label = match mode {
+                    piggy_core::fishing::fight::FightMode::Ring => "点一下",
+                    piggy_core::fishing::fight::FightMode::Bar => "按住",
+                    piggy_core::fishing::fight::FightMode::Pull => "拉！",
+                };
                 div()
                     .flex()
                     .flex_col()
@@ -139,15 +150,15 @@ impl PiggyPanel {
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(rgb(theme::TEXT))
                                     .child(format!(
-                                        "🎣 {} · 剩 {left}s · 逃脱 {escape:.0}%",
+                                        "🎣 {} · {mode_label} · 剩 {left}s · 逃脱 {escape:.0}%",
                                         fish.label
                                     )),
                             )
-                            .child(mini_button("fish-pull", "拉！", true).on_click(cx.listener(
-                                |this, _, window, cx| {
+                            .child(mini_button("fish-pull", action_label, true).on_click(
+                                cx.listener(|this, _, window, cx| {
                                     this.pull_fishing(window, cx);
-                                },
-                            ))),
+                                }),
+                            )),
                     )
                     .child(labelled_bar(
                         "搏斗",

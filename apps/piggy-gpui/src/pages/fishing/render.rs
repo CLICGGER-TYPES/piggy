@@ -3,6 +3,31 @@ use gpui::prelude::*;
 
 impl PiggyPanel {
     pub(crate) fn render_fishing(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        if matches!(self.fishing_phase, FishingPhase::Idle)
+            && let Ok(mode) = std::env::var("PIGGY_FIGHT_TEST_MODE")
+        {
+            let mode = match mode.as_str() {
+                "ring" => piggy_core::fishing::fight::FightMode::Ring,
+                "bar" => piggy_core::fishing::fight::FightMode::Bar,
+                _ => piggy_core::fishing::fight::FightMode::Pull,
+            };
+            self.fishing_phase = FishingPhase::Fight {
+                fish: FishingPreview {
+                    key: "fish_crucian".to_string(),
+                    label: "鲫鱼".to_string(),
+                    emoji: "🐟",
+                    rarity: "common",
+                    fight: mode,
+                },
+                mode,
+                misses: 0,
+                progress: 20,
+                gain: 25,
+                decay: 2,
+                pulls: 0,
+                ends_at: Instant::now() + Duration::from_secs(60),
+            };
+        }
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
             this.fishing_phase = FishingPhase::Idle;
@@ -586,6 +611,11 @@ impl PiggyPanel {
             } else {
                 div().into_any_element()
             };
+        let auto = self
+            .save
+            .as_ref()
+            .map(piggy_core::fishing::automation::view)
+            .unwrap_or_default();
         let mut content = panel_content();
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
@@ -667,11 +697,68 @@ impl PiggyPanel {
                             ),
                     )
                     .child(
-                        switch("auto-fish", self.view.auto_fish).on_click(cx.listener(
-                            |this, _, window, cx| {
-                                this.apply_auto_fish(!this.view.auto_fish, window, cx);
-                            },
-                        )),
+                        div()
+                            .flex()
+                            .flex_col()
+                            .items_end()
+                            .gap(px(3.))
+                            .child(div().flex().gap(px(3.)).children(auto.choices.iter().map(
+                                |minutes| {
+                                    let minutes = *minutes;
+                                    mini_button(
+                                        gpui::SharedString::from(format!("auto-{minutes}")),
+                                        format!("{minutes} 分"),
+                                        self.view.auto_fish_every == minutes * 60_000,
+                                    )
+                                    .on_click(cx.listener(
+                                        move |this, _, window, cx| {
+                                            this.apply_auto_fish(true, minutes, window, cx);
+                                        },
+                                    ))
+                                },
+                            )))
+                            .child(
+                                div()
+                                    .text_size(px(8.8))
+                                    .text_color(rgb(theme::TEXT_2))
+                                    .child(format!("等待 {} / {} 条", auto.stock, auto.capacity)),
+                            )
+                            .child(div().flex().gap(px(3.)).children(auto.upgrades.iter().map(
+                                |upgrade| {
+                                    let key = upgrade.key;
+                                    mini_button(
+                                        gpui::SharedString::from(format!("auto-upgrade-{key}")),
+                                        format!("{} {}", upgrade.label, upgrade.price),
+                                        false,
+                                    )
+                                    .on_click(cx.listener(
+                                        move |this, _, window, cx| {
+                                            this.apply_auto_upgrade(key, window, cx);
+                                        },
+                                    ))
+                                },
+                            )))
+                            .when(auto.stock > 0, |row| {
+                                row.child(
+                                    mini_button(
+                                        "auto-collect",
+                                        format!("收取 {} 条", auto.stock),
+                                        true,
+                                    )
+                                    .on_click(cx.listener(
+                                        |this, _, window, cx| {
+                                            this.apply_collect_auto_fish(window, cx);
+                                        },
+                                    )),
+                                )
+                            })
+                            .child(
+                                switch("auto-fish", self.view.auto_fish).on_click(cx.listener(
+                                    |this, _, window, cx| {
+                                        this.apply_auto_fish(!this.view.auto_fish, 30, window, cx);
+                                    },
+                                )),
+                            ),
                     ),
             )
             .child(section_title("鱼篓", None))
