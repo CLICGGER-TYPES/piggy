@@ -35,7 +35,7 @@ impl PiggyPanel {
                 .pt(px(4.));
             for candidate in DexSection::ALL {
                 let got = self.dex_got(candidate);
-                let total = candidate.total(&self.view.dex);
+                let total = self.dex_entries_len(candidate);
                 grid = grid.child(
                     dex_section_tile(candidate, got, total)
                         .id(gpui::SharedString::from(format!(
@@ -62,6 +62,69 @@ impl PiggyPanel {
         let mut empty = false;
 
         match section {
+            DexSection::Achievements => {
+                let mut groups = div().flex().flex_col().gap(px(3.));
+                let mut seen: Vec<&'static str> = Vec::new();
+                for entry in &self.view.achievements {
+                    if seen.contains(&entry.def.group) {
+                        continue;
+                    }
+                    seen.push(entry.def.group);
+                    groups = groups.child(
+                        div()
+                            .text_size(px(10.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(theme::TEXT_2))
+                            .child(format!(
+                                "{} {}",
+                                entry.def.group,
+                                self.view
+                                    .achievements
+                                    .iter()
+                                    .filter(|v| v.def.group == entry.def.group && v.acquired)
+                                    .count()
+                            )),
+                    );
+                    let mut row = div().grid().grid_cols(4).gap(px(4.));
+                    for item in self
+                        .view
+                        .achievements
+                        .iter()
+                        .filter(|v| v.def.group == entry.def.group)
+                    {
+                        let acquired = item.acquired.then_some(item.progress.max(1));
+                        let key = item.def.key;
+                        let fake = DexEntry {
+                            key,
+                            label: item.def.label,
+                            emoji: item.def.emoji,
+                            rarity: "",
+                            description: item.def.description,
+                            source: item.def.group,
+                        };
+                        row = row.child(
+                            dex_entry_tile(&fake, acquired, section)
+                                .id(gpui::SharedString::from(format!(
+                                    "dex-entry-{}-{key}",
+                                    section.key()
+                                )))
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.dex_detail = Some(DexDetail {
+                                        section,
+                                        key: key.to_string(),
+                                    });
+                                    window.resize(size(
+                                        px(this.panel_width()),
+                                        px(this.height_for()),
+                                    ));
+                                    cx.notify();
+                                })),
+                        );
+                    }
+                    groups = groups.child(row);
+                }
+                grid = groups;
+            }
             DexSection::Forms => {
                 for entry in FORMS {
                     let key = entry.key;
@@ -101,6 +164,28 @@ impl PiggyPanel {
                             })),
                     );
                 }
+                for entry in &self.view.custom_skins {
+                    let key = entry.key.clone();
+                    let label = entry.label.clone();
+                    let emoji = entry.emoji.clone();
+                    let description = entry.description.clone();
+                    grid = grid.child(
+                        dex_live_entry_tile(&emoji, &label, 1, section)
+                            .id(gpui::SharedString::from(format!(
+                                "dex-entry-{}-{key}",
+                                section.key()
+                            )))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.dex_detail = Some(DexDetail {
+                                    section,
+                                    key: key.clone(),
+                                });
+                                window.resize(size(px(this.panel_width()), px(this.height_for())));
+                                cx.notify();
+                            })),
+                    );
+                    let _ = description;
+                }
             }
             DexSection::Fish => {
                 for entry in FISH.iter() {
@@ -123,7 +208,7 @@ impl PiggyPanel {
                 }
             }
             DexSection::Items => {
-                for item in ITEMS.iter() {
+                for item in ITEMS.iter().filter(|item| item.kind != ItemKind::Dress) {
                     let entry = DexEntry {
                         key: item.key,
                         label: item.label,

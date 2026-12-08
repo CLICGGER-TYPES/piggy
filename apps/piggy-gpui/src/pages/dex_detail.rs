@@ -21,11 +21,45 @@ impl PiggyPanel {
         let section = detail.section;
         let acquired = self.dex_acquired(section, &detail.key);
         let (label, emoji, description, source, rarity) = match section {
+            DexSection::Achievements => {
+                let view = self
+                    .view
+                    .achievements
+                    .iter()
+                    .find(|entry| entry.def.key == detail.key);
+                match view {
+                    Some(entry) => (
+                        entry.def.label.to_string(),
+                        entry.def.emoji.to_string(),
+                        entry.def.description.to_string(),
+                        format!(
+                            "{} · 进度 {}/{} {}",
+                            entry.def.group, entry.progress, entry.def.target, entry.def.unit
+                        ),
+                        String::new(),
+                    ),
+                    None => (
+                        detail.key.clone(),
+                        "🏆".to_string(),
+                        String::new(),
+                        "成就".to_string(),
+                        String::new(),
+                    ),
+                }
+            }
             DexSection::Forms | DexSection::Skins | DexSection::Fish => {
                 let entry = match section {
                     DexSection::Forms => FORMS.iter().find(|entry| entry.key == detail.key),
                     DexSection::Skins => SKINS.iter().find(|entry| entry.key == detail.key),
                     _ => FISH.iter().find(|entry| entry.key == detail.key),
+                };
+                let custom = if section == DexSection::Skins {
+                    self.view
+                        .custom_skins
+                        .iter()
+                        .find(|entry| entry.key == detail.key)
+                } else {
+                    None
                 };
                 entry
                     .map(|entry| {
@@ -36,6 +70,17 @@ impl PiggyPanel {
                             entry.source.to_string(),
                             entry.rarity.to_string(),
                         )
+                    })
+                    .or_else(|| {
+                        custom.map(|entry| {
+                            (
+                                entry.label.clone(),
+                                entry.emoji.clone(),
+                                entry.description.clone(),
+                                format!("玩家 · {}", entry.author),
+                                String::new(),
+                            )
+                        })
                     })
                     .unwrap_or_else(|| {
                         (
@@ -57,6 +102,8 @@ impl PiggyPanel {
                         ItemKind::Medicine => "药品",
                         ItemKind::Promotion => "晋升",
                         ItemKind::Revive => "复活",
+                        ItemKind::Dress => "家当",
+                        ItemKind::Body => "体型药",
                     };
                     (
                         item.label.to_string(),
