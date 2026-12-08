@@ -489,9 +489,9 @@ fn status_height_grows_only_when_a_notice_is_shown() {
 }
 
 #[test]
-fn home_labels_show_status_alerts() {
+fn home_badges_show_status_alerts() {
     let mut panel = PiggyPanel::new();
-    assert!(panel.home_tile_label(AppKey::Status).ends_with("状态"));
+    assert_eq!(panel.home_tile_badge(AppKey::Status), None);
     panel.view.illness = Some(piggy_core::life::IllnessView {
         chain: 0,
         stage: 1,
@@ -503,9 +503,9 @@ fn home_labels_show_status_alerts() {
         cure_price: 30,
         stage_index: 1,
     });
-    assert!(panel.home_tile_label(AppKey::Status).starts_with("🤒"));
+    assert_eq!(panel.home_tile_badge(AppKey::Status), Some("🤒"));
     panel.view.dead = true;
-    assert!(panel.home_tile_label(AppKey::Status).starts_with("🪦"));
+    assert_eq!(panel.home_tile_badge(AppKey::Status), Some("🪦"));
     panel.view.dead = false;
     panel.view.illness = None;
     panel.view.activity = Some(piggy_core::travel::TripActivity::start(
@@ -513,10 +513,10 @@ fn home_labels_show_status_alerts() {
         0,
         60,
     ));
-    assert!(panel.home_tile_label(AppKey::Status).starts_with("🚪"));
+    assert_eq!(panel.home_tile_badge(AppKey::Status), Some("🚪"));
     panel.update_manifest =
         Some(serde_json::from_value(serde_json::json!({"version": "9.9.9"})).unwrap());
-    assert!(panel.home_tile_label(AppKey::Settings).starts_with("🔴"));
+    assert_eq!(panel.home_tile_badge(AppKey::Settings), Some("!"));
 }
 
 #[test]

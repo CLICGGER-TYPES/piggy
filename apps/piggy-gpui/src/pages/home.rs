@@ -22,11 +22,12 @@ impl PiggyPanel {
         {
             let app = *app;
             grid = grid.child(
-                tile(
+                tile_with_badge(
                     app.key(),
                     app.emoji(),
-                    self.home_tile_label(app),
+                    app.label(),
                     app.color(),
+                    self.home_tile_badge(app),
                 )
                 .id(gpui::SharedString::from(format!("home-tile-{}", app.key())))
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -163,24 +164,26 @@ impl PiggyPanel {
 }
 
 impl PiggyPanel {
-    pub(crate) fn home_tile_label(&self, app: AppKey) -> String {
-        let mut label = app.label().to_string();
+    pub(crate) fn home_tile_badge(&self, app: AppKey) -> Option<&'static str> {
         if app == AppKey::Status {
             if self.view.dead {
-                label = format!("🪦 {label}");
+                Some("🪦")
             } else if self.view.illness.is_some() {
-                label = format!("🤒 {label}");
+                Some("🤒")
             } else if self.view.activity.is_some()
                 || self.view.study_activity.is_some()
                 || self.view.work_activity.is_some()
                 || self.view.interest_activity.is_some()
             {
-                label = format!("🚪 {label}");
+                Some("🚪")
+            } else {
+                None
             }
         } else if app == AppKey::Settings && self.update_manifest.is_some() {
-            label = format!("🔴 {label}");
+            Some("!")
+        } else {
+            None
         }
-        label
     }
 
     pub(crate) fn home_page_step(&mut self, delta: isize) -> bool {

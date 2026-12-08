@@ -53,7 +53,7 @@ use piggy_ui::components::text_field::{
 use piggy_ui::components::{
     MeterColor, NoticeKind, TextField, action_area, app_header, button, empty_state, filter_chip,
     key_value_row, labelled_bar, mini_button, notice, panel_content, panel_shell_width,
-    section_title, segment_button, segmented_control, switch, tile, tile_grid,
+    section_title, segment_button, segmented_control, switch, tile, tile_grid, tile_with_badge,
 };
 use piggy_ui::theme::{self, TileColor};
 use serde::{Deserialize, Serialize};
