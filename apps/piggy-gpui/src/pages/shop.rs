@@ -2,12 +2,14 @@ use crate::*;
 use gpui::prelude::*;
 
 impl PiggyPanel {
-    pub(crate) fn render_shop(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn render_shop(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let shelf = self.shop_shelf;
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
             this.shop_pick = None;
-            if this.shop_shelf.is_some() {
+            if this.shop_ext.is_some() {
+                this.shop_ext = None;
+            } else if this.shop_shelf.is_some() {
                 this.shop_shelf = None;
             } else {
                 this.route = Route::Home;
@@ -21,6 +23,9 @@ impl PiggyPanel {
             content = content.child(self.notice_block(message, cx));
         }
 
+        if let Some(ext) = self.shop_ext.clone() {
+            return self.render_ext_shelf(&ext, content, cx);
+        }
         let Some(shelf) = shelf else {
             let mut grid = div()
                 .grid()
@@ -57,6 +62,19 @@ impl PiggyPanel {
                     })),
                 );
             }
+            for shelf in self.view.ext_shelves.clone() {
+                let key = shelf.extension.to_string();
+                grid = grid.child(
+                    tile(shelf.extension, shelf.emoji, shelf.label, TileColor::Orange)
+                        .id(gpui::SharedString::from(format!("shop-ext-{key}")))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.shop_ext = Some(key.clone());
+                            this.shop_shelf = None;
+                            window.resize(size(px(this.panel_width()), px(this.height_for())));
+                            cx.notify();
+                        })),
+                );
+            }
             return content
                 .child(app_header(
                     "🛒",
@@ -64,7 +82,8 @@ impl PiggyPanel {
                     Some(format!("🪙 {}", self.view.coins).into()),
                     on_back,
                 ))
-                .child(grid);
+                .child(grid)
+                .into_any_element();
         };
 
         let pick_bar = self.render_shop_pick(cx);
@@ -134,5 +153,64 @@ impl PiggyPanel {
             } else {
                 grid.into_any_element()
             })
+            .into_any_element()
+    }
+
+    fn render_ext_shelf(
+        &mut self,
+        key: &str,
+        content: gpui::Stateful<Div>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(shelf) = self
+            .view
+            .ext_shelves
+            .iter()
+            .find(|shelf| shelf.extension == key)
+            .cloned()
+        else {
+            self.shop_ext = None;
+            return empty_state("扩展货架不可用。").into_any_element();
+        };
+        let on_back = cx.listener(|this, _, window, cx| {
+            this.shop_ext = None;
+            this.notice = None;
+            window.resize(size(px(this.panel_width()), px(this.height_for())));
+            cx.notify();
+        });
+        let mut grid = div().grid().grid_cols(3).gap(px(8.)).pt(px(4.));
+        for item in shelf.items {
+            let item_key = item.key;
+            let extension = shelf.extension;
+            grid = grid.child(
+                tile(item_key, item.emoji, item.label, TileColor::Orange)
+                    .id(gpui::SharedString::from(format!("shop-ext-buy-{item_key}")))
+                    .child(
+                        div()
+                            .text_size(px(9.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::TEXT_2))
+                            .child(format!("{} {}", item.price, shelf.currency_emoji)),
+                    )
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.apply_ext_buy(extension, item_key, window, cx);
+                    })),
+            );
+        }
+        content
+            .child(app_header(
+                shelf.emoji,
+                shelf.label,
+                Some(
+                    format!(
+                        "{} {} · {}",
+                        shelf.currency_emoji, shelf.balance, shelf.currency_label
+                    )
+                    .into(),
+                ),
+                on_back,
+            ))
+            .child(grid)
+            .into_any_element()
     }
 }

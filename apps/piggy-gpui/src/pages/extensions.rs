@@ -9,17 +9,8 @@ impl PiggyPanel {
             window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
-
-        let removed = &self.view.extensions_removed;
-        let installed: Vec<_> = EXTENSIONS
-            .iter()
-            .filter(|extension| !removed.iter().any(|key| key == extension.key))
-            .collect();
-        let missing: Vec<_> = EXTENSIONS
-            .iter()
-            .filter(|extension| removed.iter().any(|key| key == extension.key))
-            .collect();
-
+        let catalog = self.view.ext_catalog.clone();
+        let installed = catalog.iter().filter(|entry| entry.installed).count();
         let mut content = panel_content();
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
@@ -28,7 +19,7 @@ impl PiggyPanel {
             .child(app_header(
                 "🧩",
                 "扩展",
-                Some(format!("{} / {}", installed.len(), EXTENSIONS.len()).into()),
+                Some(format!("{installed} / {} 已安装", catalog.len()).into()),
                 on_back,
             ))
             .child(
@@ -37,90 +28,76 @@ impl PiggyPanel {
                     .text_size(px(9.5))
                     .line_height(px(14.))
                     .text_color(rgb(theme::TEXT_2))
-                    .child("开关/安装/移除写入 piggy.save.json。"),
-            )
-            .child(section_title(
-                "已安装",
-                Some(format!("{} 个", installed.len()).into()),
-            ));
-
-        if installed.is_empty() {
-            content = content.child(empty_state("一个扩展都没装。"));
-        } else {
-            let enabled = |key: &str| {
-                self.view
-                    .extensions
-                    .get(key)
-                    .and_then(Value::as_bool)
-                    .unwrap_or(true)
-            };
-            let mut list = div().flex().flex_col();
-            for extension in installed {
-                let key = extension.key;
-                let on = enabled(key);
-                let control = div()
-                    .flex()
-                    .flex_none()
-                    .flex_col()
-                    .items_end()
-                    .gap(px(3.))
-                    .child(
-                        switch(gpui::SharedString::from(format!("ext-toggle-{key}")), on).on_click(
-                            cx.listener(move |this, _, window, cx| {
-                                this.apply_extension_toggle(key, !on, window, cx);
-                            }),
-                        ),
+                    .child("本地目录安装，不访问外网；安装/升级/卸载写入 piggy.save.json。"),
+            );
+        for entry in catalog {
+            let key = entry.key;
+            let mut controls = div().flex().flex_none().flex_col().items_end().gap(px(3.));
+            if entry.installed {
+                controls = controls.child(
+                    switch(
+                        gpui::SharedString::from(format!("ext-toggle-{key}")),
+                        entry.enabled,
                     )
-                    .child(
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.apply_ext_toggle(key, !entry.enabled, cx);
+                    })),
+                );
+                if entry.update_available {
+                    controls = controls.child(
                         mini_button(
-                            gpui::SharedString::from(format!("ext-remove-{key}")),
-                            "移除",
-                            false,
+                            gpui::SharedString::from(format!("ext-upgrade-{key}")),
+                            format!("升级 {}", entry.latest),
+                            true,
                         )
-                        .on_click(cx.listener(
-                            move |this, _, window, cx| {
-                                this.apply_extension_installed(key, false, window, cx);
-                            },
-                        )),
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.apply_ext_upgrade(key, cx);
+                        })),
                     );
-                list = list.child(extension_card(
-                    extension.emoji,
-                    extension.label,
-                    extension.description,
-                    true,
-                    control,
-                ));
+                }
+                controls = controls.child(
+                    mini_button(
+                        gpui::SharedString::from(format!("ext-remove-{key}")),
+                        "卸载",
+                        false,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.apply_ext_remove(key, cx);
+                    })),
+                );
+            } else {
+                controls = controls.child(
+                    mini_button(
+                        gpui::SharedString::from(format!("ext-install-{key}")),
+                        format!("安装 {}", entry.latest),
+                        true,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.apply_ext_install(key, cx);
+                    })),
+                );
             }
-            content = content.child(list);
-        }
-
-        content = content.child(div().mt(px(10.)).child(section_title(
-            "未安装",
-            Some(format!("{} 个", missing.len()).into()),
-        )));
-        if missing.is_empty() {
-            content = content.child(empty_state("内置扩展都已安装。"));
-        } else {
-            let mut list = div().flex().flex_col();
-            for extension in missing {
-                let key = extension.key;
-                let control = mini_button(
-                    gpui::SharedString::from(format!("ext-install-{key}")),
-                    "安装",
-                    true,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.apply_extension_installed(key, true, window, cx);
-                }));
-                list = list.child(extension_card(
-                    extension.emoji,
-                    extension.label,
-                    extension.description,
-                    false,
-                    control,
-                ));
-            }
-            content = content.child(list);
+            let copy = format!(
+                "{}{}{}",
+                entry.description,
+                if entry.installed {
+                    format!(" · v{}", entry.version)
+                } else {
+                    String::new()
+                },
+                if entry.installed && entry.balance > 0 {
+                    format!(" · 余额 {}", entry.balance)
+                } else {
+                    String::new()
+                }
+            );
+            content = content.child(extension_card(
+                entry.emoji,
+                entry.label,
+                copy,
+                entry.installed,
+                controls,
+            ));
         }
         content
     }
