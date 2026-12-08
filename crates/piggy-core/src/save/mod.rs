@@ -4,6 +4,7 @@
 //! and domain mapping land in follow-up commits.
 
 pub mod store;
+pub mod transfer;
 
 pub use store::SaveStore;
 
