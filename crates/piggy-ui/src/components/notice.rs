@@ -16,7 +16,7 @@ pub enum NoticeKind {
 impl NoticeKind {
     const fn colors(self) -> (u32, u32) {
         match self {
-            Self::Info => (0xeef1fb, 0xc3cdf0),
+            Self::Info => (0xfaf5e4, 0xe3d5b8),
             Self::Success => (0xe8f6e0, 0xb8dda6),
             Self::Warning => (0xfdf7e2, 0xf0dfa8),
             Self::Error => (0xfdeeee, 0xf2c2c2),
