@@ -1471,6 +1471,28 @@ fn dispatch(
             ));
             serde_json::to_value(&state).map_err(|_| RoomError::new(ErrorCode::Internal))
         }
+        "pose" => {
+            let pose = protocol::parse_pose(req)?;
+            let member = conn
+                .member
+                .clone()
+                .ok_or_else(|| RoomError::new(ErrorCode::NotInRoom))?;
+            let normalized = crate::room_code::normalize(&pose.code)
+                .ok_or_else(|| RoomError::new(ErrorCode::BadRoomCode))?;
+            if normalized != member.0 {
+                return Err(RoomError::new(ErrorCode::AlreadyInRoom));
+            }
+            let room = shared
+                .hub
+                .pose(&pose.code, &pose.token, pose.pig, conn_id, ts)?;
+            shared.log(&format!(
+                "event=pose conn={conn_id} room={} players={} seq={}",
+                room.code,
+                room.players.len(),
+                room.seq
+            ));
+            serde_json::to_value(&room).map_err(|_| RoomError::new(ErrorCode::Internal))
+        }
         "leave" => {
             let seat = protocol::parse_seat(req)?;
             if let Some((member_code, _)) = &conn.member

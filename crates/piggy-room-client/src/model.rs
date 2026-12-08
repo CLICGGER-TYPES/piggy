@@ -5,6 +5,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub use piggy_room::protocol::PigPose;
+
 use crate::error::{ClientError, ClientErrorCode};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -15,6 +17,8 @@ pub struct PlayerSnapshot {
     pub role: String,
     pub connected: bool,
     pub joined_at_ms: i64,
+    #[serde(default)]
+    pub pig: Option<PigPose>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

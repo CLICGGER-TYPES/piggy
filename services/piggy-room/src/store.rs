@@ -51,6 +51,8 @@ pub struct StoredPlayer {
     pub token_hash: String,
     #[serde(default)]
     pub disconnected_at_ms: Option<i64>,
+    #[serde(default)]
+    pub pig: Option<crate::protocol::PigPose>,
 }
 
 impl StoredState {
@@ -315,6 +317,7 @@ mod tests {
                         joined_at_ms: 1_765_000_000_000,
                         token_hash: token::hash("a".repeat(64).as_str()),
                         disconnected_at_ms: None,
+                        pig: None,
                     },
                     StoredPlayer {
                         player_id: "00000002".to_string(),
@@ -324,6 +327,7 @@ mod tests {
                         joined_at_ms: 1_765_000_000_001,
                         token_hash: token::hash("b".repeat(64).as_str()),
                         disconnected_at_ms: Some(1_765_000_000_002),
+                        pig: None,
                     },
                 ],
             }],

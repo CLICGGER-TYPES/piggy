@@ -12,7 +12,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::policy::Policy;
-use crate::protocol::{ErrorCode, RoomError};
+use crate::protocol::{ErrorCode, PigPose, RoomError};
 use crate::store::{LoadResult, Store, StoredPlayer, StoredRoom, StoredState};
 use crate::{SERVICE_VERSION, room_code, token};
 
@@ -69,6 +69,8 @@ pub struct PlayerView {
     pub role: String,
     pub connected: bool,
     pub joined_at_ms: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pig: Option<PigPose>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -222,6 +224,7 @@ struct Player {
     token_hash: String,
     conn_id: u64,
     disconnected_at_ms: Option<i64>,
+    pig: Option<PigPose>,
 }
 
 impl Player {
@@ -233,6 +236,7 @@ impl Player {
             role: self.role.as_str().to_string(),
             connected: self.connected,
             joined_at_ms: self.joined_at_ms,
+            pig: self.pig.clone(),
         }
     }
 }
@@ -447,6 +451,7 @@ impl Inner {
             token_hash: token_hash.clone(),
             conn_id,
             disconnected_at_ms: None,
+            pig: None,
         };
         let room = Room {
             code: code.clone(),
@@ -577,6 +582,7 @@ impl Inner {
             token_hash: token_hash.clone(),
             conn_id,
             disconnected_at_ms: None,
+            pig: None,
         };
         let player_view = player.view();
         room.players.push(player);
@@ -652,6 +658,28 @@ impl Inner {
                 token: None,
             },
         })
+    }
+
+    fn pose(
+        &mut self,
+        code: &str,
+        token: &str,
+        pig: PigPose,
+        conn_id: u64,
+    ) -> Result<RoomView, RoomError> {
+        let record = self.authorize(code, token)?;
+        let room = self.rooms.get_mut(code).expect("authorize checked");
+        let player = room
+            .players
+            .iter_mut()
+            .find(|player| player.seat == record.seat)
+            .ok_or_else(|| RoomError::new(ErrorCode::NotInRoom))?;
+        if player.conn_id != conn_id {
+            return Err(RoomError::new(ErrorCode::TokenInUse));
+        }
+        player.pig = Some(pig);
+        room.seq += 1;
+        Ok(room.view())
     }
 
     fn leave(&mut self, code: &str, token: &str) -> Result<(Left, Vec<HubEvent>), RoomError> {
@@ -756,6 +784,7 @@ impl Inner {
                             } else {
                                 player.disconnected_at_ms
                             },
+                            pig: player.pig.clone(),
                         })
                         .collect(),
                 }
@@ -785,6 +814,7 @@ impl Inner {
                     token_hash: stored.token_hash,
                     conn_id: 0,
                     disconnected_at_ms: Some(now_ms),
+                    pig: stored.pig,
                 });
             }
             players_total += players.len();
@@ -1072,6 +1102,26 @@ impl Hub {
         result
     }
 
+    pub fn pose(
+        &self,
+        code: &str,
+        token: &str,
+        pig: PigPose,
+        conn_id: u64,
+        now_ms: i64,
+    ) -> Result<RoomView, RoomError> {
+        let code =
+            room_code::normalize(code).ok_or_else(|| RoomError::new(ErrorCode::BadRoomCode))?;
+        if !pig.valid() {
+            return Err(RoomError::new(ErrorCode::BadRequest).with_message("pig pose is invalid"));
+        }
+        let mut inner = self.lock();
+        let _ = inner.sweep(now_ms, &self.cfg);
+        let result = inner.pose(&code, token, pig, conn_id);
+        self.persist(&mut inner, now_ms);
+        result
+    }
+
     pub fn leave(
         &self,
         code: &str,
@@ -1278,6 +1328,28 @@ mod tests {
 
     fn create(hub: &Hub, conn: u64, name: &str) -> Issued {
         hub.create(name, conn, T0).unwrap().0
+    }
+
+    #[test]
+    fn pose_is_visible_to_the_room_snapshot() {
+        let hub = hub();
+        let issued = create(&hub, 1, "甲");
+        let token = issued.you.token.as_deref().unwrap();
+        let pose = PigPose {
+            name: "甲".to_string(),
+            skin: "mint".to_string(),
+            action: "idle".to_string(),
+            x: 250,
+            y: 700,
+            at_ms: 1,
+            version: 1,
+        };
+        let room = hub
+            .pose(&issued.room.code, token, pose.clone(), 1, T0)
+            .unwrap();
+        assert_eq!(room.players[0].pig.as_ref(), Some(&pose));
+        let state = hub.state(&issued.room.code, token, 1, T0 + 1).unwrap();
+        assert_eq!(state.room.players[0].pig.as_ref(), Some(&pose));
     }
 
     #[test]

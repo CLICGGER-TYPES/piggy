@@ -17,7 +17,7 @@ use crate::CLIENT_VERSION;
 use crate::clock::Clock;
 use crate::error::{ClientError, ClientErrorCode};
 use crate::event::ClientEvent;
-use crate::model::{PlayerSnapshot, RoomInvite, RoomSnapshot, SessionInfo};
+use crate::model::{PigPose, PlayerSnapshot, RoomInvite, RoomSnapshot, SessionInfo};
 use crate::transport::{Connection, RecvOutcome, Transport};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -318,6 +318,22 @@ impl RoomClient {
         })?;
         self.awaiting = Some(Awaiting::Leave { id });
         Ok(())
+    }
+
+    /// Publish this pig's pose. Fire-and-forget: the server's `ok` is ignored;
+    /// other clients pick it up on their next `state` poll.
+    pub fn send_pose(&mut self, pig: PigPose) -> Result<(), ClientError> {
+        if self.state != ConnectionState::Joined {
+            return Err(ClientError::new(ClientErrorCode::Network));
+        }
+        let (code, token) = self.resume_credentials()?;
+        let request = Request::new(
+            None,
+            "pose",
+            json!({"code": code, "token": token, "pig": pig}),
+        );
+        self.send_request(&request)
+            .map_err(|err| ClientError::new(ClientErrorCode::Network).with_detail(err.to_string()))
     }
 
     /// Re-read `state` and emit diff + `RoomState` for the response.

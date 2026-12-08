@@ -11,7 +11,38 @@ use serde_json::Value;
 
 /// Protocol identifier carried in `hello` and `welcome`.
 pub const PROTOCOL: &str = "piggy-room/1";
+/// Additive revision for the optional `player.pig` field. Old clients ignore
+/// unknown fields; new clients only render pigs when this is present.
+pub const PIG_POSE_VERSION: u8 = 1;
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PigPose {
+    pub name: String,
+    pub skin: String,
+    pub action: String,
+    /// Normalized stage coordinates in 0..=1000.
+    pub x: u16,
+    pub y: u16,
+    pub at_ms: i64,
+    #[serde(default = "pose_version")]
+    pub version: u8,
+}
+
+fn pose_version() -> u8 {
+    PIG_POSE_VERSION
+}
+
+impl PigPose {
+    pub fn valid(&self) -> bool {
+        self.version == PIG_POSE_VERSION
+            && self.x <= 1000
+            && self.y <= 1000
+            && !self.name.trim().is_empty()
+            && self.name.chars().count() <= 24
+            && self.skin.chars().count() <= 32
+            && self.action.chars().count() <= 32
+    }
+}
 /// Hard cap for a single client frame, including the newline.
 pub const MAX_FRAME_BYTES: usize = 8192;
 
@@ -423,6 +454,21 @@ pub struct JoinData {
 pub struct SeatData {
     pub code: String,
     pub token: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct PoseData {
+    pub code: String,
+    pub token: String,
+    pub pig: PigPose,
+}
+
+pub fn parse_pose(req: &Request) -> Result<PoseData, RoomError> {
+    let data: PoseData = parse_data(req)?;
+    if !data.pig.valid() {
+        return Err(bad_request("pig pose is invalid"));
+    }
+    Ok(data)
 }
 
 fn bad_request(message: &'static str) -> RoomError {
