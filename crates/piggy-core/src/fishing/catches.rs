@@ -435,14 +435,9 @@ pub fn catch_auto_fish(save: &mut NativeSave, now_ms: i64, limit: u32) -> Option
         return None;
     }
     let count = (((now_ms - next_at) / every) + 1).clamp(1, i64::from(limit.max(1))) as u32;
-    let bag_len = save
-        .pig
-        .get("fishing")
-        .and_then(|fishing| fishing.get("bag"))
-        .and_then(Value::as_array)
-        .map(Vec::len)
-        .unwrap_or(0);
-    let count = count.min(fish_bag_cap(save).saturating_sub(bag_len) as u32);
+    let stock_len = crate::fishing::automation::stock(save).len();
+    let count =
+        count.min(crate::fishing::automation::capacity(save).saturating_sub(stock_len) as u32);
     if count == 0 {
         return None;
     }
@@ -473,12 +468,13 @@ pub fn catch_auto_fish(save: &mut NativeSave, now_ms: i64, limit: u32) -> Option
             .and_then(Value::as_object)
             .cloned()
             .unwrap_or_default();
-        let mut bag = fishing
-            .get("bag")
+        let seq = fishing.get("seq").and_then(Value::as_i64).unwrap_or(0);
+        let mut stock = fishing
+            .get("automation")
+            .and_then(|automation| automation.get("stock"))
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        let seq = fishing.get("seq").and_then(Value::as_i64).unwrap_or(0);
         for (index, fish) in caught.iter().enumerate() {
             let at = now_ms + i64::from(index as u32);
             let (size_cm, price) = fish_measure(fish.key, fish.rarity, at as u64);
@@ -490,7 +486,7 @@ pub fn catch_auto_fish(save: &mut NativeSave, now_ms: i64, limit: u32) -> Option
                 "rarity": fish.rarity,
                 "sizeCm": size_cm,
             }));
-            bag.push(json!({
+            stock.push(json!({
                 "key": fish.key,
                 "emoji": fish.emoji,
                 "label": fish.label,
@@ -500,7 +496,20 @@ pub fn catch_auto_fish(save: &mut NativeSave, now_ms: i64, limit: u32) -> Option
                 "caughtAt": at,
             }));
         }
-        fishing.insert("bag".to_string(), Value::Array(bag));
+        let mut automation = fishing
+            .get("automation")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        automation.insert("version".to_string(), json!(1));
+        automation
+            .entry("basket".to_string())
+            .or_insert_with(|| json!(0));
+        automation
+            .entry("duration".to_string())
+            .or_insert_with(|| json!(0));
+        automation.insert("stock".to_string(), Value::Array(stock));
+        fishing.insert("automation".to_string(), Value::Object(automation));
         fishing.insert("seq".to_string(), Value::from(seq + i64::from(count)));
         pig.insert("fishing".to_string(), Value::Object(fishing));
         pig.insert("autoFishAt".to_string(), Value::from(next_at));

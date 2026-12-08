@@ -761,6 +761,7 @@ mod tests {
         let report = settle_offline(&mut save, now);
         let fish = report.fish.unwrap();
         assert_eq!(fish.count, 1);
+        crate::fishing::automation::collect(&mut save);
         assert_eq!(save.pig["fishing"]["bag"].as_array().unwrap().len(), 1);
         assert_eq!(save.owner["stats"]["fishCaught"], 1);
         assert_eq!(save.pig["autoFishAt"], now + 6_000);

@@ -6,6 +6,9 @@ use crate::dex_catalog::{DexEntry, FISH};
 use crate::items::{ItemKind, item_by_key};
 use crate::save::NativeSave;
 
+pub mod automation;
+pub mod fight;
+
 /// Default maximum number of fish kept in the bag.
 pub const FISH_BAG_CAP: usize = 100;
 

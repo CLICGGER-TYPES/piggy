@@ -182,8 +182,10 @@ fn auto_fish_settles_due_cycles_and_records_dex() {
     let catch = catch_auto_fish(&mut save, 13_500, 8).unwrap();
     assert_eq!(catch.count, 3);
     assert_eq!(save.pig["autoFishAt"], 19_500);
-    assert_eq!(save.pig["fishing"]["bag"].as_array().unwrap().len(), 3);
+    assert_eq!(crate::fishing::automation::stock(&save).len(), 3);
     assert_eq!(save.owner["stats"]["fishCaught"], 3);
+    crate::fishing::automation::collect(&mut save);
+    assert_eq!(save.pig["fishing"]["bag"].as_array().unwrap().len(), 3);
     let key = save.pig["fishing"]["bag"][0]["key"].as_str().unwrap();
     assert!(save.owner["dex"]["fish"][key]["count"].as_i64().unwrap() >= 1);
 }
