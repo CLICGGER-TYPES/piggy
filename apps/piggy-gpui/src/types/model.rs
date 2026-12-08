@@ -136,6 +136,7 @@ pub(crate) enum PendingChange {
         name: String,
         skin: String,
     },
+    View(PanelView),
     StudyStart {
         coins: i64,
         activity: Value,

@@ -56,6 +56,7 @@ impl PiggyPanel {
                         ItemKind::Bait => "鱼饵",
                         ItemKind::Medicine => "药品",
                         ItemKind::Promotion => "晋升",
+                        ItemKind::Revive => "复活",
                     };
                     (
                         item.label.to_string(),

@@ -9,6 +9,7 @@ pub enum ItemKind {
     Bait,
     Medicine,
     Promotion,
+    Revive,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

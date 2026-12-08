@@ -25,6 +25,7 @@ impl PiggyPanel {
             PendingChange::BubbleScale(scale) => self.view.bubble_scale = scale,
             PendingChange::SceneScale(scale) => self.view.scene_scale = scale,
             PendingChange::FishBagCap(cap) => self.view.fish_bag_cap = cap,
+            PendingChange::View(view) => self.view = view,
             PendingChange::WindowPosition { x, y } => {
                 self.view.window_x = x;
                 self.view.window_y = y;

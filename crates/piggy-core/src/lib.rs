@@ -23,6 +23,7 @@ pub mod growth;
 pub mod interests;
 pub mod items;
 pub mod jobs;
+pub mod life;
 pub mod offline;
 pub mod panel_lock;
 pub mod profile;

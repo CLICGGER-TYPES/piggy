@@ -40,11 +40,14 @@ impl PiggyPanel {
         } else {
             None
         };
-        let (save, import_notice) = load_startup_save(
+        let (mut save, import_notice) = load_startup_save(
             read_store.as_ref(),
             panel_lock_owned && !cfg!(test),
             now_ms(),
         );
+        if let Some(candidate) = save.as_mut() {
+            piggy_core::life::migrate(candidate);
+        }
         let view = save
             .as_ref()
             .map(PanelView::from_native)

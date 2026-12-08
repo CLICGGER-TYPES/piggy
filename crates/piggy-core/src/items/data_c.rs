@@ -331,4 +331,15 @@ pub(crate) const ITEMS_C: &[Item] = &[
         cleanliness: -3,
         default: true,
     },
+    Item {
+        key: "soul",
+        label: "还魂丹",
+        emoji: "✨",
+        kind: ItemKind::Revive,
+        price: 800,
+        satiety: 0,
+        happiness: 0,
+        cleanliness: 0,
+        default: false,
+    },
 ];

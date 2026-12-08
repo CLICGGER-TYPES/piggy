@@ -22,6 +22,7 @@ fn catalog_has_all_six_shelves() {
         ItemKind::Bait,
         ItemKind::Medicine,
         ItemKind::Promotion,
+        ItemKind::Revive,
     ] {
         assert!(ITEMS.iter().any(|item| item.kind == kind));
     }

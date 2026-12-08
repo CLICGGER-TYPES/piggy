@@ -1,4 +1,5 @@
 use crate::*;
+use chrono::{Local, TimeZone};
 
 #[derive(Debug, Clone)]
 pub(crate) struct PanelView {
@@ -68,6 +69,15 @@ pub(crate) struct PanelView {
     pub(crate) fish_list: Value,
     pub(crate) fish_bag: i64,
     pub(crate) fish_bag_cap: usize,
+    pub(crate) hatched: bool,
+    pub(crate) dead: bool,
+    pub(crate) illness: Option<piggy_core::life::IllnessView>,
+    pub(crate) memories: Vec<String>,
+    pub(crate) owner_name: String,
+    pub(crate) daily: piggy_core::life::DailyView,
+    pub(crate) form: String,
+    pub(crate) birthday_today: bool,
+    pub(crate) cake_taken: bool,
 }
 
 impl PanelView {
@@ -355,6 +365,31 @@ impl PanelView {
             })
             .unwrap_or(0);
 
+        let hatched = piggy_core::life::hatched(save);
+        let dead = piggy_core::life::dead(save);
+        let illness = piggy_core::life::current_illness(save);
+        let memories = piggy_core::life::memories(save);
+        let owner_name = piggy_core::life::owner_name(save);
+        let day_key = local_day_key(crate::now_ms());
+        let daily = piggy_core::life::daily_view(save, &day_key);
+        let form = pig
+            .get("form")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let today = Local
+            .timestamp_millis_opt(crate::now_ms())
+            .single()
+            .map(|value| {
+                (
+                    value.format("%m").to_string().parse::<u8>().unwrap_or(0),
+                    value.format("%d").to_string().parse::<u8>().unwrap_or(0),
+                )
+            })
+            .unwrap_or((0, 0));
+        let birthday_today = birthday == Some(today);
+        let cake_taken = piggy_core::life::cake_taken(save, &day_key);
+
         Self {
             name: pig
                 .get("name")
@@ -427,6 +462,15 @@ impl PanelView {
             fish_list,
             fish_bag,
             fish_bag_cap,
+            hatched,
+            dead,
+            illness,
+            memories,
+            owner_name,
+            daily,
+            form,
+            birthday_today,
+            cake_taken,
         }
     }
 
@@ -523,6 +567,21 @@ impl PanelView {
             fish_list: Value::Array(Vec::new()),
             fish_bag: 0,
             fish_bag_cap: FISH_BAG_CAP,
+            hatched: true,
+            dead: false,
+            illness: None,
+            memories: Vec::new(),
+            owner_name: "主人".to_string(),
+            daily: piggy_core::life::DailyView {
+                can_sign_in: true,
+                day: 1,
+                total: 0,
+                unclaimed: 0,
+                online_minutes: 0,
+            },
+            form: String::new(),
+            birthday_today: false,
+            cake_taken: false,
         }
     }
 }
@@ -635,4 +694,13 @@ pub(crate) struct PiggyPanel {
     pub(crate) recall_confirm: bool,
     pub(crate) startup_settled: bool,
     pub(crate) online: OnlineUiState,
+}
+
+/// Local day key with the old client's 06:00 boundary.
+pub(crate) fn local_day_key(now: i64) -> String {
+    Local
+        .timestamp_millis_opt(now - 6 * 3_600_000)
+        .single()
+        .map(|value| value.format("%Y-%m-%d").to_string())
+        .unwrap_or_default()
 }
