@@ -210,6 +210,12 @@ impl PiggyPanel {
             return;
         };
         let bait_key = bait_key.to_string();
+        let fight_mode = match std::env::var("PIGGY_FIGHT_MODE").as_deref() {
+            Ok("ring") => piggy_core::fishing::fight::FightMode::Ring,
+            Ok("bar") => piggy_core::fishing::fight::FightMode::Bar,
+            Ok("pull") => piggy_core::fishing::fight::FightMode::Pull,
+            _ => piggy_core::fishing::fight::pick_mode(self.fishing_seed),
+        };
         let Some(fish) = pick_fish_with_boost(
             &self.view.fishing_spot,
             now_ms() as u64,
@@ -237,6 +243,15 @@ impl PiggyPanel {
                 object.insert(key.clone(), Value::from(*count));
             }
             owner.insert("inventory".to_string(), Value::Object(object));
+        }
+        if let Some(pig) = candidate.as_mut().and_then(|save| save.pig.as_object_mut()) {
+            let fishing = pig
+                .entry("fishing")
+                .or_insert_with(|| Value::from(serde_json::json!({})));
+            if let Some(fishing) = fishing.as_object_mut() {
+                fishing.insert("lastFightMode".to_string(), Value::from(fight_mode.key()));
+                fishing.insert("lastFightAt".to_string(), Value::from(now_ms()));
+            }
         }
         let change = PendingChange::BaitUsed {
             inventory: inventory.clone(),
