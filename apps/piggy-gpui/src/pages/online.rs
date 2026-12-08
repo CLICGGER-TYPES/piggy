@@ -27,6 +27,42 @@ impl PiggyPanel {
                         if drop_client {
                             state.online.client = None;
                         }
+                        state.online.pose_tick = state.online.pose_tick.wrapping_add(1);
+                        if state.online.state() == ConnectionState::Joined
+                            && state.online.pose_tick % 16 == 0
+                            && let Some(client) = state.online.client.as_mut()
+                        {
+                            let action = if state.view.activity.is_some()
+                                || state.view.study_activity.is_some()
+                                || state.view.work_activity.is_some()
+                                || state.view.interest_activity.is_some()
+                            {
+                                "out"
+                            } else if state.view.dead {
+                                "grave"
+                            } else if !state.view.hatched {
+                                "box"
+                            } else {
+                                "idle"
+                            };
+                            let salt = state
+                                .online
+                                .instance_label
+                                .bytes()
+                                .fold(0u16, |acc, byte| acc.wrapping_add(u16::from(byte)));
+                            let x = 150 + (salt % 3) * 55;
+                            let pose = piggy_room_client::model::PigPose {
+                                name: state.view.name.clone(),
+                                skin: state.view.current_skin.clone(),
+                                action: action.to_string(),
+                                x,
+                                y: 300,
+                                at_ms: now_ms(),
+                                version: 1,
+                            };
+                            let _ = client.send_pose(pose);
+                            let _ = client.request_state();
+                        }
                         let discovery_changed = state.online.poll_discovery();
                         if state.online.client.is_none() && state.online.discovery_rx.is_none() {
                             state.online.ticker_started = false;
@@ -88,6 +124,17 @@ impl PiggyPanel {
             let seed = self.online.invite_seed.clone();
             self.online.invite_input =
                 Some(cx.new(|cx| TextField::new(seed, "piggy-room://主机/房间码", Some(160), cx)));
+        }
+        if !self.online.auto_join_started
+            && let Some((addr, code, name)) = self.online.auto_join.clone()
+        {
+            self.online.auto_join_started = true;
+            let request = if code.trim().is_empty() {
+                OnlineRequest::Create { addr, name }
+            } else {
+                OnlineRequest::Join { addr, code, name }
+            };
+            let _ = self.online.start(request);
         }
         self.ensure_online_ticker(cx);
 
@@ -540,7 +587,10 @@ impl PiggyPanel {
                         .child(invite_text),
                 );
             }
-            view = view.child(self.online_roster(&room, session.as_ref()));
+            view = view
+                .child(section_title("房间桌面", Some("远端猪".into())))
+                .child(self.room_cast(&room, session.as_ref()))
+                .child(self.online_roster(&room, session.as_ref()));
         } else {
             view = view.child(empty_state("还没有房间快照，等待服务器同步…"));
         }
@@ -623,6 +673,103 @@ impl PiggyPanel {
                     ),
             )
             .child(action_area().child(retry).child(entry))
+    }
+
+    fn room_cast(&self, room: &RoomSnapshot, session: Option<&SessionInfo>) -> Div {
+        let my_id = session.map(|session| session.player_id.as_str());
+        let mut stage = div()
+            .relative()
+            .w_full()
+            .h(px(132.))
+            .mb(px(6.))
+            .rounded(px(theme::RADIUS_SM))
+            .border_2()
+            .border_color(rgb(theme::BORDER_LIGHT))
+            .bg(rgb(0xeef6ee))
+            .overflow_hidden();
+        for player in &room.players {
+            let is_me = my_id == Some(player.player_id.as_str());
+            let pose = player.pig.clone().or_else(|| {
+                is_me.then(|| piggy_room_client::model::PigPose {
+                    name: self.view.name.clone(),
+                    skin: self.view.current_skin.clone(),
+                    action: "idle".to_string(),
+                    x: 180 + u16::from(player.seat) * 420,
+                    y: 300,
+                    at_ms: now_ms(),
+                    version: 1,
+                })
+            });
+            let Some(pose) = pose else {
+                continue;
+            };
+            let left = 8. + f32::from(pose.x.min(1000)) / 1000. * 214.;
+            let top = 18. + f32::from(pose.y.min(1000)) / 1000. * 62.;
+            stage = stage.child(
+                div()
+                    .absolute()
+                    .left(px(left))
+                    .top(px(top))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(px(2.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(px(36.))
+                            .rounded(px(18.))
+                            .border_2()
+                            .border_color(rgb(if is_me {
+                                theme::PRIMARY_ACTIVE
+                            } else {
+                                theme::BORDER_LIGHT
+                            }))
+                            .bg(rgb(if is_me {
+                                theme::PRIMARY_SOFT
+                            } else {
+                                theme::BG_INPUT
+                            }))
+                            .child(div().text_size(px(18.)).child(if pose.skin == "default" {
+                                if is_me { "🐷" } else { "🐖" }
+                            } else {
+                                "🎨"
+                            })),
+                    )
+                    .child(
+                        div()
+                            .px(px(4.))
+                            .rounded(px(6.))
+                            .bg(rgb(0xffffffee))
+                            .text_size(px(8.5))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(theme::TEXT))
+                            .child(format!(
+                                "{}{}",
+                                pose.name,
+                                if is_me { "（我）" } else { "" }
+                            )),
+                    ),
+            );
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .mb(px(6.))
+            .child(
+                div()
+                    .flex()
+                    .justify_between()
+                    .text_size(px(9.5))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(theme::TEXT_2))
+                    .child("房间桌面 · 同房可见")
+                    .child(format!("{} · {}", self.online.instance_label, room.code)),
+            )
+            .child(stage)
     }
 
     fn online_roster(&self, room: &RoomSnapshot, session: Option<&SessionInfo>) -> Div {
