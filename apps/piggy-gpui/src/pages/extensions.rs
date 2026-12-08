@@ -28,7 +28,7 @@ impl PiggyPanel {
                     .text_size(px(9.5))
                     .line_height(px(14.))
                     .text_color(rgb(theme::TEXT_2))
-                    .child("本地目录安装，不访问外网；安装/升级/卸载写入 piggy.save.json。"),
+                    .child("本地目录安装，不访问外网。"),
             );
         for entry in catalog {
             let key = entry.key;

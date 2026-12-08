@@ -211,32 +211,31 @@ impl PiggyPanel {
                     .child(avatar_choices),
             );
 
-        let mut content = panel_content();
+        let mut content = panel_content().child(app_header(
+            "🎨",
+            "换肤",
+            Some(
+                format!(
+                    "{} / {}",
+                    unlocked_count,
+                    self.view.custom_skins.len() + SKINS.len() + 1
+                )
+                .into(),
+            ),
+            on_back,
+        ));
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
         }
         content
             .child(avatar_block)
-            .child(app_header(
-                "🎨",
-                "换肤",
-                Some(
-                    format!(
-                        "{} / {}",
-                        unlocked_count,
-                        self.view.custom_skins.len() + SKINS.len() + 1
-                    )
-                    .into(),
-                ),
-                on_back,
-            ))
             .child(
                 div()
                     .mb(px(4.))
                     .text_size(px(9.5))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(theme::TEXT_2))
-                    .child("换肤会写回 piggy.save.json；形态优先显示。"),
+                    .child("形态优先显示；厨师、宇航员完成对应工作解锁。"),
             )
             .child(
                 if self.view.body_class == "round" || self.view.body_class == "fat" {
@@ -245,7 +244,7 @@ impl PiggyPanel {
                         .text_size(px(9.5))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(theme::TEXT_2))
-                        .child("穿皮肤会变普通体型，胖胖只有默认皮肤有")
+                        .child("穿皮肤会变普通体型；胖胖体型只有默认皮肤有")
                         .into_any_element()
                 } else {
                     div().into_any_element()

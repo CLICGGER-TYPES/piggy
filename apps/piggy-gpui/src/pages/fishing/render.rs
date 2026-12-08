@@ -842,8 +842,7 @@ impl PiggyPanel {
                     .mt(px(8.))
                     .text_size(px(9.5))
                     .line_height(px(14.))
-                    .text_color(rgb(theme::TEXT_2))
-                    .child("自动钓鱼会写到存档；手动抛竿/搏斗仍待接。"),
+                    .text_color(rgb(theme::TEXT_2)),
             )
     }
 }

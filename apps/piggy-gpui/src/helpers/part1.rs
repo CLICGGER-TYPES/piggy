@@ -203,6 +203,9 @@ pub(crate) fn offline_notice(report: &OfflineReport) -> String {
     } else {
         "回来".to_string()
     };
+    if parts.is_empty() {
+        return format!("{lead}，猪猪状态没变");
+    }
     format!("{lead}：{}", parts.join(" · "))
 }
 
