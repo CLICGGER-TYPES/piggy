@@ -97,8 +97,14 @@ pub(crate) struct OnlineUiState {
 
 impl OnlineUiState {
     pub(crate) fn new(default_name: &str, default_addr: &str) -> Self {
-        let name_seed =
+        let mut name_seed =
             std::env::var("PIGGY_ONLINE_NAME").unwrap_or_else(|_| default_name.to_string());
+        if let Ok(raw) = std::env::var("PIGGY_ROOM_AUTO")
+            && let Some(name) = raw.split('|').nth(2).map(str::trim)
+            && !name.is_empty()
+        {
+            name_seed = name.to_string();
+        }
         let addr_seed =
             std::env::var("PIGGY_ONLINE_ADDR").unwrap_or_else(|_| default_addr.to_string());
         let code_seed = std::env::var("PIGGY_ONLINE_CODE").unwrap_or_default();

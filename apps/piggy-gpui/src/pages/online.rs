@@ -28,6 +28,7 @@ impl PiggyPanel {
                             state.online.client = None;
                         }
                         state.online.pose_tick = state.online.pose_tick.wrapping_add(1);
+                        let display_name = state.online_display_name(cx);
                         if state.online.state() == ConnectionState::Joined
                             && state.online.pose_tick % 16 == 0
                             && let Some(client) = state.online.client.as_mut()
@@ -52,7 +53,7 @@ impl PiggyPanel {
                                 .fold(0u16, |acc, byte| acc.wrapping_add(u16::from(byte)));
                             let x = 150 + (salt % 3) * 55;
                             let pose = piggy_room_client::model::PigPose {
-                                name: state.view.name.clone(),
+                                name: display_name.clone(),
                                 skin: state.view.current_skin.clone(),
                                 action: action.to_string(),
                                 x,
@@ -89,6 +90,18 @@ impl PiggyPanel {
             }
         })
         .detach();
+    }
+
+    fn online_display_name(&self, cx: &App) -> String {
+        let typed = online_text(&self.online.name_input, cx);
+        if !typed.is_empty() {
+            return typed;
+        }
+        let seeded = self.online.name_seed.trim();
+        if !seeded.is_empty() {
+            return seeded.to_string();
+        }
+        self.view.name.clone()
     }
 
     fn online_form_values(&self, cx: &App) -> (String, String, String, String) {
@@ -679,6 +692,11 @@ impl PiggyPanel {
 
     fn room_cast(&self, room: &RoomSnapshot, session: Option<&SessionInfo>) -> Div {
         let my_id = session.map(|session| session.player_id.as_str());
+        let mut players: Vec<&piggy_room_client::model::PlayerSnapshot> =
+            room.players.iter().collect();
+        players.sort_by_key(|player| (player.seat, player.joined_at_ms));
+        let count = players.len().max(1) as f32;
+
         let mut stage = div()
             .relative()
             .w_full()
@@ -689,7 +707,8 @@ impl PiggyPanel {
             .border_color(rgb(theme::BORDER_LIGHT))
             .bg(rgb(0xeef6ee))
             .overflow_hidden();
-        for player in &room.players {
+
+        for (index, player) in players.iter().enumerate() {
             let is_me = my_id == Some(player.player_id.as_str());
             let pose = player.pig.clone().or_else(|| {
                 is_me.then(|| piggy_room_client::model::PigPose {
@@ -705,24 +724,43 @@ impl PiggyPanel {
             let Some(pose) = pose else {
                 continue;
             };
-            let left = 8. + f32::from(pose.x.min(1000)) / 1000. * 214.;
-            let top = 18. + f32::from(pose.y.min(1000)) / 1000. * 62.;
+
+            // Slot layout: one pig centred, two or three evenly spaced. The
+            // remote pose x/y is intentionally ignored here so pigs never
+            // overlap when both clients report the same seat.
+            let center = 131. + (index as f32 - (count - 1.) / 2.) * 84.;
+            let left = center - 30.;
+            let inner: AnyElement = if let Some(path) = super::skin_art::art_path(&pose.skin) {
+                gpui::img(path)
+                    .size(px(46.))
+                    .object_fit(gpui::ObjectFit::Contain)
+                    .into_any_element()
+            } else {
+                let emoji = SKINS
+                    .iter()
+                    .find(|skin| skin.key == pose.skin)
+                    .map(|skin| skin.emoji)
+                    .unwrap_or(if is_me { "🐷" } else { "🐖" });
+                div().text_size(px(24.)).child(emoji).into_any_element()
+            };
+
             stage = stage.child(
                 div()
                     .absolute()
                     .left(px(left))
-                    .top(px(top))
+                    .top(px(16.))
+                    .w(px(60.))
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap(px(2.))
+                    .gap(px(3.))
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .justify_center()
-                            .size(px(36.))
-                            .rounded(px(18.))
+                            .size(px(56.))
+                            .rounded(px(28.))
                             .border_2()
                             .border_color(rgb(if is_me {
                                 theme::PRIMARY_ACTIVE
@@ -734,14 +772,13 @@ impl PiggyPanel {
                             } else {
                                 theme::BG_INPUT
                             }))
-                            .child(div().text_size(px(18.)).child(if pose.skin == "default" {
-                                if is_me { "🐷" } else { "🐖" }
-                            } else {
-                                "🎨"
-                            })),
+                            .shadow(vec![theme::soft_shadow()])
+                            .child(inner),
                     )
                     .child(
                         div()
+                            .max_w(px(58.))
+                            .truncate()
                             .px(px(4.))
                             .rounded(px(6.))
                             .bg(rgb(0xffffffee))
