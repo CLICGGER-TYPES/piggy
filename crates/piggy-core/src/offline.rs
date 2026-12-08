@@ -411,6 +411,21 @@ pub fn settle_offline(save: &mut NativeSave, now_ms: i64) -> OfflineReport {
         .and_then(Value::as_bool)
         .unwrap_or(true);
 
+    if report.elapsed_ms > 0 && save.pig.get("illness").is_some() {
+        let roll =
+            ((now_ms as u64).wrapping_mul(6364136223846793005) >> 33) as f64 / (1u64 << 31) as f64;
+        crate::life::advance_illness(
+            save,
+            report.elapsed_ms,
+            save.pig
+                .get("activity")
+                .is_some_and(|value| !value.is_null()),
+            roll,
+            now_ms,
+        );
+        report.changed = true;
+    }
+
     if feed_enabled && report.elapsed_ms > 0 {
         let minutes = report.elapsed_ms as f64 / 60_000.0 * scale as f64;
         let satiety_lost = (minutes * SATIETY_DECAY_PER_MINUTE).round() as i64;
@@ -511,6 +526,19 @@ mod tests {
         assert!(!report.changed);
         assert_eq!(save.pig["satiety"], 50);
         assert_eq!(save.pig["happiness"], 50);
+    }
+
+    #[test]
+    fn offline_advances_an_illness_stage() {
+        let now = 500_000_000;
+        let mut save = save_with(Value::Null, Some(now - 25 * 3_600_000), false, 1, 50, 50);
+        save.pig["illness"] =
+            json!({"chain": 0, "stage": 1, "since": now - 25 * 3_600_000, "progressMs": 0});
+        save.pig["health"] = json!(4);
+        let report = settle_offline(&mut save, now);
+        assert!(report.changed);
+        assert_eq!(save.pig["illness"]["stage"], 2);
+        assert_eq!(save.pig["health"], 3);
     }
 
     #[test]
