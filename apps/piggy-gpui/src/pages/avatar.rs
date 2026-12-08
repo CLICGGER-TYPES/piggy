@@ -37,6 +37,10 @@ impl PiggyPanel {
                 .into_any_element();
         }
         div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(px(size))
             .text_size(px(size * 0.56))
             .line_height(px(size * 0.6))
             .child(self.avatar_label())

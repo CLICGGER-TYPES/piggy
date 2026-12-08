@@ -92,7 +92,13 @@ impl PiggyPanel {
                             .size(px(24.))
                             .rounded(px(7.))
                             .bg(rgb(theme::BG_INPUT))
-                            .child(self.avatar_inner(20.)),
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(self.avatar_inner(20.)),
+                            ),
                     )
                     .child(section_title(
                         format!(
