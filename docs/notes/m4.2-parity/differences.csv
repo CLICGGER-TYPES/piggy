@@ -13,13 +13,13 @@ D11,07,24 小时走势,有意变更,GPUI 新增 statusHistory 三条 sparkline,�
 D12,08,「叫你」owner 称呼编辑,缺陷,老 card 可改 ownerName；GPUI 无 CardField::Owner,B1 已补（M4.2 B1）
 D13,08,形态行与加冕,未实现,老 card 显示形态，crown App 可加冕；GPUI 无形态/加冕,B1 已补（M4.2 B1）
 D14,08,性格/生日编辑,缺陷,老 profileEditor 可改；GPUI 只读展示,B1 已补（M4.2 B1）
-D15,10,图鉴成就分区,未实现,老 dex 有 achievements section；GPUI DexSection 只有 5 个,需拍板
-D16,13,皮肤 ZIP 导入/制作指南/胖体型提示/立绘,未实现,老 skin 有 import/guide/chubby note/art；GPUI 只有 emoji 列表+头像,需拍板
-D17,14,学段层与切换活动确认,缺陷,老 study 先选 5 个学段再选科目，切换活动有确认；GPUI 平铺当前科目,需拍板
-D18,16,打工短班,缺陷,老 jobDetails 有短班按钮；GPUI 只有上工,需拍板
+D15,10,图鉴成就分区,未实现,老 dex 有 achievements section；GPUI DexSection 只有 5 个,B2 已补（M4.2 B2）
+D16,13,皮肤 ZIP 导入/制作指南/胖体型提示/立绘,未实现,老 skin 有 import/guide/chubby note/art；GPUI 只有 emoji 列表+头像,B2 已补（M4.2 B2）
+D17,14,学段层与切换活动确认,缺陷,老 study 先选 5 个学段再选科目，切换活动有确认；GPUI 平铺当前科目,B2 已补（M4.2 B2）
+D18,16,打工短班,缺陷,老 jobDetails 有短班按钮；GPUI 只有上工,B2 已补（M4.2 B2）
 D19,16,技能方块层扁平化,有意变更,改为筛选 chips+内联详情，功能保留,已定
-D20,17,扩展货架/家当商品/需要标签,未实现,老 shop 有 extShelves、dress 商品和 needed 标签；GPUI 只有 6 内置货架,需拍板
-D21,20,背包药品/家当/纪念品分类,未实现,GPUI BagShelf 只有 food/bath/toy/bait；老 bag 有 medicine/dress/souvenir,需拍板
+D20,17,扩展货架/家当商品/需要标签,未实现,老 shop 有 extShelves、dress 商品和 needed 标签；GPUI 只有 6 内置货架,B2 部分（家当/需要标签已补；扩展货架待扩展动作层）
+D21,20,背包药品/家当/纪念品分类,未实现,GPUI BagShelf 只有 food/bath/toy/bait；老 bag 有 medicine/dress/souvenir,B2 已补（M4.2 B2）
 D22,23,自动钓鱼 30/60/升级/鱼篓/收取,缺陷,GPUI 只有单一开关；老有 30/60 分钟、自动补饵/扩容、6h 鱼篓/收取,需拍板
 D23,24,三种搏斗玩法,未实现,老 ring/bar/pull 随机；GPUI 只有单段「拉！」,需拍板
 D24,25,在线扩展目录/安装升级/多扩展,未实现,老有 registry 在线目录、blindbox/gacha/farm/mine 等；GPUI 仅 pomodoro/fishing 内置,需拍板
