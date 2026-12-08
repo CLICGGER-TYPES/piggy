@@ -247,7 +247,7 @@ impl PiggyPanel {
         if let Some(pig) = candidate.as_mut().and_then(|save| save.pig.as_object_mut()) {
             let fishing = pig
                 .entry("fishing")
-                .or_insert_with(|| Value::from(serde_json::json!({})));
+                .or_insert_with(|| serde_json::json!({}));
             if let Some(fishing) = fishing.as_object_mut() {
                 fishing.insert("lastFightMode".to_string(), Value::from(fight_mode.key()));
                 fishing.insert("lastFightAt".to_string(), Value::from(now_ms()));
