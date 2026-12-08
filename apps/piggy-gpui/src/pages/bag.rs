@@ -2,7 +2,7 @@ use crate::*;
 use gpui::prelude::*;
 
 impl PiggyPanel {
-    pub(crate) fn render_bag(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn render_bag(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let shelf = self.bag_shelf;
         let back_route = self.bag_back;
         let on_back = cx.listener(move |this, _, window, cx| {
@@ -14,13 +14,25 @@ impl PiggyPanel {
 
         let mut chips = div().flex().flex_wrap().gap(px(5.)).mb(px(8.));
         for candidate in BagShelf::ALL {
-            let count = self
-                .view
-                .inventory
-                .iter()
-                .filter(|(key, _)| item_by_key(key).map(|item| item.kind) == Some(candidate.kind()))
-                .map(|(_, count)| *count)
-                .sum::<i64>();
+            let count = if candidate == BagShelf::Souvenir {
+                self.view
+                    .souvenir_list
+                    .as_array()
+                    .map(|list| list.len() as i64)
+                    .unwrap_or(0)
+            } else {
+                let kind = candidate.kind();
+                self.view
+                    .inventory
+                    .iter()
+                    .filter(|(key, _)| {
+                        item_by_key(key)
+                            .map(|item| Some(piggy_core::items::shelf_of(item.kind)) == kind)
+                            .unwrap_or(false)
+                    })
+                    .map(|(_, count)| *count)
+                    .sum::<i64>()
+            };
             let id = gpui::SharedString::from(format!("bag-shelf-{}", candidate.label()));
             chips = chips.child(
                 filter_chip(
@@ -32,11 +44,22 @@ impl PiggyPanel {
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.bag_shelf = candidate;
+                    this.bag_confirm = None;
+                    this.bag_souvenir = None;
                     this.notice = None;
                     window.resize(size(px(this.panel_width()), px(this.height_for())));
                     cx.notify();
                 })),
             );
+        }
+
+        let mut content = panel_content();
+        if let Some(message) = self.notice.clone() {
+            content = content.child(self.notice_block(message, cx));
+        }
+
+        if shelf == BagShelf::Souvenir {
+            return self.render_bag_souvenirs(content, chips, cx);
         }
 
         let mut grid = div().grid().grid_cols(3).gap(px(8.)).pt(px(4.));
@@ -45,11 +68,31 @@ impl PiggyPanel {
             let Some(item) = item_by_key(key) else {
                 continue;
             };
-            if item.kind != shelf.kind() {
+            if Some(piggy_core::items::shelf_of(item.kind)) != shelf.kind() {
                 continue;
             }
             count += 1;
             let key = key.clone();
+            if shelf == BagShelf::Dress {
+                let worn = self.view.worn.iter().any(|entry| entry == &key);
+                grid = grid.child(
+                    bag_item_tile(
+                        item.emoji,
+                        if worn {
+                            format!("✓ {}", item.label)
+                        } else {
+                            item.label.to_string()
+                        },
+                        *quantity,
+                        shelf.color(),
+                    )
+                    .id(gpui::SharedString::from(format!("bag-item-{key}")))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.apply_dress_toggle(&key, window, cx);
+                    })),
+                );
+                continue;
+            }
             grid = grid.child(
                 bag_item_tile(item.emoji, item.label, *quantity, shelf.color())
                     .id(gpui::SharedString::from(format!("bag-item-{key}")))
@@ -70,10 +113,6 @@ impl PiggyPanel {
             );
         }
 
-        let mut content = panel_content();
-        if let Some(message) = self.notice.clone() {
-            content = content.child(self.notice_block(message, cx));
-        }
         if let Some(key) = self.bag_confirm.clone()
             && let Some(item) = item_by_key(&key)
         {
@@ -98,15 +137,32 @@ impl PiggyPanel {
             }
             if item.kind == ItemKind::Medicine {
                 effects.push("对症的药吃了病就好，吃错药会加重。".to_string());
-            } else if effects.is_empty() {
+            } else {
+                let label = piggy_core::items::use_label(item);
+                if label != "使用" {
+                    effects.push(label.to_string());
+                }
+            }
+            if effects.is_empty() {
                 effects.push("这个物品没有数值效果。".to_string());
             }
+            let needed = self.view.needed_cure.as_deref() == Some(key.as_str());
             let confirm = mini_button("bag-confirm-use", "确认使用", true).on_click(cx.listener(
                 move |this, _, window, cx| {
                     this.bag_confirm = None;
                     this.bag_confirm_qty = 1;
                     if item.kind == ItemKind::Medicine {
                         this.apply_use_medicine(&key, window, cx);
+                        return;
+                    }
+                    if item.kind == ItemKind::Promotion {
+                        if let Some(form) = piggy_core::life::form_for_item(&key) {
+                            this.apply_crown(form.key, window, cx);
+                        }
+                        return;
+                    }
+                    if item.kind == ItemKind::Revive {
+                        this.apply_revive(window, cx);
                         return;
                     }
                     let message = this.use_bag_items(&key, qty);
@@ -174,8 +230,11 @@ impl PiggyPanel {
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(theme::TEXT))
                             .child(format!(
-                                "{} {}（可用 {}）",
-                                item.emoji, item.label, available
+                                "{} {}（可用 {}）{}",
+                                item.emoji,
+                                item.label,
+                                available,
+                                if needed { " · 需要" } else { "" }
                             ))
                             .child("使用前确认"),
                     )
@@ -205,18 +264,156 @@ impl PiggyPanel {
             );
         }
 
+        let subtitle = match shelf {
+            BagShelf::Dress => "点一下穿 / 脱",
+            _ => "点一下确认使用",
+        };
+        let mut header_extra = div().flex().flex_col().gap(px(3.));
+        if let Some(cure) = self.view.needed_cure.as_deref()
+            && item_by_key(cure)
+                .map(|item| Some(piggy_core::items::shelf_of(item.kind)) == shelf.kind())
+                .unwrap_or(false)
+        {
+            header_extra = header_extra.child(
+                div()
+                    .px(px(7.))
+                    .py(px(3.))
+                    .rounded(px(8.))
+                    .bg(rgb(theme::PRIMARY_SOFT))
+                    .text_size(px(9.5))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(theme::PRIMARY))
+                    .child("当前疾病需要这一格里的药"),
+            );
+        }
         content
             .child(app_header(
                 shelf.emoji(),
                 shelf.label(),
-                Some("点一下确认使用".into()),
+                Some(subtitle.into()),
                 on_back,
             ))
             .child(chips)
+            .child(header_extra)
             .child(if count == 0 {
                 empty_state("这个货架是空的。").into_any_element()
             } else {
                 grid.into_any_element()
             })
+            .into_any_element()
+    }
+
+    fn render_bag_souvenirs(
+        &mut self,
+        content: gpui::Stateful<gpui::Div>,
+        chips: Div,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let back_route = self.bag_back;
+        let on_back = cx.listener(move |this, _, window, cx| {
+            this.route = back_route;
+            this.notice = None;
+            window.resize(size(px(this.panel_width()), px(this.height_for())));
+            cx.notify();
+        });
+        let list = self
+            .view
+            .souvenir_list
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let mut grid = div().grid().grid_cols(3).gap(px(8.)).pt(px(4.));
+        for (index, entry) in list.iter().enumerate() {
+            let emoji = entry
+                .get("emoji")
+                .and_then(Value::as_str)
+                .unwrap_or("🎁")
+                .to_string();
+            let label = entry
+                .get("label")
+                .and_then(Value::as_str)
+                .unwrap_or("纪念品")
+                .to_string();
+            grid = grid.child(
+                bag_item_tile(emoji, label, 1, TileColor::Blue)
+                    .id(gpui::SharedString::from(format!("bag-souvenir-{index}")))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.bag_souvenir = Some(index);
+                        this.notice = None;
+                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        cx.notify();
+                    })),
+            );
+        }
+        let mut detail = div().flex().flex_col();
+        if let Some(index) = self.bag_souvenir
+            && let Some(entry) = list.get(index)
+        {
+            let label = entry
+                .get("label")
+                .and_then(Value::as_str)
+                .unwrap_or("纪念品");
+            let emoji = entry.get("emoji").and_then(Value::as_str).unwrap_or("🎁");
+            let from = entry.get("fromLabel").and_then(Value::as_str).unwrap_or("");
+            let story = entry
+                .get("story")
+                .and_then(Value::as_str)
+                .unwrap_or("从远方带回来的记忆。");
+            let price = entry.get("price").and_then(Value::as_i64).unwrap_or(0);
+            let sell = mini_button("bag-souvenir-sell", format!("卖掉 +{price}🪙"), true).on_click(
+                cx.listener(move |this, _, window, cx| {
+                    this.bag_souvenir = None;
+                    this.sell_souvenir(index, window, cx);
+                }),
+            );
+            detail = detail.child(
+                div()
+                    .mt(px(6.))
+                    .p(px(8.))
+                    .rounded(px(12.))
+                    .bg(rgb(theme::BG_INPUT))
+                    .border(px(1.5))
+                    .border_color(rgb(theme::BORDER_LIGHT))
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::BOLD)
+                            .child(format!("{emoji} {label}")),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(9.5))
+                            .text_color(rgb(theme::TEXT_2))
+                            .child(if from.is_empty() {
+                                "旅行带回来的纪念品".to_string()
+                            } else {
+                                format!("来自 {from}")
+                            }),
+                    )
+                    .child(
+                        div()
+                            .mt(px(3.))
+                            .text_size(px(10.))
+                            .text_color(rgb(theme::TEXT_BODY))
+                            .child(format!("「{story}」")),
+                    )
+                    .child(div().mt(px(5.)).child(sell)),
+            );
+        }
+        content
+            .child(app_header(
+                "🎁",
+                "纪念品",
+                Some(format!("{} 件", list.len()).into()),
+                on_back,
+            ))
+            .child(chips)
+            .child(if list.is_empty() {
+                empty_state("收藏册还空着。").into_any_element()
+            } else {
+                grid.into_any_element()
+            })
+            .child(detail)
+            .into_any_element()
     }
 }
