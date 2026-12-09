@@ -524,7 +524,11 @@ impl PiggyPanel {
             ))
             .child(setting_switch_block(
                 "点击外部收起",
-                "点击面板外时回到首页",
+                if desktop::panel_is_attached(cx) {
+                    "点击桌宠和面板以外的位置时收起"
+                } else {
+                    "点击面板外时回到首页"
+                },
                 click_outside,
             ))
             .child(setting_switch_block(

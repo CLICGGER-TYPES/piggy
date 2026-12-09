@@ -1,3 +1,4 @@
+use crate::desktop_placement::{Rect, ScreenAnchor};
 use crate::*;
 use std::ffi::OsString;
 
@@ -74,6 +75,18 @@ struct Desktop {
     panel_only: bool,
     panel_allowed: bool,
     fonts_loaded: bool,
+    attachment: Option<PetAttachment>,
+    open_pending: bool,
+    panel_x11: Option<desktop_x11::PetX11>,
+    last_x11_layout: Option<Rect>,
+    panel_input_size: Option<gpui::Size<gpui::Pixels>>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct PetAttachment {
+    pub parent: gpui::AnyWindowHandle,
+    pub anchor: Bounds<gpui::Pixels>,
+    pub screen: Option<ScreenAnchor>,
 }
 
 impl gpui::Global for Desktop {}
@@ -85,6 +98,11 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
         panel_only: launch.mode == Mode::Panel,
         panel_allowed: launch.mode != Mode::Pet,
         fonts_loaded: false,
+        attachment: None,
+        open_pending: false,
+        panel_x11: None,
+        last_x11_layout: None,
+        panel_input_size: None,
     });
     model.update(cx, |model, cx| model.start_services(cx));
     if launch.show_pet() {
@@ -147,7 +165,11 @@ pub(crate) fn toggle_panel(cx: &mut App) {
 }
 
 fn hide_panel(cx: &mut App) {
-    let desktop = cx.global::<Desktop>();
+    let desktop = cx.global_mut::<Desktop>();
+    desktop.open_pending = false;
+    desktop.panel_x11 = None;
+    desktop.last_x11_layout = None;
+    desktop.panel_input_size = None;
     let Some(panel) = desktop.panel else { return };
     let panel_only = desktop.panel_only;
     let _ = panel.update(cx, |model, window, _| {
@@ -165,13 +187,14 @@ fn show_panel(cx: &mut App) {
         return;
     }
     let panel_only = desktop.panel_only;
+    let attachment = desktop.attachment;
     let model = desktop.model.clone();
     if let Some(panel) = desktop.panel
         && panel
             .update(cx, |model, window, _| {
                 if panel_only {
                     model.platform.window.show(window);
-                } else {
+                } else if platform::PlatformKind::detect() == platform::PlatformKind::X11 {
                     window.activate_window();
                 }
             })
@@ -179,6 +202,11 @@ fn show_panel(cx: &mut App) {
     {
         return;
     }
+    if !panel_only && attachment.is_none() {
+        cx.global_mut::<Desktop>().open_pending = true;
+        return;
+    }
+    cx.global_mut::<Desktop>().open_pending = false;
     if !cx.global::<Desktop>().fonts_loaded {
         cx.global_mut::<Desktop>().fonts_loaded = true;
         if std::env::var_os("PIGGY_NO_EMOJI_FONT").is_none()
@@ -208,12 +236,22 @@ fn show_panel(cx: &mut App) {
     let coordinate = |name| std::env::var(name).ok().and_then(|v| v.parse::<f32>().ok());
     let (env_x, env_y) = (coordinate("PIGGY_X"), coordinate("PIGGY_Y"));
     let (saved_x, saved_y) = saved_position.unwrap_or((100, 100));
-    let (x, y) = platform::PlatformKind::detect().initial_window_origin(
+    let platform = platform::PlatformKind::detect();
+    let (x, y) = platform.initial_window_origin(
         env_x.unwrap_or(saved_x as f32),
         env_y.unwrap_or(saved_y as f32),
     );
+    let anchored_popup = if platform == platform::PlatformKind::Wayland {
+        attachment.map(|pet| gpui::AnchoredPopup {
+            parent: pet.parent,
+            anchor: pet.anchor,
+        })
+    } else {
+        None
+    };
     let result = cx.open_window(
         WindowOptions {
+            anchored_popup,
             window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                 point(px(x), px(y)),
                 size(px(width), px(height)),
@@ -230,15 +268,25 @@ fn show_panel(cx: &mut App) {
             window.request_decorations(WindowDecorations::Client);
             model.update(cx, |state, cx| {
                 state.focus_lost_hooked = false;
-                state.watch_window_bounds(window, cx);
+                if panel_only {
+                    state.watch_window_bounds(window, cx);
+                }
             });
             model
         },
     );
     match result {
         Ok(panel) => {
-            cx.global_mut::<Desktop>().panel = Some(panel);
-            if platform::PlatformKind::detect() == platform::PlatformKind::X11 {
+            let desktop = cx.global_mut::<Desktop>();
+            desktop.panel = Some(panel);
+            desktop.panel_x11 = None;
+            desktop.last_x11_layout = None;
+            desktop.panel_input_size = None;
+            if !panel_only {
+                if let Some(pet) = attachment {
+                    update_attachment(pet, cx);
+                }
+            } else if platform == platform::PlatformKind::X11 {
                 cx.spawn(async move |cx| {
                     Timer::after(Duration::from_millis(120)).await;
                     let _ = panel.update(cx, |_, window, _| {
@@ -259,6 +307,110 @@ fn show_panel(cx: &mut App) {
         }
         Err(error) => eprintln!("小猪面板打不开：{error}"),
     }
+}
+
+pub(crate) fn update_attachment(pet: PetAttachment, cx: &mut App) {
+    let desktop = cx.global_mut::<Desktop>();
+    desktop.attachment = Some(pet);
+    if desktop.open_pending {
+        desktop.open_pending = false;
+        cx.spawn(async move |cx| {
+            // The parent must have committed its initial buffer before the
+            // compositor can map a popup opened by --open-panel.
+            Timer::after(Duration::from_millis(80)).await;
+            let _ = cx.update(show_panel);
+        })
+        .detach();
+        return;
+    }
+    let Some(panel) = desktop.panel else { return };
+    if desktop.panel_only {
+        return;
+    }
+    if let Some(anchor) = pet.screen {
+        let Ok((scale, viewport, requested)) = panel.update(cx, |state, window, _| {
+            (
+                window.scale_factor(),
+                window.viewport_size(),
+                size(px(state.panel_width()), px(state.height_for())),
+            )
+        }) else {
+            return;
+        };
+        let desktop = cx.global_mut::<Desktop>();
+        let Some(x11) = desktop.panel_x11.as_mut() else {
+            desktop.panel_x11 = desktop_x11::PetX11::find("piggy-panel", scale);
+            if let Some(x11) = &desktop.panel_x11 {
+                x11.keep_above();
+            }
+            return;
+        };
+        let layout = anchor.panel(
+            x11.pixels(f32::from(requested.width)),
+            x11.pixels(f32::from(requested.height)),
+        );
+        let width = layout.width as f32 / scale;
+        let height = layout.height as f32 / scale;
+        if desktop.last_x11_layout != Some(layout) {
+            x11.move_to(layout.x, layout.y, width, height);
+            x11.shape_panel(layout.width, layout.height, x11.pixels(theme::RADIUS_CARD));
+            desktop.last_x11_layout = Some(layout);
+        }
+        if viewport != size(px(width), px(height)) {
+            let _ = panel.update(cx, |_, window, _| {
+                window.resize(size(px(width), px(height)))
+            });
+        }
+    } else {
+        let _ = panel.update(cx, |_, window, _| window.set_popup_anchor(pet.anchor));
+    }
+}
+
+pub(crate) fn panel_is_attached(cx: &App) -> bool {
+    cx.try_global::<Desktop>()
+        .is_some_and(|desktop| desktop.attachment.is_some())
+}
+
+pub(crate) fn close_panel_if_group_inactive(panel: gpui::AnyWindowHandle, cx: &mut App) {
+    let desktop = cx.global::<Desktop>();
+    if desktop.panel.map(Into::into) != Some(panel) {
+        return;
+    }
+    let active = cx.active_window();
+    if active.is_some()
+        && (active == desktop.attachment.map(|pet| pet.parent)
+            || active == desktop.panel.map(Into::into))
+    {
+        return;
+    }
+    hide_panel(cx);
+}
+
+pub(crate) fn shape_panel_input(window: &Window, cx: &mut App) {
+    if platform::PlatformKind::detect() != platform::PlatformKind::Wayland || !panel_is_attached(cx)
+    {
+        return;
+    }
+    let desktop = cx.global_mut::<Desktop>();
+    let size = window.viewport_size();
+    if desktop.panel_input_size == Some(size) {
+        return;
+    }
+    desktop.panel_input_size = Some(size);
+    let regions: Vec<_> = desktop_x11::rounded_rows(
+        f32::from(size.width).round() as i32,
+        f32::from(size.height).round() as i32,
+        theme::RADIUS_CARD as i32,
+    )
+    .into_iter()
+    .map(|rect| {
+        Bounds::new(
+            point(px(f32::from(rect.x)), px(f32::from(rect.y))),
+            gpui::size(px(f32::from(rect.width)), px(f32::from(rect.height))),
+        )
+    })
+    .collect();
+    window.set_input_region(&regions);
 }
 
 #[cfg(test)]

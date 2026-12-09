@@ -1,5 +1,6 @@
 //! Window operations missing from GPUI's public X11 API.
 
+use crate::desktop_placement::{GAP, Rect, ScreenAnchor};
 use x11rb::connection::Connection;
 use x11rb::protocol::{shape, xproto::*};
 use x11rb::rust_connection::RustConnection;
@@ -13,6 +14,8 @@ pub(crate) struct PetX11 {
     scale_factor: f32,
     needs_bounding_shape: bool,
     last_shape: Vec<Rectangle>,
+    work_area: Rect,
+    panel_shape_size: Option<(i32, i32)>,
 }
 
 impl PetX11 {
@@ -54,21 +57,6 @@ impl PetX11 {
         let children = connection.query_tree(root).ok()?.reply().ok()?.children;
         // Window managers can reparent the client into one or more frame windows.
         let id = descendants(&connection, children, &find, 3)?;
-        if class_name == "piggy-pet"
-            && let (Some(state), Some(above)) = (
-                atom(&connection, b"_NET_WM_STATE"),
-                atom(&connection, b"_NET_WM_STATE_ABOVE"),
-            )
-        {
-            let event = ClientMessageEvent::new(32, id, state, [1, above, 0, 1, 0]);
-            let _ = connection.send_event(
-                false,
-                root,
-                EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
-                event,
-            );
-            let _ = connection.flush();
-        }
         let has_compositor = atom(
             &connection,
             format!("_NET_WM_CM_S{screen_index}").as_bytes(),
@@ -77,7 +65,13 @@ impl PetX11 {
         .is_some_and(|reply| reply.owner != 0);
         let software_vulkan =
             std::env::var("VK_ICD_FILENAMES").is_ok_and(|icd| icd.contains("lvp"));
-        Some(Self {
+        let work_area = rect_property(&connection, root, b"_NET_WORKAREA").unwrap_or(Rect {
+            x: 0,
+            y: 0,
+            width,
+            height,
+        });
+        let window = Self {
             connection,
             root,
             id,
@@ -86,6 +80,48 @@ impl PetX11 {
             scale_factor,
             needs_bounding_shape: !has_compositor || software_vulkan,
             last_shape: Vec::new(),
+            work_area,
+            panel_shape_size: None,
+        };
+        if class_name == "piggy-pet" {
+            window.keep_above();
+        }
+        Some(window)
+    }
+
+    pub(crate) fn keep_above(&self) {
+        if let (Some(state), Some(above)) = (
+            atom(&self.connection, b"_NET_WM_STATE"),
+            atom(&self.connection, b"_NET_WM_STATE_ABOVE"),
+        ) {
+            let event = ClientMessageEvent::new(32, self.id, state, [1, above, 0, 1, 0]);
+            let _ = self.connection.send_event(
+                false,
+                self.root,
+                EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+                event,
+            );
+            let _ = self.connection.flush();
+        }
+    }
+
+    pub(crate) fn screen_anchor(
+        &self,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+    ) -> Option<ScreenAnchor> {
+        let (root_x, root_y) = self.origin()?;
+        Some(ScreenAnchor {
+            pet: Rect {
+                x: root_x + self.pixels(x),
+                y: root_y + self.pixels(y),
+                width: self.pixels(width),
+                height: self.pixels(height),
+            },
+            gap: self.pixels(GAP),
+            work_area: self.work_area,
         })
     }
 
@@ -121,6 +157,37 @@ impl PetX11 {
 
     pub(crate) fn needs_bounding_shape(&self) -> bool {
         self.needs_bounding_shape
+    }
+
+    pub(crate) fn shape_panel(&mut self, width: i32, height: i32, radius: i32) {
+        if self.panel_shape_size == Some((width, height)) {
+            return;
+        }
+        let rows = rounded_rows(width, height, radius);
+        let _ = shape::rectangles(
+            &self.connection,
+            shape::SO::SET,
+            shape::SK::INPUT,
+            ClipOrdering::UNSORTED,
+            self.id,
+            0,
+            0,
+            &rows,
+        );
+        if self.needs_bounding_shape {
+            let _ = shape::rectangles(
+                &self.connection,
+                shape::SO::SET,
+                shape::SK::BOUNDING,
+                ClipOrdering::UNSORTED,
+                self.id,
+                0,
+                0,
+                &rows,
+            );
+        }
+        let _ = self.connection.flush();
+        self.panel_shape_size = Some((width, height));
     }
 
     pub(crate) fn shape(
@@ -194,6 +261,66 @@ impl PetX11 {
     pub(crate) fn pixels(&self, value: f32) -> i32 {
         (value * self.scale_factor).round() as i32
     }
+}
+
+pub(crate) fn rounded_rows(width: i32, height: i32, radius: i32) -> Vec<Rectangle> {
+    let radius = radius.min(height / 2).min(width / 2).max(0);
+    let mut rows = Vec::with_capacity(2 * radius as usize + 1);
+    for row in 0..radius {
+        let dy = (radius - row) as f32 - 0.5;
+        let inset = (radius as f32 - ((radius * radius) as f32 - dy * dy).sqrt()).ceil() as i16;
+        let width = (width - 2 * i32::from(inset)).max(0) as u16;
+        for y in [row, height - 1 - row] {
+            rows.push(Rectangle {
+                x: inset,
+                y: y as i16,
+                width,
+                height: 1,
+            });
+        }
+    }
+    rows.push(Rectangle {
+        x: 0,
+        y: radius as i16,
+        width: width.max(0) as u16,
+        height: (height - 2 * radius).max(0) as u16,
+    });
+    rows
+}
+
+fn rect_property(connection: &RustConnection, root: Window, name: &[u8]) -> Option<Rect> {
+    let property = atom(connection, name)?;
+    let desktop = atom(connection, b"_NET_CURRENT_DESKTOP")
+        .and_then(|property| {
+            connection
+                .get_property(false, root, property, AtomEnum::CARDINAL, 0, 1)
+                .ok()?
+                .reply()
+                .ok()?
+                .value32()?
+                .next()
+        })
+        .unwrap_or_default();
+    let reply = connection
+        .get_property(
+            false,
+            root,
+            property,
+            AtomEnum::CARDINAL,
+            desktop.saturating_mul(4),
+            4,
+        )
+        .ok()?
+        .reply()
+        .ok()?;
+    let mut values = reply.value32()?;
+    let rect = Rect {
+        x: values.next()? as i32,
+        y: values.next()? as i32,
+        width: i32::try_from(values.next()?).ok()?,
+        height: i32::try_from(values.next()?).ok()?,
+    };
+    (rect.width > 0 && rect.height > 0).then_some(rect)
 }
 
 pub(crate) fn image_rows(image: &image::DynamicImage, extent: u32) -> Vec<Rectangle> {

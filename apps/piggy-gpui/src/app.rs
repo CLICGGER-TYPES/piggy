@@ -19,15 +19,27 @@ impl Render for PiggyPanel {
         self.benchmark_frame(window, cx);
         if !self.focus_lost_hooked {
             self.focus_lost_hooked = true;
-            self.focus_lost_subscription = Some(cx.on_focus_lost(window, |this, window, cx| {
-                if this.view.click_outside && this.route != Route::Home {
-                    this.route = Route::Home;
-                    this.notice = None;
-                    window.resize(size(px(this.panel_width()), px(this.height_for())));
-                    cx.notify();
-                }
-            }));
+            self.focus_lost_subscription =
+                Some(cx.observe_window_activation(window, |this, window, cx| {
+                    if this.view.click_outside && !window.is_window_active() {
+                        if desktop::panel_is_attached(cx) {
+                            let panel = window.window_handle();
+                            cx.spawn(async move |_, cx| {
+                                Timer::after(Duration::from_millis(80)).await;
+                                let _ = cx
+                                    .update(|cx| desktop::close_panel_if_group_inactive(panel, cx));
+                            })
+                            .detach();
+                        } else if this.route != Route::Home {
+                            this.route = Route::Home;
+                            this.notice = None;
+                            window.resize(size(px(this.panel_width()), px(this.height_for())));
+                            cx.notify();
+                        }
+                    }
+                }));
         }
+        desktop::shape_panel_input(window, cx);
         self.maintain_care(cx);
         let content = match self.route {
             Route::Home => self.render_home(cx).into_any_element(),

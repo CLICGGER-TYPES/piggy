@@ -26,6 +26,7 @@ pub(crate) struct DesktopPet {
     press: Option<Press>,
     x11: Option<desktop_x11::PetX11>,
     mask: Option<SkinMask>,
+    last_input_origin: Option<(i32, i32)>,
     walk_offset: i32,
     walk_at: u64,
     walking_to: i32,
@@ -43,6 +44,8 @@ struct SkinMask {
     skin: String,
     extent: u32,
     rows: Vec<x11rb::protocol::xproto::Rectangle>,
+    top: f32,
+    bottom: f32,
 }
 
 fn position(save: Option<&NativeSave>) -> Option<(i32, i32)> {
@@ -125,6 +128,7 @@ impl DesktopPet {
             press: None,
             x11: None,
             mask: None,
+            last_input_origin: None,
             walk_offset: 0,
             walk_at: 0,
             walking_to: 1,
@@ -163,8 +167,10 @@ impl DesktopPet {
                 .max((event.position.y - press.local.y).abs())
                 >= px(5.)
         {
-            press.moved = true;
             window.start_window_move();
+            // Wayland owns the pointer grab for the rest of the move and
+            // may consume the release instead of sending it to the pet.
+            self.press = None;
         }
     }
 
@@ -212,7 +218,7 @@ impl DesktopPet {
 }
 
 impl Render for DesktopPet {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = self.started.elapsed();
         let model = self.model.read(cx);
         let walking = model.view.desktop_walk && !model.view.dead && model.view.hatched;
@@ -300,34 +306,92 @@ impl Render for DesktopPet {
             (text, bounds)
         });
         let custom = custom_skin_path(&skin);
-        if let Some(x11) = &mut self.x11 {
-            let extent = x11.pixels(pig).max(1) as u32;
-            if self
-                .mask
-                .as_ref()
-                .is_none_or(|mask| mask.skin != skin || mask.extent != extent)
-            {
-                let decoded = pages::skin_art::bytes(&skin)
-                    .and_then(|bytes| image::load_from_memory(bytes).ok())
-                    .or_else(|| custom.as_ref().and_then(|path| image::open(path).ok()))
-                    .or_else(|| {
-                        pages::skin_art::bytes("default")
-                            .and_then(|bytes| image::load_from_memory(bytes).ok())
-                    });
-                self.mask = decoded.map(|image| SkinMask {
-                    rows: desktop_x11::image_rows(&image, extent),
+        let extent = self
+            .x11
+            .as_ref()
+            .map_or(pig.round() as i32, |x11| x11.pixels(pig))
+            .max(1) as u32;
+        if self
+            .mask
+            .as_ref()
+            .is_none_or(|mask| mask.skin != skin || mask.extent != extent)
+        {
+            let decoded = pages::skin_art::bytes(&skin)
+                .and_then(|bytes| image::load_from_memory(bytes).ok())
+                .or_else(|| custom.as_ref().and_then(|path| image::open(path).ok()))
+                .or_else(|| {
+                    pages::skin_art::bytes("default")
+                        .and_then(|bytes| image::load_from_memory(bytes).ok())
+                });
+            self.last_input_origin = None;
+            self.mask = decoded.map(|image| {
+                let rows = desktop_x11::image_rows(&image, extent);
+                let top = rows
+                    .first()
+                    .map_or(0., |row| f32::from(row.y) * pig / extent as f32);
+                let bottom = rows
+                    .last()
+                    .map_or(pig, |row| (f32::from(row.y) + 1.) * pig / extent as f32);
+                SkinMask {
+                    rows,
                     skin: skin.clone(),
                     extent,
-                });
-            }
-            if let Some(mask) = &self.mask {
+                    top,
+                    bottom,
+                }
+            });
+        }
+        if let Some(mask) = &self.mask {
+            if let Some(x11) = &mut self.x11 {
                 x11.shape(
                     &mask.rows,
                     offset,
                     y + float,
                     bubble.as_ref().map(|(_, bounds)| *bounds),
                 );
+            } else if platform::PlatformKind::detect() == platform::PlatformKind::Wayland {
+                let origin = (offset.round() as i32, (y + float).round() as i32);
+                if self.last_input_origin != Some(origin) {
+                    let input: Vec<_> = mask
+                        .rows
+                        .iter()
+                        .map(|row| {
+                            Bounds::new(
+                                point(
+                                    px((origin.0 + i32::from(row.x)) as f32),
+                                    px((origin.1 + i32::from(row.y)) as f32),
+                                ),
+                                size(px(f32::from(row.width)), px(f32::from(row.height))),
+                            )
+                        })
+                        .collect();
+                    window.set_input_region(&input);
+                    self.last_input_origin = Some(origin);
+                }
             }
+        }
+        let top = y + self.mask.as_ref().map_or(0., |mask| mask.top);
+        let top = bubble
+            .as_ref()
+            .map_or(top, |(_, (_, bubble_y, _, _))| top.min(*bubble_y));
+        let bottom = y + self.mask.as_ref().map_or(pig, |mask| mask.bottom);
+        let gap = desktop_placement::GAP;
+        let native_top = (top - gap).max(0.);
+        let native_bottom = (bottom + gap).min(HEIGHT);
+        let screen = self
+            .x11
+            .as_ref()
+            .and_then(|x11| x11.screen_anchor(offset, top, pig, bottom - top));
+        if screen.is_some() || platform::PlatformKind::detect() == platform::PlatformKind::Wayland {
+            let pet = desktop::PetAttachment {
+                parent: window.window_handle(),
+                anchor: Bounds::new(
+                    point(px(offset), px(native_top)),
+                    size(px(pig), px(native_bottom - native_top)),
+                ),
+                screen,
+            };
+            cx.defer(move |cx| desktop::update_attachment(pet, cx));
         }
         let art = pages::skin_art::embedded_path(&skin)
             .map(gpui::ImageSource::from)

@@ -463,6 +463,8 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn window_bounds(&self) -> WindowBounds;
     fn content_size(&self) -> Size<Pixels>;
     fn resize(&mut self, size: Size<Pixels>);
+    fn set_popup_anchor(&self, _anchor: Bounds<Pixels>) {}
+    fn set_input_region(&self, _region: &[Bounds<Pixels>]) {}
     fn scale_factor(&self) -> f32;
     fn appearance(&self) -> WindowAppearance;
     fn display(&self) -> Option<Rc<dyn PlatformDisplay>>;
@@ -1087,6 +1089,8 @@ pub trait InputHandler: 'static {
 /// The variables that can be configured when creating a new window
 #[derive(Debug)]
 pub struct WindowOptions {
+    /// On Wayland, use an ungrabbed popup positioned above this parent rectangle.
+    pub anchored_popup: Option<AnchoredPopup>,
     /// Specifies the state and bounds of the window in screen coordinates.
     /// - `None`: Inherit the bounds.
     /// - `Some(WindowBounds)`: Open a window with corresponding state and its restore size.
@@ -1144,6 +1148,7 @@ pub struct WindowOptions {
     allow(dead_code)
 )]
 pub(crate) struct WindowParams {
+    pub anchored_popup: Option<AnchoredPopup>,
     pub bounds: Bounds<Pixels>,
 
     /// The titlebar configuration of the window
@@ -1222,6 +1227,7 @@ impl Default for WindowOptions {
     fn default() -> Self {
         Self {
             window_bounds: None,
+            anchored_popup: None,
             titlebar: Some(TitlebarOptions {
                 title: Default::default(),
                 appears_transparent: Default::default(),
@@ -1241,6 +1247,15 @@ impl Default for WindowOptions {
             tabbing_identifier: None,
         }
     }
+}
+
+/// A popup attached to a rectangle in the parent window's logical coordinates.
+#[derive(Clone, Copy, Debug)]
+pub struct AnchoredPopup {
+    /// The mapped parent window.
+    pub parent: AnyWindowHandle,
+    /// Placement rectangle in the parent's coordinates.
+    pub anchor: Bounds<Pixels>,
 }
 
 /// The options that can be configured for a window's titlebar

@@ -60,7 +60,9 @@ use wayland_protocols::xdg::activation::v1::client::{xdg_activation_token_v1, xd
 use wayland_protocols::xdg::decoration::zv1::client::{
     zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1,
 };
-use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
+use wayland_protocols::xdg::shell::client::{
+    xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base,
+};
 use wayland_protocols_plasma::blur::client::{org_kde_kwin_blur, org_kde_kwin_blur_manager};
 use xkbcommon::xkb::ffi::XKB_KEYMAP_FORMAT_TEXT_V1;
 use xkbcommon::xkb::{self, KEYMAP_COMPILE_NO_FLAGS, Keycode};
@@ -298,7 +300,7 @@ impl WaylandClientStatePtr {
 
         text_input.enable();
         text_input.set_content_type(ContentHint::None, ContentPurpose::Normal);
-        if let Some(window) = state.keyboard_focused_window.clone() {
+        if let Some(window) = state.keyboard_target() {
             drop(state);
             if let Some(area) = window.get_ime_area() {
                 text_input.set_cursor_rectangle(
@@ -695,7 +697,23 @@ impl LinuxClient for WaylandClient {
     ) -> anyhow::Result<Box<dyn PlatformWindow>> {
         let mut state = self.0.borrow_mut();
 
-        let parent = state.keyboard_focused_window.as_ref().map(|w| w.toplevel());
+        let parent = state
+            .keyboard_focused_window
+            .as_ref()
+            .and_then(|w| w.toplevel());
+        let popup_parent = params.anchored_popup.and_then(|options| {
+            state
+                .windows
+                .values()
+                .find(|window| window.handle() == options.parent)
+                .cloned()
+        });
+        let popup_has_focus = popup_parent.as_ref().is_some_and(|parent| {
+            state
+                .keyboard_focused_window
+                .as_ref()
+                .is_some_and(|focused| focused.ptr_eq(parent))
+        });
 
         let (window, surface_id) = WaylandWindow::new(
             handle,
@@ -705,8 +723,12 @@ impl LinuxClient for WaylandClient {
             params,
             state.common.appearance,
             parent,
+            popup_parent,
         )?;
         state.windows.insert(surface_id, window.0.clone());
+        if popup_has_focus {
+            window.0.set_focused(true);
+        }
 
         Ok(Box::new(window))
     }
@@ -878,6 +900,19 @@ impl LinuxClient for WaylandClient {
     }
 }
 
+impl WaylandClientState {
+    // Mutter keeps seat focus on the parent of an ungrabbed popup. Route only
+    // that parent's keys to its panel and leave outside pointer input alone.
+    fn keyboard_target(&self) -> Option<WaylandWindowStatePtr> {
+        let parent = self.keyboard_focused_window.as_ref()?;
+        self.windows
+            .values()
+            .find(|window| window.popup_parent() == Some(parent.handle()))
+            .or(Some(parent))
+            .cloned()
+    }
+}
+
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for WaylandClientStatePtr {
     fn event(
         this: &mut Self,
@@ -943,6 +978,7 @@ delegate_noop!(WaylandClientStatePtr: ignore wl_shm::WlShm);
 delegate_noop!(WaylandClientStatePtr: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(WaylandClientStatePtr: ignore wl_buffer::WlBuffer);
 delegate_noop!(WaylandClientStatePtr: ignore wl_region::WlRegion);
+delegate_noop!(WaylandClientStatePtr: ignore xdg_positioner::XdgPositioner);
 delegate_noop!(WaylandClientStatePtr: ignore wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1);
 delegate_noop!(WaylandClientStatePtr: ignore zxdg_decoration_manager_v1::ZxdgDecorationManagerV1);
 delegate_noop!(WaylandClientStatePtr: ignore org_kde_kwin_blur_manager::OrgKdeKwinBlurManager);
@@ -1059,6 +1095,23 @@ impl Dispatch<xdg_surface::XdgSurface, ObjectId> for WaylandClientStatePtr {
         };
         drop(state);
         window.handle_xdg_surface_event(event);
+    }
+}
+
+impl Dispatch<xdg_popup::XdgPopup, ObjectId> for WaylandClientStatePtr {
+    fn event(
+        this: &mut Self,
+        _: &xdg_popup::XdgPopup,
+        event: xdg_popup::Event,
+        surface_id: &ObjectId,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let client = this.get_client();
+        let window = get_window(&mut client.borrow_mut(), surface_id);
+        if let Some(window) = window {
+            window.handle_popup_event(event);
+        }
     }
 }
 
@@ -1233,12 +1286,20 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                 state.keyboard_focused_window = get_window(&mut state, &surface.id());
                 state.enter_token = Some(());
 
-                if let Some(window) = state.keyboard_focused_window.clone() {
-                    drop(state);
+                let target = state.keyboard_target();
+                let parent = state.keyboard_focused_window.clone();
+                drop(state);
+                if let Some(window) = parent.as_ref() {
                     window.set_focused(true);
+                }
+                if let Some(target) = target
+                    && parent.is_some_and(|parent| !parent.ptr_eq(&target))
+                {
+                    target.set_focused(true);
                 }
             }
             wl_keyboard::Event::Leave { surface, .. } => {
+                let target = state.keyboard_target();
                 let keyboard_focused_window = get_window(&mut state, &surface.id());
                 state.keyboard_focused_window = None;
                 state.enter_token.take();
@@ -1251,8 +1312,13 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                     }
                     state.pre_edit_text.take();
                     drop(state);
-                    window.handle_ime(ImeInput::DeleteText);
                     window.set_focused(false);
+                    if let Some(target) = target {
+                        target.handle_ime(ImeInput::DeleteText);
+                        if !target.ptr_eq(&window) {
+                            target.set_focused(false);
+                        }
+                    }
                 }
             }
             wl_keyboard::Event::Modifiers {
@@ -1262,7 +1328,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                 group,
                 ..
             } => {
-                let focused_window = state.keyboard_focused_window.clone();
+                let focused_window = state.keyboard_target();
 
                 let keymap_state = state.keymap_state.as_mut().unwrap();
                 let old_layout =
@@ -1294,7 +1360,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
             } => {
                 state.serial_tracker.update(SerialKind::KeyPress, serial);
 
-                let focused_window = state.keyboard_focused_window.clone();
+                let focused_window = state.keyboard_target();
                 let Some(focused_window) = focused_window else {
                     return;
                 };
@@ -1375,8 +1441,9 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                                         return TimeoutAction::Drop;
                                     }
 
-                                    let focused_window =
-                                        state.keyboard_focused_window.as_ref().unwrap().clone();
+                                    let Some(focused_window) = state.keyboard_target() else {
+                                        return TimeoutAction::Drop;
+                                    };
 
                                     drop(state);
                                     focused_window.handle_input(input.clone());
@@ -1431,7 +1498,7 @@ impl Dispatch<zwp_text_input_v3::ZwpTextInputV3, ()> for WaylandClientStatePtr {
             }
             zwp_text_input_v3::Event::CommitString { text } => {
                 state.composing = false;
-                let Some(window) = state.keyboard_focused_window.clone() else {
+                let Some(window) = state.keyboard_target() else {
                     return;
                 };
 
@@ -1460,7 +1527,7 @@ impl Dispatch<zwp_text_input_v3::ZwpTextInputV3, ()> for WaylandClientStatePtr {
             zwp_text_input_v3::Event::Done { serial } => {
                 let last_serial = state.serial_tracker.get(SerialKind::InputMethod);
                 state.serial_tracker.update(SerialKind::InputMethod, serial);
-                let Some(window) = state.keyboard_focused_window.clone() else {
+                let Some(window) = state.keyboard_target() else {
                     return;
                 };
 
@@ -1616,7 +1683,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                 }
                 match button_state {
                     wl_pointer::ButtonState::Pressed => {
-                        if let Some(window) = state.keyboard_focused_window.clone() {
+                        if let Some(window) = state.keyboard_target() {
                             if state.composing && state.text_input.is_some() {
                                 drop(state);
                                 // text_input_v3 don't have something like a reset function

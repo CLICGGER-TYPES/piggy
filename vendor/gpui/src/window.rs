@@ -933,6 +933,7 @@ impl Window {
         cx: &mut App,
     ) -> Result<Self> {
         let WindowOptions {
+            anchored_popup,
             window_bounds,
             titlebar,
             focus,
@@ -956,6 +957,7 @@ impl Window {
         let mut platform_window = cx.platform.open_window(
             handle,
             WindowParams {
+                anchored_popup,
                 bounds,
                 titlebar,
                 kind,
@@ -1687,6 +1689,16 @@ impl Window {
     /// Returns the bounds of the current window in the global coordinate space, which could span across multiple displays.
     pub fn bounds(&self) -> Bounds<Pixels> {
         self.platform_window.bounds()
+    }
+
+    /// Adjust the logical anchor of a Wayland popup.
+    pub fn set_popup_anchor(&self, anchor: Bounds<Pixels>) {
+        self.platform_window.set_popup_anchor(anchor);
+    }
+
+    /// Restrict pointer input to the supplied local rectangles on Wayland.
+    pub fn set_input_region(&self, region: &[Bounds<Pixels>]) {
+        self.platform_window.set_input_region(region);
     }
 
     /// Set the content size of the window.
@@ -4787,7 +4799,7 @@ impl<V: 'static> From<WindowHandle<V>> for AnyWindowHandle {
 }
 
 /// A handle to a window with any root view type, which can be downcast to a window with a specific root view type.
-#[derive(Copy, Clone, PartialEq, Eq, Hash)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct AnyWindowHandle {
     pub(crate) id: WindowId,
     state_type: TypeId,

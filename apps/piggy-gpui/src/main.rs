@@ -11,6 +11,7 @@ mod app;
 mod autostart;
 mod desktop;
 mod desktop_pet;
+mod desktop_placement;
 mod desktop_x11;
 mod notify;
 mod pages;
