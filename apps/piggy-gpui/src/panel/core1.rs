@@ -171,6 +171,7 @@ impl PiggyPanel {
             retry_watch_started: false,
             scene_ping_seq: 0,
             desktop_feedback: None,
+            runtime_3d: crate::runtime_3d::Runtime3d::default(),
             desktop_action_at: 0,
             voice_sink: None,
             panel_lock,

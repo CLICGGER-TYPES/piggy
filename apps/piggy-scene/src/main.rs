@@ -22,6 +22,8 @@ use std::fs;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+#[cfg(unix)]
+mod extension;
 mod platform;
 
 const WINDOW: f32 = 512.0;
@@ -276,6 +278,15 @@ struct FrameLog {
 }
 
 fn main() {
+    #[cfg(unix)]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--extension")) {
+        piggy_core::gpu::prefer_integrated_vulkan();
+        if let Err(error) = extension::run() {
+            eprintln!("无法打开 3D 小屋：{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     piggy_core::gpu::prefer_integrated_vulkan();
     let _ = PROCESS_START.set(Instant::now());
     let frames = std::env::var("PIGGY_FRAMES")

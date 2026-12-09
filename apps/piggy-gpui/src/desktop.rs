@@ -95,8 +95,9 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
     {
         show_panel(cx);
     }
-    cx.on_app_quit(|_| {
+    cx.on_app_quit(move |cx| {
         mark_update_clean_exit();
+        model.update(cx, |state, _| state.runtime_3d = Default::default());
         async {}
     })
     .detach();

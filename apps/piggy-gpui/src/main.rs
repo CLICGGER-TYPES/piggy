@@ -14,6 +14,7 @@ mod desktop_pet;
 mod desktop_x11;
 mod notify;
 mod pages;
+mod runtime_3d;
 mod sound;
 mod tray;
 mod update_helpers;

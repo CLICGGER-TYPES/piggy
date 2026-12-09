@@ -795,6 +795,7 @@ pub(crate) struct PiggyPanel {
     pub(crate) retry_watch_started: bool,
     pub(crate) scene_ping_seq: i64,
     pub(crate) desktop_feedback: Option<crate::desktop_pet::PetFeedback>,
+    pub(crate) runtime_3d: crate::runtime_3d::Runtime3d,
     pub(crate) desktop_action_at: i64,
     pub(crate) voice_sink: Option<Box<dyn piggy_core::voice::VoiceSink>>,
     pub(crate) panel_lock: piggy_core::panel_lock::PanelLock,

@@ -28,6 +28,33 @@ impl PiggyPanel {
                 .text_color(rgb(theme::TEXT_2))
                 .child("本地目录安装，不访问外网。"),
         );
+        use crate::runtime_3d::Stage;
+        let (detail, action, enabled) = match self.runtime_3d.stage() {
+            Stage::Closed => ("看看小猪的立体小屋。", "打开", true),
+            Stage::Starting => ("小猪正在布置小屋…", "取消", true),
+            Stage::Open => ("小屋已打开，随时可以关窗。", "关闭", true),
+            Stage::Stopping => ("小屋正在关灯…", "关闭中", false),
+            Stage::Failed => ("小屋没能打开或意外关了。", "重试", true),
+        };
+        content = content.child(extension_card(
+            "🏡",
+            "3D 小屋",
+            detail.to_string(),
+            matches!(self.runtime_3d.stage(), Stage::Open),
+            if enabled {
+                mini_button("scene-3d", action, true)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.toggle_3d(cx);
+                    }))
+                    .into_any_element()
+            } else {
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(theme::TEXT_2))
+                    .child(action)
+                    .into_any_element()
+            },
+        ));
         for entry in catalog {
             let key = entry.key;
             let mut controls = div().flex().flex_none().flex_col().items_end().gap(px(3.));
