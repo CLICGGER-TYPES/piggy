@@ -7,9 +7,8 @@
 - **3 人房间**：房间桌面槽位支持 3 人，但验收只实拍过 2 人同房。
 - **真实旧档**：存档迁移只用合成样本（v4/v7/v10/v13/v15 + 5 类坏档）演练过，
   没有拿真实玩家旧档副本跑；未知字段靠 `legacy_opaque` 保底不丢。
-- **AppImage**：未提供。本机无 `appimagetool`/`linuxdeploy`，且纪律禁止 sudo/装包；
-  等价方案是自包含目录 + `run.sh` + tar.gz（见 PLAY-GUIDE.md）。
-  打 AppImage 需要装 appimagetool 与 linuxdeploy（或提供 AppRun 工具链）。
+- **AppImage**：本轮仅交付原生二进制包，AppImage 留到需跨机器分发时再适配。
+  本机也无 `appimagetool`/`linuxdeploy`；等价可玩方案是自包含目录 + `run.sh` + tar.gz（见 PLAY-GUIDE.md）。
 - **独显 RSS**：Wayland 场景在独显路径内存未压测达标，默认走集显低功耗路径。
 - **Wayland 帧时间**：场景 60/144Hz 真实帧率验收未完全达标（VM llvmpipe 数据为主），
   面板 Xvfb 144 锁帧通过。

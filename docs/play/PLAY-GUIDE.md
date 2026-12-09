@@ -10,10 +10,13 @@ cd piggy-0.1.0-alpha.0-linux-x86_64
 ## 启动（隔离存档，推荐）
 
 ```sh
-PIGGY_SAVE_DIR=$PWD/save-data ./run.sh
+./run.sh              # 面板 + 桌面小猪一起起
+./run.sh --no-scene   # 只开面板
 ```
 
-`run.sh` 会先跑依赖检查，再启动面板。存档默认写在解包目录下的 `./save-data/`。
+`run.sh` 会同时启动桌面小猪场景与面板（`--no-scene` 只开面板），
+存档默认建在解包目录下的 `./save-data/`（脚本相对自身目录定位，不写死绝对路径）。
+两边共用同一份存档：关掉面板窗口后桌面猪也会退出。
 
 ## ⚠️ 不要指向你现有存档目录
 
@@ -24,9 +27,8 @@ PIGGY_SAVE_DIR=$PWD/save-data ./run.sh
 ## 直接运行二进制（不用 run.sh）
 
 ```sh
-PIGGY_SAVE_DIR=$PWD/save-data ./bin/piggy-panel
-# 桌面场景小猪（可选）：
-./bin/run-scene.sh
+./run.sh --no-scene            # 面板（bin/piggy-panel，即 piggy-gpui 二进制）
+./bin/run-scene.sh            # 只开桌面小猪
 # 联机房间服务（可选，本地默认 127.0.0.1:47824）：
 ./bin/piggy-room --addr 127.0.0.1:47824 --data-dir ./room-data
 ```
