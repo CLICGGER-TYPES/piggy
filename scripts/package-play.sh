@@ -58,15 +58,16 @@ RUN
 cat > "$STAGE/run.sh" <<'RUN'
 #!/bin/sh
 # One-click play: panel + desktop pig together, isolated save dir by default.
-# Usage: ./run.sh [--no-scene] [panel-args...]
+# Usage: ./run.sh [--no-scene|--scene-only] [args...]
 set -e
 DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 export PIGGY_SAVE_DIR="${PIGGY_SAVE_DIR:-$DIR/save-data}"
 export PIGGY_PANEL_BIN="${PIGGY_PANEL_BIN:-$DIR/bin/piggy-panel}"
 export PIGGY_SCENE_BIN="${PIGGY_SCENE_BIN:-$DIR/bin/piggy-scene}"
 mkdir -p "$PIGGY_SAVE_DIR"
-NO_SCENE=0
-if [ "${1:-}" = "--no-scene" ]; then NO_SCENE=1; shift; fi
+MODE=both
+if [ "${1:-}" = "--no-scene" ]; then MODE=panel; shift;
+elif [ "${1:-}" = "--scene-only" ]; then MODE=scene; shift; fi
 for bin in "$PIGGY_PANEL_BIN" "$PIGGY_SCENE_BIN"; do
     if [ ! -x "$bin" ]; then
         echo "run.sh: missing executable: $bin" >&2
@@ -74,12 +75,31 @@ for bin in "$PIGGY_PANEL_BIN" "$PIGGY_SCENE_BIN"; do
         exit 1
     fi
 done
+check() {
+    if ! "$DIR/bin/check-deps.sh" "$1"; then
+        echo "run.sh: dependency check failed for $1 (see above)" >&2
+        exit 1
+    fi
+}
 SCENE_PID=""
 cleanup() {
     if [ -n "$SCENE_PID" ]; then kill "$SCENE_PID" 2>/dev/null || true; fi
 }
 trap cleanup EXIT INT TERM
-if [ "$NO_SCENE" = "0" ]; then
+case "$MODE" in
+  scene)
+    check "$PIGGY_SCENE_BIN"
+    echo "run.sh: starting scene only: $PIGGY_SCENE_BIN (save_dir=$PIGGY_SAVE_DIR)"
+    exec "$PIGGY_SCENE_BIN" "$@"
+    ;;
+  panel)
+    check "$PIGGY_PANEL_BIN"
+    echo "run.sh: starting panel only: $PIGGY_PANEL_BIN (save_dir=$PIGGY_SAVE_DIR)"
+    exec "$PIGGY_PANEL_BIN" "$@"
+    ;;
+  both)
+    check "$PIGGY_SCENE_BIN"
+    check "$PIGGY_PANEL_BIN"
     ( cd "$DIR/bin" && "$PIGGY_SCENE_BIN" ) >"$DIR/scene.log" 2>&1 &
     SCENE_PID=$!
     sleep 1
@@ -89,14 +109,15 @@ if [ "$NO_SCENE" = "0" ]; then
         exit 1
     fi
     echo "run.sh: scene pid=$SCENE_PID save_dir=$PIGGY_SAVE_DIR"
-fi
-echo "run.sh: starting panel: $PIGGY_PANEL_BIN (save_dir=$PIGGY_SAVE_DIR)"
-set +e
-"$PIGGY_PANEL_BIN" "$@"
-RC=$?
-set -e
-cleanup
-exit $RC
+    echo "run.sh: starting panel: $PIGGY_PANEL_BIN (save_dir=$PIGGY_SAVE_DIR)"
+    set +e
+    "$PIGGY_PANEL_BIN" "$@"
+    RC=$?
+    set -e
+    cleanup
+    exit $RC
+    ;;
+esac
 RUN
 chmod +x "$STAGE/bin/run-panel.sh" "$STAGE/bin/run-scene.sh" "$STAGE/run.sh"
 
