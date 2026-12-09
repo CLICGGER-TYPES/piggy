@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-exclude = ["spikes/bevy-spike", "apps/piggy-scene"]
+exclude = ["vendor/gpui", "spikes/bevy-spike", "apps/piggy-scene"]
 members = [
   "apps/piggy-gpui",
   "crates/piggy-core",
@@ -18,6 +18,7 @@ rust-version = "1.97"
 
 [patch.crates-io]
 xattr = { path = "vendor/xattr" }
+gpui = { path = "vendor/gpui" }
 
 [profile.release]
 # Ship without symbols: package size only, runtime behaviour is unchanged.
