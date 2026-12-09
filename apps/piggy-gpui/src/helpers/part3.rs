@@ -334,7 +334,7 @@ pub(crate) fn load_startup_save(
             }
         }
         Ok((None, _)) if allow_import => match store.create_first_run(now) {
-            Ok(save) => (Some(save), Some("已创建新存档".to_string())),
+            Ok(save) => (Some(save), None),
             Err(error) => (None, Some(format!("创建新存档失败：{error}"))),
         },
         Ok((None, _)) => (None, None),

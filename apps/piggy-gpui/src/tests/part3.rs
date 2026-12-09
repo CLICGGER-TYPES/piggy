@@ -332,7 +332,7 @@ fn startup_save_creates_first_run_native() {
     let save = save.unwrap();
     assert_eq!(save.owner["coins"], 500);
     assert_eq!(save.owner["inventory"]["apple"], 3);
-    assert!(notice.unwrap().contains("已创建新存档"));
+    assert!(notice.is_none());
     assert!(store.native_path().exists());
     let _ = std::fs::remove_dir_all(&root);
 }
