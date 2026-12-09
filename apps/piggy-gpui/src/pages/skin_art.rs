@@ -1,12 +1,6 @@
-//! Bundled idle art for the thirteen skins that ship a real illustration.
-//!
-//! GPUI 0.2 can only draw an image from a filesystem path, so the PNG is
-//! written once into the user cache directory and then loaded from there.
-//! Skins without art return `None` and the caller keeps its emoji fallback.
+//! Embedded idle art shared by the desktop, wardrobe, and room roster.
 
-use std::path::PathBuf;
-
-fn bytes(key: &str) -> Option<&'static [u8]> {
+pub(crate) fn bytes(key: &str) -> Option<&'static [u8]> {
     Some(match key {
         "default" => include_bytes!("../../assets/pigs/base/piglet.png"),
         "mint" => include_bytes!("../../assets/pigs/skins/skin-mint/idle.png"),
@@ -28,20 +22,37 @@ fn bytes(key: &str) -> Option<&'static [u8]> {
     })
 }
 
-pub(crate) fn art_path(key: &str) -> Option<PathBuf> {
-    let bytes = bytes(key)?;
-    let base = std::env::var_os("XDG_CACHE_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
-        .unwrap_or_else(|| PathBuf::from("."));
-    let dir = base.join("piggy").join("skin-art");
-    std::fs::create_dir_all(&dir).ok()?;
-    let path = dir.join(format!("{key}.png"));
-    let stale = std::fs::metadata(&path)
-        .map(|meta| meta.len() != bytes.len() as u64)
-        .unwrap_or(true);
-    if stale {
-        std::fs::write(&path, bytes).ok()?;
+pub(crate) struct SkinAssets;
+
+impl gpui::AssetSource for SkinAssets {
+    fn load(&self, path: &str) -> gpui::Result<Option<std::borrow::Cow<'static, [u8]>>> {
+        Ok(path
+            .strip_prefix("piggy-skin/")
+            .and_then(bytes)
+            .map(std::borrow::Cow::Borrowed))
     }
-    Some(path)
+
+    fn list(&self, _: &str) -> gpui::Result<Vec<gpui::SharedString>> {
+        Ok(Vec::new())
+    }
+}
+
+pub(crate) fn embedded_path(key: &str) -> Option<String> {
+    bytes(key).map(|_| format!("piggy-skin/{key}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_builtin_skin_loads_real_rgba_art() {
+        for key in std::iter::once("default").chain(crate::SKINS.iter().map(|skin| skin.key)) {
+            let image = image::load_from_memory(bytes(key).expect(key))
+                .expect(key)
+                .to_rgba8();
+            assert!(image.pixels().any(|pixel| pixel[3] == 0), "{key}");
+            assert!(image.pixels().any(|pixel| pixel[3] == 255), "{key}");
+        }
+    }
 }

@@ -28,32 +28,7 @@ impl Render for PiggyPanel {
                 }
             }));
         }
-        if !self.online_clock_started {
-            self.online_clock_started = true;
-            self.start_online_clock(cx);
-        }
-        let tray_tooltip = if self.pomodoro.active {
-            let seconds = self
-                .pomodoro
-                .ends_at
-                .map(|end| end.saturating_duration_since(Instant::now()).as_secs())
-                .unwrap_or(0);
-            format!("番茄 {:02}:{:02}", seconds / 60, seconds % 60)
-        } else if let Some(end) = self.pomodoro.break_ends_at {
-            let seconds = end.saturating_duration_since(Instant::now()).as_secs();
-            format!("休息 {:02}:{:02}", seconds / 60, seconds % 60)
-        } else {
-            format!("今天完成 {} 个", self.pomodoro.done_today)
-        };
-        crate::tray::set_tooltip(&format!("{} · {tray_tooltip}", self.avatar_label()));
-        self.settle_offline_once(window, cx);
-        self.check_status_notifications(cx);
-        self.ensure_travel_timer(cx);
-        self.ensure_study_timer(cx);
-        self.ensure_work_timer(cx);
-        self.ensure_interest_timer(cx);
-        self.ensure_auto_fish_timer(cx);
-        self.ensure_pomodoro_state(cx);
+        self.maintain_care(cx);
         let content = match self.route {
             Route::Home => self.render_home(cx).into_any_element(),
             Route::Onboarding => self.render_onboarding(window, cx).into_any_element(),
@@ -90,26 +65,51 @@ impl Render for PiggyPanel {
 }
 
 impl PiggyPanel {
-    pub(crate) fn start_tray_control(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let window_ops = self.platform.window.clone();
-        cx.spawn_in(window, async move |_, cx| {
-            loop {
-                Timer::after(Duration::from_millis(200)).await;
-                let actions = crate::tray::take_actions();
-                if actions.is_empty() {
-                    continue;
-                }
-                let _ = cx.update(|window, _| {
-                    for action in actions {
-                        match action {
-                            crate::tray::TrayAction::Hide => window_ops.hide(window),
-                            crate::tray::TrayAction::Show => window_ops.show(window),
-                        }
+    pub(crate) fn start_services(&mut self, cx: &mut Context<Self>) {
+        self.settle_offline_once(cx);
+        self.maintain_care(cx);
+        self.start_online_clock(cx);
+        self.start_update_heartbeat(cx);
+        self.start_rollback_retry(cx);
+        if LEGACY_PANEL {
+            self.start_scene_ping_watcher(cx);
+        } else {
+            cx.spawn(async move |this, cx| {
+                loop {
+                    Timer::after(Duration::from_secs(2)).await;
+                    if this
+                        .update(cx, |state, cx| {
+                            state.panel_lock.refresh(std::process::id(), now_ms());
+                            state.maintain_care(cx);
+                        })
+                        .is_err()
+                    {
+                        break;
                     }
-                });
-            }
-        })
-        .detach();
+                }
+            })
+            .detach();
+        }
+        if std::env::var("PIGGY_ROOM_AUTO").is_ok_and(|value| !value.trim().is_empty()) {
+            self.route = Route::App(AppKey::Online);
+            self.ensure_online_ticker(cx);
+        }
+    }
+
+    fn maintain_care(&mut self, cx: &mut Context<Self>) {
+        self.check_status_notifications(cx);
+        self.ensure_travel_timer(cx);
+        self.ensure_study_timer(cx);
+        self.ensure_work_timer(cx);
+        self.ensure_interest_timer(cx);
+        self.ensure_auto_fish_timer(cx);
+        self.ensure_pomodoro_state(cx);
+        let tip = if self.pomodoro.active || self.pomodoro.break_ends_at.is_some() {
+            "番茄钟运行中".to_string()
+        } else {
+            format!("今天完成 {} 个", self.pomodoro.done_today)
+        };
+        tray::set_tooltip(&format!("{} · {tip}", self.avatar_label()));
     }
 
     fn benchmark_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -730,7 +730,7 @@ impl PiggyPanel {
             // overlap when both clients report the same seat.
             let center = 131. + (index as f32 - (count - 1.) / 2.) * 84.;
             let left = center - 30.;
-            let inner: AnyElement = if let Some(path) = super::skin_art::art_path(&pose.skin) {
+            let inner: AnyElement = if let Some(path) = super::skin_art::embedded_path(&pose.skin) {
                 gpui::img(path)
                     .size(px(46.))
                     .object_fit(gpui::ObjectFit::Contain)

@@ -5,6 +5,7 @@
 pub enum TrayAction {
     Show,
     Hide,
+    Quit,
 }
 
 #[cfg(target_os = "linux")]
@@ -148,10 +149,7 @@ mod linux {
     }
 
     fn quit() {
-        #[cfg(unix)]
-        unsafe {
-            libc::kill(libc::getpid(), libc::SIGTERM);
-        }
+        queue(TrayAction::Quit);
     }
 
     fn log(message: &str) {

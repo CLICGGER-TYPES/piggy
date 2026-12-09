@@ -1,29 +1,20 @@
 use crate::*;
 
 impl PiggyPanel {
+    #[cfg(test)]
     pub(crate) fn new() -> Self {
-        // Unit tests must not read the developer's real save: two tests assert
-        // panel heights/values that ambient status history changes. A test
-        // panel starts from demo data instead.
-        let lock_root = if cfg!(test) { None } else { save_root() };
-        let panel_lock = if cfg!(test) {
-            piggy_core::panel_lock::PanelLock::unavailable()
-        } else {
-            lock_root
-                .as_deref()
-                .map(|root| {
-                    piggy_core::panel_lock::PanelLock::acquire(root, std::process::id(), now_ms())
-                })
-                .unwrap_or_else(piggy_core::panel_lock::PanelLock::unavailable)
-        };
+        Self::from_lock(None, piggy_core::panel_lock::PanelLock::unavailable())
+    }
+
+    pub(crate) fn from_lock(
+        lock_root: Option<PathBuf>,
+        panel_lock: piggy_core::panel_lock::PanelLock,
+    ) -> Self {
         let panel_lock_owned = cfg!(test) || panel_lock.owned();
         if let Some(root) = lock_root.as_deref() {
             mark_update_healthy(root);
         }
-        if panel_lock_owned && let Some(root) = lock_root.clone() {
-            install_sigterm_cleanup(root);
-        }
-        let event_signer = if cfg!(test) || !panel_lock_owned {
+        let event_signer = if !LEGACY_PANEL || !panel_lock_owned {
             None
         } else {
             lock_root.as_deref().and_then(|root| {
@@ -128,7 +119,6 @@ impl PiggyPanel {
             personality_picker: false,
             birthday_edit: None,
             last_online_poll: 0,
-            online_clock_started: false,
             save,
             store,
             retry_save: None,
@@ -180,7 +170,9 @@ impl PiggyPanel {
             retry_running: false,
             retry_watch_started: false,
             scene_ping_seq: 0,
-            scene_ping_watcher_started: false,
+            desktop_feedback: None,
+            desktop_action_at: 0,
+            voice_sink: None,
             panel_lock,
             event_signer,
             _window_bounds_subscription: None,

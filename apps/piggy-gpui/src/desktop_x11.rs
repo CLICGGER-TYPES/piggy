@@ -1,0 +1,268 @@
+//! Window operations missing from GPUI's public X11 API.
+
+use x11rb::connection::Connection;
+use x11rb::protocol::{shape, xproto::*};
+use x11rb::rust_connection::RustConnection;
+
+pub(crate) struct PetX11 {
+    connection: RustConnection,
+    root: Window,
+    id: Window,
+    width: i32,
+    height: i32,
+    scale_factor: f32,
+    needs_bounding_shape: bool,
+    last_shape: Vec<Rectangle>,
+}
+
+impl PetX11 {
+    pub(crate) fn find(class_name: &str, scale_factor: f32) -> Option<Self> {
+        if crate::platform::PlatformKind::detect() != crate::platform::PlatformKind::X11 {
+            return None;
+        }
+        let (connection, screen_index) = x11rb::connect(None).ok()?;
+        let screen = &connection.setup().roots[screen_index];
+        let root = screen.root;
+        let (width, height) = (
+            i32::from(screen.width_in_pixels),
+            i32::from(screen.height_in_pixels),
+        );
+        let pid_atom = atom(&connection, b"_NET_WM_PID")?;
+        let pid = std::process::id();
+        let find = |window| {
+            let owner = connection
+                .get_property(false, window, pid_atom, AtomEnum::CARDINAL, 0, 1)
+                .ok()?
+                .reply()
+                .ok()?
+                .value32()?
+                .next()?;
+            if owner != pid {
+                return None;
+            }
+            let class = connection
+                .get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 32)
+                .ok()?
+                .reply()
+                .ok()?;
+            class
+                .value
+                .split(|byte| *byte == 0)
+                .any(|part| part == class_name.as_bytes())
+                .then_some(window)
+        };
+        let children = connection.query_tree(root).ok()?.reply().ok()?.children;
+        // Window managers can reparent the client into one or more frame windows.
+        let id = descendants(&connection, children, &find, 3)?;
+        if class_name == "piggy-pet"
+            && let (Some(state), Some(above)) = (
+                atom(&connection, b"_NET_WM_STATE"),
+                atom(&connection, b"_NET_WM_STATE_ABOVE"),
+            )
+        {
+            let event = ClientMessageEvent::new(32, id, state, [1, above, 0, 1, 0]);
+            let _ = connection.send_event(
+                false,
+                root,
+                EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+                event,
+            );
+            let _ = connection.flush();
+        }
+        let has_compositor = atom(
+            &connection,
+            format!("_NET_WM_CM_S{screen_index}").as_bytes(),
+        )
+        .and_then(|selection| connection.get_selection_owner(selection).ok()?.reply().ok())
+        .is_some_and(|reply| reply.owner != 0);
+        let software_vulkan =
+            std::env::var("VK_ICD_FILENAMES").is_ok_and(|icd| icd.contains("lvp"));
+        Some(Self {
+            connection,
+            root,
+            id,
+            width,
+            height,
+            scale_factor,
+            needs_bounding_shape: !has_compositor || software_vulkan,
+            last_shape: Vec::new(),
+        })
+    }
+
+    pub(crate) fn pointer(&self) -> Option<(i32, i32)> {
+        let reply = self
+            .connection
+            .query_pointer(self.root)
+            .ok()?
+            .reply()
+            .ok()?;
+        Some((i32::from(reply.root_x), i32::from(reply.root_y)))
+    }
+
+    pub(crate) fn origin(&self) -> Option<(i32, i32)> {
+        let reply = self
+            .connection
+            .translate_coordinates(self.id, self.root, 0, 0)
+            .ok()?
+            .reply()
+            .ok()?;
+        Some((i32::from(reply.dst_x), i32::from(reply.dst_y)))
+    }
+
+    pub(crate) fn move_to(&self, x: i32, y: i32, width: f32, height: f32) -> (i32, i32) {
+        let x = x.clamp(0, (self.width - self.pixels(width)).max(0));
+        let y = y.clamp(0, (self.height - self.pixels(height)).max(0));
+        let _ = self
+            .connection
+            .configure_window(self.id, &ConfigureWindowAux::new().x(x).y(y));
+        let _ = self.connection.flush();
+        (x, y)
+    }
+
+    pub(crate) fn needs_bounding_shape(&self) -> bool {
+        self.needs_bounding_shape
+    }
+
+    pub(crate) fn shape(
+        &mut self,
+        rows: &[Rectangle],
+        x: f32,
+        y: f32,
+        bubble: Option<(f32, f32, f32, f32)>,
+    ) {
+        let x = self.pixels(x) as i16;
+        let y = self.pixels(y) as i16;
+        let pig: Vec<_> = rows
+            .iter()
+            .map(|row| Rectangle {
+                x: row.x + x,
+                y: row.y + y,
+                ..*row
+            })
+            .collect();
+        let mut visible = pig.clone();
+        if self.needs_bounding_shape
+            && let Some((bx, by, width, height)) = bubble
+        {
+            let (width, height) = (self.pixels(width), self.pixels(height));
+            let radius = self.pixels(15.).min(height / 2);
+            for row in 0..height {
+                let dy = (radius - row.min(height - 1 - row)).max(0);
+                let inset = radius - ((radius * radius - dy * dy) as f32).sqrt().round() as i32;
+                visible.push(Rectangle {
+                    x: (self.pixels(bx) + inset) as i16,
+                    y: (self.pixels(by) + row) as i16,
+                    width: (width - 2 * inset) as u16,
+                    height: 1,
+                });
+            }
+        }
+        let geometry = |r: &Rectangle| (r.x, r.y, r.width, r.height);
+        if visible
+            .iter()
+            .map(geometry)
+            .eq(self.last_shape.iter().map(geometry))
+        {
+            return;
+        }
+        let _ = shape::rectangles(
+            &self.connection,
+            shape::SO::SET,
+            shape::SK::INPUT,
+            ClipOrdering::UNSORTED,
+            self.id,
+            0,
+            0,
+            &pig,
+        );
+        if self.needs_bounding_shape {
+            let _ = shape::rectangles(
+                &self.connection,
+                shape::SO::SET,
+                shape::SK::BOUNDING,
+                ClipOrdering::UNSORTED,
+                self.id,
+                0,
+                0,
+                &visible,
+            );
+        }
+        let _ = self.connection.flush();
+        self.last_shape = visible;
+    }
+
+    pub(crate) fn pixels(&self, value: f32) -> i32 {
+        (value * self.scale_factor).round() as i32
+    }
+}
+
+pub(crate) fn image_rows(image: &image::DynamicImage, extent: u32) -> Vec<Rectangle> {
+    let image = image
+        .resize(extent, extent, image::imageops::FilterType::Triangle)
+        .to_rgba8();
+    let pad_x = (extent - image.width()) / 2;
+    let pad_y = (extent - image.height()) / 2;
+    let mut rows = Vec::new();
+    for y in 0..image.height() {
+        let mut run = None;
+        for x in 0..=image.width() {
+            if x < image.width() && image.get_pixel(x, y)[3] >= 16 {
+                run.get_or_insert(x);
+            } else if let Some(start) = run.take() {
+                rows.push(Rectangle {
+                    x: (pad_x + start) as i16,
+                    y: (pad_y + y) as i16,
+                    width: (x - start) as u16,
+                    height: 1,
+                });
+            }
+        }
+    }
+    rows
+}
+
+fn atom(connection: &RustConnection, name: &[u8]) -> Option<Atom> {
+    Some(connection.intern_atom(false, name).ok()?.reply().ok()?.atom)
+}
+
+fn descendants(
+    connection: &RustConnection,
+    children: Vec<Window>,
+    find: &impl Fn(Window) -> Option<Window>,
+    depth: usize,
+) -> Option<Window> {
+    for child in children {
+        if let Some(found) = find(child) {
+            return Some(found);
+        }
+        if depth > 0
+            && let Some(tree) = connection
+                .query_tree(child)
+                .ok()
+                .and_then(|reply| reply.reply().ok())
+            && let Some(found) = descendants(connection, tree.children, find, depth - 1)
+        {
+            return Some(found);
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn alpha_mask_retains_separate_runs_and_excludes_transparent_pixels() {
+        let mut image = image::RgbaImage::new(4, 2);
+        image.put_pixel(0, 0, image::Rgba([0, 0, 0, 255]));
+        image.put_pixel(2, 0, image::Rgba([0, 0, 0, 255]));
+        image.put_pixel(3, 0, image::Rgba([0, 0, 0, 255]));
+        let rows = image_rows(&image::DynamicImage::ImageRgba8(image), 4);
+        let runs: Vec<_> = rows
+            .iter()
+            .map(|rect| (rect.x, rect.y, rect.width))
+            .collect();
+        assert_eq!(runs, [(0, 1, 1), (2, 1, 2)]);
+    }
+}

@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+default-run = "piggy"
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
@@ -17,7 +18,16 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 signal-hook = "0.3"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
-x11rb = "0.13"
+x11rb = { version = "0.13", features = ["shape"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ksni = { version = "0.3", features = ["blocking"] }
+
+[[bin]]
+name = "piggy"
+path = "src/main.rs"
+
+[[bin]]
+name = "piggy-gpui"
+path = "src/bin/piggy-gpui.rs"
+test = false

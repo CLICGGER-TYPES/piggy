@@ -308,6 +308,7 @@ pub(crate) fn update_window_position_field(save: &mut NativeSave, x: i32, y: i32
     }
 }
 
+#[cfg(test)]
 pub(crate) fn read_window_position(path: &Path) -> Option<(f32, f32)> {
     let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
     let pig = value.get("pig")?;

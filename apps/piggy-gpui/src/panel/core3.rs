@@ -163,12 +163,11 @@ impl PiggyPanel {
         offline_decay_text(report)
     }
 
-    pub(crate) fn settle_offline_once(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn settle_offline_once(&mut self, cx: &mut Context<Self>) {
         if self.startup_settled {
             return;
         }
         self.startup_settled = true;
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
         let Some(mut candidate) = self.save.clone() else {
             return;
         };
@@ -180,11 +179,14 @@ impl PiggyPanel {
         }
         let change = self.offline_change_from_candidate(&candidate);
         let message = offline_notice(&report);
+        self.pet_line(
+            piggy_core::motion::PetMotionState::Speak,
+            "你回来啦，我一直在这儿。".into(),
+        );
         self.notice = Some(match self.save_change(candidate, change) {
             Ok(_) => format!("{message}（已保存）"),
             Err(error) => format!("{message}；保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
 
@@ -246,7 +248,9 @@ impl PiggyPanel {
                         return;
                     }
                     let mood = mood_for(this.view.satiety, this.view.happiness, this.view.health);
-                    this.dialogue_reply = Some(reply_to(&text, mood));
+                    let reply = reply_to(&text, mood);
+                    this.pet_line(piggy_core::motion::PetMotionState::Speak, reply.clone());
+                    this.dialogue_reply = Some(reply);
                     this.dialogue_input = None;
                     cx.notify();
                 })),

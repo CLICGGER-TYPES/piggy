@@ -646,7 +646,9 @@ pub(crate) fn maybe_exec_installed_update() {
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        let error = std::process::Command::new(&installed.binary).exec();
+        let error = std::process::Command::new(&installed.binary)
+            .args(std::env::args_os().skip(1))
+            .exec();
         let _ = piggy_core::update::rollback_installed(
             &root,
             &installed,
@@ -657,6 +659,7 @@ pub(crate) fn maybe_exec_installed_update() {
     #[cfg(not(unix))]
     {
         if std::process::Command::new(&installed.binary)
+            .args(std::env::args_os().skip(1))
             .spawn()
             .is_err()
         {

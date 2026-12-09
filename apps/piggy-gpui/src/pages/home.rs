@@ -10,9 +10,6 @@ impl PiggyPanel {
         if !self.fish_sale_undo.is_empty() {
             self.ensure_undo_timer(cx);
         }
-        if !self.scene_ping_watcher_started {
-            self.start_scene_ping_watcher(cx);
-        }
         let mut grid = tile_grid();
         let page = self.home_page.min(self.home_pages().saturating_sub(1));
         for app in AppKey::ALL

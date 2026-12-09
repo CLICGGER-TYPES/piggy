@@ -1,6 +1,4 @@
-//! M1 panel: the cream card, the home tile grid, the shared app header, and
-//! the status page. Remaining app bodies are placeholders until their M1 commit.
-
+// GPUI entry point shared with the legacy panel launcher.
 use std::borrow::Cow;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -11,6 +9,9 @@ use std::time::{Duration, Instant};
 
 mod app;
 mod autostart;
+mod desktop;
+mod desktop_pet;
+mod desktop_x11;
 mod notify;
 mod pages;
 mod sound;
@@ -108,129 +109,84 @@ const STATUS_HISTORY_HEIGHT: f32 = 112.0;
 
 pub(crate) static PROCESS_START: OnceLock<Instant> = OnceLock::new();
 
+const LEGACY_PANEL: bool = matches!(env!("CARGO_BIN_NAME").as_bytes(), b"piggy-gpui");
+
 fn main() {
+    let mut launch = match desktop::Launch::parse(std::env::args_os().skip(1), LEGACY_PANEL) {
+        Ok(Some(launch)) => launch,
+        Ok(None) => {
+            println!("piggy [--panel-only | --pet-only | --open-panel] [--save-dir <path>]");
+            return;
+        }
+        Err(error) => {
+            eprintln!("小猪：{error}");
+            std::process::exit(2);
+        }
+    };
+    if let Some(path) = launch.save_dir.take().or_else(packaged_save_root) {
+        // Do this before starting background threads and preserve the directory
+        // for an installed-update exec and its watchdog.
+        unsafe { std::env::set_var("PIGGY_SAVE_DIR", path) };
+    }
     piggy_core::gpu::prefer_integrated_vulkan();
     let _ = PROCESS_START.set(Instant::now());
-    if let Some(root) = save_root() {
-        log_rotate::trim_at_startup(&root);
-    }
-    tray::spawn();
     if std::env::var("PIGGY_UPDATE_WATCHDOG").as_deref() == Ok("1") {
         run_update_watchdog();
     }
-    maybe_exec_installed_update();
-    let saved_position = save_root()
-        .map(|root| root.join("piggy.save.json"))
-        .and_then(|path| read_window_position(&path));
-    let env_x = std::env::var("PIGGY_X")
-        .ok()
-        .and_then(|value| value.parse::<f32>().ok());
-    let env_y = std::env::var("PIGGY_Y")
-        .ok()
-        .and_then(|value| value.parse::<f32>().ok());
-    let x = env_x
-        .or(saved_position.map(|position| position.0))
-        .unwrap_or(100.0);
-    let y = env_y
-        .or(saved_position.map(|position| position.1))
-        .unwrap_or(100.0);
-    let restore_position = if env_x.is_none() && env_y.is_none() {
-        saved_position.map(|(saved_x, saved_y)| (saved_x.round() as i32, saved_y.round() as i32))
-    } else {
-        None
+    let Some(root) = save_root() else {
+        eprintln!("小猪：找不到存档目录。");
+        return;
     };
+    let lock = piggy_core::panel_lock::PanelLock::acquire(&root, std::process::id(), now_ms());
+    if !lock.owned() {
+        let message = if lock.owner_pid().is_some() {
+            "小猪已经在运行。"
+        } else {
+            "小猪无法打开存档，或小猪已经在运行。"
+        };
+        eprintln!("{message}");
+        let _ = notify::send_system("小猪", message);
+        return;
+    }
 
-    Application::new().run(move |cx: &mut App| {
-        cx.bind_keys([
-            KeyBinding::new("backspace", Backspace, None),
-            KeyBinding::new("delete", Delete, None),
-            KeyBinding::new("left", Left, None),
-            KeyBinding::new("right", Right, None),
-            KeyBinding::new("shift-left", SelectLeft, None),
-            KeyBinding::new("shift-right", SelectRight, None),
-            KeyBinding::new("ctrl-a", SelectAll, None),
-            KeyBinding::new("ctrl-v", Paste, None),
-            KeyBinding::new("ctrl-c", Copy, None),
-            KeyBinding::new("ctrl-x", Cut, None),
-            KeyBinding::new("home", Home, None),
-            KeyBinding::new("end", End, None),
-        ]);
-        // Emoji are the icon set; bundle the font so a clean Linux box and
-        // the AppImage do not depend on Noto Color Emoji being installed.
-        // M4.1 RSS attribution: PIGGY_NO_EMOJI_FONT skips the bundled emoji
-        // font so its parse/atlas cost can be measured. Unset in normal runs.
-        if std::env::var_os("PIGGY_NO_EMOJI_FONT").is_none()
-            && let Err(error) = cx
-                .text_system()
-                .add_fonts(vec![Cow::Borrowed(
-                    include_bytes!("../assets/NotoColorEmoji.ttf") as &[u8],
-                )])
-        {
-            eprintln!("failed to load bundled emoji font: {error}");
-        }
+    log_rotate::trim_at_startup(&root);
+    maybe_exec_installed_update();
+    let model = PiggyPanel::from_lock(Some(root.clone()), lock);
+    if !model.view.proxy.trim().is_empty() {
+        unsafe { std::env::set_var("HTTPS_PROXY", model.view.proxy.trim()) };
+    }
+    install_sigterm_cleanup(root);
+    tray::spawn();
+    Application::new()
+        .with_assets(pages::skin_art::SkinAssets)
+        .run(move |cx: &mut App| {
+            cx.bind_keys([
+                KeyBinding::new("backspace", Backspace, None),
+                KeyBinding::new("delete", Delete, None),
+                KeyBinding::new("left", Left, None),
+                KeyBinding::new("right", Right, None),
+                KeyBinding::new("shift-left", SelectLeft, None),
+                KeyBinding::new("shift-right", SelectRight, None),
+                KeyBinding::new("ctrl-a", SelectAll, None),
+                KeyBinding::new("ctrl-v", Paste, None),
+                KeyBinding::new("ctrl-c", Copy, None),
+                KeyBinding::new("ctrl-x", Cut, None),
+                KeyBinding::new("home", Home, None),
+                KeyBinding::new("end", End, None),
+            ]);
+            let model = cx.new(|_| model);
+            desktop::start(launch, model, cx);
+        });
+}
 
-        let (window_x, window_y) =
-            crate::platform::PlatformKind::detect().initial_window_origin(x, y);
-        let bounds = Bounds::new(
-            point(px(window_x), px(window_y)),
-            size(px(theme::PANEL_WIDTH), px(HOME_HEIGHT)),
-        );
-        cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: None,
-                focus: true,
-                show: true,
-                is_movable: true,
-                is_resizable: false,
-                window_background: WindowBackgroundAppearance::Transparent,
-                window_decorations: Some(WindowDecorations::Client),
-                app_id: Some("piggy-panel".into()),
-                ..Default::default()
-            },
-            |window, cx| {
-                window.request_decorations(WindowDecorations::Client);
-                window.on_window_should_close(cx, |_, _| {
-                    mark_update_clean_exit();
-                    true
-                });
-                let panel = cx.new(|_| PiggyPanel::new());
-                panel.update(cx, |panel, cx| {
-                    panel.start_tray_control(window, cx);
-                    panel.watch_window_bounds(window, cx);
-                    panel.start_update_heartbeat(cx);
-                    panel.start_rollback_retry(cx);
-                    if !panel.view.proxy.trim().is_empty() {
-                        unsafe {
-                            std::env::set_var("HTTPS_PROXY", panel.view.proxy.trim());
-                        }
-                    }
-                    if std::env::var("PIGGY_ROOM_AUTO").is_ok_and(|value| !value.trim().is_empty())
-                    {
-                        panel.route = Route::App(AppKey::Online);
-                        window.resize(size(px(panel.panel_width()), px(panel.height_for())));
-                        panel.ensure_online_ticker(cx);
-                    }
-                });
-                cx.on_app_quit(|_| {
-                    mark_update_clean_exit();
-                    async {}
-                })
-                .detach();
-                cx.on_window_closed(|cx| {
-                    mark_update_clean_exit();
-                    cx.quit();
-                })
-                .detach();
-                if let Some((x, y)) = restore_position {
-                    crate::platform::restore_position(x, y);
-                }
-                panel
-            },
-        )
-        .expect("open piggy panel window");
-        cx.activate(true);
-    });
+fn packaged_save_root() -> Option<PathBuf> {
+    if std::env::var_os("PIGGY_SAVE_DIR").is_some() {
+        return None;
+    }
+    let executable = std::env::current_exe().ok()?;
+    let directory = executable.parent()?;
+    let saves = directory.join("save-data");
+    (saves.is_dir() || directory.join("libexec").is_dir()).then_some(saves)
 }
 
 #[cfg(test)]

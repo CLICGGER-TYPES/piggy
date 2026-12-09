@@ -55,7 +55,9 @@ impl PiggyPanel {
         let mut list = div().flex().flex_col().gap(px(6.));
         for (key, label, emoji, description, source, unlocked) in entries {
             let current = self.view.current_skin == key;
-            let art = Self::custom_skin_art_path(&key).or_else(|| super::skin_art::art_path(&key));
+            let art = Self::custom_skin_art_path(&key)
+                .map(gpui::ImageSource::from)
+                .or_else(|| super::skin_art::embedded_path(&key).map(Into::into));
             let control = if current {
                 div()
                     .flex_none()

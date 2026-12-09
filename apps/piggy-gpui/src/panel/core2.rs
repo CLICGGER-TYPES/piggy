@@ -247,7 +247,20 @@ impl PiggyPanel {
         record_coin_stats(&mut candidate, &self.save, self.view.coins, now_ms());
         record_status_sample(&mut candidate, now_ms());
         let achievements = piggy_core::achievements::settle(&mut candidate, now_ms());
-        let event = pages::window_scene::scene_event_kind(&change, &self.view);
+        let event = if matches!(change, PendingChange::Bag { .. }) {
+            let stat = |pig: &Value, key: &str| pig["stats"][key].as_i64().unwrap_or(0);
+            [("feeds", "fed"), ("baths", "bathed"), ("plays", "played")]
+                .into_iter()
+                .find_map(|(counter, action)| {
+                    let previous = self
+                        .save
+                        .as_ref()
+                        .map_or(0, |save| stat(&save.pig, counter));
+                    (stat(&candidate.pig, counter) > previous).then_some(action)
+                })
+        } else {
+            pages::window_scene::scene_event_kind(&change, &self.view)
+        };
         match self.write_candidate(&candidate) {
             Ok(backed_up) => {
                 self.save = Some(candidate);
@@ -287,6 +300,9 @@ impl PiggyPanel {
                     let nonce = piggy_core::event_auth::new_nonce();
                     let signature = signer.sign(seq, kind, seq, &nonce);
                     let _ = store.publish_scene_event(kind, seq, seq, &nonce, &signature);
+                }
+                if let Some(kind) = event {
+                    self.react_to_care(kind);
                 }
                 self.dialogue_index = self.dialogue_index.wrapping_add(1);
                 self.retry_save = None;

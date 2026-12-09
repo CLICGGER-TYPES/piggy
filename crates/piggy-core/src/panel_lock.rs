@@ -97,9 +97,8 @@ impl PanelLock {
 impl Drop for PanelLock {
     fn drop(&mut self) {
         if self.owned {
-            // Close the guard first so Windows lets us remove the files.
+            self.cleanup();
             self.guard.take();
-            cleanup_if_owned(&self.root, self.owner_pid.unwrap_or(0));
         }
     }
 }
@@ -150,12 +149,11 @@ pub fn active_panel_pid(root: &Path, now_ms: i64) -> Option<u32> {
     (pid_alive(pid) && now_ms.saturating_sub(at) < LOCK_TTL_MS).then_some(pid)
 }
 
-/// Remove the metadata and guard files if metadata still names `pid`.
+/// Remove the metadata file if metadata still names `pid`.
 pub fn cleanup_if_owned(root: &Path, pid: u32) {
     let path = lock_path(root);
     if read_lock(&path).is_some_and(|(owner, _)| owner == pid) {
         let _ = fs::remove_file(&path);
-        let _ = fs::remove_file(guard_path(root));
     }
 }
 
@@ -198,6 +196,20 @@ mod tests {
         assert!(first.refresh(pid, 3_000));
         drop(first);
         assert_eq!(active_panel_pid(&root, 4_000), None);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn cleanup_keeps_the_guard_inode_for_the_next_owner() {
+        let root = temp_root("guard");
+        let first = PanelLock::acquire(&root, std::process::id(), 1_000);
+        assert!(first.owned());
+        first.cleanup();
+        assert!(guard_path(&root).is_file());
+        #[cfg(not(windows))]
+        assert!(!PanelLock::acquire(&root, std::process::id(), 1_001).owned());
+        drop(first);
+        assert!(PanelLock::acquire(&root, std::process::id(), 1_002).owned());
         let _ = fs::remove_dir_all(&root);
     }
 
