@@ -975,7 +975,7 @@ impl PlatformWindow for WaylandWindow {
             return;
         }
         let state_ptr = self.0.clone();
-        let dp_size = size.to_device_pixels(self.scale_factor());
+        let dp_size = size.to_device_pixels(state.scale);
 
         state.xdg_surface.set_window_geometry(
             state.bounds.origin.x.0 as i32,
