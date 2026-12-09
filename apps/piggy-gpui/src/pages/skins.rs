@@ -109,13 +109,6 @@ impl PiggyPanel {
                     .justify_center()
                     .gap(px(1.))
                     .child(div().text_size(px(20.)).child(emoji))
-                    .child(
-                        div()
-                            .text_size(px(7.5))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::TEXT_MUTED))
-                            .child("立绘待补"),
-                    )
                     .into_any_element()
             };
             list = list.child(
