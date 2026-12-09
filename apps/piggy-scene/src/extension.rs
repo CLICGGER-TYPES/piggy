@@ -1,7 +1,7 @@
 //! Read-only 3D preview. The inherited Unix socket is the sole state source.
 
 use bevy::prelude::*;
-use bevy::text::{FontSize, FontSource};
+use bevy::text::{Font, FontSize, FontSource};
 use piggy_core::extension_ipc::{Message, Peer, Role, Snapshot};
 use std::io;
 use std::os::fd::AsFd;
@@ -46,7 +46,6 @@ pub(crate) fn run() -> io::Result<()> {
                 })
                 .disable::<super::AudioPlugin>()
                 .disable::<super::GilrsPlugin>()
-                .disable::<super::GltfPlugin>()
                 .disable::<super::AnimationPlugin>(),
         )
         .insert_resource(ClearColor(Color::srgb_u8(243, 226, 198)))
@@ -66,9 +65,14 @@ fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut fonts: ResMut<Assets<Font>>,
 ) {
     commands.spawn((
         Camera3d::default(),
+        AmbientLight {
+            brightness: 170.,
+            ..default()
+        },
         Transform::from_xyz(4.1, 3.4, 7.4).looking_at(Vec3::new(0., 0.85, 0.), Vec3::Y),
     ));
     commands.spawn((
@@ -148,7 +152,11 @@ fn setup(
     }
 
     commands
-        .spawn((Pig, Transform::from_xyz(0., 0.04, 0.)))
+        .spawn((
+            Pig,
+            Visibility::Inherited,
+            Transform::from_xyz(0., 0.04, 0.),
+        ))
         .with_children(|parent| {
             let mut part = |mat: &Handle<StandardMaterial>, pos, scale, roll| {
                 parent.spawn((
@@ -186,7 +194,7 @@ fn setup(
                 );
                 part(
                     &eyes,
-                    Vec3::new(side * 0.31, 1.01, 0.957),
+                    Vec3::new(side * 0.31, 1.05, 1.005),
                     Vec3::new(0.051, 0.073, 0.034),
                     0.,
                 );
@@ -208,6 +216,9 @@ fn setup(
         });
     commands.insert_resource(Coat(coat));
 
+    let fallback_font = fonts.add(Font::from_bytes(
+        include_bytes!("../assets/NotoSansSC-subset.ttf").to_vec(),
+    ));
     commands
         .spawn((
             Node {
@@ -227,7 +238,10 @@ fn setup(
                 Readout,
                 Text::new("小猪正在进屋…"),
                 TextFont {
-                    font: FontSource::families("'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif"),
+                    font: FontSource::list([
+                        FontSource::families("'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif"),
+                        FontSource::Handle(fallback_font),
+                    ]),
                     font_size: FontSize::Px(17.),
                     ..default()
                 },

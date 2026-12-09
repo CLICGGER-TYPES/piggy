@@ -5,7 +5,7 @@ edition = "2024"
 license = "MIT"
 
 [dependencies]
-bevy = "0.20.1"
+bevy = { version = "0.20.1", features = ["system_font_discovery"] }
 piggy-core = { path = "../../crates/piggy-core" }
 serde_json = "1"
 

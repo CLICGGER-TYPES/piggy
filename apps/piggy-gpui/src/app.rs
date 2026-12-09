@@ -104,8 +104,16 @@ impl PiggyPanel {
         self.ensure_interest_timer(cx);
         self.ensure_auto_fish_timer(cx);
         self.ensure_pomodoro_state(cx);
-        let tip = if self.pomodoro.active || self.pomodoro.break_ends_at.is_some() {
-            "番茄钟运行中".to_string()
+        let tip = if self.pomodoro.active {
+            let seconds = self
+                .pomodoro
+                .ends_at
+                .map(|end| end.saturating_duration_since(Instant::now()).as_secs())
+                .unwrap_or(0);
+            format!("番茄 {:02}:{:02}", seconds / 60, seconds % 60)
+        } else if let Some(end) = self.pomodoro.break_ends_at {
+            let seconds = end.saturating_duration_since(Instant::now()).as_secs();
+            format!("休息 {:02}:{:02}", seconds / 60, seconds % 60)
         } else {
             format!("今天完成 {} 个", self.pomodoro.done_today)
         };

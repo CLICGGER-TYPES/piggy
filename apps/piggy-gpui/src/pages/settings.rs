@@ -583,7 +583,7 @@ impl PiggyPanel {
             ))
             .child(setting_body_block(
                 "小猪尺寸",
-                "场景小猪缩放，5 秒内跟随",
+                "桌面小猪立即调整",
                 scene_control,
             ))
             .child(setting_body_block(
