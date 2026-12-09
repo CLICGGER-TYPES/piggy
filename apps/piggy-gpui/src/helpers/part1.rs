@@ -6,50 +6,17 @@ pub(crate) fn bag_item_tile(
     count: i64,
     color: TileColor,
 ) -> Div {
-    let emoji: gpui::SharedString = emoji.into();
-    let label: gpui::SharedString = label.into();
-    div()
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(px(4.))
-        .min_w_0()
-        .child(
-            div()
-                .relative()
-                .flex()
-                .items_center()
-                .justify_center()
-                .size(px(56.))
-                .rounded(px(15.))
-                .bg(rgb(color.hex()))
-                .shadow(vec![theme::tile_shadow(3.)])
-                .child(div().text_size(px(26.)).line_height(px(28.)).child(emoji))
-                .child(
-                    div()
-                        .absolute()
-                        .top(px(-5.))
-                        .right(px(-6.))
-                        .px(px(5.))
-                        .py(px(2.))
-                        .rounded(px(8.))
-                        .bg(rgb(theme::PRIMARY))
-                        .text_size(px(9.))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(gpui::white())
-                        .child(format!("×{count}")),
-                ),
-        )
-        .child(
-            div()
-                .w_full()
-                .truncate()
-                .text_center()
-                .text_size(px(10.5))
-                .font_weight(FontWeight::BOLD)
-                .text_color(rgb(theme::TEXT))
-                .child(label),
-        )
+    app_tile(
+        "bag-item",
+        emoji,
+        label,
+        color,
+        TileStyle {
+            small: true,
+            count: Some(count),
+            ..Default::default()
+        },
+    )
 }
 
 pub(crate) fn activity_duration_seconds(minutes: u32) -> u64 {
@@ -115,21 +82,6 @@ pub(crate) fn write_fish_undo_stack(path: &Path, stack: &[FishSaleUndo]) -> Resu
     let temp = path.with_extension("json.tmp");
     std::fs::write(&temp, bytes).map_err(|error| error.to_string())?;
     std::fs::rename(&temp, path).map_err(|error| error.to_string())
-}
-
-pub(crate) fn status_sparkline(history: &[[u8; 3]], index: usize, color: TileColor) -> Div {
-    let mut bars = div().flex().items_end().gap(px(1.)).h(px(26.));
-    for values in history {
-        let height = (f32::from(values[index]) * 24. / 100.).max(1.);
-        bars = bars.child(
-            div()
-                .w(px(4.))
-                .h(px(height))
-                .rounded(px(1.))
-                .bg(rgb(color.hex())),
-        );
-    }
-    bars
 }
 
 pub(crate) fn offline_decay_text(report: &OfflineReport) -> Option<String> {

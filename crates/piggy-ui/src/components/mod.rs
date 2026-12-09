@@ -4,6 +4,7 @@
 mod button;
 mod card;
 mod chip;
+mod emoji;
 mod header;
 mod meter;
 mod notice;
@@ -14,13 +15,14 @@ mod tile;
 mod toggle;
 
 pub use button::{action_area, button, mini_button};
-pub use card::{card_dots, card_field};
+pub use card::{card_dots, card_field, themed_card_dots};
 pub use chip::filter_chip;
+pub use emoji::{EMOJI_FONT, emoji_label, emoji_span, icon_label};
 pub use header::app_header;
 pub use meter::{MeterColor, labelled_bar, meter};
 pub use notice::{NoticeKind, notice};
 pub use panel::{panel_content, panel_shell, panel_shell_width};
 pub use section::{empty_state, key_value_row, section_title};
 pub use text_field::TextField;
-pub use tile::{tile, tile_grid, tile_with_badge};
+pub use tile::{TileStyle, app_tile, tile, tile_grid, tile_with_badge};
 pub use toggle::{segment_button, segmented_control, switch};

@@ -41,13 +41,13 @@ use piggy_core::fishing::{
 use piggy_core::growth::level_progress;
 use piggy_core::interests::{CERTIFICATE_AFTER, INTERESTS, Interest, InterestActivity};
 use piggy_core::items::{ITEMS, ItemKind, item_by_key};
-use piggy_core::jobs::{JOBS, Job, WorkActivity, trait_label as job_trait_label};
+use piggy_core::jobs::{JOBS, Job, WorkActivity};
 use piggy_core::offline::{OfflineReport, settle_due_activity, settle_offline};
 use piggy_core::profile::{
     Personality, Zodiac, personality_by_key, stage_label, valid_birthday, zodiac_for,
 };
 use piggy_core::save::{NativeSave, SaveStore};
-use piggy_core::school::{SUBJECTS, StudyActivity, Subject, stage_for_next_lesson, trait_label};
+use piggy_core::school::{SUBJECTS, StudyActivity, Subject, stage_for_next_lesson};
 use piggy_core::travel::{
     TRIPS, TripActivity, best_rarity, pick_souvenir, souvenir_by_key, trip_by_key,
 };
@@ -55,9 +55,10 @@ use piggy_ui::components::text_field::{
     Backspace, Copy, Cut, Delete, End, Home, Left, Paste, Right, SelectAll, SelectLeft, SelectRight,
 };
 use piggy_ui::components::{
-    MeterColor, NoticeKind, TextField, action_area, app_header, button, empty_state, filter_chip,
-    key_value_row, labelled_bar, mini_button, notice, panel_content, panel_shell_width,
-    section_title, segment_button, segmented_control, switch, tile, tile_grid, tile_with_badge,
+    MeterColor, NoticeKind, TextField, TileStyle, action_area, app_header, app_tile, button,
+    emoji_label, emoji_span, empty_state, filter_chip, icon_label, key_value_row, labelled_bar,
+    mini_button, notice, panel_content, panel_shell_width, section_title, segment_button,
+    segmented_control, switch, tile, tile_grid, tile_with_badge,
 };
 use piggy_ui::theme::{self, TileColor};
 use serde::{Deserialize, Serialize};
@@ -74,31 +75,24 @@ pub(crate) use types::*;
 const HOME_PAGE_SIZE: usize = 9;
 /// Home content is three 72px rows plus title, dots, and version.
 const HOME_HEIGHT: f32 = 336.0;
-const BOX_HEIGHT: f32 = 188.0;
+const BOX_HEIGHT: f32 = 172.0;
 const NAMING_HEIGHT: f32 = 214.0;
 /// Old panel minimum height.
 const APP_HEIGHT: f32 = 120.0;
-/// Status page content height (five meters, traits, weight, sign-in, actions).
-const STATUS_HEIGHT: f32 = 405.0;
+/// Status page content height before optional notices and memories.
+const STATUS_HEIGHT: f32 = 396.0;
 const NOTICE_HEIGHT: f32 = 39.0;
 /// Resident card height (header, 5 fields, footer).
-const CARD_HEIGHT: f32 = 430.0;
+const CARD_HEIGHT: f32 = 373.0;
 /// Bag base height for one row of items (header, chips, grid row).
 const BAG_BASE_HEIGHT: f32 = 168.0;
 const STATS_HEIGHT: f32 = 700.0;
-/// Study page height for nine subject rows.
-const STUDY_HEIGHT: f32 = 470.0;
-const INTERESTS_HEIGHT: f32 = 560.0;
-/// Work page height with a scrolling job list.
-const WORK_HEIGHT: f32 = 500.0;
 /// Pomodoro page height (hero, options, stats).
 const POMODORO_HEIGHT: f32 = 420.0;
 /// Rest after a finished pomodoro.
 const POMODORO_BREAK_MINUTES: u32 = 5;
 /// Travel page height with a scrolling destination list.
 const TRAVEL_HEIGHT: f32 = 500.0;
-/// Skins page height with a scrolling skin list.
-const SKINS_HEIGHT: f32 = 500.0;
 /// Fishing page height (spots + rods).
 const FISHING_HEIGHT: f32 = 830.0;
 const FISH_CONFIRM_HEIGHT: f32 = 78.0;
@@ -110,7 +104,6 @@ const EXTENSIONS_HEIGHT: f32 = 600.0;
 const ONLINE_HEIGHT: f32 = 620.0;
 const BAG_ROW_HEIGHT: f32 = 81.0;
 const BAG_CONFIRM_HEIGHT: f32 = 124.0;
-const STATUS_HISTORY_HEIGHT: f32 = 112.0;
 
 pub(crate) static PROCESS_START: OnceLock<Instant> = OnceLock::new();
 

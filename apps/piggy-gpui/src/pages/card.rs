@@ -1,6 +1,6 @@
 use crate::*;
 use gpui::prelude::*;
-use piggy_ui::components::{card_dots, card_field};
+use piggy_ui::components::{card_field, themed_card_dots};
 
 fn edit_row(label: &'static str, editor: Div) -> Div {
     div()
@@ -21,7 +21,12 @@ fn edit_row(label: &'static str, editor: Div) -> Div {
 }
 
 impl PiggyPanel {
-    fn start_card_edit(&mut self, field: CardField, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn start_card_edit(
+        &mut self,
+        field: CardField,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let value = match field {
             CardField::Name => self.view.name.clone(),
             CardField::Catchphrase => self.view.catchphrase.clone(),
@@ -38,6 +43,7 @@ impl PiggyPanel {
         let focus = input.read(cx).focus_handle(cx);
         self.card_edit = Some(CardEdit { field, input });
         window.focus(&focus);
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
 
@@ -47,6 +53,7 @@ impl PiggyPanel {
         let focus = input.read(cx).focus_handle(cx);
         self.owner_edit = Some(input);
         window.focus(&focus);
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
     }
 
@@ -64,7 +71,7 @@ impl PiggyPanel {
         self.apply_owner_name(&text, window, cx);
     }
 
-    fn owner_editor(&self, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn owner_editor(&self, cx: &mut Context<Self>) -> Div {
         let Some(input) = self.owner_edit.clone() else {
             return div();
         };
@@ -80,8 +87,9 @@ impl PiggyPanel {
             )
             .child(
                 mini_button("owner-cancel", "算了", false).on_click(cx.listener(
-                    |this, _, _, cx| {
+                    |this, _, window, cx| {
                         this.owner_edit = None;
+                        window.resize(size(px(this.panel_width()), px(this.height_for())));
                         cx.notify();
                     },
                 )),
@@ -136,8 +144,9 @@ impl PiggyPanel {
             )
             .child(
                 mini_button("birthday-cancel", "算了", false).on_click(cx.listener(
-                    |this, _, _, cx| {
+                    |this, _, window, cx| {
                         this.birthday_edit = None;
+                        window.resize(size(px(this.panel_width()), px(this.height_for())));
                         cx.notify();
                     },
                 )),
@@ -266,13 +275,7 @@ impl PiggyPanel {
             }
         };
         match result {
-            Ok(backed_up) => {
-                self.notice = Some(if backed_up {
-                    "已保存到 piggy.save.json（旧档已备份）".to_string()
-                } else {
-                    "已改（没有找到可写入的存档）".to_string()
-                });
-            }
+            Ok(_) => self.notice = Some(format!("{}已更新", field.label())),
             Err(error) => {
                 self.notice = Some(format!("保存失败，可点重试：{error}"));
             }
@@ -292,27 +295,43 @@ impl PiggyPanel {
         field: CardField,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<Div> {
+        self.profile_pencil(gpui::SharedString::from(format!(
+            "card-edit-{}",
+            field.label()
+        )))
+        .on_click(cx.listener(move |this, _, window, cx| {
+            this.start_card_edit(field, window, cx);
+        }))
+    }
+
+    fn resident_theme(&self) -> (u32, u32, u32, &'static str) {
+        if self
+            .save
+            .as_ref()
+            .is_some_and(|save| piggy_core::life::resident_sex(save) == "male")
+        {
+            (0xe7eefc, 0x9bb5f0, 0x648be446, "♂")
+        } else {
+            (0xfce7ed, 0xf2a7be, 0xd66f993f, "♀")
+        }
+    }
+
+    fn profile_pencil(&self, id: impl Into<gpui::ElementId>) -> gpui::Stateful<Div> {
+        let (_, border, _, _) = self.resident_theme();
         div()
-            .id(gpui::SharedString::from(format!(
-                "card-edit-{}",
-                field.label()
-            )))
+            .id(id)
             .flex()
             .flex_none()
             .items_center()
             .justify_center()
-            .size(px(22.))
-            .rounded(px(11.))
-            .border_2()
-            .border_color(rgb(0xd4c4a8))
+            .size(px(23.))
+            .rounded_full()
+            .border(px(1.5))
+            .border_color(rgb(border))
             .bg(rgb(theme::BG_INPUT))
-            .text_size(px(11.))
             .cursor_pointer()
             .hover(|style| style.bg(rgb(theme::PRIMARY_SOFT)))
-            .child("✏️")
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.start_card_edit(field, window, cx);
-            }))
+            .child(emoji_span("✏️", 11.))
     }
 }
 
@@ -377,7 +396,13 @@ impl PiggyPanel {
         let zodiac = self
             .view
             .zodiac
-            .map(|zodiac| format!("{} {}", zodiac.emoji, zodiac.label))
+            .map(|zodiac| {
+                format!(
+                    "{}\u{fe0f} {}",
+                    zodiac.emoji.trim_end_matches('\u{fe0f}'),
+                    zodiac.label
+                )
+            })
             .unwrap_or_else(|| "—".to_string());
         let personality = self
             .view
@@ -390,6 +415,17 @@ impl PiggyPanel {
         );
         let editing = self.card_edit.as_ref().map(|edit| edit.field);
 
+        let (card_bg, card_border, dot, sex) = self.resident_theme();
+        let art: gpui::ImageSource = crate::desktop_pet::custom_skin_path(&self.view.current_skin)
+            .map(Into::into)
+            .unwrap_or_else(|| {
+                let key = super::skin_art::pet_art(
+                    &self.view.current_skin,
+                    &self.view.form,
+                    super::skin_art::Pose::Idle,
+                );
+                format!("piggy-skin/{key}").into()
+            });
         let avatar = div()
             .flex()
             .flex_none()
@@ -399,9 +435,13 @@ impl PiggyPanel {
             .rounded(px(18.))
             .bg(rgb(theme::BG_INPUT))
             .border_2()
-            .border_color(rgb(0xd4c4a8))
+            .border_color(rgb(card_border))
             .shadow(vec![theme::tile_shadow(3.)])
-            .child(self.avatar_inner(56.));
+            .child(
+                gpui::img(art)
+                    .size(px(60.))
+                    .object_fit(gpui::ObjectFit::Contain),
+            );
 
         let mut who = div().flex().flex_col().gap(px(3.)).min_w_0().flex_1();
         if editing == Some(CardField::Name) {
@@ -412,6 +452,7 @@ impl PiggyPanel {
                     .flex()
                     .items_center()
                     .gap(px(6.))
+                    .group("card-name")
                     .min_w_0()
                     .child(
                         div()
@@ -420,9 +461,13 @@ impl PiggyPanel {
                             .font_weight(FontWeight(800.))
                             .line_height(px(20.))
                             .text_color(rgb(theme::TEXT))
-                            .child(self.view.name.clone()),
+                            .child(format!("{} {sex}", self.view.name)),
                     )
-                    .child(self.card_pencil(CardField::Name, cx)),
+                    .child(
+                        self.card_pencil(CardField::Name, cx)
+                            .opacity(0.)
+                            .group_hover("card-name", |style| style.opacity(1.)),
+                    ),
             );
         }
         who = who
@@ -444,40 +489,49 @@ impl PiggyPanel {
             );
 
         let mut details = div().flex().flex_col();
-        if self.owner_edit.is_some() {
-            details = details.child(edit_row("称呼", self.owner_editor(cx)));
-        } else {
-            details = details.child(
-                card_field("称呼", self.view.owner_name.clone(), false).child(
-                    mini_button("owner-edit", "✏️", false).on_click(
-                        cx.listener(|this, _, window, cx| this.start_owner_edit(window, cx)),
-                    ),
-                ),
-            );
-        }
         if self.birthday_edit.is_some() {
             details = details.child(edit_row("生日", self.birthday_editor(cx)));
         } else {
             details = details.child(
-                card_field("生日", birthday, false).child(
-                    mini_button("birthday-edit", "✏️", false)
-                        .on_click(cx.listener(|this, _, _, cx| this.start_birthday_edit(cx))),
-                ),
+                card_field("生日", birthday, false)
+                    .relative()
+                    .group("card-birthday")
+                    .child(
+                        self.profile_pencil("birthday-edit")
+                            .absolute()
+                            .right(px(3.))
+                            .top(px(1.))
+                            .opacity(0.)
+                            .group_hover("card-birthday", |style| style.opacity(1.))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.start_birthday_edit(cx);
+                                window.resize(size(px(this.panel_width()), px(this.height_for())));
+                            })),
+                    ),
             );
         }
         details = details.child(card_field("星座", zodiac, false));
         if self.personality_picker {
             details = details.child(edit_row("性格", self.profile_picker(cx)));
         } else {
-            details = details.child(card_field("性格", personality, false).child(
-                mini_button("personality-edit", "✏️", false).on_click(cx.listener(
-                    |this, _, window, cx| {
-                        this.personality_picker = true;
-                        window.resize(size(px(this.panel_width()), px(this.height_for())));
-                        cx.notify();
-                    },
-                )),
-            ));
+            details = details.child(
+                card_field("性格", personality, false)
+                    .relative()
+                    .group("card-personality")
+                    .child(
+                        self.profile_pencil("personality-edit")
+                            .absolute()
+                            .right(px(3.))
+                            .top(px(1.))
+                            .opacity(0.)
+                            .group_hover("card-personality", |style| style.opacity(1.))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.personality_picker = true;
+                                window.resize(size(px(this.panel_width()), px(this.height_for())));
+                                cx.notify();
+                            })),
+                    ),
+            );
         }
         if editing == Some(CardField::Catchphrase) {
             details = details.child(self.render_card_editor(Some("口头禅"), cx));
@@ -501,7 +555,7 @@ impl PiggyPanel {
                 .mt(px(12.))
                 .pt(px(9.))
                 .border_t(px(1.5))
-                .border_color(rgb(0xd4c4a8))
+                .border_color(rgb(card_border))
                 .border_dashed()
                 .text_center()
                 .text_size(px(10.))
@@ -519,10 +573,10 @@ impl PiggyPanel {
                 .relative()
                 .rounded(px(20.))
                 .border(px(1.5))
-                .border_color(rgb(0xd4c4a8))
-                .bg(rgb(0xf7f3df))
+                .border_color(rgb(card_border))
+                .bg(rgb(card_bg))
                 .overflow_hidden()
-                .child(card_dots())
+                .child(themed_card_dots(dot))
                 .child(
                     div()
                         .relative()

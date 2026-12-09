@@ -264,10 +264,31 @@ fn pill(bounds: Rect) -> Div {
         .justify_center()
 }
 
-pub(crate) fn paper_box(edge: f32) -> impl IntoElement {
-    img("piggy-skin/paper-box")
+pub(crate) fn paper_box(edge: f32) -> Div {
+    div()
+        .relative()
         .size(px(edge))
-        .object_fit(ObjectFit::Contain)
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(box_shadow(edge))
+        .child(emoji_span("📦", edge * 0.86))
+}
+
+fn box_shadow(edge: f32) -> Div {
+    div()
+        .absolute()
+        .bottom(px(edge * 0.11))
+        .left(px(edge * 0.17))
+        .w(px(edge * 0.66))
+        .h(px(edge * 0.12))
+        .rounded_full()
+        .shadow(vec![gpui::BoxShadow {
+            color: gpui::rgba(0x59402744).into(),
+            offset: point(px(0.), px(3.)),
+            blur_radius: px(edge * 0.12),
+            spread_radius: px(0.),
+        }])
 }
 
 fn bubble_bounds(text: &str, center: f32, bottom: f32, text_size: f32) -> Rect {
@@ -322,6 +343,38 @@ fn particles(
 }
 
 impl SkinMask {
+    fn box_emoji(window: &Window, extent: u32) -> Option<Self> {
+        let glyph = "📦";
+        let font_size = px(128.);
+        let text = window.text_system();
+        let layout = text.layout_line(
+            glyph,
+            font_size,
+            &[gpui::TextRun {
+                len: glyph.len(),
+                font: gpui::font(piggy_ui::components::EMOJI_FONT),
+                color: gpui::white(),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            }],
+            None,
+        );
+        let run = layout.runs.first()?;
+        let glyph = run.glyphs.first()?;
+        if !glyph.is_emoji {
+            return None;
+        }
+        let (size, mut bgra) = text
+            .rasterize_emoji(run.font_id, glyph.id, font_size)
+            .ok()?;
+        for pixel in bgra.chunks_exact_mut(4) {
+            pixel.swap(0, 2);
+        }
+        let rgba = image::RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, bgra)?;
+        Some(Self::from_image(rgba.into(), extent))
+    }
+
     fn load(key: &str, facing_left: bool, extent: u32) -> Self {
         let decoded = skin_art::asset_bytes(key)
             .and_then(|bytes| image::load_from_memory(bytes).ok())
@@ -335,6 +388,10 @@ impl SkinMask {
         } else {
             decoded
         };
+        Self::from_image(decoded, extent)
+    }
+
+    fn from_image(decoded: image::DynamicImage, extent: u32) -> Self {
         let rows = desktop_x11::image_rows(&decoded, extent);
         let left = rows.iter().map(|row| row.x).min().map_or(0., f32::from);
         let top = rows.first().map_or(0., |row| f32::from(row.y));
@@ -451,11 +508,12 @@ impl Render for DesktopPet {
         } else {
             skin_art::pet_art(&view.current_skin, &view.form, pose)
         };
-        let pig = PIG_SIZE * f32::from(view.scene_scale) / 100.;
+        let scale = f32::from(view.scene_scale) / 100.;
+        let pig = if boxed { 88. * scale } else { PIG_SIZE * scale };
         let mut x = (WIDTH - pig) / 2. + self.walk_offset as f32 * intensity;
         let mut y = BASELINE - pig + (age * phase).sin() * intensity * if active { 4. } else { 2. };
         if boxed {
-            x += (time * 2.1).sin() * 1.8 * intensity;
+            y = BASELINE - 26. - pig + (time * 2.1).sin() * 2.2 * intensity;
         }
         if dead {
             y -= 14. + (time * 1.8).sin() * 5. * intensity;
@@ -482,14 +540,31 @@ impl Render for DesktopPet {
         let mask = self
             .art_cache
             .entry((key.clone(), facing_left))
-            .or_insert_with(|| SkinMask::load(&key, facing_left, extent));
+            .or_insert_with(|| {
+                if boxed && let Some(mask) = SkinMask::box_emoji(window, extent) {
+                    mask
+                } else {
+                    SkinMask::load(&key, facing_left, extent)
+                }
+            });
         let unit = pig / extent as f32;
         let left = x + mask.left * unit;
         let top = y + mask.top * unit;
         let right = x + mask.right * unit;
         let bottom = y + mask.bottom * unit;
         let center = (left + right) / 2.;
-        let hint = boxed.then(|| (model.box_prompt(), (center - 49., top - 27., 98., 22.)));
+        let hint = boxed.then(|| {
+            let width = if model.box_pokes == 0 { 72. } else { 83. };
+            (
+                model.box_prompt(),
+                (
+                    center - width / 2.,
+                    (bottom + 3.).min(HEIGHT - 23.),
+                    width,
+                    22.,
+                ),
+            )
+        });
         let line = if boxed || effect.is_some_and(|(sound, _)| sound == sound::Effect::Hatch) {
             feedback.map(|reaction| reaction.line.clone())
         } else if dead {
@@ -511,12 +586,7 @@ impl Render for DesktopPet {
         };
         let text_size = 13. * f32::from(view.bubble_scale) / 100.;
         let bubble = line.map(|text| {
-            let bounds = bubble_bounds(
-                &text,
-                center,
-                hint.map_or(top - 4., |(_, (_, y, _, _))| y - 4.),
-                text_size,
-            );
+            let bounds = bubble_bounds(&text, center, top - 5., text_size);
             (text, bounds)
         });
         let dress = if boxed || dead {
@@ -577,6 +647,8 @@ impl Render for DesktopPet {
         let anchor_top = bubble.as_ref().map_or(top, |(_, (_, y, _, _))| top.min(*y));
         let anchor_top = hint.map_or(anchor_top, |(_, (_, y, _, _))| anchor_top.min(y));
         let anchor_bottom = progress.map_or(bottom, |(_, (_, y, _, h))| y + h);
+        let anchor_bottom =
+            hint.map_or(anchor_bottom, |(_, (_, y, _, h))| anchor_bottom.max(y + h));
         let screen = self.x11.as_ref().and_then(|x11| {
             x11.screen_anchor(left, anchor_top, right - left, anchor_bottom - anchor_top)
         });
@@ -598,6 +670,9 @@ impl Render for DesktopPet {
         div()
             .size_full()
             .relative()
+            .when(boxed && self.x11.is_none(), |root| {
+                root.child(placed((x, y, pig, pig)).child(box_shadow(pig)))
+            })
             .on_mouse_up_out(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
@@ -666,15 +741,14 @@ impl Render for DesktopPet {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .text_size(px(rect.2 * 0.88))
-                    .child(glyph)
+                    .child(emoji_span(glyph, rect.2 * 0.88))
             }))
             .when_some(hint, |root, (line, bounds)| {
                 root.child(
                     pill(bounds)
                         .text_size(px(11.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(line),
+                        .child(emoji_label(line.into(), 11.)),
                 )
             })
             .when_some(bubble, |root, (line, bounds)| {
@@ -735,6 +809,13 @@ pub(crate) fn custom_skin_path(key: &str) -> Option<PathBuf> {
 }
 
 impl PiggyPanel {
+    pub(crate) fn box_reply(&self) -> Option<&str> {
+        self.desktop_feedback
+            .as_ref()
+            .filter(|reply| reply.started.elapsed() < REACTION_TIME)
+            .map(|reply| reply.line.as_str())
+    }
+
     pub(crate) fn desktop_care(&mut self, feed: bool) {
         let now = now_ms();
         if !action_allowed(self.desktop_action_at, now, panel_action_cooldown_ms()) {

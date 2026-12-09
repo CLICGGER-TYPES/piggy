@@ -149,6 +149,7 @@ fn popup_positioner(
     positioner.set_constraint_adjustment(
         (ConstraintAdjustment::FlipY
             | ConstraintAdjustment::SlideX
+            | ConstraintAdjustment::SlideY
             | ConstraintAdjustment::ResizeY)
             .into(),
     );

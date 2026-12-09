@@ -27,7 +27,7 @@ fn bag_shelves_cover_the_four_catalog_kinds() {
         .iter()
         .filter_map(|shelf| shelf.kind())
         .collect();
-    assert_eq!(kinds.len(), 6);
+    assert_eq!(kinds.len(), 7);
     assert!(kinds.contains(&ItemKind::Medicine));
     assert!(kinds.contains(&ItemKind::Dress));
     assert!(BagShelf::ALL.contains(&BagShelf::Souvenir));
@@ -523,9 +523,9 @@ fn offline_decay_text_summarizes_elapsed_and_loss() {
 fn status_height_grows_only_when_a_notice_is_shown() {
     let mut panel = PiggyPanel::new();
     panel.route = Route::App(AppKey::Status);
-    assert_eq!(panel.height_for(), STATUS_HEIGHT + 30.);
+    assert_eq!(panel.height_for(), STATUS_HEIGHT);
     panel.view.quiet = true;
-    assert_eq!(panel.height_for(), STATUS_HEIGHT + 30.);
+    assert_eq!(panel.height_for(), STATUS_HEIGHT);
     panel.view.daily.can_sign_in = false;
     assert_eq!(panel.height_for(), STATUS_HEIGHT);
     panel.notice = Some("x".to_string());

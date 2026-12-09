@@ -70,6 +70,13 @@ impl PiggyPanel {
         self.poke_box();
         window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
+        if !self.view.hatched {
+            cx.spawn(async move |this, cx| {
+                Timer::after(Duration::from_secs(3)).await;
+                let _ = this.update(cx, |_, cx| cx.notify());
+            })
+            .detach();
+        }
     }
 
     pub(crate) fn render_onboarding(

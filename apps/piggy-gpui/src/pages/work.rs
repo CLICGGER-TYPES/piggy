@@ -1,234 +1,206 @@
 use crate::*;
 use gpui::prelude::*;
 
+const JOB_TRAITS: [(&str, &str, &str, TileColor); 3] = [
+    ("strong", "💪", "武力", TileColor::Orange),
+    ("charm", "✨", "魅力", TileColor::Pink),
+    ("intel", "🧠", "智力", TileColor::Blue),
+];
+
 impl PiggyPanel {
     pub(crate) fn render_work(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
-            this.route = Route::Home;
+            this.switch_ask = None;
+            this.work_pick = None;
+            if this.work_trait.take().is_none() {
+                this.route = Route::Home;
+            }
             window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
-        let filter = self.work_trait;
-        let filtered: Vec<_> = JOBS
+        let category = JOB_TRAITS
             .iter()
-            .filter(|job| {
-                filter
-                    .map(|trait_key| job.trait_key == trait_key)
-                    .unwrap_or(true)
-            })
-            .collect();
-
-        let mut chips = div().flex().gap(px(4.)).mb(px(6.));
-        let filters: [(Option<&'static str>, &'static str, &'static str); 4] = [
-            (None, "💼", "全部"),
-            (Some("strong"), "💪", "武力"),
-            (Some("charm"), "✨", "魅力"),
-            (Some("intel"), "🧠", "智力"),
-        ];
-        for (trait_key, emoji, label) in filters {
-            let selected = filter == trait_key;
-            chips = chips.child(
-                filter_chip(
-                    gpui::SharedString::from(format!("work-filter-{label}")),
-                    emoji,
-                    label,
-                    None,
-                    selected,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.work_trait = trait_key;
-                    cx.notify();
-                })),
-            );
-        }
-
-        let mut list = div().flex().flex_col();
-        let level = piggy_core::growth::level_for(self.view.xp);
-        for job in filtered.iter() {
-            let job = *job;
-            let color = match job.trait_key {
-                "intel" => TileColor::Blue,
-                "charm" => TileColor::Pink,
-                _ => TileColor::Orange,
-            };
-            let blocked = work_block_reason(
-                job,
-                level,
-                &self.view.lessons,
-                &self.view.interests,
-                self.view.satiety,
-                self.view.health,
-            );
-            let control = if let Some(reason) = blocked {
-                div()
-                    .flex_none()
-                    .max_w(px(76.))
-                    .truncate()
-                    .px(px(6.))
-                    .py(px(3.))
-                    .rounded(px(50.))
-                    .bg(rgb(theme::BG_DISABLED))
-                    .text_size(px(9.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(theme::TEXT_DISABLED))
-                    .child(reason)
-                    .into_any_element()
-            } else {
-                let mut buttons = div().flex().flex_none().flex_col().gap(px(3.)).child(
-                    mini_button(
-                        gpui::SharedString::from(format!("work-{}", job.key)),
-                        "上工",
-                        true,
-                    )
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.apply_work_job(job, false, window, cx);
-                    })),
-                );
-                if job.minutes > 10 {
-                    let share = 10.0 / job.minutes as f64;
-                    let coins = ((job.coins as f64) * share).round().max(1.0) as i64;
-                    buttons = buttons.child(
-                        mini_button(
-                            gpui::SharedString::from(format!("work-short-{}", job.key)),
-                            format!("短班 10 分钟 · {coins}🪙"),
-                            false,
-                        )
-                        .on_click(cx.listener(
-                            move |this, _, window, cx| {
-                                this.apply_work_job(job, true, window, cx);
-                            },
-                        )),
-                    );
-                }
-                buttons.into_any_element()
-            };
-            list = list.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .py(px(5.))
-                    .border_b(px(1.5))
-                    .border_color(rgb(theme::BORDER_LIGHT))
-                    .border_dashed()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .justify_center()
-                            .size(px(34.))
-                            .rounded(px(10.))
-                            .bg(rgb(color.hex()))
-                            .shadow(vec![theme::tile_shadow(2.)])
-                            .child(div().text_size(px(18.)).child(job.emoji)),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_1()
-                            .min_w_0()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .text_size(px(11.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(theme::TEXT))
-                                    .child(job.label),
-                            )
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_size(px(9.5))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT_2))
-                                    .child(job.requirements),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_none()
-                            .flex_col()
-                            .items_end()
-                            .child(
-                                div()
-                                    .text_size(px(11.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(theme::TEXT))
-                                    .child(format!("+{} 🪙", job.coins)),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(9.5))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT_2))
-                                    .child(format!(
-                                        "{} 分钟 · {}",
-                                        job.minutes,
-                                        job_trait_label(job.trait_key)
-                                    )),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(9.5))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT_2))
-                                    .child(format!("🍚{} · 🫧{}", job.satiety, job.cleanliness)),
-                            ),
-                    )
-                    .child(control),
-            );
-        }
-
-        let active_banner: AnyElement = if let Some(activity) = self.view.work_activity.clone() {
-            let job = JOBS.iter().find(|job| job.key == activity.job_key);
-            let label = job.map(|job| job.label).unwrap_or("班次");
-            let left = activity.seconds_left(now_ms());
-            let status = if left == 0 {
-                "结算中…".to_string()
-            } else {
-                format!("{} 后收工", format_clock(left))
-            };
-            div()
-                .mb(px(6.))
-                .px(px(9.))
-                .py(px(7.))
-                .rounded(px(12.))
-                .border_2()
-                .border_color(rgb(theme::PRIMARY))
-                .bg(rgb(theme::PRIMARY_SOFT))
-                .text_size(px(10.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(rgb(theme::TEXT))
-                .child(format!("💼 打工中 · {label} · {status}"))
-                .into_any_element()
-        } else {
-            div().into_any_element()
-        };
-        let mut content = panel_content().child(app_header(
-            "💼",
-            "打工",
-            Some(format!("{} 职业 · {}🪙", JOBS.len(), self.view.coins).into()),
-            on_back,
-        ));
+            .find(|(key, _, _, _)| Some(*key) == self.work_trait);
+        let (icon, label) =
+            category.map_or(("💼", "打工"), |(_, icon, label, _)| (*icon, *label));
+        let mut content = panel_content().child(app_header(icon, label, None, on_back));
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
         }
+        content = content.child(self.switch_banner(cx));
+        if let Some(activity) = &self.view.work_activity {
+            let label = JOBS
+                .iter()
+                .find(|job| job.key == activity.job_key)
+                .map_or("班次", |job| job.label);
+            let left = format_clock(activity.seconds_left(now_ms()));
+            content = content.child(super::study::activity_strip(
+                "💼",
+                format!("打工中 · {label} · {left}"),
+            ));
+        }
+
+        let mut grid = tile_grid();
+        if let Some(&(key, _, _, color)) = category {
+            let jobs = JOBS.iter().filter(|job| job.trait_key == key);
+            let selected = jobs
+                .clone()
+                .find(|job| self.work_pick == Some(job.key))
+                .or_else(|| jobs.clone().next());
+            for job in jobs {
+                let locked = self.work_requirement(job).is_some();
+                grid = grid.child(
+                    app_tile(
+                        job.key,
+                        job.emoji,
+                        job.label,
+                        color,
+                        TileStyle {
+                            small: true,
+                            locked,
+                            selected: selected == Some(job),
+                            note: Some(format!("{}分·{}🪙", job.minutes, job.coins).into()),
+                            ..Default::default()
+                        },
+                    )
+                    .id(gpui::SharedString::from(format!("work-job-{}", job.key)))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.work_pick = Some(job.key);
+                        this.notice = None;
+                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        cx.notify();
+                    })),
+                );
+            }
+            content = content.child(grid);
+            if let Some(job) = selected {
+                content = content.child(self.work_detail(job, cx));
+            }
+        } else {
+            for (key, icon, label, color) in JOB_TRAITS {
+                let count = JOBS
+                    .iter()
+                    .filter(|job| job.trait_key == key && self.work_blocker(job).is_none())
+                    .count();
+                grid = grid.child(
+                    app_tile(
+                        key,
+                        icon,
+                        label,
+                        color,
+                        TileStyle {
+                            count: Some(count as i64),
+                            ..Default::default()
+                        },
+                    )
+                    .id(gpui::SharedString::from(format!("work-trait-{}", key)))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.work_trait = Some(key);
+                        this.work_pick = None;
+                        this.notice = None;
+                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        cx.notify();
+                    })),
+                );
+            }
+            content = content.child(grid);
+        }
         content
-            .child(self.switch_banner(cx))
-            .child(active_banner)
-            .child(chips)
+    }
+
+    fn work_blocker(&self, job: &Job) -> Option<String> {
+        work_block_reason(
+            job,
+            piggy_core::growth::level_for(self.view.xp),
+            &self.view.lessons,
+            &self.view.interests,
+            self.view.satiety,
+            self.view.health,
+        )
+    }
+
+    fn work_requirement(&self, job: &Job) -> Option<String> {
+        work_block_reason(
+            job,
+            piggy_core::growth::level_for(self.view.xp),
+            &self.view.lessons,
+            &self.view.interests,
+            100,
+            5,
+        )
+    }
+
+    fn work_detail(&self, job: &'static Job, cx: &mut Context<Self>) -> Div {
+        let blocked = self.work_blocker(job);
+        let ready = blocked.is_none();
+        let title = format!(
+            "{} · {}",
+            job.label,
+            if ready {
+                "条件都够了"
+            } else {
+                "还差这些"
+            }
+        );
+        let condition = self.work_requirement(job).map_or_else(
+            || format!("✓ {}", job.requirements),
+            |_| format!("需要 {}", job.requirements),
+        );
+        let mut detail = div()
+            .mt(px(8.))
+            .px(px(9.))
+            .py(px(8.))
+            .rounded(px(12.))
+            .border_1()
+            .border_color(rgb(theme::BORDER_LIGHT))
+            .bg(rgb(theme::BG_CONTENT))
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .text_size(px(10.))
             .child(
                 div()
-                    .mb(px(4.))
-                    .text_size(px(9.5))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::TEXT_2))
-                    .child("上工计时收工后写回金币 / 饱食 / 清洁。"),
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(theme::TEXT))
+                    .child(icon_label(job.emoji, title, 11.)),
             )
-            .child(list)
+            .child(
+                div()
+                    .text_color(rgb(if ready { 0x417746 } else { theme::TEXT_2 }))
+                    .child(condition),
+            )
+            .child(format!(
+                "{} 分钟 · {} 🪙 · 🍚 饱食 {} · 🫧 清洁 {}",
+                job.minutes, job.coins, job.satiety, job.cleanliness
+            ));
+        if let Some(reason) = blocked {
+            return detail.child(
+                div()
+                    .text_center()
+                    .py(px(5.))
+                    .text_color(rgb(theme::TEXT_2))
+                    .child(reason),
+            );
+        }
+        detail = detail.child(button("work-start", "💼", "出发").h(px(30.)).on_click(
+            cx.listener(move |this, _, window, cx| this.apply_work_job(job, false, window, cx)),
+        ));
+        if job.minutes > 10 {
+            detail = detail.child(
+                div()
+                    .id("work-short")
+                    .text_center()
+                    .text_color(rgb(theme::TEXT_2))
+                    .cursor_pointer()
+                    .hover(|style| style.text_color(rgb(theme::TEXT)))
+                    .child("短班 · 10 分钟")
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.apply_work_job(job, true, window, cx)
+                    })),
+            );
+        }
+        detail
     }
 }
 

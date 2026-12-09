@@ -18,7 +18,7 @@ impl PiggyPanel {
             "默认小猪".to_string(),
             "🐷".to_string(),
             "熟悉的小猪。".to_string(),
-            "dsh-piggy".to_string(),
+            "内置".to_string(),
             true,
         )];
         for skin in &self.view.custom_skins {
@@ -52,7 +52,14 @@ impl PiggyPanel {
         }
 
         let unlocked_count = entries.iter().filter(|entry| entry.5).count();
-        let mut list = div().flex().flex_col().gap(px(6.));
+        let mut list = div()
+            .id("skin-list")
+            .flex()
+            .flex_col()
+            .flex_none()
+            .gap(px(6.))
+            .h(px(344.))
+            .overflow_y_scroll();
         for (key, label, emoji, description, source, unlocked) in entries {
             let current = self.view.current_skin == key;
             let art = Self::custom_skin_art_path(&key)
@@ -110,7 +117,7 @@ impl PiggyPanel {
                     .items_center()
                     .justify_center()
                     .gap(px(1.))
-                    .child(div().text_size(px(20.)).child(emoji))
+                    .child(emoji_span(emoji, 20.))
                     .into_any_element()
             };
             list = list.child(
@@ -119,6 +126,8 @@ impl PiggyPanel {
                     .items_center()
                     .gap(px(8.))
                     .px(px(8.))
+                    .h(px(64.))
+                    .flex_none()
                     .py(px(7.))
                     .rounded(px(14.))
                     .border_2()
@@ -139,7 +148,7 @@ impl PiggyPanel {
                             .flex_none()
                             .items_center()
                             .justify_center()
-                            .size(px(54.))
+                            .size(px(46.))
                             .rounded(px(12.))
                             .bg(rgb(0xf3ead6))
                             .opacity(if unlocked { 1. } else { 0.5 })
@@ -179,7 +188,7 @@ impl PiggyPanel {
             );
         }
 
-        let mut avatar_choices = div().flex().items_center().gap(px(3.));
+        let mut avatar_choices = div().flex().flex_wrap().items_center().gap(px(3.));
         for emoji in ["🐷", "🐖", "🐽", "👑", "🐹"] {
             avatar_choices = avatar_choices.child(
                 mini_button(

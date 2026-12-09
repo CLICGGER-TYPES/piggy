@@ -1,6 +1,6 @@
 use crate::*;
-use gpui::MouseButton;
 use gpui::prelude::*;
+use gpui::{Animation, AnimationExt, MouseButton};
 
 impl PiggyPanel {
     pub(crate) fn render_home(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -37,7 +37,9 @@ impl PiggyPanel {
                     this.notice = None;
                     if app == AppKey::Bag {
                         this.bag_back = Route::Home;
-                        this.bag_shelf = BagShelf::Food;
+                        this.bag_shelf = BagShelf::Overview;
+                        this.bag_confirm = None;
+                        this.bag_souvenir = None;
                     }
                     window.resize(size(px(this.panel_width()), px(this.height_for())));
                     cx.notify();
@@ -201,22 +203,55 @@ impl PiggyPanel {
     }
 
     fn render_box_home(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let reply = self.box_reply().map(str::to_owned);
+        let intensity = f32::from(self.view.anim_intensity) / 100.;
+        let poke = self.box_pokes;
+        let art = crate::desktop_pet::paper_box(88.).with_animation(
+            "box-breathe",
+            Animation::new(Duration::from_secs_f32(3.)).repeat(),
+            move |element, phase| {
+                element
+                    .relative()
+                    .top(px((phase * std::f32::consts::TAU).sin() * 1.5 * intensity))
+            },
+        );
         panel_content()
             .items_center()
-            .gap(px(10.))
-            .pt(px(18.))
+            .gap(px(4.))
             .when_some(self.notice.clone(), |content, message| {
                 content.child(notice(NoticeKind::Info, None::<String>, message))
             })
-            .child(crate::desktop_pet::paper_box(88.))
+            .child(div().h(px(21.)).when_some(reply, |line, reply| {
+                line.px(px(8.))
+                    .rounded_full()
+                    .bg(rgb(theme::BG_INPUT))
+                    .border_1()
+                    .border_color(rgb(theme::BORDER_LIGHT))
+                    .flex()
+                    .items_center()
+                    .text_size(px(11.))
+                    .child(reply)
+            }))
             .child(
                 div()
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::BOLD)
-                    .child(self.box_prompt()),
+                    .id("box-art")
+                    .cursor_pointer()
+                    .child(div().child(art).with_animation(
+                        ("box-shake", usize::from(poke)),
+                        Animation::new(Duration::from_millis(480)),
+                        move |element, phase| {
+                            let dx = (phase * 29.).sin()
+                                * (1. - phase)
+                                * f32::from(poke)
+                                * 4.
+                                * intensity;
+                            element.relative().left(px(dx))
+                        },
+                    ))
+                    .on_click(cx.listener(|this, _, window, cx| this.poke_from_panel(window, cx))),
             )
             .child(
-                button("box-poke", "👆", "戳一下")
+                mini_button("box-poke", self.box_prompt(), false)
                     .on_click(cx.listener(|this, _, window, cx| this.poke_from_panel(window, cx))),
             )
             .into_any_element()

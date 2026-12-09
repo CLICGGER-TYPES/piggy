@@ -226,74 +226,25 @@ pub(crate) fn shop_item_tile(
     note: &str,
     needed: bool,
 ) -> Div {
-    let mut badge = div()
-        .absolute()
-        .top(px(-5.))
-        .right(px(-6.))
-        .px(px(5.))
-        .py(px(2.))
-        .rounded(px(8.))
-        .bg(rgb(theme::PRIMARY))
-        .text_size(px(9.))
-        .font_weight(FontWeight::BOLD)
-        .text_color(gpui::white());
-    if owned > 0 {
-        badge = badge.child(format!("×{owned}"));
-    } else {
-        badge = badge.opacity(0.);
-    }
-
-    div()
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(px(3.))
-        .min_w_0()
-        .cursor_pointer()
-        .child(
-            div()
-                .relative()
-                .flex()
-                .items_center()
-                .justify_center()
-                .size(px(56.))
-                .rounded(px(15.))
-                .bg(rgb(color.hex()))
-                .shadow(vec![theme::tile_shadow(3.)])
-                .hover(|style| style.shadow(vec![theme::tile_shadow(5.)]))
-                .child(
-                    div()
-                        .text_size(px(26.))
-                        .line_height(px(28.))
-                        .child(item.emoji),
-                )
-                .child(badge),
-        )
-        .child(
-            div()
-                .w_full()
-                .truncate()
-                .text_center()
-                .text_size(px(10.5))
-                .font_weight(FontWeight::BOLD)
-                .text_color(rgb(theme::TEXT))
-                .child(item.label),
-        )
-        .child(
-            div()
-                .text_size(px(9.5))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(if needed {
-                    rgb(theme::PRIMARY)
-                } else {
-                    rgb(theme::TEXT_2)
-                })
-                .child(if needed {
+    app_tile(
+        item.key,
+        item.emoji,
+        item.label,
+        color,
+        TileStyle {
+            small: true,
+            count: Some(owned),
+            note: Some(
+                if needed {
                     format!("需要 · {note}")
                 } else {
-                    note.to_string()
-                }),
-        )
+                    note.to_owned()
+                }
+                .into(),
+            ),
+            ..Default::default()
+        },
+    )
 }
 
 pub(crate) fn birthday_from_born_at(born_at_ms: i64) -> Option<(u8, u8)> {

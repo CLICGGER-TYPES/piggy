@@ -786,12 +786,37 @@ pub fn revive(save: &mut NativeSave, now_ms: i64) -> Result<(), LifeError> {
     Ok(())
 }
 
+/// Keep a resident card's theme stable for saves made before sex was stored.
+pub fn resident_sex(save: &NativeSave) -> &'static str {
+    let field = save
+        .pig
+        .get("sex")
+        .or_else(|| save.pig.get("gender"))
+        .or_else(|| save.legacy_opaque.get("sex"))
+        .and_then(Value::as_str);
+    match field {
+        Some("male" | "boy" | "m" | "♂") => "male",
+        Some("female" | "girl" | "f" | "♀") => "female",
+        _ => sex_at_birth(save.pig.get("bornAt").and_then(Value::as_i64).unwrap_or(0)),
+    }
+}
+
+fn sex_at_birth(at: i64) -> &'static str {
+    if at.rem_euclid(2) == 1 {
+        "male"
+    } else {
+        "female"
+    }
+}
+
 pub fn hatch(save: &mut NativeSave, now_ms: i64) -> Result<(), LifeError> {
     if hatched(save) {
         return Err(LifeError::Empty);
     }
     let pig = pig_mut(save)?;
     pig.insert("hatched".into(), json!(true));
+    pig.entry("sex")
+        .or_insert_with(|| json!(sex_at_birth(now_ms)));
     pig.insert("onboardingDone".into(), json!(false));
     pig.insert("dead".into(), json!(false));
     pig.insert("diedAt".into(), Value::Null);

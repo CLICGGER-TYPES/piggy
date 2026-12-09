@@ -2,6 +2,7 @@
 
 use gpui::{Div, FontWeight, SharedString, div, prelude::*, px, relative, rgb};
 
+use super::emoji::emoji_label;
 use crate::theme;
 
 /// Meter fill colour. The track is always the disabled cream.
@@ -63,11 +64,12 @@ pub fn labelled_bar(
             div()
                 .flex()
                 .justify_between()
-                .my(px(2.))
+                .h(px(15.))
+                .items_center()
                 .text_size(px(11.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(theme::TEXT_BODY))
-                .child(div().child(label))
+                .child(emoji_label(label, 11.))
                 .child(
                     div()
                         .font_weight(FontWeight::BOLD)

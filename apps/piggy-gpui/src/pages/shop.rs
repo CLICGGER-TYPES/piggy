@@ -36,15 +36,7 @@ impl PiggyPanel {
             for candidate in ShopShelf::ALL {
                 grid = grid.child(
                     tile(
-                        match candidate {
-                            ShopShelf::Food => "shop-shelf-food",
-                            ShopShelf::Bath => "shop-shelf-bath",
-                            ShopShelf::Toy => "shop-shelf-toy",
-                            ShopShelf::Bait => "shop-shelf-bait",
-                            ShopShelf::Medicine => "shop-shelf-medicine",
-                            ShopShelf::Dress => "shop-shelf-dress",
-                            ShopShelf::Promotion => "shop-shelf-promotion",
-                        },
+                        "shop-shelf",
                         candidate.emoji(),
                         candidate.label(),
                         candidate.color(),
@@ -75,6 +67,20 @@ impl PiggyPanel {
                         })),
                 );
             }
+            let mut extras = div().flex().justify_center().gap(px(9.)).mt(px(3.));
+            for (shelf, label) in [
+                (ShopShelf::Bait, "🪱 鱼饵"),
+                (ShopShelf::Promotion, "👑 晋升"),
+            ] {
+                extras = extras.child(mini_button(shelf.label(), label, false).on_click(
+                    cx.listener(move |this, _, window, cx| {
+                        this.shop_shelf = Some(shelf);
+                        this.notice = None;
+                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        cx.notify();
+                    }),
+                ));
+            }
             return content
                 .child(app_header(
                     "🛒",
@@ -83,17 +89,18 @@ impl PiggyPanel {
                     on_back,
                 ))
                 .child(grid)
+                .child(extras)
                 .into_any_element();
         };
 
         let pick_bar = self.render_shop_pick(cx);
 
-        let mut grid = div().grid().grid_cols(3).gap(px(8.)).pt(px(4.));
+        let mut grid = tile_grid();
         let mut count = 0;
         let level = piggy_core::growth::level_for(self.view.xp);
         for item in ITEMS
             .iter()
-            .filter(|item| piggy_core::items::shelf_of(item.kind) == shelf.kind() && item.price > 0)
+            .filter(|item| shelf.contains(item.kind) && item.price > 0)
         {
             count += 1;
             let owned = self
@@ -118,7 +125,7 @@ impl PiggyPanel {
             grid = grid.child(
                 shop_item_tile(item, owned, shelf.color(), &note, needed)
                     .id(gpui::SharedString::from(format!("shop-buy-{key}")))
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_click(cx.listener(move |this, _, window, cx| {
                         if (kind == ItemKind::Promotion || kind == ItemKind::Dress) && owned > 0 {
                             this.notice = Some(format!("{} 已拥有。", item.label));
                             this.shop_pick = None;
@@ -135,6 +142,7 @@ impl PiggyPanel {
                             });
                             this.notice = None;
                         }
+                        window.resize(size(px(this.panel_width()), px(this.height_for())));
                         cx.notify();
                     })),
             );
@@ -178,7 +186,7 @@ impl PiggyPanel {
             window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
-        let mut grid = div().grid().grid_cols(3).gap(px(8.)).pt(px(4.));
+        let mut grid = tile_grid();
         for item in shelf.items {
             let item_key = item.key;
             let extension = shelf.extension;

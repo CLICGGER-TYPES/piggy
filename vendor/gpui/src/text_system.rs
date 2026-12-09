@@ -318,6 +318,23 @@ impl TextSystem {
         }
     }
 
+    /// Rasterize a shaped color glyph as BGRA for clients that need its alpha mask.
+    pub fn rasterize_emoji(
+        &self,
+        font_id: FontId,
+        glyph_id: GlyphId,
+        font_size: Pixels,
+    ) -> Result<(Size<DevicePixels>, Vec<u8>)> {
+        self.rasterize_glyph(&RenderGlyphParams {
+            font_id,
+            glyph_id,
+            font_size,
+            subpixel_variant: Default::default(),
+            scale_factor: 1.,
+            is_emoji: true,
+        })
+    }
+
     pub(crate) fn rasterize_glyph(
         &self,
         params: &RenderGlyphParams,

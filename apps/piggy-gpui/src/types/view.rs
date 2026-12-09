@@ -754,6 +754,7 @@ pub(crate) struct PiggyPanel {
     pub(crate) dex_section: Option<DexSection>,
     pub(crate) dex_detail: Option<DexDetail>,
     pub(crate) work_trait: Option<&'static str>,
+    pub(crate) work_pick: Option<&'static str>,
     pub(crate) study_stage: Option<&'static str>,
     pub(crate) switch_ask: Option<SwitchTarget>,
     pub(crate) skin_guide: bool,

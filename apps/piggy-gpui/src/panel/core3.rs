@@ -1,38 +1,100 @@
 use crate::*;
 
 impl PiggyPanel {
-    pub(crate) fn bag_height(&self) -> f32 {
-        let shelf = self.bag_shelf;
-        let rows = if shelf == BagShelf::Souvenir {
-            self.view
+    pub(crate) fn bag_diary(&self) -> Vec<String> {
+        let mut entries: Vec<_> = self
+            .save
+            .as_ref()
+            .and_then(|save| save.pig.get("diary"))
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|row| {
+                let body = row
+                    .as_str()
+                    .or_else(|| row.get("body").and_then(Value::as_str));
+                let notes = row
+                    .get("careNotes")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str);
+                let text = body
+                    .into_iter()
+                    .filter(|body| !body.is_empty())
+                    .chain(notes)
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                if text.is_empty() {
+                    return None;
+                }
+                Some(if let Some(day) = row.get("day").and_then(Value::as_str) {
+                    format!("{day} · {text}")
+                } else {
+                    text
+                })
+            })
+            .collect();
+        if entries.is_empty() {
+            entries.clone_from(&self.view.memories);
+        }
+        entries
+    }
+
+    pub(crate) fn bag_shelf_count(&self, shelf: BagShelf) -> i64 {
+        match shelf {
+            BagShelf::Diary => self.bag_diary().len() as i64,
+            BagShelf::Souvenir => self
+                .view
                 .souvenir_list
                 .as_array()
-                .map(|list| list.len())
-                .unwrap_or(0)
-                .div_ceil(3)
+                .map_or(0, |list| list.len() as i64),
+            _ => self
+                .view
+                .inventory
+                .iter()
+                .filter(|(key, count)| {
+                    *count > 0 && item_by_key(key).is_some_and(|item| shelf.contains(item.kind))
+                })
+                .map(|(_, count)| count)
+                .sum(),
+        }
+    }
+
+    pub(crate) fn bag_height(&self) -> f32 {
+        let shelf = self.bag_shelf;
+        if shelf == BagShelf::Overview {
+            return 305.;
+        }
+        if shelf == BagShelf::Diary {
+            return (70. + self.bag_diary().len().max(1) as f32 * 38.).min(theme::PANEL_HEIGHT);
+        }
+        let items = if shelf == BagShelf::Souvenir {
+            self.view.souvenir_list.as_array().map_or(0, Vec::len)
         } else {
-            let kind = shelf.kind();
             self.view
                 .inventory
                 .iter()
-                .filter(|(key, _)| {
-                    item_by_key(key)
-                        .map(|item| Some(piggy_core::items::shelf_of(item.kind)) == kind)
-                        .unwrap_or(false)
+                .filter(|(key, count)| {
+                    *count > 0 && item_by_key(key).is_some_and(|item| shelf.contains(item.kind))
                 })
                 .count()
-                .div_ceil(3)
         };
-        let wrap_extra = if self.panel_width() < theme::PANEL_WIDTH {
-            28.
+        if items == 0 {
+            return APP_HEIGHT;
+        }
+        let cure_height = if self
+            .view
+            .needed_cure
+            .as_deref()
+            .and_then(item_by_key)
+            .is_some_and(|item| shelf.contains(item.kind))
+        {
+            22.
         } else {
             0.
         };
-        if rows == 0 {
-            APP_HEIGHT
-        } else {
-            BAG_BASE_HEIGHT + 56. + wrap_extra + (rows.saturating_sub(1) as f32) * BAG_ROW_HEIGHT
-        }
+        63. + items.div_ceil(3) as f32 * 75. + cure_height
     }
 
     pub(crate) fn home_pages(&self) -> usize {

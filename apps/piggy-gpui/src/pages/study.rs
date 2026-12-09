@@ -1,327 +1,169 @@
 use crate::*;
 use gpui::prelude::*;
+use piggy_core::school::{SCHOOL_STAGES, Standing, standing_for};
+
+fn stage_color(key: &str) -> TileColor {
+    match key {
+        "primary" => TileColor::Yellow,
+        "middle" => TileColor::Teal,
+        "college" => TileColor::Blue,
+        "graduate" => TileColor::Purple,
+        _ => TileColor::Pink,
+    }
+}
 
 impl PiggyPanel {
     pub(crate) fn render_study(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
-            if this.study_stage.is_some() {
-                this.study_stage = None;
-            } else {
+            this.switch_ask = None;
+            if this.study_stage.take().is_none() {
                 this.route = Route::Home;
             }
             window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
-        if self.study_stage.is_none() {
-            let mut content = panel_content();
-            if let Some(message) = self.notice.clone() {
-                content = content.child(self.notice_block(message, cx));
-            }
-            let mut grid = div()
-                .grid()
-                .grid_cols(3)
-                .gap_x(px(8.))
-                .gap_y(px(10.))
-                .pt(px(4.));
-            let lessons = self.view.lessons.as_object();
-            for stage in piggy_core::school::SCHOOL_STAGES {
-                let done = lessons
-                    .map(|map| {
-                        SUBJECTS
-                            .iter()
-                            .filter(|subject| {
-                                let count =
-                                    map.get(subject.key).and_then(Value::as_u64).unwrap_or(0);
-                                stage
-                                    .up_to
-                                    .map(|up_to| count >= u64::from(up_to))
-                                    .unwrap_or(false)
-                            })
-                            .count()
-                    })
-                    .unwrap_or(0);
-                let color = match stage.key {
-                    "primary" => TileColor::Yellow,
-                    "middle" => TileColor::Teal,
-                    "college" => TileColor::Blue,
-                    "graduate" => TileColor::Purple,
-                    _ => TileColor::Pink,
+        let stage = self.study_stage.and_then(piggy_core::school::stage_by_key);
+        let (icon, title, info) = stage.map_or(("📚", "学习", None), |stage| {
+            (
+                stage.emoji,
+                stage.label,
+                Some(
+                    format!(
+                        "{}分 · {}🪙 · +{}",
+                        stage.minutes, stage.tuition, stage.gain
+                    )
+                    .into(),
+                ),
+            )
+        });
+        let mut content = panel_content().child(app_header(icon, title, info, on_back));
+        if let Some(message) = self.notice.clone() {
+            content = content.child(self.notice_block(message, cx));
+        }
+        content = content.child(self.switch_banner(cx));
+        if let Some(activity) = &self.view.study_activity {
+            let label = SUBJECTS
+                .iter()
+                .find(|subject| subject.key == activity.subject_key)
+                .map_or("课程", |subject| subject.label);
+            let left = format_clock(activity.seconds_left(now_ms()));
+            content = content.child(activity_strip("📚", format!("上课中 · {label} · {left}")));
+        }
+
+        let lesson_count = |key: &str| {
+            self.view
+                .lessons
+                .get(key)
+                .and_then(Value::as_u64)
+                .unwrap_or(0)
+                .min(u64::from(u32::MAX)) as u32
+        };
+        let mut grid = tile_grid();
+        if let Some(stage) = stage {
+            for subject in SUBJECTS {
+                let lessons = lesson_count(subject.key);
+                let standing = standing_for(lessons, stage);
+                let locked = standing == Standing::Ahead;
+                let blocked = study_block_reason(
+                    self.view.coins,
+                    stage.tuition,
+                    self.view.satiety,
+                    self.view.health,
+                    false,
+                    self.view.study_activity.is_some(),
+                );
+                let note = match standing {
+                    Standing::Done => "✓ 已毕业".to_string(),
+                    Standing::Ahead => format!("🔒 {}", stage_for_next_lesson(lessons).label),
+                    Standing::Current => blocked
+                        .as_ref()
+                        .map(ToString::to_string)
+                        .unwrap_or_else(|| format!("{lessons} 节 · +{}", stage.gain)),
                 };
-                let key = stage.key;
+                let mut course = app_tile(
+                    subject.key,
+                    subject.emoji,
+                    subject.label,
+                    stage_color(stage.key),
+                    TileStyle {
+                        small: true,
+                        dim: locked,
+                        note: Some(note.into()),
+                        ..Default::default()
+                    },
+                )
+                .id(gpui::SharedString::from(format!(
+                    "study-subject-{}",
+                    subject.key
+                )));
+                if standing == Standing::Current && blocked.is_none() {
+                    course = course.on_click(cx.listener(move |this, _, window, cx| {
+                        this.apply_study_lesson(subject, window, cx);
+                    }));
+                }
+                grid = grid.child(course);
+            }
+        } else {
+            for stage in SCHOOL_STAGES {
+                let locked = SUBJECTS.iter().all(|subject| {
+                    standing_for(lesson_count(subject.key), stage) == Standing::Ahead
+                });
+                let emoji = match stage.key {
+                    "college" => "🏛️",
+                    _ => stage.emoji,
+                };
                 grid = grid.child(
-                    tile(stage.key, stage.emoji, stage.label, color)
-                        .id(gpui::SharedString::from(format!("study-stage-tile-{key}")))
-                        .child(
-                            div()
-                                .text_size(px(9.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(theme::TEXT_2))
-                                .child(format!("{done}/{} 门毕业", SUBJECTS.len())),
-                        )
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.study_stage = Some(key);
-                            this.notice = None;
-                            window.resize(size(px(this.panel_width()), px(this.height_for())));
-                            cx.notify();
-                        })),
+                    app_tile(
+                        stage.key,
+                        emoji,
+                        stage.label,
+                        stage_color(stage.key),
+                        TileStyle {
+                            locked,
+                            ..Default::default()
+                        },
+                    )
+                    .id(gpui::SharedString::from(format!(
+                        "study-stage-{}",
+                        stage.key
+                    )))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.study_stage = Some(stage.key);
+                        this.notice = None;
+                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        cx.notify();
+                    })),
                 );
             }
-            return content
-                .child(app_header("📚", "学习", Some("选学段".into()), on_back))
-                .child(
-                    div()
-                        .mb(px(4.))
-                        .text_size(px(9.5))
-                        .text_color(rgb(theme::TEXT_2))
-                        .child("先选学段，再选这一段的课；念完的课会打勾。"),
-                )
-                .child(grid)
-                .into_any_element();
-        }
-        let selected = self
-            .study_stage
-            .and_then(piggy_core::school::stage_by_key)
-            .unwrap_or(&piggy_core::school::SCHOOL_STAGES[0]);
-        let lessons = self.view.lessons.as_object();
-        let total: u64 = SUBJECTS
-            .iter()
-            .map(|subject| {
-                lessons
-                    .and_then(|map| map.get(subject.key))
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0)
-            })
-            .sum();
-
-        let active_banner: AnyElement = if let Some(activity) = self.view.study_activity.clone() {
-            let subject = SUBJECTS
-                .iter()
-                .find(|subject| subject.key == activity.subject_key);
-            let label = subject.map(|subject| subject.label).unwrap_or("课程");
-            let left = activity.seconds_left(now_ms());
-            let status = if left == 0 {
-                "结算中…".to_string()
-            } else {
-                format!("{} 后下课", format_clock(left))
-            };
-            div()
-                .mb(px(6.))
-                .px(px(9.))
-                .py(px(7.))
-                .rounded(px(12.))
-                .border_2()
-                .border_color(rgb(theme::PRIMARY))
-                .bg(rgb(theme::PRIMARY_SOFT))
-                .text_size(px(10.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(rgb(theme::TEXT))
-                .child(format!("📚 上课中 · {label} · {status}"))
-                .into_any_element()
-        } else {
-            div().into_any_element()
-        };
-        let mut list = div().flex().flex_col();
-        for subject in SUBJECTS {
-            let count = lessons
-                .and_then(|map| map.get(subject.key))
-                .and_then(Value::as_u64)
-                .unwrap_or(0);
-            let next_stage = stage_for_next_lesson(count.min(u64::from(u32::MAX)) as u32);
-            let standing =
-                piggy_core::school::standing_for(count.min(u64::from(u32::MAX)) as u32, selected);
-            let done = standing == piggy_core::school::Standing::Done;
-            let current = standing == piggy_core::school::Standing::Current;
-            let stage = selected;
-            let color = match subject.primary_trait {
-                "intel" => TileColor::Blue,
-                "charm" => TileColor::Pink,
-                _ => TileColor::Orange,
-            };
-            let gain = format!("+{} {}", stage.gain, trait_label(subject.primary_trait));
-            let secondary = subject
-                .secondary_trait
-                .filter(|_| stage.secondary_gain > 0)
-                .map(|trait_key| format!(" / +{} {}", stage.secondary_gain, trait_label(trait_key)))
-                .unwrap_or_default();
-            let control = if done {
-                div()
-                    .flex_none()
-                    .px(px(6.))
-                    .py(px(3.))
-                    .rounded(px(50.))
-                    .bg(rgb(theme::BG_DISABLED))
-                    .text_size(px(9.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(theme::TEXT_2))
-                    .child("✓ 已毕业")
-                    .into_any_element()
-            } else if !current {
-                div()
-                    .flex_none()
-                    .px(px(6.))
-                    .py(px(3.))
-                    .rounded(px(50.))
-                    .bg(rgb(theme::BG_DISABLED))
-                    .text_size(px(9.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(theme::TEXT_DISABLED))
-                    .child(format!("🔒 {}", next_stage.label))
-                    .into_any_element()
-            } else if let Some(reason) = study_block_reason(
-                self.view.coins,
-                stage.tuition,
-                self.view.satiety,
-                self.view.health,
-                false,
-                self.view.study_activity.is_some(),
-            ) {
-                div()
-                    .flex_none()
-                    .px(px(6.))
-                    .py(px(3.))
-                    .rounded(px(50.))
-                    .bg(rgb(theme::BG_DISABLED))
-                    .text_size(px(9.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(theme::TEXT_DISABLED))
-                    .child(if reason == "金币不足" {
-                        format!("差{}🪙", (stage.tuition - self.view.coins).max(0))
-                    } else {
-                        reason.to_string()
-                    })
-                    .into_any_element()
-            } else {
-                mini_button(
-                    gpui::SharedString::from(format!("study-{}", subject.key)),
-                    "上课",
-                    true,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.apply_study_lesson(subject, window, cx);
-                }))
-                .into_any_element()
-            };
-
-            list = list.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .py(px(5.))
-                    .border_b(px(1.5))
-                    .border_color(rgb(theme::BORDER_LIGHT))
-                    .border_dashed()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .justify_center()
-                            .size(px(34.))
-                            .rounded(px(10.))
-                            .bg(rgb(color.hex()))
-                            .shadow(vec![theme::tile_shadow(2.)])
-                            .child(div().text_size(px(18.)).child(subject.emoji)),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_1()
-                            .min_w_0()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .text_size(px(11.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(theme::TEXT))
-                                    .child(subject.label),
-                            )
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_size(px(9.5))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT_2))
-                                    .child(format!(
-                                        "{}{} · {} 分钟 · {}🪙",
-                                        stage.emoji, stage.label, stage.minutes, stage.tuition
-                                    )),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_none()
-                            .flex_col()
-                            .items_end()
-                            .child(
-                                div()
-                                    .text_size(px(11.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(theme::TEXT))
-                                    .child(format!("{count} 节")),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(9.5))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT_2))
-                                    .child(format!("{gain}{secondary}")),
-                            ),
-                    )
-                    .child(control),
-            );
-        }
-
-        let interests_row = div()
-            .flex()
-            .justify_between()
-            .items_center()
-            .mb(px(4.))
-            .child(
-                div()
-                    .text_size(px(9.5))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::TEXT_2))
-                    .child(format!("🎯 {} 门兴趣课", INTERESTS.len())),
-            )
-            .child(
-                mini_button("study-interests", "兴趣课", false).on_click(cx.listener(
-                    |this, _, window, cx| {
+            grid = grid.child(
+                tile("study-interests", "🎯", "兴趣", TileColor::Orange)
+                    .id("study-interests")
+                    .on_click(cx.listener(|this, _, window, cx| {
                         this.notice = None;
                         this.route = Route::Interests;
                         window.resize(size(px(this.panel_width()), px(this.height_for())));
                         cx.notify();
-                    },
-                )),
+                    })),
             );
-        let mut content = panel_content();
-        if let Some(message) = self.notice.clone() {
-            content = content.child(self.notice_block(message, cx));
         }
-        let switch_banner = self.switch_banner(cx);
-        content
-            .child(app_header(
-                selected.emoji,
-                format!("学习 · {}", selected.label),
-                Some(format!("{} 分钟 · {}🪙", selected.minutes, selected.tuition).into()),
-                on_back,
-            ))
-            .child(switch_banner)
-            .child(active_banner)
-            .child(
-                div()
-                    .mb(px(3.))
-                    .text_size(px(9.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::TEXT_2))
-                    .child(format!("{total} 节累计 · 这一学段 {} 门课", SUBJECTS.len())),
-            )
-            .child(interests_row)
-            .child(list)
-            .into_any_element()
+        content.child(grid).into_any_element()
     }
+}
+
+pub(super) fn activity_strip(icon: &'static str, text: String) -> Div {
+    div()
+        .mb(px(6.))
+        .px(px(9.))
+        .py(px(6.))
+        .rounded(px(12.))
+        .border_1()
+        .border_color(rgb(theme::PRIMARY))
+        .bg(rgb(theme::PRIMARY_SOFT))
+        .text_size(px(10.))
+        .font_weight(FontWeight::BOLD)
+        .text_color(rgb(theme::TEXT))
+        .child(icon_label(icon, text, 11.))
 }
 
 impl PiggyPanel {

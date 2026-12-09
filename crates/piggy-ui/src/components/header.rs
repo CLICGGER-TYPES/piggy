@@ -5,6 +5,7 @@ use gpui::{
     px, rgb,
 };
 
+use super::emoji::{emoji_label, emoji_span};
 use crate::theme;
 
 /// Old `.dp-drill` row: a 26px round back button, a 12px bold title with the
@@ -53,7 +54,7 @@ pub fn app_header(
                 .min_w_0()
                 .items_center()
                 .gap(px(5.))
-                .child(div().flex_none().text_size(px(14.)).child(emoji))
+                .child(emoji_span(emoji, 14.))
                 .child(
                     div()
                         .min_w_0()
@@ -74,7 +75,7 @@ pub fn app_header(
                 .text_size(px(10.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(theme::TEXT_2))
-                .child(info),
+                .child(emoji_label(info, 10.)),
         );
     }
 

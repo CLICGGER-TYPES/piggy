@@ -139,6 +139,8 @@ const OWNER_KEYS: &[&str] = &[
 const PIG_KEYS: &[&str] = &[
     "name",
     "bornAt",
+    "sex",
+    "gender",
     "hatched",
     "dead",
     "diedAt",
@@ -336,7 +338,6 @@ pub fn migrate_legacy(bytes: &[u8], _now_ms: i64) -> Result<NativeSave, SaveErro
         } else if object.get("stage").and_then(Value::as_str) == Some("elder") {
             object.insert("stage".to_string(), Value::from("middle"));
         }
-        object.remove("sex");
         steps.push("v8->v9".to_string());
         version = 9;
     }

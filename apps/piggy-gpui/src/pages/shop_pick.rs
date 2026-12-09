@@ -66,8 +66,9 @@ impl PiggyPanel {
                     )
                     .child(
                         mini_button("shop-qty-cancel", "算了", false).on_click(cx.listener(
-                            |this, _, _, cx| {
+                            |this, _, window, cx| {
                                 this.shop_pick = None;
+                                window.resize(size(px(this.panel_width()), px(this.height_for())));
                                 cx.notify();
                             },
                         )),

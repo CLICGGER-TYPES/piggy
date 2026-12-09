@@ -4,71 +4,93 @@ use gpui::prelude::*;
 impl PiggyPanel {
     pub(crate) fn render_bag(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let shelf = self.bag_shelf;
-        let back_route = self.bag_back;
-        let on_back = cx.listener(move |this, _, window, cx| {
-            this.route = back_route;
+        let on_back = cx.listener(|this, _, window, cx| {
+            if this.bag_shelf != BagShelf::Overview && this.bag_back == Route::Home {
+                this.bag_shelf = BagShelf::Overview;
+            } else {
+                this.route = this.bag_back;
+            }
+            this.bag_confirm = None;
+            this.bag_souvenir = None;
             this.notice = None;
             window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
-
-        let mut chips = div().flex().flex_wrap().gap(px(5.)).mb(px(8.));
-        for candidate in BagShelf::ALL {
-            let count = if candidate == BagShelf::Souvenir {
-                self.view
-                    .souvenir_list
-                    .as_array()
-                    .map(|list| list.len() as i64)
-                    .unwrap_or(0)
-            } else {
-                let kind = candidate.kind();
-                self.view
-                    .inventory
-                    .iter()
-                    .filter(|(key, _)| {
-                        item_by_key(key)
-                            .map(|item| Some(piggy_core::items::shelf_of(item.kind)) == kind)
-                            .unwrap_or(false)
-                    })
-                    .map(|(_, count)| *count)
-                    .sum::<i64>()
-            };
-            let id = gpui::SharedString::from(format!("bag-shelf-{}", candidate.label()));
-            chips = chips.child(
-                filter_chip(
-                    id,
-                    candidate.emoji(),
-                    candidate.label(),
-                    Some(count),
-                    candidate == shelf,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.bag_shelf = candidate;
-                    this.bag_confirm = None;
-                    this.bag_souvenir = None;
-                    this.notice = None;
-                    window.resize(size(px(this.panel_width()), px(this.height_for())));
-                    cx.notify();
-                })),
-            );
-        }
-
-        let mut content = panel_content();
+        let subtitle = match shelf {
+            BagShelf::Overview | BagShelf::Diary | BagShelf::Souvenir => None,
+            BagShelf::Dress => Some("点一下穿 / 脱".into()),
+            _ => Some("点一下就用".into()),
+        };
+        let mut content =
+            panel_content().child(app_header(shelf.emoji(), shelf.label(), subtitle, on_back));
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
         }
-
+        if shelf == BagShelf::Overview {
+            let mut grid = tile_grid();
+            for candidate in BagShelf::ALL {
+                let count = self.bag_shelf_count(candidate);
+                if candidate == BagShelf::Bait && count == 0 {
+                    continue;
+                }
+                grid = grid.child(
+                    app_tile(
+                        "bag-shelf",
+                        candidate.emoji(),
+                        candidate.label(),
+                        candidate.color(),
+                        TileStyle {
+                            dim: count == 0,
+                            count: Some(count),
+                            ..Default::default()
+                        },
+                    )
+                    .id(gpui::SharedString::from(format!(
+                        "bag-shelf-{}",
+                        candidate.label()
+                    )))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.bag_shelf = candidate;
+                        this.bag_confirm = None;
+                        this.bag_souvenir = None;
+                        this.notice = None;
+                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        cx.notify();
+                    })),
+                );
+            }
+            return content.child(grid).into_any_element();
+        }
+        if shelf == BagShelf::Diary {
+            let entries = self.bag_diary();
+            return content
+                .when(entries.is_empty(), |content| {
+                    content.child(empty_state("日记还空着。"))
+                })
+                .children(entries.into_iter().rev().map(|entry| {
+                    div()
+                        .p(px(7.))
+                        .mb(px(5.))
+                        .rounded(px(10.))
+                        .bg(rgb(theme::BG_CONTENT))
+                        .child(entry)
+                }))
+                .into_any_element();
+        }
         if shelf == BagShelf::Souvenir {
-            return self.render_bag_souvenirs(content, chips, cx);
+            return self.render_bag_souvenirs(content, cx);
         }
 
-        let mut grid = div().grid().grid_cols(3).gap(px(8.)).pt(px(4.));
+        let mut grid = tile_grid();
         let mut count = 0;
         for (key, quantity) in &self.view.inventory {
+            if *quantity <= 0 {
+                continue;
+            }
             let Some(item) = item_by_key(key) else {
                 continue;
             };
-            if Some(piggy_core::items::shelf_of(item.kind)) != shelf.kind() {
+            if !shelf.contains(item.kind) {
                 continue;
             }
             count += 1;
@@ -264,14 +286,10 @@ impl PiggyPanel {
             );
         }
 
-        let subtitle = match shelf {
-            BagShelf::Dress => "点一下穿 / 脱",
-            _ => "点一下确认使用",
-        };
         let mut header_extra = div().flex().flex_col().gap(px(3.));
         if let Some(cure) = self.view.needed_cure.as_deref()
             && item_by_key(cure)
-                .map(|item| Some(piggy_core::items::shelf_of(item.kind)) == shelf.kind())
+                .map(|item| shelf.contains(item.kind))
                 .unwrap_or(false)
         {
             header_extra = header_extra.child(
@@ -287,13 +305,6 @@ impl PiggyPanel {
             );
         }
         content
-            .child(app_header(
-                shelf.emoji(),
-                shelf.label(),
-                Some(subtitle.into()),
-                on_back,
-            ))
-            .child(chips)
             .child(header_extra)
             .child(if count == 0 {
                 empty_state("这个货架是空的。").into_any_element()
@@ -306,23 +317,15 @@ impl PiggyPanel {
     fn render_bag_souvenirs(
         &mut self,
         content: gpui::Stateful<gpui::Div>,
-        chips: Div,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let back_route = self.bag_back;
-        let on_back = cx.listener(move |this, _, window, cx| {
-            this.route = back_route;
-            this.notice = None;
-            window.resize(size(px(this.panel_width()), px(this.height_for())));
-            cx.notify();
-        });
         let list = self
             .view
             .souvenir_list
             .as_array()
             .cloned()
             .unwrap_or_default();
-        let mut grid = div().grid().grid_cols(3).gap(px(8.)).pt(px(4.));
+        let mut grid = tile_grid();
         for (index, entry) in list.iter().enumerate() {
             let emoji = entry
                 .get("emoji")
@@ -401,13 +404,6 @@ impl PiggyPanel {
             );
         }
         content
-            .child(app_header(
-                "🎁",
-                "纪念品",
-                Some(format!("{} 件", list.len()).into()),
-                on_back,
-            ))
-            .child(chips)
             .child(if list.is_empty() {
                 empty_state("收藏册还空着。").into_any_element()
             } else {

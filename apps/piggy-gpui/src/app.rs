@@ -71,20 +71,6 @@ impl Render for PiggyPanel {
                 |shell| shell.bg(rgb(0xfaf7f0)),
             )
             .child(content)
-            .when(
-                matches!(self.route, Route::App(_) | Route::Interests),
-                |shell| {
-                    shell.child(
-                        div()
-                            .absolute()
-                            .bottom(px(0.))
-                            .left(px(0.))
-                            .right(px(0.))
-                            .h(px(8.))
-                            .bg(rgb(theme::BG)),
-                    )
-                },
-            )
     }
 }
 

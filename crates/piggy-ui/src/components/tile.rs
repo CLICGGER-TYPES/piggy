@@ -1,109 +1,74 @@
-//! Home-screen app tiles.
+//! Three-column app and shelf tiles from the desktop panel.
 
 use gpui::{Div, FontWeight, SharedString, div, prelude::*, px, rgb};
 
+use super::emoji::{emoji_label, emoji_span};
 use crate::theme::{self, TileColor};
 
-/// One app tile: a 50px coloured square with a 24px emoji, then a single-line
-/// 10.5px label. Matches `.dp-tile` / `.dp-tile-icon` from the old panel.
-pub fn tile(
-    key: &'static str,
-    emoji: &'static str,
-    label: impl Into<SharedString>,
-    color: TileColor,
-) -> Div {
-    let group: SharedString = format!("tile-{key}").into();
-    let label: SharedString = label.into();
-
-    div()
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(px(4.))
-        .h(px(72.))
-        .min_w_0()
-        .cursor_pointer()
-        .group(group.clone())
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_center()
-                .size(px(50.))
-                .rounded(px(theme::RADIUS_TILE))
-                .bg(rgb(color.hex()))
-                .shadow(vec![theme::tile_shadow(3.)])
-                .group_hover(group, |style| style.shadow(vec![theme::tile_shadow(5.)]))
-                .child(div().text_size(px(24.)).line_height(px(26.)).child(emoji)),
-        )
-        .child(
-            div()
-                .w_full()
-                .truncate()
-                .text_center()
-                .text_size(px(10.5))
-                .font_weight(FontWeight::BOLD)
-                .text_color(rgb(theme::TEXT))
-                .child(label),
-        )
+#[derive(Default)]
+pub struct TileStyle {
+    pub small: bool,
+    pub dim: bool,
+    pub locked: bool,
+    pub selected: bool,
+    pub count: Option<i64>,
+    pub note: Option<SharedString>,
+    pub badge: Option<&'static str>,
 }
 
-/// Three-column tile grid with the old 10px/8px gap and 4px/2px padding.
-pub fn tile_grid() -> Div {
-    div()
-        .grid()
-        .grid_cols(3)
-        .gap_x(px(8.))
-        .gap_y(px(10.))
-        .pt(px(4.))
-        .px(px(2.))
-        .pb(px(2.))
-}
-
-/// App tile with an optional circular badge on the icon's top-left corner.
-pub fn tile_with_badge(
+pub fn app_tile(
     key: &'static str,
-    emoji: &'static str,
+    emoji: impl Into<SharedString>,
     label: impl Into<SharedString>,
     color: TileColor,
-    badge: Option<&'static str>,
+    style: TileStyle,
 ) -> Div {
     let group: SharedString = format!("tile-{key}").into();
-    let label: SharedString = label.into();
-
-    let mut icon = div()
-        .relative()
-        .flex()
-        .items_center()
-        .justify_center()
-        .size(px(50.))
-        .rounded(px(theme::RADIUS_TILE))
-        .bg(rgb(color.hex()))
-        .shadow(vec![theme::tile_shadow(3.)])
-        .group_hover(group.clone(), |style| {
-            style.shadow(vec![theme::tile_shadow(5.)])
-        })
-        .child(div().text_size(px(24.)).line_height(px(26.)).child(emoji));
-    if let Some(badge) = badge {
+    let edge = if style.small { 44. } else { 50. };
+    let mut icon = div().relative().size(px(edge)).child(
+        div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(if style.small { 13. } else { theme::RADIUS_TILE }))
+            .bg(rgb(if style.locked && !style.small {
+                blend(color.hex(), 0xb8b3aa, 33)
+            } else if style.small {
+                blend(color.hex(), theme::BG_INPUT, 50)
+            } else {
+                color.hex()
+            }))
+            .shadow(vec![theme::tile_shadow(3.)])
+            .opacity(if style.locked {
+                0.53
+            } else if style.dim {
+                0.44
+            } else {
+                1.
+            })
+            .group_hover(group.clone(), |style| {
+                style.shadow(vec![theme::tile_shadow(4.)])
+            })
+            .child(emoji_span(emoji, if style.small { 21. } else { 24. })),
+    );
+    if style.selected {
         icon = icon.child(
             div()
                 .absolute()
-                .top(px(-7.))
-                .left(px(-7.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .size(px(21.))
-                .rounded(px(11.))
+                .inset(px(-4.))
+                .rounded(px(16.))
                 .border_2()
-                .border_color(rgb(0xfffdf5))
-                .bg(rgb(0xf2b84b))
-                .shadow(vec![theme::soft_shadow()])
-                .text_size(px(11.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(rgb(0x6b4a1f))
-                .child(badge),
+                .border_color(rgb(0x9bb5f0)),
         );
+    }
+    if let Some(count) = style.count.filter(|&count| count > 0) {
+        icon = icon.child(tile_badge(false, theme::PRIMARY, count.to_string(), false));
+    }
+    if style.locked {
+        icon = icon.child(tile_badge(true, 0xf4dc8a, "🔒", true));
+    } else if let Some(label) = style.badge {
+        icon = icon.child(tile_badge(true, 0xf2b84b, label, true));
     }
 
     div()
@@ -111,7 +76,7 @@ pub fn tile_with_badge(
         .flex_col()
         .items_center()
         .gap(px(4.))
-        .h(px(72.))
+        .h(px(if style.small { 67. } else { 72. }))
         .min_w_0()
         .cursor_pointer()
         .group(group)
@@ -122,8 +87,97 @@ pub fn tile_with_badge(
                 .truncate()
                 .text_center()
                 .text_size(px(10.5))
+                .line_height(px(13.))
                 .font_weight(FontWeight::BOLD)
-                .text_color(rgb(theme::TEXT))
-                .child(label),
+                .text_color(rgb(if style.dim || style.locked {
+                    theme::TEXT_2
+                } else {
+                    theme::TEXT
+                }))
+                .child(label.into()),
         )
+        .when_some(style.note, |tile, note| {
+            tile.child(
+                div()
+                    .mt(px(-3.))
+                    .text_size(px(9.))
+                    .line_height(px(12.))
+                    .text_color(rgb(theme::TEXT_2))
+                    .child(emoji_label(note, 9.)),
+            )
+        })
+}
+
+fn tile_badge(left: bool, background: u32, text: impl Into<SharedString>, warm_text: bool) -> Div {
+    div()
+        .absolute()
+        .top(px(-5.))
+        .when(left, |badge| badge.left(px(-5.)))
+        .when(!left, |badge| badge.right(px(-5.)))
+        .min_w(px(17.))
+        .h(px(16.))
+        .px(px(2.))
+        .flex()
+        .justify_center()
+        .items_center()
+        .rounded(px(6.))
+        .border(px(1.5))
+        .border_color(rgb(0xfffdf5))
+        .bg(rgb(background))
+        .text_size(px(9.))
+        .font_weight(FontWeight::BOLD)
+        .text_color(if warm_text {
+            rgb(theme::TEXT).into()
+        } else {
+            gpui::white()
+        })
+        .child(emoji_label(text.into(), 8.))
+}
+
+fn blend(color: u32, base: u32, percentage: u32) -> u32 {
+    let mix = |shift: u32| {
+        let c = (color >> shift) & 255u32;
+        let b = (base >> shift) & 255u32;
+        ((c * percentage + b * (100 - percentage)) / 100u32) << shift
+    };
+    mix(16) | mix(8) | mix(0)
+}
+
+pub fn tile(
+    key: &'static str,
+    emoji: &'static str,
+    label: impl Into<SharedString>,
+    color: TileColor,
+) -> Div {
+    app_tile(key, emoji, label, color, TileStyle::default())
+}
+
+pub fn tile_with_badge(
+    key: &'static str,
+    emoji: &'static str,
+    label: impl Into<SharedString>,
+    color: TileColor,
+    badge: Option<&'static str>,
+) -> Div {
+    app_tile(
+        key,
+        emoji,
+        label,
+        color,
+        TileStyle {
+            badge,
+            ..Default::default()
+        },
+    )
+}
+
+pub fn tile_grid() -> Div {
+    div()
+        .grid()
+        .grid_cols(3)
+        .gap_x(px(8.))
+        .gap_y(px(8.))
+        .pt(px(4.))
+        .px(px(2.))
+        .pb(px(2.))
 }

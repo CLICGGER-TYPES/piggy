@@ -2,24 +2,29 @@ use crate::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BagShelf {
+    Overview,
     Food,
     Bath,
     Toy,
-    Bait,
     Medicine,
+    Revive,
     Dress,
+    Diary,
     Souvenir,
+    Bait,
 }
 
 impl BagShelf {
-    pub(crate) const ALL: [Self; 7] = [
+    pub(crate) const ALL: [Self; 9] = [
         Self::Food,
         Self::Bath,
         Self::Toy,
-        Self::Bait,
         Self::Medicine,
+        Self::Revive,
         Self::Dress,
+        Self::Diary,
         Self::Souvenir,
+        Self::Bait,
     ];
 
     pub(crate) fn kind(self) -> Option<ItemKind> {
@@ -29,44 +34,61 @@ impl BagShelf {
             Self::Toy => Some(ItemKind::Toy),
             Self::Bait => Some(ItemKind::Bait),
             Self::Medicine => Some(ItemKind::Medicine),
+            Self::Revive => Some(ItemKind::Revive),
             Self::Dress => Some(ItemKind::Dress),
-            Self::Souvenir => None,
+            Self::Overview | Self::Diary | Self::Souvenir => None,
         }
+    }
+
+    pub(crate) fn contains(self, kind: ItemKind) -> bool {
+        let shelf = match kind {
+            ItemKind::Revive => ItemKind::Revive,
+            ItemKind::Promotion => ItemKind::Medicine,
+            other => piggy_core::items::shelf_of(other),
+        };
+        self.kind() == Some(shelf)
     }
 
     pub(crate) fn label(self) -> &'static str {
         match self {
+            Self::Overview => "背包",
             Self::Food => "食物",
             Self::Bath => "洗浴",
             Self::Toy => "玩具",
             Self::Bait => "鱼饵",
             Self::Medicine => "药品",
-            Self::Dress => "家当",
+            Self::Revive => "复活",
+            Self::Dress => "装扮",
+            Self::Diary => "日记",
             Self::Souvenir => "纪念品",
         }
     }
 
     pub(crate) fn emoji(self) -> &'static str {
         match self {
+            Self::Overview => "🎒",
             Self::Food => "🍎",
             Self::Bath => "🧼",
             Self::Toy => "🪀",
             Self::Bait => "🪱",
             Self::Medicine => "💊",
+            Self::Revive => "✨",
             Self::Dress => "👕",
+            Self::Diary => "📔",
             Self::Souvenir => "🎁",
         }
     }
 
     pub(crate) fn color(self) -> TileColor {
         match self {
-            Self::Food => TileColor::Pink,
+            Self::Food => TileColor::Red,
             Self::Bath => TileColor::Teal,
             Self::Toy => TileColor::Yellow,
-            Self::Bait => TileColor::Blue,
             Self::Medicine => TileColor::Green,
-            Self::Dress => TileColor::Orange,
-            Self::Souvenir => TileColor::Blue,
+            Self::Revive => TileColor::Purple,
+            Self::Dress => TileColor::Pink,
+            Self::Diary => TileColor::Brown,
+            Self::Overview | Self::Bait | Self::Souvenir => TileColor::Blue,
         }
     }
 }
@@ -337,18 +359,26 @@ pub(crate) enum ShopShelf {
     Medicine,
     Dress,
     Promotion,
+    Revive,
 }
 
 impl ShopShelf {
-    pub(crate) const ALL: [Self; 7] = [
+    pub(crate) const ALL: [Self; 6] = [
         Self::Food,
         Self::Bath,
         Self::Toy,
-        Self::Bait,
-        Self::Medicine,
         Self::Dress,
-        Self::Promotion,
+        Self::Medicine,
+        Self::Revive,
     ];
+
+    pub(crate) fn contains(self, kind: ItemKind) -> bool {
+        if kind == ItemKind::Revive {
+            self == Self::Revive
+        } else {
+            piggy_core::items::shelf_of(kind) == self.kind()
+        }
+    }
 
     pub(crate) fn kind(self) -> ItemKind {
         match self {
@@ -359,6 +389,7 @@ impl ShopShelf {
             Self::Medicine => ItemKind::Medicine,
             Self::Dress => ItemKind::Dress,
             Self::Promotion => ItemKind::Promotion,
+            Self::Revive => ItemKind::Revive,
         }
     }
 
@@ -369,8 +400,9 @@ impl ShopShelf {
             Self::Toy => "玩具",
             Self::Bait => "鱼饵",
             Self::Medicine => "药品",
-            Self::Dress => "家当",
+            Self::Dress => "装扮",
             Self::Promotion => "晋升",
+            Self::Revive => "复活",
         }
     }
 
@@ -383,18 +415,19 @@ impl ShopShelf {
             Self::Medicine => "💊",
             Self::Dress => "👕",
             Self::Promotion => "👑",
+            Self::Revive => "✨",
         }
     }
 
     pub(crate) fn color(self) -> TileColor {
         match self {
-            Self::Food => TileColor::Pink,
+            Self::Food => TileColor::Red,
             Self::Bath => TileColor::Teal,
             Self::Toy => TileColor::Yellow,
             Self::Bait => TileColor::Blue,
             Self::Medicine => TileColor::Green,
-            Self::Dress => TileColor::Orange,
-            Self::Promotion => TileColor::Purple,
+            Self::Dress => TileColor::Pink,
+            Self::Promotion | Self::Revive => TileColor::Purple,
         }
     }
 }

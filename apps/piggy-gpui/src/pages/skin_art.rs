@@ -119,7 +119,6 @@ pub(crate) fn asset_bytes(key: &str) -> Option<&'static [u8]> {
         "piglet/shy-pet" => include_bytes!("../../assets/pigs/base/piglet/shy-pet.png"),
         "piglet/sleep" => include_bytes!("../../assets/pigs/base/piglet/sleep.png"),
         "piglet/work" => include_bytes!("../../assets/pigs/base/piglet/work.png"),
-        "paper-box" => include_bytes!("../../assets/pigs/scene/paper-box.png"),
         "soul" => include_bytes!("../../assets/pigs/scene/soul.png"),
         _ => return bytes(key),
     })

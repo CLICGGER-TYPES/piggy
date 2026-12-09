@@ -54,6 +54,7 @@ pub(crate) fn record_status_sample(save: &mut NativeSave, now: i64) {
     owner.insert("stats".to_string(), Value::Object(stats));
 }
 
+#[cfg(test)]
 pub(crate) fn status_history_hourly(save: &Option<NativeSave>, now: i64) -> Option<Vec<[u8; 3]>> {
     let save = save.as_ref()?;
     let history = save

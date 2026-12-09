@@ -5,26 +5,16 @@ impl PiggyPanel {
     pub(crate) fn render_status(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let progress = level_progress(self.view.xp);
         let (title, emoji) = piggy_core::growth::title_for(progress.level);
-        let level_label = format!("⭐ Lv.{} {} {}", progress.level, emoji, title);
-        let level_value = if progress.maxed {
-            "满级".to_string()
-        } else {
-            format!("还差 {} 成长", progress.to_next)
-        };
-
         let on_back = cx.listener(|this, _, window, cx| {
             this.route = Route::Home;
+            this.owner_edit = None;
+            this.card_edit = None;
             this.notice = None;
             window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
 
-        let mut content = panel_content().child(app_header(
-            "📋",
-            "状态",
-            Some(format!("🪙 {}", self.view.coins).into()),
-            on_back,
-        ));
+        let mut content = panel_content().child(app_header("📋", "状态", None, on_back));
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
         }
@@ -146,52 +136,125 @@ impl PiggyPanel {
             );
         }
 
-        let mut actions = action_area();
-        for (action, icon, label) in [
-            ("feed", "🍎", "喂食"),
-            ("bathe", "🛁", "洗澡"),
-            ("play", "🎾", "玩耍"),
-            ("pet", "❤️", "摸摸"),
+        let mut actions = action_area().gap(px(6.)).mt(px(8.));
+        for (id, icon, label, shelf) in [
+            ("care-feed", "🍎", "喂食", Some(BagShelf::Food)),
+            ("care-bathe", "🛁", "洗澡", Some(BagShelf::Bath)),
+            ("care-play", "🎾", "玩耍", Some(BagShelf::Toy)),
+            ("care-pet", "❤️", "摸摸", None),
         ] {
-            actions = actions.child(
-                button(
-                    gpui::SharedString::from(format!("care-{action}")),
-                    icon,
-                    label,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    if this.view.dead || !this.view.hatched {
-                        this.notice = Some("猪猪现在不能互动".into());
-                        cx.notify();
-                        return;
-                    }
-                    if action == "pet" {
-                        this.apply_pet(window, cx);
-                        cx.notify();
-                        return;
-                    } else {
-                        this.bag_shelf = match action {
-                            "feed" => BagShelf::Food,
-                            "bathe" => BagShelf::Bath,
-                            _ => BagShelf::Toy,
-                        };
-                        this.bag_back = Route::App(AppKey::Status);
-                        this.route = Route::App(AppKey::Bag);
-                        this.notice = None;
-                    }
-                    window.resize(size(px(this.panel_width()), px(this.height_for())));
-                    cx.notify();
-                })),
-            );
+            let mut care = button(id, icon, label).h(px(31.));
+            let count = shelf.map_or(0, |shelf| self.bag_shelf_count(shelf));
+            if count > 0 {
+                care = care.child(
+                    div()
+                        .px(px(5.))
+                        .rounded_full()
+                        .bg(rgb(theme::BG_DISABLED))
+                        .text_size(px(9.))
+                        .text_color(rgb(theme::TEXT_2))
+                        .child(count.to_string()),
+                );
+            }
+            actions = actions.child(care.on_click(cx.listener(move |this, _, window, cx| {
+                if this.view.dead || !this.view.hatched {
+                    this.notice = Some("猪猪现在不能互动".into());
+                } else if let Some(shelf) = shelf {
+                    this.bag_shelf = shelf;
+                    this.bag_back = Route::App(AppKey::Status);
+                    this.bag_confirm = None;
+                    this.bag_souvenir = None;
+                    this.route = Route::App(AppKey::Bag);
+                    this.notice = None;
+                } else {
+                    this.apply_pet(window, cx);
+                }
+                window.resize(size(px(this.panel_width()), px(this.height_for())));
+                cx.notify();
+            })));
         }
 
-        content
-            .child(labelled_bar(
-                level_label,
-                level_value,
-                f32::from(progress.percent),
-                MeterColor::Warning,
+        let signin = if self.view.daily.can_sign_in {
+            div().child(
+                div()
+                    .id("daily-sign-in")
+                    .px(px(5.))
+                    .rounded_full()
+                    .text_color(rgb(0x087e73))
+                    .cursor_pointer()
+                    .hover(|style| style.bg(rgb(theme::PRIMARY_SOFT)))
+                    .child("去签到")
+                    .on_click(cx.listener(|this, _, window, cx| this.apply_sign_in(window, cx))),
+            )
+        } else {
+            div().child(format!(
+                "第 {}/{} 天",
+                self.view.sign_in_day, self.view.sign_in_cycle
             ))
+        };
+        let level = div()
+            .flex()
+            .items_center()
+            .gap(px(3.))
+            .child(format!("Lv.{}", progress.level))
+            .child(emoji_span(emoji, 11.))
+            .child(if progress.maxed {
+                format!("{title} · 满级")
+            } else {
+                format!("{title} · 还差 {} 成长", progress.to_next)
+            });
+        let age = if self.view.age_days == 0 {
+            "今天刚到家".to_string()
+        } else {
+            format!("已经陪伴 {} 天", self.view.age_days)
+        };
+
+        let mut profile_actions = div().grid().grid_cols(3).gap(px(6.)).mt(px(8.));
+        profile_actions =
+            profile_actions
+                .child(
+                    mini_button("status-owner", "✏️ 称呼", true)
+                        .h(px(25.))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.card_edit = None;
+                            this.start_owner_edit(window, cx);
+                        })),
+                )
+                .child(
+                    mini_button("status-name", "✏️ 名字", true)
+                        .h(px(25.))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.owner_edit = None;
+                            this.start_card_edit(CardField::Name, window, cx);
+                        })),
+                )
+                .child(
+                    mini_button(
+                        "status-quiet",
+                        if self.view.quiet {
+                            "🔕 免打扰"
+                        } else {
+                            "🔔 免打扰"
+                        },
+                        true,
+                    )
+                    .h(px(25.))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.apply_quiet(!this.view.quiet, window, cx)
+                    })),
+                );
+        let editor = if self.owner_edit.is_some() {
+            Some(div().mt(px(8.)).child(self.owner_editor(cx)))
+        } else if self.card_edit.is_some() {
+            Some(self.render_card_editor(None, cx))
+        } else {
+            None
+        };
+
+        let extra_rewards =
+            self.view.daily.unclaimed > 0 || (self.view.birthday_today && !self.view.cake_taken);
+        let memories = self.view.memories.iter().rev().take(3);
+        content
             .child(labelled_bar(
                 "🍚 饱食",
                 format!("{}%", self.view.satiety),
@@ -213,160 +276,106 @@ impl PiggyPanel {
             .child(labelled_bar(
                 "💚 健康",
                 format!("{}/{}", self.view.health, self.view.max_health),
-                f32::from(self.view.health) * 100. / f32::from(self.view.max_health),
+                f32::from(self.view.health) * 100. / f32::from(self.view.max_health.max(1)),
                 MeterColor::Health,
             ))
-            .children(self.status_hints().into_iter().map(|hint| {
-                div()
-                    .mt(px(2.))
-                    .px(px(7.))
-                    .py(px(3.))
-                    .rounded(px(8.))
-                    .bg(rgb(theme::BG_DISABLED))
-                    .text_size(px(9.5))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(TileColor::Orange.hex()))
-                    .child(hint)
-            }))
-            .child(if let Some(text) = self.offline_status_text() {
-                div()
-                    .mt(px(2.))
-                    .text_size(px(9.5))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::TEXT_2))
-                    .child(text)
-                    .into_any_element()
-            } else {
-                div().into_any_element()
-            })
-            .child(
-                if let Some(history) = status_history_hourly(&self.save, now_ms()) {
-                    let rows = [
-                        ("饱食", 0usize, TileColor::Yellow, self.view.satiety),
-                        ("心情", 1usize, TileColor::Pink, self.view.happiness),
-                        ("清洁", 2usize, TileColor::Teal, self.view.cleanliness),
-                    ];
-                    let mut block = div()
-                        .mt(px(4.))
-                        .child(section_title("24 小时走势", Some("最新值".into())));
-                    for (label, index, color, current) in rows {
-                        block = block.child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(4.))
-                                .child(
-                                    div()
-                                        .w(px(38.))
-                                        .text_size(px(9.))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(rgb(theme::TEXT_2))
-                                        .child(label),
-                                )
-                                .child(status_sparkline(&history, index, color))
-                                .child(
-                                    div()
-                                        .w(px(30.))
-                                        .text_right()
-                                        .text_size(px(9.))
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_color(rgb(theme::TEXT))
-                                        .child(format!("{current}%")),
-                                ),
-                        );
-                    }
-                    block.into_any_element()
-                } else {
-                    div().into_any_element()
-                },
-            )
             .child(
                 div()
                     .flex()
-                    .gap(px(10.))
-                    .mt(px(8.))
-                    .mb(px(3.))
+                    .items_center()
+                    .gap(px(8.))
+                    .h(px(16.))
                     .text_size(px(10.5))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::TEXT_2))
-                    .child(format!("🧠 智力 {}", self.view.intel))
-                    .child(format!("✨ 魅力 {}", self.view.charm))
-                    .child(format!("💪 武力 {}", self.view.strong)),
+                    .child(icon_label("🧠", format!("智力 {}", self.view.intel), 10.5))
+                    .child(icon_label("✨", format!("魅力 {}", self.view.charm), 10.5))
+                    .child(icon_label("💪", format!("武力 {}", self.view.strong), 10.5)),
             )
-            .child(key_value_row(
-                "⚖️ 体重",
-                format!("{:.1} kg", f64::from(self.view.weight_g) / 1000.),
+            .child(status_row(
+                "⚖️",
+                format!("体重 {:.1} kg", f64::from(self.view.weight_g) / 1000.),
+                icon_label("🪙", self.view.coins.to_string(), 11.),
             ))
-            .child(key_value_row(
-                "📅 签到",
-                format!(
-                    "第 {}/{} 天{}",
-                    self.view.sign_in_day,
-                    self.view.sign_in_cycle,
-                    if self.view.daily.can_sign_in {
-                        " · 今天还没签"
-                    } else {
-                        " · 今天已签"
-                    }
-                ),
-            ))
-            .child(self.daily_actions(cx))
+            .child(status_row("📅", "签到", signin))
+            .child(status_row("⭐", "等级", level))
+            .child(status_row("🏠", "陪伴", div().child(age)))
+            .when(extra_rewards, |content| {
+                content.child(self.daily_rewards(cx))
+            })
+            .children(self.status_hints().into_iter().map(|hint| {
+                div()
+                    .h(px(16.))
+                    .text_size(px(9.5))
+                    .text_color(rgb(theme::TEXT_2))
+                    .child(hint)
+            }))
+            .when_some(self.offline_status_text(), |content, text| {
+                content.child(
+                    div()
+                        .h(px(20.))
+                        .text_size(px(9.5))
+                        .text_color(rgb(theme::TEXT_2))
+                        .child(text),
+                )
+            })
             .child(actions)
-            .child(if self.view.memories.is_empty() {
-                div().into_any_element()
-            } else {
-                let mut block = div()
-                    .mt(px(8.))
-                    .child(section_title("回忆", Some("最近 3 条".into())));
-                for memory in self.view.memories.iter().rev().take(3) {
-                    block = block.child(
-                        div()
-                            .py(px(2.))
-                            .text_size(px(10.))
-                            .line_height(px(14.))
-                            .text_color(rgb(theme::TEXT_2))
-                            .child(memory.clone()),
-                    );
-                }
-                block.into_any_element()
+            .child(profile_actions)
+            .when_some(editor, |content, edit| content.child(edit))
+            .when(!self.view.memories.is_empty(), |content| {
+                content.child(
+                    div()
+                        .mt(px(8.))
+                        .pt(px(5.))
+                        .border_t(px(1.))
+                        .border_dashed()
+                        .border_color(rgb(theme::BORDER_LIGHT))
+                        .text_size(px(9.5))
+                        .line_height(px(15.))
+                        .text_color(rgb(theme::TEXT_2))
+                        .children(memories.map(|memory| div().truncate().child(memory.clone()))),
+                )
+            })
+    }
+
+    fn daily_rewards(&self, cx: &mut Context<Self>) -> Div {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .mt(px(4.))
+            .when(self.view.daily.unclaimed > 0, |row| {
+                row.child(
+                    mini_button(
+                        "daily-gift",
+                        format!("🎁 礼包 {}", self.view.daily.unclaimed),
+                        true,
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| this.apply_open_gift(window, cx))),
+                )
+            })
+            .when(self.view.birthday_today && !self.view.cake_taken, |row| {
+                row.child(
+                    mini_button("daily-cake", "🎂 生日", true)
+                        .on_click(cx.listener(|this, _, window, cx| this.apply_cake(window, cx))),
+                )
             })
     }
 }
 
-impl PiggyPanel {
-    pub(crate) fn daily_actions(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let mut row = div().flex().items_center().gap(px(6.)).mt(px(4.));
-        let mut any = false;
-        if self.view.daily.can_sign_in {
-            any = true;
-            row = row.child(
-                mini_button("daily-sign-in", "📅 签到", true)
-                    .on_click(cx.listener(|this, _, window, cx| this.apply_sign_in(window, cx))),
-            );
-        }
-        if self.view.daily.unclaimed > 0 {
-            any = true;
-            row = row.child(
-                mini_button(
-                    "daily-gift",
-                    format!("🎁 礼包 {}", self.view.daily.unclaimed),
-                    true,
-                )
-                .on_click(cx.listener(|this, _, window, cx| this.apply_open_gift(window, cx))),
-            );
-        }
-        if self.view.birthday_today && !self.view.cake_taken {
-            any = true;
-            row = row.child(
-                mini_button("daily-cake", "🎂 生日", true)
-                    .on_click(cx.listener(|this, _, window, cx| this.apply_cake(window, cx))),
-            );
-        }
-        if !any {
-            return div().into_any_element();
-        }
-        row.into_any_element()
-    }
+fn status_row(icon: &'static str, label: impl Into<gpui::SharedString>, value: Div) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .h(px(16.))
+        .text_size(px(11.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(icon_label(icon, label, 11.))
+        .child(
+            value
+                .font_weight(FontWeight::BOLD)
+                .text_color(rgb(theme::TEXT)),
+        )
 }
 
 impl PiggyPanel {
