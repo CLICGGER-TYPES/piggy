@@ -25,6 +25,7 @@ PUBKEY_HEX="${PIGGY_RELEASE_PUBKEY_HEX:?set PIGGY_RELEASE_PUBKEY_HEX}"
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR" "$STAGE/bin/assets"
 install -m 0755 "$PANEL_BIN" "$STAGE/bin/piggy-panel"
+ln -s piggy-panel "$STAGE/bin/piggy-gpui"
 install -m 0755 "$SCENE_BIN" "$STAGE/bin/piggy-scene"
 install -m 0755 "$ROOM_BIN" "$STAGE/bin/piggy-room"
 cp "$SCENE_ASSETS"/* "$STAGE/bin/assets/"
@@ -56,10 +57,46 @@ exec ./piggy-scene "$@"
 RUN
 cat > "$STAGE/run.sh" <<'RUN'
 #!/bin/sh
-# One-click play: isolated save dir by default, overridable.
+# One-click play: panel + desktop pig together, isolated save dir by default.
+# Usage: ./run.sh [--no-scene] [panel-args...]
+set -e
 DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 export PIGGY_SAVE_DIR="${PIGGY_SAVE_DIR:-$DIR/save-data}"
-exec "$DIR/bin/piggy-panel" "$@"
+export PIGGY_PANEL_BIN="${PIGGY_PANEL_BIN:-$DIR/bin/piggy-panel}"
+export PIGGY_SCENE_BIN="${PIGGY_SCENE_BIN:-$DIR/bin/piggy-scene}"
+mkdir -p "$PIGGY_SAVE_DIR"
+NO_SCENE=0
+if [ "${1:-}" = "--no-scene" ]; then NO_SCENE=1; shift; fi
+for bin in "$PIGGY_PANEL_BIN" "$PIGGY_SCENE_BIN"; do
+    if [ ! -x "$bin" ]; then
+        echo "run.sh: missing executable: $bin" >&2
+        echo "run.sh: expected layout: bin/piggy-panel (piggy-gpui) + bin/piggy-scene" >&2
+        exit 1
+    fi
+done
+SCENE_PID=""
+cleanup() {
+    if [ -n "$SCENE_PID" ]; then kill "$SCENE_PID" 2>/dev/null || true; fi
+}
+trap cleanup EXIT INT TERM
+if [ "$NO_SCENE" = "0" ]; then
+    ( cd "$DIR/bin" && "$PIGGY_SCENE_BIN" ) >"$DIR/scene.log" 2>&1 &
+    SCENE_PID=$!
+    sleep 1
+    if ! kill -0 "$SCENE_PID" 2>/dev/null; then
+        echo "run.sh: piggy-scene failed to start; log:" >&2
+        cat "$DIR/scene.log" >&2 || true
+        exit 1
+    fi
+    echo "run.sh: scene pid=$SCENE_PID save_dir=$PIGGY_SAVE_DIR"
+fi
+echo "run.sh: starting panel: $PIGGY_PANEL_BIN (save_dir=$PIGGY_SAVE_DIR)"
+set +e
+"$PIGGY_PANEL_BIN" "$@"
+RC=$?
+set -e
+cleanup
+exit $RC
 RUN
 chmod +x "$STAGE/bin/run-panel.sh" "$STAGE/bin/run-scene.sh" "$STAGE/run.sh"
 
@@ -112,11 +149,11 @@ cat > "$OUT_DIR/RELEASE.md" <<MD
 - git: $SHA
 - channel: stable
 - package: $NAME.tar.gz
-- update payload: piggy-panel
+- update payload: piggy-panel (the piggy-gpui crate binary; bin/piggy-gpui is a symlink to it)
 - manifest: piggy.update.json
 - public key: piggy.update.pub
 
-Try it: extract the tarball, then \`PIGGY_SAVE_DIR=\$PWD/save-data ./run.sh\`.
+Try it: extract the tarball, then \`./run.sh\` (panel + desktop pig) or \`./run.sh --no-scene\`.
 See PLAY-GUIDE.md (isolated save dir; do not point at your existing save).
 MD
 
