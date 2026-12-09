@@ -44,6 +44,8 @@ struct SkinMask {
     skin: String,
     extent: u32,
     rows: Vec<x11rb::protocol::xproto::Rectangle>,
+    left: f32,
+    right: f32,
     top: f32,
     bottom: f32,
 }
@@ -100,6 +102,13 @@ pub(crate) fn open(model: &Entity<PiggyPanel>, cx: &mut App) -> gpui::Result<()>
                                     ));
                                     x11.move_to(x, y, WIDTH, HEIGHT);
                                     pet.x11 = Some(x11);
+                                }
+                                // A shaped X11 window can move out from under
+                                // the pointer before GPUI sees the release.
+                                if pet.press.as_ref().is_some_and(|press| press.moved)
+                                    && pet.x11.as_ref().is_some_and(|x11| x11.drag_released())
+                                {
+                                    pet.finish_drag(cx);
                                 }
                                 cx.notify();
                             })
@@ -332,10 +341,22 @@ impl Render for DesktopPet {
                 let bottom = rows
                     .last()
                     .map_or(pig, |row| (f32::from(row.y) + 1.) * pig / extent as f32);
+                let left = rows
+                    .iter()
+                    .map(|row| row.x)
+                    .min()
+                    .map_or(0., |value| f32::from(value) * pig / extent as f32);
+                let right = rows
+                    .iter()
+                    .map(|row| i32::from(row.x) + i32::from(row.width))
+                    .max()
+                    .map_or(pig, |value| value as f32 * pig / extent as f32);
                 SkinMask {
                     rows,
                     skin: skin.clone(),
                     extent,
+                    left,
+                    right,
                     top,
                     bottom,
                 }
@@ -378,10 +399,12 @@ impl Render for DesktopPet {
         let gap = desktop_placement::GAP;
         let native_top = (top - gap).max(0.);
         let native_bottom = (bottom + gap).min(HEIGHT);
+        let left = self.mask.as_ref().map_or(0., |mask| mask.left);
+        let right = self.mask.as_ref().map_or(pig, |mask| mask.right);
         let screen = self
             .x11
             .as_ref()
-            .and_then(|x11| x11.screen_anchor(offset, top, pig, bottom - top));
+            .and_then(|x11| x11.screen_anchor(offset + left, top, right - left, bottom - top));
         if screen.is_some() || platform::PlatformKind::detect() == platform::PlatformKind::Wayland {
             let pet = desktop::PetAttachment {
                 parent: window.window_handle(),

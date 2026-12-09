@@ -135,6 +135,14 @@ impl PetX11 {
         Some((i32::from(reply.root_x), i32::from(reply.root_y)))
     }
 
+    pub(crate) fn drag_released(&self) -> bool {
+        self.connection
+            .query_pointer(self.root)
+            .ok()
+            .and_then(|reply| reply.reply().ok())
+            .is_some_and(|reply| !reply.mask.contains(KeyButMask::BUTTON1))
+    }
+
     pub(crate) fn origin(&self) -> Option<(i32, i32)> {
         let reply = self
             .connection
