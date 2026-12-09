@@ -14,6 +14,11 @@
   面板 Xvfb 144 锁帧通过。
 - **房间动作立绘**：远端猪只有 idle 一张，没有按动作切换 eat/bathe/play。
 - **皮肤动作帧**：13 款均为 idle 单张；自定义 ZIP 皮肤的其余动作按玩家包自带。
+- **glibc 版本**：本包二进制按本机 glibc 2.44 构建（`objdump -T` 可见最高要求 `GLIBC_2.44`），
+  **在 glibc < 2.44 的发行版上无法直接启动**（例如 Ubuntu 24.04 的 2.39、222 的 2.43）。
+  222 冒烟的「同屏」证据是通过 `PIGGY_PANEL_BIN`/`PIGGY_SCENE_BIN` 指向带新 loader 的 wrapper
+  跑出来的，不是原生直跑；主人这台（glibc 2.44）可直接原生跑。
+  **本轮仅保证 glibc ≥2.44 的原生包**。
 - **Windows/macOS**：不在本包范围，Linux x86_64 only。
 - **自动更新服务器**：包内 `piggy.update.json` 为 play 本地清单，未发布到任何通道；
   更新检查在本机无服务器时只会提示失败，不影响离线试玩。
