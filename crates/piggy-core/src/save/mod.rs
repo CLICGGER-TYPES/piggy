@@ -111,6 +111,11 @@ pub enum SaveError {
     LegacyTooNew(u64),
     #[error("legacy save version {0:?} is not supported yet; M0.3 currently imports v15")]
     UnsupportedLegacyVersion(Option<u16>),
+    #[error("legacy field {field} has the wrong type; expected {expected}")]
+    InvalidField {
+        field: &'static str,
+        expected: &'static str,
+    },
     #[error("unsupported native save format: {0}")]
     UnsupportedFormat(String),
     #[error("native save schema version {0} is newer than supported ({NATIVE_SCHEMA_VERSION})")]
@@ -286,6 +291,7 @@ pub fn migrate_legacy(bytes: &[u8], _now_ms: i64) -> Result<NativeSave, SaveErro
     if original < 4 {
         return Err(SaveError::UnsupportedLegacyVersion(Some(original as u16)));
     }
+    validate_legacy_fields(&object, original)?;
     let mut version = original;
     let mut steps = Vec::new();
 
@@ -482,6 +488,100 @@ pub fn migrate_legacy(bytes: &[u8], _now_ms: i64) -> Result<NativeSave, SaveErro
     }
     object.insert("version".to_string(), Value::from(15));
     Ok(import_v15_object(&object, original as u16, steps))
+}
+
+/// Reject shapes that the old UI would have written with a different type.
+/// Missing optional fields keep their historical defaults, but a present field
+/// must have the expected JSON type; v15 must also carry a usable pig name.
+fn validate_legacy_fields(
+    object: &serde_json::Map<String, Value>,
+    version: u64,
+) -> Result<(), SaveError> {
+    fn expect(
+        object: &serde_json::Map<String, Value>,
+        field: &'static str,
+        ok: impl Fn(&Value) -> bool,
+        expected: &'static str,
+    ) -> Result<(), SaveError> {
+        if let Some(value) = object.get(field)
+            && !ok(value)
+        {
+            return Err(SaveError::InvalidField { field, expected });
+        }
+        Ok(())
+    }
+
+    if let Some(value) = object.get("version")
+        && value.as_u64().is_none()
+    {
+        return Err(SaveError::InvalidField {
+            field: "version",
+            expected: "non-negative integer",
+        });
+    }
+    expect(object, "name", Value::is_string, "string")?;
+    expect(object, "coins", Value::is_i64, "integer")?;
+    for field in [
+        "xp",
+        "satiety",
+        "happiness",
+        "cleanliness",
+        "health",
+        "weightG",
+        "lastSeenAt",
+    ] {
+        expect(object, field, Value::is_number, "number")?;
+    }
+    expect(object, "hatched", Value::is_boolean, "boolean")?;
+    expect(object, "dead", Value::is_boolean, "boolean")?;
+    for field in [
+        "inventory",
+        "lessons",
+        "courses",
+        "dialogue",
+        "economy",
+        "fishing",
+    ] {
+        expect(
+            object,
+            field,
+            |value| value.is_object() || value.is_null(),
+            "object",
+        )?;
+    }
+    expect(
+        object,
+        "activity",
+        |value| value.is_object() || value.is_null(),
+        "object or null",
+    )?;
+    expect(
+        object,
+        "memories",
+        |value| {
+            value
+                .as_array()
+                .is_some_and(|rows| rows.iter().all(Value::is_string))
+        },
+        "array of strings",
+    )?;
+    expect(
+        object,
+        "stage",
+        |value| value.is_string() || value.is_null(),
+        "string",
+    )?;
+
+    if version >= 15 {
+        let name = object.get("name").and_then(Value::as_str).unwrap_or("");
+        if name.trim().is_empty() {
+            return Err(SaveError::InvalidField {
+                field: "name",
+                expected: "non-empty string",
+            });
+        }
+    }
+    Ok(())
 }
 
 fn import_v15_object(
@@ -768,6 +868,36 @@ mod tests {
         assert!(save.legacy_opaque.get("courses").is_none());
         assert_eq!(save.pig["activity"]["key"], "mathematics");
         assert!(save.pig["activity"].get("stage").is_none());
+    }
+
+    #[test]
+    fn rejects_wrong_types_and_missing_v15_name() {
+        let bad_coins = br#"{"version":15,"name":"pig","coins":"500"}"#;
+        assert!(matches!(
+            import_legacy(bad_coins),
+            Err(SaveError::InvalidField { field: "coins", .. })
+        ));
+        let bad_version = br#"{"version":"15","name":"pig","coins":500}"#;
+        assert!(matches!(
+            import_legacy(bad_version),
+            Err(SaveError::InvalidField {
+                field: "version",
+                ..
+            })
+        ));
+        let no_name = br#"{"version":15,"coins":500}"#;
+        assert!(matches!(
+            import_legacy(no_name),
+            Err(SaveError::InvalidField { field: "name", .. })
+        ));
+        let bad_inventory = br#"{"version":15,"name":"pig","coins":500,"inventory":[]}"#;
+        assert!(matches!(
+            import_legacy(bad_inventory),
+            Err(SaveError::InvalidField {
+                field: "inventory",
+                ..
+            })
+        ));
     }
 
     #[test]
