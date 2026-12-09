@@ -144,15 +144,29 @@ fn popup_positioner(
         (size.width.0.round() as i32).max(1),
         (size.height.0.round() as i32).max(1),
     );
-    positioner.set_anchor(Anchor::Top);
-    positioner.set_gravity(Gravity::Top);
-    positioner.set_constraint_adjustment(
-        (ConstraintAdjustment::FlipY
-            | ConstraintAdjustment::SlideX
-            | ConstraintAdjustment::SlideY
-            | ConstraintAdjustment::ResizeY)
-            .into(),
-    );
+    // Tall panels need both the top and bottom portions of the display.
+    // Place them beside the parent so sliding vertically keeps the popup
+    // adjacent to the parent and leaves the pet visible.
+    let (edge, gravity, constraints) = if size.height > px(430.) {
+        (
+            Anchor::Right,
+            Gravity::Right,
+            ConstraintAdjustment::FlipX
+                | ConstraintAdjustment::SlideY
+                | ConstraintAdjustment::ResizeY,
+        )
+    } else {
+        (
+            Anchor::Top,
+            Gravity::Top,
+            ConstraintAdjustment::FlipY
+                | ConstraintAdjustment::SlideX
+                | ConstraintAdjustment::ResizeY,
+        )
+    };
+    positioner.set_anchor(edge);
+    positioner.set_gravity(gravity);
+    positioner.set_constraint_adjustment(constraints.into());
     if positioner.version() >= 3 {
         positioner.set_reactive();
     }
