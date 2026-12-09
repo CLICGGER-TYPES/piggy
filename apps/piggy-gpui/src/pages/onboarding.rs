@@ -1,235 +1,175 @@
 use crate::*;
 use gpui::prelude::*;
+use piggy_core::life;
+use piggy_core::motion::PetMotionState;
+
+const DEFAULT_NAME: &str = "团子";
+const BOX_POKE_LINES: [&str; 2] = ["里面好像有东西…", "动了！再戳一下！"];
+
+impl PanelView {
+    pub(crate) fn needs_name(&self) -> bool {
+        self.hatched && !self.onboarding_done
+    }
+}
 
 impl PiggyPanel {
+    pub(crate) fn update_early_life_route(&mut self, was_hatched: bool) {
+        if self.view.needs_name() {
+            self.route = Route::Onboarding;
+        } else if self.route == Route::Onboarding || (was_hatched && !self.view.hatched) {
+            self.route = Route::Home;
+            self.onboarding_input = None;
+            self.box_pokes = 0;
+            self.desktop_feedback = None;
+            self.desktop_celebration = None;
+        }
+    }
+
+    pub(crate) fn box_prompt(&self) -> &'static str {
+        const PROMPTS: [&str; 3] = ["👆 戳三下", "👆 再戳两下", "👆 再戳一下"];
+        PROMPTS[usize::from(self.box_pokes)]
+    }
+
+    pub(crate) fn poke_box(&mut self) -> bool {
+        if self.view.hatched {
+            return false;
+        }
+        if let Some(&line) = BOX_POKE_LINES.get(usize::from(self.box_pokes)) {
+            self.box_pokes += 1;
+            let sound = sound::Effect::Poke(self.box_pokes);
+            self.play_sound(sound);
+            self.pet_reaction(PetMotionState::Speak, line, Some(sound));
+            return false;
+        }
+        let result = self
+            .save
+            .clone()
+            .ok_or_else(|| "找不到可以保存的位置".to_string())
+            .and_then(|mut candidate| {
+                life::hatch(&mut candidate, now_ms()).map_err(|error| error.zh().to_owned())?;
+                let view = PanelView::from_native(&candidate);
+                self.save_change(candidate, PendingChange::View(view))
+            });
+        match result {
+            Ok(_) => {
+                self.box_pokes = 0;
+                self.notice = None;
+                self.play_sound(sound::Effect::Hatch);
+                self.pet_reaction(PetMotionState::Play, "哇——！", Some(sound::Effect::Hatch));
+                true
+            }
+            Err(_) => {
+                self.notice = Some("这次没打开，再戳一下试试。".into());
+                self.pet_line(PetMotionState::Speak, "这次没打开，再戳一下试试。".into());
+                false
+            }
+        }
+    }
+
+    pub(crate) fn poke_from_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.poke_box();
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
     pub(crate) fn render_onboarding(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let step = self.onboarding_step.min(2);
-        let skip = mini_button("onboarding-skip", "跳过", false)
-            .on_click(cx.listener(|this, _, window, cx| this.finish_onboarding(true, window, cx)));
-
-        let mut content = panel_content();
-        content = content.child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .mb(px(8.))
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(rgb(theme::TEXT))
-                        .child(format!("新手引导 · {}/3", step + 1)),
-                )
-                .child(skip),
-        );
-
-        match step {
-            0 => {
-                if self.onboarding_input.is_none() {
-                    let input =
-                        cx.new(|cx| TextField::new(String::new(), "给猪猪起个名字", Some(12), cx));
-                    let focus = input.read(cx).focus_handle(cx);
-                    window.focus(&focus);
-                    self.onboarding_input = Some(input);
+        if self.onboarding_input.is_none() {
+            let draft = self
+                .save
+                .as_ref()
+                .and_then(|save| save.pig["onboardingName"].as_str())
+                .unwrap_or_default()
+                .to_owned();
+            let input = cx.new(|cx| TextField::new(draft, "给小猪起个名字", Some(12), cx));
+            window.focus(&input.read(cx).focus_handle(cx));
+            self.onboarding_input = Some(input);
+        }
+        let input = self.onboarding_input.clone().expect("naming field");
+        let mut content = panel_content()
+            .items_center()
+            .justify_center()
+            .gap(px(9.))
+            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                if event.keystroke.key == "enter"
+                    && !event.is_held
+                    && this
+                        .onboarding_input
+                        .as_ref()
+                        .is_some_and(|input| !input.read(cx).is_composing())
+                {
+                    cx.stop_propagation();
+                    this.finish_onboarding(false, window, cx);
                 }
-                let input = self.onboarding_input.clone().expect("onboarding input");
-                content =
-                    content
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .items_center()
-                                .gap(px(8.))
-                                .py(px(16.))
-                                .child(div().text_size(px(38.)).child("🐷"))
-                                .child(
-                                    div()
-                                        .text_size(px(15.))
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_color(rgb(theme::TEXT))
-                                        .child("先给猪猪起个名字"),
-                                )
-                                .child(div().w_full().child(input)),
-                        )
-                        .child(button("onboarding-name-next", "→", "下一步").on_click(
-                            cx.listener(|this, _, window, cx| {
-                                let typed = this
-                                    .onboarding_input
-                                    .as_ref()
-                                    .map(|input| input.read(cx).content().trim().to_string())
-                                    .unwrap_or_default();
-                                if !typed.is_empty() {
-                                    this.onboarding_name = typed;
-                                }
-                                this.onboarding_step = 1;
-                                this.persist_onboarding_progress(1, window, cx);
-                            }),
-                        ));
-            }
-            1 => {
-                let options = [
-                    ("default", "团子", "🐷"),
-                    ("mint", "薄荷", "🌿"),
-                    ("detective", "侦探", "🔎"),
-                    ("angel", "天使", "😇"),
-                ];
-                let mut grid = div().grid().grid_cols(2).gap(px(8.)).py(px(10.));
-                for (key, label, emoji) in options {
-                    let selected = self.onboarding_skin == key;
-                    grid = grid.child(
-                        div()
-                            .id(gpui::SharedString::from(format!("onboarding-skin-{key}")))
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .gap(px(3.))
-                            .p(px(9.))
-                            .rounded(px(14.))
-                            .border_2()
-                            .border_color(if selected {
-                                rgb(theme::PRIMARY)
-                            } else {
-                                rgb(theme::BORDER_LIGHT)
-                            })
-                            .bg(if selected {
-                                rgb(theme::PRIMARY_SOFT)
-                            } else {
-                                rgb(theme::BG_INPUT)
-                            })
-                            .cursor_pointer()
-                            .child(div().text_size(px(28.)).child(emoji))
-                            .child(
-                                div()
-                                    .text_size(px(10.5))
-                                    .font_weight(FontWeight::BOLD)
-                                    .child(label),
-                            )
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.onboarding_skin = key.to_string();
-                                this.persist_onboarding_progress(1, window, cx);
+            }))
+            .child(self.pig_portrait(76.))
+            .child(
+                div()
+                    .text_size(px(14.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(theme::TEXT))
+                    .child("新来的小猪，给它起个名字吧"),
+            )
+            .child(input)
+            .child(
+                div()
+                    .flex()
+                    .gap(px(8.))
+                    .child(
+                        mini_button("name-confirm", "就叫这个", true)
+                            .bg(rgb(0x6fb3a0))
+                            .border_color(rgb(0x588e7d))
+                            .text_color(rgb(0x2d463c))
+                            .px(px(11.))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.finish_onboarding(false, window, cx)
                             })),
-                    );
-                }
-                content = content
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .gap(px(4.))
-                            .child(
-                                div()
-                                    .text_size(px(15.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(theme::TEXT))
-                                    .child("挑一个初始外观"),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(10.))
-                                    .text_color(rgb(theme::TEXT_2))
-                                    .child("之后还可以在换肤里换"),
-                            ),
                     )
-                    .child(grid)
                     .child(
-                        div()
-                            .flex()
-                            .gap(px(6.))
-                            .child(mini_button("onboarding-back", "上一步", false).on_click(
-                                cx.listener(|this, _, window, cx| {
-                                    this.onboarding_step = 0;
-                                    window.resize(size(
-                                        px(this.panel_width()),
-                                        px(this.height_for()),
-                                    ));
-                                    cx.notify();
-                                }),
-                            ))
-                            .child(button("onboarding-skin-next", "→", "下一步").on_click(
-                                cx.listener(|this, _, window, cx| {
-                                    this.onboarding_step = 2;
-                                    window.resize(size(
-                                        px(this.panel_width()),
-                                        px(this.height_for()),
-                                    ));
-                                    cx.notify();
-                                }),
-                            )),
-                    );
+                        mini_button("name-default", "先叫团子", false)
+                            .px(px(11.))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.finish_onboarding(true, window, cx)
+                            })),
+                    ),
+            );
+        if let Some(message) = self.notice.clone() {
+            content = content.child(self.notice_block(message, cx));
+        }
+        content
+    }
+
+    fn finish_onboarding(
+        &mut self,
+        use_default: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let typed = self
+            .onboarding_input
+            .as_ref()
+            .map(|input| input.read(cx).content().trim());
+        let name = typed
+            .filter(|name| !use_default && !name.is_empty())
+            .unwrap_or(DEFAULT_NAME);
+        let Some(mut candidate) = self.save.clone() else {
+            return;
+        };
+        update_onboarding_field(&mut candidate, name);
+        let view = PanelView::from_native(&candidate);
+        match self.save_change(candidate, PendingChange::View(view)) {
+            Ok(_) => {
+                self.notice = None;
+                self.play_sound(sound::Effect::Click);
             }
-            _ => {
-                content =
-                    content
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .items_center()
-                                .gap(px(6.))
-                                .py(px(10.))
-                                .child(div().text_size(px(34.)).child("🐷"))
-                                .child(
-                                    div()
-                                        .text_size(px(15.))
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_color(rgb(theme::TEXT))
-                                        .child("基本操作"),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap(px(5.))
-                                .p(px(10.))
-                                .rounded(px(12.))
-                                .bg(rgb(theme::BG_INPUT))
-                                .child(
-                                    div()
-                                        .text_size(px(10.5))
-                                        .text_color(rgb(theme::TEXT_BODY))
-                                        .child("• 点图标打开状态、背包、商店、钓鱼"),
-                                )
-                                .child(
-                                    div()
-                                        .text_size(px(10.5))
-                                        .text_color(rgb(theme::TEXT_BODY))
-                                        .child("• 背包里喂食、洗澡、陪玩"),
-                                )
-                                .child(
-                                    div()
-                                        .text_size(px(10.5))
-                                        .text_color(rgb(theme::TEXT_BODY))
-                                        .child("• 设置里调面板、气泡和鱼篓"),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .gap(px(6.))
-                                .mt(px(8.))
-                                .child(mini_button("onboarding-back2", "上一步", false).on_click(
-                                    cx.listener(|this, _, window, cx| {
-                                        this.onboarding_step = 1;
-                                        this.persist_onboarding_progress(1, window, cx);
-                                    }),
-                                ))
-                                .child(button("onboarding-finish", "✓", "开始").on_click(
-                                    cx.listener(|this, _, window, cx| {
-                                        this.finish_onboarding(false, window, cx);
-                                    }),
-                                )),
-                        );
+            Err(_) => {
+                self.notice = Some("名字还没保存，再试一次吧。".into());
             }
         }
-
-        content
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
     }
 }

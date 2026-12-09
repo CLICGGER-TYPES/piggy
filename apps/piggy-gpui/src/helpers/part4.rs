@@ -510,65 +510,10 @@ pub(crate) fn stats_size_chart(buckets: [i64; 6]) -> Div {
     chart
 }
 
-pub(crate) fn onboarding_progress(
-    save: Option<&NativeSave>,
-    view: &PanelView,
-) -> (u8, String, String) {
-    if let Some(save) = save
-        && !view.onboarding_done
-    {
-        let step = save
-            .pig
-            .get("onboardingStep")
-            .and_then(Value::as_u64)
-            .map(|step| (step as u8).min(2))
-            .unwrap_or(0);
-        let name = save
-            .pig
-            .get("onboardingName")
-            .and_then(Value::as_str)
-            .filter(|name| !name.trim().is_empty())
-            .map(str::to_string)
-            .unwrap_or_else(|| view.name.clone());
-        let skin = save
-            .pig
-            .get("onboardingSkin")
-            .and_then(Value::as_str)
-            .filter(|skin| !skin.trim().is_empty())
-            .map(str::to_string)
-            .unwrap_or_else(|| view.current_skin.clone());
-        (step, name, skin)
-    } else {
-        (0, view.name.clone(), view.current_skin.clone())
-    }
-}
-
-pub(crate) fn update_onboarding_progress_field(
-    save: &mut NativeSave,
-    step: u8,
-    name: &str,
-    skin: &str,
-) {
-    let pig = save.pig.as_object_mut().expect("pig object");
-    pig.insert("onboardingStep".to_string(), Value::from(step));
-    pig.insert(
-        "onboardingName".to_string(),
-        Value::String(name.to_string()),
-    );
-    pig.insert(
-        "onboardingSkin".to_string(),
-        Value::String(skin.to_string()),
-    );
-}
-
-pub(crate) fn update_onboarding_field(save: &mut NativeSave, name: &str, skin: &str) {
+pub(crate) fn update_onboarding_field(save: &mut NativeSave, name: &str) {
     let pig = save.pig.as_object_mut().expect("pig object");
     pig.insert("name".to_string(), Value::String(name.to_string()));
-    pig.insert("skin".to_string(), Value::String(skin.to_string()));
     pig.insert("onboardingDone".to_string(), Value::Bool(true));
-    pig.insert("hatched".to_string(), Value::Bool(false));
-    pig.insert("dead".to_string(), Value::Bool(false));
-    pig.insert("stage".to_string(), Value::String("box".into()));
     pig.remove("onboardingStep");
     pig.remove("onboardingName");
     pig.remove("onboardingSkin");

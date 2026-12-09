@@ -240,36 +240,80 @@ fn update_retry_backoff_grows_and_caps() {
 }
 
 #[test]
-fn onboarding_field_sets_marker_name_and_skin() {
-    let mut save = NativeSave::empty();
-    save.pig = serde_json::json!({"name": "旧", "skin": "default"});
-    update_onboarding_field(&mut save, "Momo", "mint");
-    assert_eq!(save.pig["name"], "Momo");
-    assert_eq!(save.pig["skin"], "mint");
-    assert_eq!(save.pig["onboardingDone"], true);
-    assert!(save.pig.get("onboardingStep").is_none());
-    let view = PanelView::from_native(&save);
-    assert!(view.onboarding_done);
-    assert_eq!(view.name, "Momo");
-    assert_eq!(view.current_skin, "mint");
+fn new_save_goes_from_three_pokes_to_a_persisted_name_and_compact_home() {
+    let root = std::env::temp_dir().join(format!("piggy-box-{}-{}", std::process::id(), now_ms()));
+    let store = SaveStore::new(&root);
+    let save = store.create_first_run(now_ms()).unwrap();
+    let mut panel = PiggyPanel::new();
+    panel.view = PanelView::from_native(&save);
+    panel.save = Some(save);
+    panel.store = Some(store);
+    panel.route = Route::Home;
+    assert!(!panel.view.hatched && !panel.view.onboarding_done);
+    assert_eq!(panel.box_prompt(), "👆 戳三下");
+    assert_eq!(panel.height_for(), BOX_HEIGHT);
+    assert!(!panel.poke_box());
+    assert_eq!(panel.box_prompt(), "👆 再戳两下");
+    assert!(!panel.poke_box());
+    assert_eq!(panel.box_prompt(), "👆 再戳一下");
+    assert!(
+        !panel
+            .store
+            .as_ref()
+            .unwrap()
+            .read_native()
+            .unwrap()
+            .unwrap()
+            .pig["hatched"]
+            .as_bool()
+            .unwrap()
+    );
+    assert!(panel.poke_box());
+    assert_eq!(panel.route, Route::Onboarding);
+    assert!(panel.view.needs_name());
+    assert_eq!(panel.height_for(), NAMING_HEIGHT);
+    assert!(!panel.poke_box());
+    let mut candidate = panel
+        .store
+        .as_ref()
+        .unwrap()
+        .read_native()
+        .unwrap()
+        .unwrap();
+    assert!(PanelView::from_native(&candidate).needs_name());
+    update_onboarding_field(&mut candidate, "糯米");
+    let view = PanelView::from_native(&candidate);
+    panel
+        .save_change(candidate, PendingChange::View(view))
+        .unwrap();
+    assert_eq!(panel.route, Route::Home);
+    assert_eq!(panel.height_for(), HOME_HEIGHT);
+    panel.view.quiet = true;
+    assert_eq!(panel.height_for(), HOME_HEIGHT);
+    let saved = panel
+        .store
+        .as_ref()
+        .unwrap()
+        .read_native()
+        .unwrap()
+        .unwrap();
+    assert_eq!(saved.pig["name"], "糯米");
+    assert_eq!(saved.pig["hatched"], true);
+    assert_eq!(saved.pig["onboardingDone"], true);
+    let _ = std::fs::remove_dir_all(root);
 }
 
 #[test]
-fn onboarding_progress_reads_step_name_and_skin() {
+fn hatched_old_save_without_a_naming_marker_opens_normally_and_adoption_restarts_the_box() {
     let mut save = NativeSave::empty();
-    save.pig = serde_json::json!({
-        "name": "旧",
-        "skin": "default",
-        "onboardingDone": false,
-        "onboardingStep": 2,
-        "onboardingName": "Momo",
-        "onboardingSkin": "mint"
-    });
+    save.pig = serde_json::json!({"name": "火腿", "skin": "mint", "hatched": true, "dead": true});
     let view = PanelView::from_native(&save);
-    let (step, name, skin) = onboarding_progress(Some(&save), &view);
-    assert_eq!(step, 2);
-    assert_eq!(name, "Momo");
-    assert_eq!(skin, "mint");
+    assert!(view.onboarding_done && !view.needs_name());
+    assert_eq!(view.name, "火腿");
+    piggy_core::life::adopt(&mut save, now_ms()).unwrap();
+    assert_eq!(save.pig["onboardingDone"], false);
+    let view = PanelView::from_native(&save);
+    assert!(!view.hatched && !view.needs_name());
 }
 
 #[test]
@@ -479,7 +523,7 @@ fn offline_decay_text_summarizes_elapsed_and_loss() {
 fn status_height_grows_only_when_a_notice_is_shown() {
     let mut panel = PiggyPanel::new();
     panel.route = Route::App(AppKey::Status);
-    assert_eq!(panel.height_for(), STATUS_HEIGHT + 70. + 30.);
+    assert_eq!(panel.height_for(), STATUS_HEIGHT + 30.);
     panel.view.quiet = true;
     assert_eq!(panel.height_for(), STATUS_HEIGHT + 30.);
     panel.view.daily.can_sign_in = false;

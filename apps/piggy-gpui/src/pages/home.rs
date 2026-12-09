@@ -32,6 +32,7 @@ impl PiggyPanel {
                         this.home_drag_moved = false;
                         return;
                     }
+                    this.play_sound(sound::Effect::Click);
                     this.route = Route::App(app);
                     this.notice = None;
                     if app == AppKey::Bag {
@@ -66,6 +67,7 @@ impl PiggyPanel {
                     })
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
+                        this.play_sound(sound::Effect::Click);
                         this.home_page = dot_page;
                         cx.notify();
                     })),
@@ -95,20 +97,18 @@ impl PiggyPanel {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .child(self.avatar_inner(20.)),
+                                    .child(self.pig_portrait(24.)),
                             ),
                     )
-                    .child(section_title(
+                    .child(div().flex_1().min_w_0().child(section_title(
                         format!(
                             "{} Lv.{}",
                             self.view.name,
                             level_progress(self.view.xp).level
                         ),
                         Some(format!("🪙 {}", self.view.coins).into()),
-                    )),
+                    ))),
             )
-            .child(self.dialogue_bubble(cx))
-            .child(self.dialogue_input_row(cx))
             .child(
                 div()
                     .on_scroll_wheel(cx.listener(|this, event: &gpui::ScrollWheelEvent, _, cx| {
@@ -201,37 +201,24 @@ impl PiggyPanel {
     }
 
     fn render_box_home(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let mut content = panel_content();
-        content =
-            content
-                .child(app_header(
-                    "📦",
-                    "纸盒",
-                    None,
-                    cx.listener(|this, _, _, cx| {
-                        this.notice = None;
-                        cx.notify();
-                    }),
-                ))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .gap(px(8.))
-                        .py(px(28.))
-                        .child(div().text_size(px(54.)).child("📦"))
-                        .child(
-                            div()
-                                .text_size(px(12.))
-                                .font_weight(FontWeight(700.))
-                                .text_color(rgb(theme::TEXT))
-                                .child("纸盒里传来窸窸窣窣的声音…"),
-                        )
-                        .child(button("box-hatch", "🐷", "拆开纸盒").on_click(
-                            cx.listener(|this, _, window, cx| this.apply_hatch(window, cx)),
-                        )),
-                );
-        content.into_any_element()
+        panel_content()
+            .items_center()
+            .gap(px(10.))
+            .pt(px(18.))
+            .when_some(self.notice.clone(), |content, message| {
+                content.child(notice(NoticeKind::Info, None::<String>, message))
+            })
+            .child(crate::desktop_pet::paper_box(88.))
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::BOLD)
+                    .child(self.box_prompt()),
+            )
+            .child(
+                button("box-poke", "👆", "戳一下")
+                    .on_click(cx.listener(|this, _, window, cx| this.poke_from_panel(window, cx))),
+            )
+            .into_any_element()
     }
 }

@@ -21,7 +21,10 @@ impl Render for PiggyPanel {
             self.focus_lost_hooked = true;
             self.focus_lost_subscription =
                 Some(cx.observe_window_activation(window, |this, window, cx| {
-                    if this.view.click_outside && !window.is_window_active() {
+                    if this.view.click_outside
+                        && !this.view.needs_name()
+                        && !window.is_window_active()
+                    {
                         if desktop::panel_is_attached(cx) {
                             let panel = window.window_handle();
                             cx.spawn(async move |_, cx| {
@@ -63,15 +66,24 @@ impl Render for PiggyPanel {
         };
         panel_shell_width(self.panel_width())
             .relative()
+            .when(
+                matches!(self.route, Route::Home | Route::Onboarding),
+                |shell| shell.bg(rgb(0xfaf7f0)),
+            )
             .child(content)
-            .child(
-                div()
-                    .absolute()
-                    .bottom(px(0.))
-                    .left(px(0.))
-                    .right(px(0.))
-                    .h(px(8.))
-                    .bg(rgb(theme::BG)),
+            .when(
+                matches!(self.route, Route::App(_) | Route::Interests),
+                |shell| {
+                    shell.child(
+                        div()
+                            .absolute()
+                            .bottom(px(0.))
+                            .left(px(0.))
+                            .right(px(0.))
+                            .h(px(8.))
+                            .bg(rgb(theme::BG)),
+                    )
+                },
             )
     }
 }
@@ -102,7 +114,10 @@ impl PiggyPanel {
             })
             .detach();
         }
-        if std::env::var("PIGGY_ROOM_AUTO").is_ok_and(|value| !value.trim().is_empty()) {
+        if self.view.hatched
+            && self.view.onboarding_done
+            && std::env::var("PIGGY_ROOM_AUTO").is_ok_and(|value| !value.trim().is_empty())
+        {
             self.route = Route::App(AppKey::Online);
             self.ensure_online_ticker(cx);
         }

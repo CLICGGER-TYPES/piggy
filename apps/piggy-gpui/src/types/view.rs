@@ -186,10 +186,6 @@ impl PanelView {
             .unwrap_or(1.)
             .clamp(1., 60.) as u8;
         let sound_on = pig.get("soundOn").and_then(Value::as_bool).unwrap_or(false);
-        let onboarding_done = pig
-            .get("onboardingDone")
-            .and_then(Value::as_bool)
-            .unwrap_or(true);
         let panel_scale = pig
             .get("panelScale")
             .and_then(Value::as_u64)
@@ -393,6 +389,11 @@ impl PanelView {
             .unwrap_or(0);
 
         let hatched = piggy_core::life::hatched(save);
+        let onboarding_done = hatched
+            && pig
+                .get("onboardingDone")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
         let dead = piggy_core::life::dead(save);
         let illness = piggy_core::life::current_illness(save);
         let memories = piggy_core::life::memories(save);
@@ -778,9 +779,6 @@ pub(crate) struct PiggyPanel {
     pub(crate) fishing_fight_generation: u64,
     pub(crate) fishing_seed: u64,
     pub(crate) selected_fish: Option<usize>,
-    pub(crate) dialogue_index: usize,
-    pub(crate) dialogue_input: Option<Entity<TextField>>,
-    pub(crate) dialogue_reply: Option<String>,
     pub(crate) update_status: Option<String>,
     pub(crate) update_manifest: Option<piggy_core::update::UpdateManifest>,
     pub(crate) update_installed: Option<piggy_core::update::InstalledUpdate>,
@@ -795,6 +793,7 @@ pub(crate) struct PiggyPanel {
     pub(crate) retry_watch_started: bool,
     pub(crate) scene_ping_seq: i64,
     pub(crate) desktop_feedback: Option<crate::desktop_pet::PetFeedback>,
+    pub(crate) desktop_celebration: Option<Instant>,
     pub(crate) runtime_3d: crate::runtime_3d::Runtime3d,
     pub(crate) desktop_action_at: i64,
     pub(crate) voice_sink: Option<Box<dyn piggy_core::voice::VoiceSink>>,
@@ -817,9 +816,7 @@ pub(crate) struct PiggyPanel {
     pub(crate) fish_selected: Vec<usize>,
     pub(crate) fish_sale_undo: Vec<FishSaleUndo>,
     pub(crate) undo_tick_running: bool,
-    pub(crate) onboarding_step: u8,
-    pub(crate) onboarding_name: String,
-    pub(crate) onboarding_skin: String,
+    pub(crate) box_pokes: u8,
     pub(crate) onboarding_input: Option<Entity<TextField>>,
     pub(crate) recall_confirm: bool,
     pub(crate) startup_settled: bool,

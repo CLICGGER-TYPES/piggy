@@ -253,13 +253,14 @@ impl SaveStore {
             "version": 15,
             "name": "猪猪",
             "coins": 500,
-            "xp": 180,
+            "xp": 0,
             "satiety": 70,
             "happiness": 70,
             "cleanliness": 90,
             "health": 5,
             "weightG": 1200,
-            "stage": "piglet",
+            "stage": "box",
+            "hatched": false,
             "personality": "peppy",
             "catchphrase": "嘿嘿",
             "motto": "今天也要元气满满！",
@@ -576,6 +577,7 @@ mod tests {
         assert_eq!(save.pig["name"], "猪猪");
         assert_eq!(save.owner["inventory"]["apple"], 3);
         assert_eq!(save.pig["onboardingDone"], false);
+        assert!(!crate::life::hatched(&save));
         assert_eq!(
             save.provenance.migration_chain,
             vec!["first-run-demo->native-v1".to_string()]

@@ -1,20 +1,27 @@
+use crate::desktop_visuals::{Rect, activity_progress, burst, dress_overlays};
+use crate::pages::skin_art::{self, Pose};
 use crate::*;
+use chrono::Timelike;
 use gpui::{MouseButton, ObjectFit, Pixels, Point, Render, Subscription, img};
 use piggy_core::dialogue::event_line;
 use piggy_core::motion::{PetMotion, PetMotionState};
 use piggy_core::voice::VoiceEvent;
+use std::collections::HashMap;
+use std::sync::Arc;
 
 const WIDTH: f32 = 254.0;
 const HEIGHT: f32 = 280.0;
 const PIG_SIZE: f32 = 144.0;
 const BASELINE: f32 = 258.0;
 const INITIAL_POSITION: (i32, i32) = (455, 135);
-const REACTION_TIME: Duration = Duration::from_secs(5);
+const REACTION_TIME: Duration = Duration::from_secs(3);
+const MOTION_TIME: Duration = Duration::from_millis(1500);
 
 pub(crate) struct PetFeedback {
     state: PetMotionState,
     line: String,
     started: Instant,
+    effect: Option<sound::Effect>,
 }
 
 pub(crate) struct DesktopPet {
@@ -25,8 +32,10 @@ pub(crate) struct DesktopPet {
     motion: PetMotion,
     press: Option<Press>,
     x11: Option<desktop_x11::PetX11>,
-    mask: Option<SkinMask>,
-    last_input_origin: Option<(i32, i32)>,
+    art_cache: HashMap<(String, bool), SkinMask>,
+    art_extent: u32,
+    fly_until: Option<Instant>,
+    last_input: Option<(gpui::ImageId, i32, i32)>,
     walk_offset: i32,
     walk_at: u64,
     walking_to: i32,
@@ -41,8 +50,7 @@ struct Press {
 }
 
 struct SkinMask {
-    skin: String,
-    extent: u32,
+    image: Arc<gpui::RenderImage>,
     rows: Vec<x11rb::protocol::xproto::Rectangle>,
     left: f32,
     right: f32,
@@ -85,37 +93,40 @@ pub(crate) fn open(model: &Entity<PiggyPanel>, cx: &mut App) -> gpui::Result<()>
                 let started = Instant::now();
                 let observe = cx.observe(&model, |_: &mut DesktopPet, _, cx| cx.notify());
                 cx.spawn_in(window, async move |view, cx| {
+                    let mut frame_interval = Duration::from_millis(40);
                     loop {
-                        Timer::after(Duration::from_millis(40)).await;
-                        if view
-                            .update_in(cx, |pet, window, cx| {
-                                if pet.x11.is_none()
-                                    && started.elapsed() < Duration::from_secs(2)
-                                    && let Some(x11) = desktop_x11::PetX11::find(
-                                        "piggy-pet",
-                                        window.scale_factor(),
-                                    )
-                                {
-                                    let (x, y) = saved.unwrap_or((
-                                        x11.pixels(INITIAL_POSITION.0 as f32),
-                                        x11.pixels(INITIAL_POSITION.1 as f32),
-                                    ));
-                                    x11.move_to(x, y, WIDTH, HEIGHT);
-                                    pet.x11 = Some(x11);
-                                }
-                                // A shaped X11 window can move out from under
-                                // the pointer before GPUI sees the release.
-                                if pet.press.as_ref().is_some_and(|press| press.moved)
-                                    && pet.x11.as_ref().is_some_and(|x11| x11.drag_released())
-                                {
-                                    pet.finish_drag(cx);
-                                }
-                                cx.notify();
+                        Timer::after(frame_interval).await;
+                        let Ok(interval) = view.update_in(cx, |pet, window, cx| {
+                            if pet.x11.is_none()
+                                && started.elapsed() < Duration::from_secs(2)
+                                && let Some(x11) =
+                                    desktop_x11::PetX11::find("piggy-pet", window.scale_factor())
+                            {
+                                let (x, y) = saved.unwrap_or((
+                                    x11.pixels(INITIAL_POSITION.0 as f32),
+                                    x11.pixels(INITIAL_POSITION.1 as f32),
+                                ));
+                                x11.move_to(x, y, WIDTH, HEIGHT);
+                                pet.x11 = Some(x11);
+                            }
+                            // A shaped X11 window can move out from under
+                            // the pointer before GPUI sees the release.
+                            if pet.press.as_ref().is_some_and(|press| press.moved)
+                                && pet.x11.as_ref().is_some_and(|x11| x11.drag_released())
+                            {
+                                pet.finish_drag(cx);
+                            }
+                            cx.notify();
+                            let view = &pet.model.read(cx).view;
+                            Duration::from_millis(if view.quiet || view.anim_intensity <= 50 {
+                                80
+                            } else {
+                                40
                             })
-                            .is_err()
-                        {
+                        }) else {
                             break;
-                        }
+                        };
+                        frame_interval = interval;
                     }
                 })
                 .detach();
@@ -136,8 +147,10 @@ impl DesktopPet {
             motion: PetMotion::default(),
             press: None,
             x11: None,
-            mask: None,
-            last_input_origin: None,
+            art_cache: HashMap::new(),
+            art_extent: 0,
+            fly_until: None,
+            last_input: None,
             walk_offset: 0,
             walk_at: 0,
             walking_to: 1,
@@ -177,6 +190,7 @@ impl DesktopPet {
                 >= px(5.)
         {
             window.start_window_move();
+            self.fly_until = Some(Instant::now() + Duration::from_millis(900));
             // Wayland owns the pointer grab for the rest of the move and
             // may consume the release instead of sending it to the pet.
             self.press = None;
@@ -192,6 +206,9 @@ impl DesktopPet {
                 state.persist_pet_position(x, y);
                 cx.notify();
             });
+        }
+        if press.moved {
+            self.fly_until = Some(Instant::now() + Duration::from_millis(600));
         }
         !press.moved
     }
@@ -226,200 +243,358 @@ impl DesktopPet {
     }
 }
 
+fn placed((x, y, width, height): Rect) -> Div {
+    div()
+        .absolute()
+        .left(px(x))
+        .top(px(y))
+        .w(px(width))
+        .h(px(height))
+}
+
+fn pill(bounds: Rect) -> Div {
+    placed(bounds)
+        .rounded(px(16.))
+        .border_1()
+        .border_color(rgb(0xe5d2b7))
+        .bg(rgb(0xfaf7f0))
+        .text_color(rgb(0x7b6b58))
+        .flex()
+        .items_center()
+        .justify_center()
+}
+
+pub(crate) fn paper_box(edge: f32) -> impl IntoElement {
+    img("piggy-skin/paper-box")
+        .size(px(edge))
+        .object_fit(ObjectFit::Contain)
+}
+
+fn bubble_bounds(text: &str, center: f32, bottom: f32, text_size: f32) -> Rect {
+    let text_width = text
+        .chars()
+        .map(|ch| if ch.is_ascii() { 0.6 } else { 1.05 })
+        .sum::<f32>()
+        * text_size;
+    let width = (text_width + 28.).clamp(86., WIDTH - 24.);
+    let lines = (text_width / (width - 24.)).ceil().max(1.);
+    let height = (lines * text_size * 1.35 + 12.).ceil();
+    (
+        (center - width / 2.).clamp(4., WIDTH - 4. - width),
+        (bottom - height).max(4.),
+        width,
+        height,
+    )
+}
+
+fn particles(
+    effect: sound::Effect,
+    age: Duration,
+    intensity: f32,
+    center: f32,
+    top: f32,
+) -> Vec<(&'static str, Rect, f32)> {
+    let phase = age.as_secs_f32() / 1.15;
+    if intensity <= 0. || phase >= 1. {
+        return Vec::new();
+    }
+    let glyphs = burst(effect);
+    let count = if intensity < 0.75 {
+        glyphs.len().min(2)
+    } else {
+        glyphs.len()
+    };
+    glyphs
+        .iter()
+        .take(count)
+        .enumerate()
+        .map(|(index, &glyph)| {
+            let angle = index as f32 * 2.4;
+            let x = center + angle.cos() * (24. + 49. * phase);
+            let y = top + 23. + angle.sin() * 14. - phase * (22. + 34. * intensity);
+            (
+                glyph,
+                (x - 10., y.max(4.), 20., 20.),
+                (1. - phase).min(0.48) / 0.48,
+            )
+        })
+        .collect()
+}
+
+impl SkinMask {
+    fn load(key: &str, facing_left: bool, extent: u32) -> Self {
+        let decoded = skin_art::asset_bytes(key)
+            .and_then(|bytes| image::load_from_memory(bytes).ok())
+            .or_else(|| custom_skin_path(key).and_then(|path| image::open(path).ok()))
+            .unwrap_or_else(|| {
+                image::load_from_memory(skin_art::bytes("default").expect("bundled pig"))
+                    .expect("bundled pig decodes")
+            });
+        let decoded = if facing_left {
+            decoded.fliph()
+        } else {
+            decoded
+        };
+        let rows = desktop_x11::image_rows(&decoded, extent);
+        let left = rows.iter().map(|row| row.x).min().map_or(0., f32::from);
+        let top = rows.first().map_or(0., |row| f32::from(row.y));
+        let right = rows
+            .iter()
+            .map(|row| i32::from(row.x) + i32::from(row.width))
+            .max()
+            .unwrap_or(extent as i32) as f32;
+        let bottom = rows
+            .last()
+            .map_or(extent as f32, |row| f32::from(row.y) + 1.);
+        let mut bgra = decoded.into_rgba8();
+        for pixel in bgra.chunks_exact_mut(4) {
+            pixel.swap(0, 2);
+        }
+        let image = Arc::new(gpui::RenderImage::new(vec![image::Frame::new(bgra)]));
+        Self {
+            image,
+            rows,
+            left,
+            right,
+            top,
+            bottom,
+        }
+    }
+}
+
 impl Render for DesktopPet {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = self.started.elapsed();
         let model = self.model.read(cx);
-        let walking = model.view.desktop_walk && !model.view.dead && model.view.hatched;
-        let sick = model.view.needed_cure.is_some() || model.view.health <= 1;
-        let sleeping = model.view.dead
-            || !model.view.hatched
-            || model
-                .save
-                .as_ref()
-                .and_then(|save| save.pig.get("sleeping"))
-                .and_then(Value::as_bool)
-                == Some(true);
-        let scale = model.view.scene_scale;
-        let bubble_scale = model.view.bubble_scale;
-        let quiet = model.view.quiet;
-        let skin = model.view.current_skin.clone();
-        let bubble = model.desktop_feedback.as_ref().and_then(|feedback| {
-            let age = feedback.started.elapsed();
-            if age >= REACTION_TIME {
-                return None;
-            }
-            if self.last_feedback != Some(feedback.started) {
-                self.motion
-                    .react(feedback.state, now, REACTION_TIME.saturating_sub(age));
-                self.last_feedback = Some(feedback.started);
-            }
-            Some(feedback.line.clone())
+        let view = &model.view;
+        let boxed = !view.hatched;
+        let dead = view.dead;
+        let quiet = view.quiet;
+        let intensity = f32::from(view.anim_intensity) / 100.;
+        let progress = activity_progress(view, &model.pomodoro, now_ms());
+        let sick = !boxed && !dead && (view.needed_cure.is_some() || view.health <= 1);
+        let sleeping = model.save.as_ref().is_some_and(|save| {
+            save.pig["sleeping"].as_bool() == Some(true)
+                || save.pig["energy"]
+                    .as_f64()
+                    .is_some_and(|energy| energy <= 0.2)
+        }) || ((0..6).contains(&Local::now().hour()) && !view.needs_name());
+        let feedback = model
+            .desktop_feedback
+            .as_ref()
+            .filter(|feedback| feedback.started.elapsed() < REACTION_TIME);
+        if let Some(feedback) = feedback
+            && self.last_feedback != Some(feedback.started)
+        {
+            self.motion.react(
+                feedback.state,
+                now,
+                MOTION_TIME.saturating_sub(feedback.started.elapsed()),
+            );
+            self.last_feedback = Some(feedback.started);
+        }
+        let effect = feedback.and_then(|feedback| {
+            feedback
+                .effect
+                .map(|effect| (effect, feedback.started.elapsed()))
         });
-        let line = (!quiet)
-            .then(|| {
-                bubble.or_else(|| {
-                    let cycle = now.as_secs() % 22;
-                    (sick || cycle < 5).then(|| {
-                        let mood = mood_for(
-                            model.view.satiety,
-                            model.view.happiness,
-                            if sick { 1 } else { model.view.health },
-                        );
-                        line_for(mood, (now.as_secs() / 22) as usize).to_string()
-                    })
-                })
-            })
-            .flatten();
-        let active = self.walk(
-            now,
-            walking
-                && !sleeping
-                && !sick
-                && self
-                    .last_feedback
-                    .is_none_or(|started| started.elapsed() >= REACTION_TIME),
-        );
+        let celebration = model
+            .desktop_celebration
+            .map(|start| (sound::Effect::LevelUp, start.elapsed()));
+        let walking = view.desktop_walk
+            && !boxed
+            && !dead
+            && !view.needs_name()
+            && !sleeping
+            && !sick
+            && progress.is_none()
+            && intensity > 0.
+            && feedback.is_none();
+        let active = self.walk(now, walking);
         let frame = self.motion.advance(now, active, sleeping, sick);
-        let time = frame.elapsed.as_secs_f32();
+        let age = frame.elapsed.as_secs_f32();
+        let time = now.as_secs_f32();
         let phase = match frame.state {
             PetMotionState::Eat | PetMotionState::Play | PetMotionState::Bathe => 12.,
             PetMotionState::Walk => 14.,
             PetMotionState::Sleep | PetMotionState::Sick => 1.8,
             _ => 2.8,
         };
-        let float = (time * phase).sin() * if active { 4. } else { 2.5 };
-        let pig = PIG_SIZE * f32::from(scale) / 100.;
-        let width = if self
-            .x11
-            .as_ref()
-            .is_some_and(desktop_x11::PetX11::needs_bounding_shape)
-        {
-            pig
-        } else {
-            pig * (1. + (time * 2.).sin() * 0.015)
+        let flying = self.press.as_ref().is_some_and(|press| press.moved)
+            || self.fly_until.is_some_and(|until| until > Instant::now());
+        let pose = match (frame.state, effect) {
+            _ if flying && matches!(view.form.as_str(), "devil" | "pig-devil") => Pose::Fly,
+            (PetMotionState::Play, Some((sound::Effect::Pet, _))) => Pose::Pet,
+            (PetMotionState::Play, Some((sound::Effect::Hatch, _))) => Pose::Idle,
+            (PetMotionState::Eat, _) => Pose::Eat,
+            (PetMotionState::Bathe, _) => Pose::Bathe,
+            (PetMotionState::Play, _) => Pose::Play,
+            _ if progress.is_some() => progress.expect("active task").pose,
+            (PetMotionState::Sleep | PetMotionState::Sick, _) => Pose::Sleep,
+            (PetMotionState::Idle, _) if intensity > 0. && now.as_millis() % 4300 >= 4120 => {
+                Pose::Blink
+            }
+            _ => Pose::Idle,
         };
-        let offset = (WIDTH - pig) / 2. + self.walk_offset as f32;
-        let y = BASELINE - pig;
-        let text_size = 13. * f32::from(bubble_scale) / 100.;
-        let bubble = line.map(|text| {
-            let text_width: f32 = text
-                .chars()
-                .map(|ch| if ch.is_ascii() { 0.6 } else { 1. })
-                .sum::<f32>()
-                * text_size;
-            let width = (text_width + 30.).clamp(86., WIDTH - 24.);
-            let lines = (text_width / (width - 26.)).ceil().max(1.);
-            let height = (lines * text_size * 1.35 + 18.).ceil();
-            let bounds = ((WIDTH - width) / 2., (y - height).max(4.), width, height);
-            (text, bounds)
-        });
-        let custom = custom_skin_path(&skin);
+        let facing_left = active
+            && if self.x11.is_some() {
+                self.walking_to < 0
+            } else {
+                (now.as_secs() / 14).is_multiple_of(2) != (now.as_secs_f32() % 14. < 7.5)
+            };
+        let key = if boxed {
+            "paper-box".to_owned()
+        } else if dead {
+            "soul".to_owned()
+        } else if custom_skin_path(&view.current_skin).is_some() {
+            view.current_skin.clone()
+        } else {
+            skin_art::pet_art(&view.current_skin, &view.form, pose)
+        };
+        let pig = PIG_SIZE * f32::from(view.scene_scale) / 100.;
+        let mut x = (WIDTH - pig) / 2. + self.walk_offset as f32 * intensity;
+        let mut y = BASELINE - pig + (age * phase).sin() * intensity * if active { 4. } else { 2. };
+        if boxed {
+            x += (time * 2.1).sin() * 1.8 * intensity;
+        }
+        if dead {
+            y -= 14. + (time * 1.8).sin() * 5. * intensity;
+        }
+        match effect {
+            Some((sound::Effect::Poke(count), age)) if age.as_secs_f32() < 0.5 => {
+                let age = age.as_secs_f32();
+                x += (age * 54.).sin() * (1. - 2. * age) * (2. + 3. * f32::from(count)) * intensity;
+            }
+            Some((sound::Effect::Hatch, age)) if age.as_secs_f32() < 0.62 => {
+                y -= (age.as_secs_f32() * std::f32::consts::PI / 0.62).sin() * 35. * intensity;
+            }
+            _ => (),
+        }
         let extent = self
             .x11
             .as_ref()
             .map_or(pig.round() as i32, |x11| x11.pixels(pig))
             .max(1) as u32;
-        if self
-            .mask
-            .as_ref()
-            .is_none_or(|mask| mask.skin != skin || mask.extent != extent)
-        {
-            let decoded = pages::skin_art::bytes(&skin)
-                .and_then(|bytes| image::load_from_memory(bytes).ok())
-                .or_else(|| custom.as_ref().and_then(|path| image::open(path).ok()))
-                .or_else(|| {
-                    pages::skin_art::bytes("default")
-                        .and_then(|bytes| image::load_from_memory(bytes).ok())
-                });
-            self.last_input_origin = None;
-            self.mask = decoded.map(|image| {
-                let rows = desktop_x11::image_rows(&image, extent);
-                let top = rows
-                    .first()
-                    .map_or(0., |row| f32::from(row.y) * pig / extent as f32);
-                let bottom = rows
-                    .last()
-                    .map_or(pig, |row| (f32::from(row.y) + 1.) * pig / extent as f32);
-                let left = rows
-                    .iter()
-                    .map(|row| row.x)
-                    .min()
-                    .map_or(0., |value| f32::from(value) * pig / extent as f32);
-                let right = rows
-                    .iter()
-                    .map(|row| i32::from(row.x) + i32::from(row.width))
-                    .max()
-                    .map_or(pig, |value| value as f32 * pig / extent as f32);
-                SkinMask {
-                    rows,
-                    skin: skin.clone(),
-                    extent,
-                    left,
-                    right,
-                    top,
-                    bottom,
-                }
-            });
+        if extent != self.art_extent {
+            self.art_cache.clear();
+            self.art_extent = extent;
         }
-        if let Some(mask) = &self.mask {
-            if let Some(x11) = &mut self.x11 {
-                x11.shape(
-                    &mask.rows,
-                    offset,
-                    y + float,
-                    bubble.as_ref().map(|(_, bounds)| *bounds),
-                );
-            } else if platform::PlatformKind::detect() == platform::PlatformKind::Wayland {
-                let origin = (offset.round() as i32, (y + float).round() as i32);
-                if self.last_input_origin != Some(origin) {
-                    let input: Vec<_> = mask
-                        .rows
-                        .iter()
-                        .map(|row| {
-                            Bounds::new(
-                                point(
-                                    px((origin.0 + i32::from(row.x)) as f32),
-                                    px((origin.1 + i32::from(row.y)) as f32),
-                                ),
-                                size(px(f32::from(row.width)), px(f32::from(row.height))),
-                            )
-                        })
-                        .collect();
-                    window.set_input_region(&input);
-                    self.last_input_origin = Some(origin);
-                }
+        let mask = self
+            .art_cache
+            .entry((key.clone(), facing_left))
+            .or_insert_with(|| SkinMask::load(&key, facing_left, extent));
+        let unit = pig / extent as f32;
+        let left = x + mask.left * unit;
+        let top = y + mask.top * unit;
+        let right = x + mask.right * unit;
+        let bottom = y + mask.bottom * unit;
+        let center = (left + right) / 2.;
+        let hint = boxed.then(|| (model.box_prompt(), (center - 49., top - 27., 98., 22.)));
+        let line = if boxed || effect.is_some_and(|(sound, _)| sound == sound::Effect::Hatch) {
+            feedback.map(|reaction| reaction.line.clone())
+        } else if dead {
+            Some("小猪化作了小小的灵魂".to_string())
+        } else if quiet || view.needs_name() {
+            None
+        } else {
+            feedback.map(|reaction| reaction.line.clone()).or_else(|| {
+                let cycle = now.as_secs() % 22;
+                (progress.is_none() && (sick || cycle < 5)).then(|| {
+                    let mood = mood_for(
+                        view.satiety,
+                        view.happiness,
+                        if sick { 1 } else { view.health },
+                    );
+                    line_for(mood, (now.as_secs() / 22) as usize).to_string()
+                })
+            })
+        };
+        let text_size = 13. * f32::from(view.bubble_scale) / 100.;
+        let bubble = line.map(|text| {
+            let bounds = bubble_bounds(
+                &text,
+                center,
+                hint.map_or(top - 4., |(_, (_, y, _, _))| y - 4.),
+                text_size,
+            );
+            (text, bounds)
+        });
+        let dress = if boxed || dead {
+            Vec::new()
+        } else {
+            dress_overlays(
+                &view.worn,
+                (left, top, right - left, bottom - top),
+                facing_left,
+            )
+        };
+        let progress = progress.map(|progress| {
+            (
+                progress,
+                (center - 51., (bottom + 3.).min(HEIGHT - 23.), 102., 20.),
+            )
+        });
+        let sparks = if quiet {
+            Vec::new()
+        } else {
+            effect
+                .into_iter()
+                .chain(celebration)
+                .flat_map(|(effect, age)| particles(effect, age, intensity, center, top))
+                .collect()
+        };
+        let art = mask.image.clone();
+        let origin = (x.round() as i32, y.round() as i32);
+        if let Some(x11) = &mut self.x11 {
+            let overlays = bubble
+                .iter()
+                .map(|(_, rect)| *rect)
+                .chain(hint.iter().map(|(_, rect)| *rect))
+                .chain(dress.iter().map(|(_, rect)| *rect))
+                .chain(progress.iter().map(|(_, rect)| *rect))
+                .chain(sparks.iter().map(|(_, rect, _)| *rect));
+            x11.shape(&mask.rows, x, y, overlays);
+        } else if platform::PlatformKind::detect() == platform::PlatformKind::Wayland {
+            let input = (art.id, origin.0, origin.1);
+            if self.last_input != Some(input) {
+                let region: Vec<_> = mask
+                    .rows
+                    .iter()
+                    .map(|row| {
+                        Bounds::new(
+                            point(
+                                px(origin.0 as f32 + f32::from(row.x)),
+                                px(origin.1 as f32 + f32::from(row.y)),
+                            ),
+                            size(px(f32::from(row.width)), px(f32::from(row.height))),
+                        )
+                    })
+                    .collect();
+                window.set_input_region(&region);
+                self.last_input = Some(input);
             }
         }
-        let top = y + self.mask.as_ref().map_or(0., |mask| mask.top);
-        let top = bubble
-            .as_ref()
-            .map_or(top, |(_, (_, bubble_y, _, _))| top.min(*bubble_y));
-        let bottom = y + self.mask.as_ref().map_or(pig, |mask| mask.bottom);
-        let gap = desktop_placement::GAP;
-        let native_top = (top - gap).max(0.);
-        let native_bottom = (bottom + gap).min(HEIGHT);
-        let left = self.mask.as_ref().map_or(0., |mask| mask.left);
-        let right = self.mask.as_ref().map_or(pig, |mask| mask.right);
-        let screen = self
-            .x11
-            .as_ref()
-            .and_then(|x11| x11.screen_anchor(offset + left, top, right - left, bottom - top));
+        let anchor_top = bubble.as_ref().map_or(top, |(_, (_, y, _, _))| top.min(*y));
+        let anchor_top = hint.map_or(anchor_top, |(_, (_, y, _, _))| anchor_top.min(y));
+        let anchor_bottom = progress.map_or(bottom, |(_, (_, y, _, h))| y + h);
+        let screen = self.x11.as_ref().and_then(|x11| {
+            x11.screen_anchor(left, anchor_top, right - left, anchor_bottom - anchor_top)
+        });
         if screen.is_some() || platform::PlatformKind::detect() == platform::PlatformKind::Wayland {
+            let gap = desktop_placement::GAP;
+            let native_top = (anchor_top - gap).max(0.);
+            let native_bottom = (anchor_bottom + gap).min(HEIGHT);
             let pet = desktop::PetAttachment {
                 parent: window.window_handle(),
                 anchor: Bounds::new(
-                    point(px(offset), px(native_top)),
-                    size(px(pig), px(native_bottom - native_top)),
+                    point(px(left), px(native_top)),
+                    size(px(right - left), px(native_bottom - native_top)),
                 ),
                 screen,
             };
             cx.defer(move |cx| desktop::update_attachment(pet, cx));
         }
-        let art = pages::skin_art::embedded_path(&skin)
-            .map(gpui::ImageSource::from)
-            .or_else(|| custom.map(Into::into))
-            .unwrap_or_else(|| "piggy-skin/default".into());
+
         div()
             .size_full()
             .relative()
@@ -430,49 +605,36 @@ impl Render for DesktopPet {
                 }),
             )
             .on_mouse_move(cx.listener(|this, event, window, _| this.drag(event, window)))
-            .when_some(bubble, |root, (text, (x, y, width, height))| {
-                root.child(
-                    div()
-                        .absolute()
-                        .left(px(x))
-                        .top(px(y))
-                        .w(px(width))
-                        .h(px(height))
-                        .px(px(12.))
-                        .py(px(8.))
-                        .rounded(px(16.))
-                        .border_1()
-                        .border_color(rgb(theme::BORDER_LIGHT))
-                        .bg(rgb(theme::BG_INPUT))
-                        .text_color(rgb(theme::TEXT_BODY))
-                        .text_size(px(text_size))
-                        .line_height(gpui::relative(1.35))
-                        .text_center()
-                        .child(text),
-                )
-            })
             .child(
-                div()
-                    .absolute()
-                    .left(px(offset))
-                    .top(px(y))
-                    .size(px(pig))
+                placed((x, y, pig, pig))
                     .cursor_pointer()
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, event: &gpui::MouseDownEvent, _, _| {
-                            this.begin_drag(event.position)
+                            this.begin_drag(event.position);
                         }),
                     )
                     .on_mouse_up(
                         MouseButton::Left,
                         cx.listener(|this, _, _, cx| {
                             if this.finish_drag(cx) {
-                                this.model.update(cx, |state, cx| {
-                                    state.desktop_care(false);
+                                let action = this.model.update(cx, |state, cx| {
+                                    let action: Option<fn(&mut App)> = if !state.view.hatched {
+                                        state
+                                            .poke_box()
+                                            .then_some(desktop::show_panel as fn(&mut App))
+                                    } else if state.view.needs_name() {
+                                        Some(desktop::show_panel)
+                                    } else {
+                                        state.desktop_care(false);
+                                        Some(desktop::toggle_panel)
+                                    };
                                     cx.notify();
+                                    action
                                 });
-                                cx.defer(desktop::toggle_panel);
+                                if let Some(action) = action {
+                                    cx.defer(action);
+                                }
                             }
                         }),
                     )
@@ -480,25 +642,87 @@ impl Render for DesktopPet {
                         MouseButton::Right,
                         cx.listener(|this, _, _, cx| {
                             this.model.update(cx, |state, cx| {
-                                state.desktop_care(true);
+                                if state.view.hatched {
+                                    state.desktop_care(true);
+                                } else {
+                                    state.pet_line(
+                                        PetMotionState::Speak,
+                                        "戳三下打开纸盒看看吧".into(),
+                                    );
+                                }
                                 cx.notify();
                             });
                         }),
                     )
                     .child(
                         img(art)
-                            .absolute()
-                            .top(px(float))
-                            .left(px((pig - width) / 2.))
-                            .w(px(width))
-                            .h(px(pig))
-                            .object_fit(ObjectFit::Contain),
+                            .size_full()
+                            .object_fit(ObjectFit::Contain)
+                            .opacity(if dead { 0.74 } else { 1. }),
                     ),
             )
+            .children(dress.into_iter().map(|(glyph, rect)| {
+                placed(rect)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(rect.2 * 0.88))
+                    .child(glyph)
+            }))
+            .when_some(hint, |root, (line, bounds)| {
+                root.child(
+                    pill(bounds)
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(line),
+                )
+            })
+            .when_some(bubble, |root, (line, bounds)| {
+                root.child(
+                    pill(bounds)
+                        .px(px(11.))
+                        .text_size(px(text_size))
+                        .line_height(gpui::relative(1.35))
+                        .text_center()
+                        .child(line),
+                )
+            })
+            .when_some(progress, |root, (progress, rect)| {
+                root.child(
+                    pill(rect)
+                        .gap(px(5.))
+                        .text_size(px(9.))
+                        .child(progress.label())
+                        .child(
+                            div()
+                                .h(px(4.))
+                                .w(px(31.))
+                                .rounded(px(3.))
+                                .overflow_hidden()
+                                .bg(rgb(0xeadac4))
+                                .child(
+                                    div()
+                                        .h_full()
+                                        .w(px(31. * progress.fraction))
+                                        .rounded(px(3.))
+                                        .bg(rgb(0x6fb3a0)),
+                                ),
+                        ),
+                )
+            })
+            .children(sparks.into_iter().map(|(glyph, rect, opacity)| {
+                placed(rect)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .opacity(opacity)
+                    .text_size(px(15.))
+                    .child(glyph)
+            }))
     }
 }
 
-fn custom_skin_path(key: &str) -> Option<PathBuf> {
+pub(crate) fn custom_skin_path(key: &str) -> Option<PathBuf> {
     if !key.starts_with("custom-")
         || !key
             .bytes()
@@ -517,11 +741,10 @@ impl PiggyPanel {
             return;
         }
         self.desktop_action_at = now;
-        if self.view.dead || !self.view.hatched {
-            self.pet_line(PetMotionState::Speak, "打开面板看看小猪吧。".into());
+        if self.view.dead || !self.view.hatched || self.view.needs_name() {
             return;
         }
-        let result = if feed {
+        if feed {
             let food = self
                 .view
                 .inventory
@@ -531,44 +754,68 @@ impl PiggyPanel {
                 })
                 .map(|(key, _)| key.clone());
             if let Some(food) = food {
-                self.use_bag_item(&food)
+                self.use_bag_item(&food);
             } else {
                 self.pet_line(PetMotionState::Speak, "背包里没有食物了。".into());
-                "背包里没有食物了。".into()
             }
         } else {
-            self.pet_from_scene()
-        };
+            self.pet_from_scene();
+        }
         if self.retry_save.is_some() {
             self.pet_line(
                 PetMotionState::Speak,
                 "这次没保存下来，在面板里重试吧。".into(),
             );
         }
-        self.dialogue_reply = Some(result);
     }
 
     pub(crate) fn react_to_care(&mut self, kind: &str) {
         let Some(line) = event_line(kind) else { return };
-        let state = match kind {
-            "fed" => PetMotionState::Eat,
-            "bathed" => PetMotionState::Bathe,
-            "petted" | "played" => PetMotionState::Play,
-            _ => PetMotionState::Speak,
+        let (state, effect) = match kind {
+            "fed" => (PetMotionState::Eat, sound::Effect::Feed),
+            "bathed" => (PetMotionState::Bathe, sound::Effect::Bathe),
+            "petted" => (PetMotionState::Play, sound::Effect::Pet),
+            "played" => (PetMotionState::Play, sound::Effect::Play),
+            _ => {
+                self.pet_line(PetMotionState::Speak, line.into());
+                return;
+            }
         };
-        self.pet_line(state, line.into());
+        self.play_sound(effect);
+        self.pet_reaction(state, line, Some(effect));
+    }
+
+    pub(crate) fn pet_celebration(&mut self) {
+        self.desktop_celebration = Some(Instant::now());
+        if self
+            .desktop_feedback
+            .as_ref()
+            .is_none_or(|reaction| reaction.started.elapsed() > MOTION_TIME)
+        {
+            self.pet_line(PetMotionState::Speak, "有新收获啦！".into());
+        }
     }
 
     pub(crate) fn pet_line(&mut self, state: PetMotionState, line: String) {
+        self.pet_reaction(state, &line, None);
+    }
+
+    pub(crate) fn pet_reaction(
+        &mut self,
+        state: PetMotionState,
+        line: &str,
+        effect: Option<sound::Effect>,
+    ) {
         if !self.view.quiet
             && let Some(sink) = &mut self.voice_sink
         {
-            sink.on_voice_event(&VoiceEvent::PetLine(line.clone()));
+            sink.on_voice_event(&VoiceEvent::PetLine(line.to_owned()));
         }
         self.desktop_feedback = Some(PetFeedback {
             state,
-            line,
+            line: line.to_owned(),
             started: Instant::now(),
+            effect,
         });
     }
 

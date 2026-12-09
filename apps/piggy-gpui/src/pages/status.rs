@@ -28,7 +28,6 @@ impl PiggyPanel {
         if let Some(message) = self.notice.clone() {
             content = content.child(self.notice_block(message, cx));
         }
-        content = content.child(self.dialogue_bubble(cx));
 
         if !self.view.hatched {
             content = content.child(
@@ -46,8 +45,8 @@ impl PiggyPanel {
                             .child("📦 纸盒里传来窸窸窣窣的声音"),
                     )
                     .child(div().mt(px(5.)).child(
-                        mini_button("status-hatch", "拆开纸盒", true).on_click(
-                            cx.listener(|this, _, window, cx| this.apply_hatch(window, cx)),
+                        mini_button("status-hatch", "戳一下", true).on_click(
+                            cx.listener(|this, _, window, cx| this.poke_from_panel(window, cx)),
                         ),
                     )),
             );

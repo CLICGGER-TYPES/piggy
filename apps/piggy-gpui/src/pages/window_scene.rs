@@ -67,7 +67,7 @@ impl PiggyPanel {
                         cx.notify();
                         return;
                     }
-                    state.dialogue_reply = Some(match kind.as_str() {
+                    let reply = match kind.as_str() {
                         "feed" => {
                             let food_key = state
                                 .view
@@ -86,7 +86,10 @@ impl PiggyPanel {
                         }
                         "pet" | "clicked" => state.pet_from_scene(),
                         _ => "桌宠动了一下。".to_string(),
-                    });
+                    };
+                    if state.desktop_feedback.is_none() {
+                        state.pet_line(piggy_core::motion::PetMotionState::Speak, reply);
+                    }
                     cx.notify();
                 });
             }

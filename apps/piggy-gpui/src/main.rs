@@ -12,6 +12,7 @@ mod autostart;
 mod desktop;
 mod desktop_pet;
 mod desktop_placement;
+mod desktop_visuals;
 mod desktop_x11;
 mod notify;
 mod pages;
@@ -29,7 +30,7 @@ use gpui::{
     point, prelude::*, px, rgb, size,
 };
 use piggy_core::dex_catalog::{DexEntry, FISH, FORMS, SKINS};
-use piggy_core::dialogue::{line_for, mood_for, reply_to};
+use piggy_core::dialogue::{line_for, mood_for};
 use piggy_core::extensions::EXTENSIONS;
 use piggy_core::fishing::{
     FISH_BAG_CAP, RODS, SPOTS, award_manual_fish, bait_boost, buy_bait, buy_rod, buy_spot,
@@ -72,7 +73,9 @@ pub(crate) use types::*;
 
 const HOME_PAGE_SIZE: usize = 9;
 /// Home content is three 72px rows plus title, dots, and version.
-const HOME_HEIGHT: f32 = 334.0;
+const HOME_HEIGHT: f32 = 336.0;
+const BOX_HEIGHT: f32 = 188.0;
+const NAMING_HEIGHT: f32 = 214.0;
 /// Old panel minimum height.
 const APP_HEIGHT: f32 = 120.0;
 /// Status page content height (five meters, traits, weight, sign-in, actions).

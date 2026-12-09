@@ -68,24 +68,6 @@ impl PiggyPanel {
         }
     }
 
-    pub(crate) fn apply_hatch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(mut candidate) = self.save.clone() else {
-            return;
-        };
-        match life::hatch(&mut candidate, now_ms()) {
-            Ok(()) => self.life_commit(
-                candidate,
-                "纸盒打开了，一只小猪蹦了出来 🐷".into(),
-                window,
-                cx,
-            ),
-            Err(error) => {
-                self.notice = Some(error.zh().into());
-                cx.notify();
-            }
-        }
-    }
-
     pub(crate) fn apply_adopt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(mut candidate) = self.save.clone() else {
             return;

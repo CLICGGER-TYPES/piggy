@@ -163,10 +163,6 @@ impl PetX11 {
         (x, y)
     }
 
-    pub(crate) fn needs_bounding_shape(&self) -> bool {
-        self.needs_bounding_shape
-    }
-
     pub(crate) fn shape_panel(&mut self, width: i32, height: i32, radius: i32) {
         if self.panel_shape_size == Some((width, height)) {
             return;
@@ -203,7 +199,7 @@ impl PetX11 {
         rows: &[Rectangle],
         x: f32,
         y: f32,
-        bubble: Option<(f32, f32, f32, f32)>,
+        overlays: impl IntoIterator<Item = crate::desktop_visuals::Rect>,
     ) {
         let x = self.pixels(x) as i16;
         let y = self.pixels(y) as i16;
@@ -216,20 +212,18 @@ impl PetX11 {
             })
             .collect();
         let mut visible = pig.clone();
-        if self.needs_bounding_shape
-            && let Some((bx, by, width, height)) = bubble
-        {
-            let (width, height) = (self.pixels(width), self.pixels(height));
-            let radius = self.pixels(15.).min(height / 2);
-            for row in 0..height {
-                let dy = (radius - row.min(height - 1 - row)).max(0);
-                let inset = radius - ((radius * radius - dy * dy) as f32).sqrt().round() as i32;
-                visible.push(Rectangle {
-                    x: (self.pixels(bx) + inset) as i16,
-                    y: (self.pixels(by) + row) as i16,
-                    width: (width - 2 * inset) as u16,
-                    height: 1,
-                });
+        if self.needs_bounding_shape {
+            for (x, y, width, height) in overlays {
+                let (width, height) = (self.pixels(width), self.pixels(height));
+                let (x, y) = (self.pixels(x) as i16, self.pixels(y) as i16);
+                let radius = self.pixels(15.).min(height / 2).min(width / 2);
+                visible.extend(rounded_rows(width, height, radius).into_iter().map(|row| {
+                    Rectangle {
+                        x: row.x + x,
+                        y: row.y + y,
+                        ..row
+                    }
+                }));
             }
         }
         let geometry = |r: &Rectangle| (r.x, r.y, r.width, r.height);

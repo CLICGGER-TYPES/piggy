@@ -1,0 +1,173 @@
+use crate::pages::skin_art::Pose;
+use crate::*;
+
+pub(crate) type Rect = (f32, f32, f32, f32);
+
+#[derive(Clone, Copy)]
+pub(crate) struct ActivityProgress {
+    pub(crate) icon: &'static str,
+    pub(crate) pose: Pose,
+    pub(crate) fraction: f32,
+    pub(crate) seconds: i64,
+}
+
+impl ActivityProgress {
+    pub(crate) fn label(self) -> String {
+        match self.seconds {
+            0..=59 => format!("{} {}秒", self.icon, self.seconds),
+            60..=3599 => format!(
+                "{} {}分{:02}秒",
+                self.icon,
+                self.seconds / 60,
+                self.seconds % 60
+            ),
+            _ => format!(
+                "{} {}时{}分",
+                self.icon,
+                self.seconds / 3600,
+                self.seconds / 60 % 60
+            ),
+        }
+    }
+}
+
+pub(crate) fn activity_progress(
+    view: &PanelView,
+    pomodoro: &PomodoroState,
+    now: i64,
+) -> Option<ActivityProgress> {
+    if !view.hatched || view.dead {
+        return None;
+    }
+    let trip = view
+        .activity
+        .as_ref()
+        .map(|task| ("🧳", Pose::Trip, task.started_at, task.ends_at));
+    let study = view
+        .study_activity
+        .as_ref()
+        .map(|task| ("📚", Pose::Study, task.started_at, task.ends_at));
+    let work = view
+        .work_activity
+        .as_ref()
+        .map(|task| ("💼", Pose::Work, task.started_at, task.ends_at));
+    let interest = view
+        .interest_activity
+        .as_ref()
+        .map(|task| ("🎨", Pose::Study, task.started_at, task.ends_at));
+    let focus = pomodoro.ends_at_ms.filter(|_| pomodoro.active).map(|end| {
+        (
+            "🍅",
+            Pose::Study,
+            end - i64::from(pomodoro.minutes) * 60_000,
+            end,
+        )
+    });
+    [trip, study, work, interest, focus]
+        .into_iter()
+        .flatten()
+        .find_map(|(icon, pose, start, end)| {
+            (end > now && end > start).then(|| ActivityProgress {
+                icon,
+                pose,
+                fraction: (now.saturating_sub(start) as f32 / end.saturating_sub(start) as f32)
+                    .clamp(0., 1.),
+                seconds: end.saturating_sub(now).saturating_add(999) / 1000,
+            })
+        })
+}
+
+pub(crate) fn dress_overlays(
+    worn: &[String],
+    body: Rect,
+    facing_left: bool,
+) -> Vec<(&'static str, Rect)> {
+    let (left, top, width, height) = body;
+    worn.iter()
+        .filter_map(|key| {
+            let item = item_by_key(key)?;
+            let slot = piggy_core::items::dress_info(key)?.slot;
+            let (x, y, scale) = match slot {
+                "head" => (0.52, 0.08, 0.24),
+                "face" => (0.65, 0.36, 0.20),
+                "neck" => (0.58, 0.62, 0.22),
+                "back" => (0.25, 0.46, 0.24),
+                "body" => (0.48, 0.71, 0.25),
+                "feet" => (0.51, 0.91, 0.20),
+                "hand" | "held" => (0.80, 0.71, 0.22),
+                _ => return None,
+            };
+            let x = if facing_left { 1. - x } else { x };
+            let size = width * scale;
+            Some((
+                item.emoji,
+                (
+                    left + width * x - size / 2.,
+                    top + height * y - size / 2.,
+                    size,
+                    size,
+                ),
+            ))
+        })
+        .collect()
+}
+
+pub(crate) fn burst(effect: sound::Effect) -> &'static [&'static str] {
+    use sound::Effect::*;
+    match effect {
+        Poke(_) => &["💨", "💨"],
+        Hatch => &["✨", "🎉", "💨", "✨", "🎉", "💨"],
+        Feed => &["🍎", "✨"],
+        Bathe => &["🫧", "✨"],
+        Pet => &["❤️", "✨"],
+        Play => &["🎾", "⭐"],
+        LevelUp => &["🎉", "⭐"],
+        Click | Coin => &[],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn progress_clamps_and_expires_and_skips_an_expired_primary_task() {
+        let mut view = PanelView::demo();
+        view.work_activity = Some(WorkActivity::start(&JOBS[0], 1000, 10));
+        assert_eq!(
+            activity_progress(&view, &Default::default(), 6000)
+                .unwrap()
+                .fraction,
+            0.5
+        );
+        let focus = PomodoroState {
+            active: true,
+            ends_at_ms: Some(12000),
+            ..Default::default()
+        };
+        let progress = activity_progress(&view, &focus, 11000).unwrap();
+        assert_eq!(progress.icon, "🍅");
+        assert_eq!(progress.label(), "🍅 1秒");
+        assert!(activity_progress(&view, &focus, 12000).is_none());
+        view.dead = true;
+        assert!(activity_progress(&view, &focus, 1000).is_none());
+    }
+
+    #[test]
+    fn dress_overlays_use_body_anchors_and_mirror_with_the_pig() {
+        let worn = [
+            "scarf".to_string(),
+            "strawhat".to_string(),
+            "apple".to_string(),
+        ];
+        let body = (0., 10., 100., 100.);
+        let right = dress_overlays(&worn, body, false);
+        let left = dress_overlays(&worn, body, true);
+        assert_eq!(right.len(), 2);
+        assert!(right[1].1.1 < right[0].1.1);
+        for ((_, (x, y, width, _)), (_, (mirrored_x, mirrored_y, _, _))) in right.iter().zip(left) {
+            assert!((x + mirrored_x + width - 100.).abs() < 0.001);
+            assert_eq!(*y, mirrored_y);
+        }
+    }
+}

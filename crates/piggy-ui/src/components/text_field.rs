@@ -77,6 +77,10 @@ impl TextField {
         &self.content
     }
 
+    pub fn is_composing(&self) -> bool {
+        self.marked_range.is_some()
+    }
+
     /// Replace the whole text and move the cursor to the end.
     pub fn set_content(&mut self, content: impl Into<SharedString>, cx: &mut Context<Self>) {
         self.content = content.into();

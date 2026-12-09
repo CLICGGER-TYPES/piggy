@@ -792,6 +792,7 @@ pub fn hatch(save: &mut NativeSave, now_ms: i64) -> Result<(), LifeError> {
     }
     let pig = pig_mut(save)?;
     pig.insert("hatched".into(), json!(true));
+    pig.insert("onboardingDone".into(), json!(false));
     pig.insert("dead".into(), json!(false));
     pig.insert("diedAt".into(), Value::Null);
     pig.insert("stage".into(), json!("piglet"));
@@ -829,6 +830,7 @@ pub fn adopt(save: &mut NativeSave, now_ms: i64) -> Result<(), LifeError> {
         "name": "猪猪",
         "bornAt": now_ms,
         "hatched": false,
+        "onboardingDone": false,
         "dead": false,
         "diedAt": null,
         "stage": "box",

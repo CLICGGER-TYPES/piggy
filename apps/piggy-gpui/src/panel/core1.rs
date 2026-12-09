@@ -43,8 +43,6 @@ impl PiggyPanel {
             .as_ref()
             .map(PanelView::from_native)
             .unwrap_or_else(PanelView::demo);
-        let (onboarding_step, onboarding_name, onboarding_skin) =
-            onboarding_progress(save.as_ref(), &view);
         let update_failures = lock_root
             .as_deref()
             .and_then(update_helpers::read_update_failures)
@@ -90,12 +88,15 @@ impl PiggyPanel {
             }
             None => Vec::new(),
         };
-        let route = if view.onboarding_done {
-            Route::Home
-        } else {
+        let route = if view.needs_name() {
             Route::Onboarding
+        } else {
+            Route::Home
         };
-        let route = if std::env::var("PIGGY_START_ROUTE").as_deref() == Ok("online") {
+        let route = if view.hatched
+            && view.onboarding_done
+            && std::env::var("PIGGY_START_ROUTE").as_deref() == Ok("online")
+        {
             Route::App(AppKey::Online)
         } else {
             route
@@ -154,9 +155,6 @@ impl PiggyPanel {
             fishing_phase: FishingPhase::Idle,
             fishing_fight_generation: 0,
             selected_fish: None,
-            dialogue_index: 0,
-            dialogue_input: None,
-            dialogue_reply: None,
             update_status: None,
             update_manifest: None,
             update_installed: None,
@@ -171,6 +169,7 @@ impl PiggyPanel {
             retry_watch_started: false,
             scene_ping_seq: 0,
             desktop_feedback: None,
+            desktop_celebration: None,
             runtime_3d: crate::runtime_3d::Runtime3d::default(),
             desktop_action_at: 0,
             voice_sink: None,
@@ -193,9 +192,7 @@ impl PiggyPanel {
             fish_selected: Vec::new(),
             fish_sale_undo,
             undo_tick_running: false,
-            onboarding_step,
-            onboarding_name,
-            onboarding_skin,
+            box_pokes: 0,
             onboarding_input: None,
             fishing_seed: std::env::var("PIGGY_FISH_SEED")
                 .ok()
@@ -245,19 +242,22 @@ impl PiggyPanel {
 
     pub(crate) fn height_for(&self) -> f32 {
         match self.route {
-            Route::Onboarding => 500.,
+            Route::Onboarding => {
+                NAMING_HEIGHT + self.notice.as_ref().map_or(0., |_| self.notice_height())
+            }
             Route::Home => {
-                HOME_HEIGHT
-                    + if self.view.quiet { 0. } else { 82. }
-                    + if self.notice.is_some() {
-                        self.notice_height()
-                    } else {
-                        0.
-                    }
+                (if self.view.hatched {
+                    HOME_HEIGHT
+                } else {
+                    BOX_HEIGHT
+                }) + if self.notice.is_some() {
+                    self.notice_height()
+                } else {
+                    0.
+                }
             }
             Route::App(AppKey::Status) => {
                 STATUS_HEIGHT
-                    + if self.view.quiet { 0. } else { 70. }
                     + if !self.view.hatched { 62. } else { 0. }
                     + if self.view.dead { 92. } else { 0. }
                     + if self.view.illness.is_some() { 72. } else { 0. }
@@ -686,8 +686,8 @@ impl PiggyPanel {
 
         match result {
             Ok(_) => {
-                if self.view.sound_on {
-                    sound::play_click(self.view.volume);
+                if !matches!(item.kind, ItemKind::Food | ItemKind::Bath | ItemKind::Toy) {
+                    self.play_sound(sound::Effect::Click);
                 }
                 if has_save {
                     format!("{effect}（已保存）")

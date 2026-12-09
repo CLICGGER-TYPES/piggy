@@ -156,10 +156,6 @@ pub(crate) enum PendingChange {
     },
     PomodoroClock,
     Skin(String),
-    Onboarding {
-        name: String,
-        skin: String,
-    },
     View(PanelView),
     StudyStart {
         coins: i64,

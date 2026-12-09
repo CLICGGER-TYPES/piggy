@@ -64,11 +64,6 @@ impl PiggyPanel {
             }
             PendingChange::PomodoroClock => {}
             PendingChange::Skin(key) => self.view.current_skin = key,
-            PendingChange::Onboarding { name, skin } => {
-                self.view.name = name;
-                self.view.current_skin = skin;
-                self.view.onboarding_done = true;
-            }
             PendingChange::StudyStart { coins, activity } => {
                 self.view.coins = coins;
                 self.view.study_activity = StudyActivity::from_value(&activity);
@@ -261,10 +256,21 @@ impl PiggyPanel {
         } else {
             pages::window_scene::scene_event_kind(&change, &self.view)
         };
+        let previous_level = level_progress(self.view.xp).level;
+        let next_level = level_progress(candidate.pig["xp"].as_i64().unwrap_or(self.view.xp)).level;
+        let previous_coins = self
+            .save
+            .as_ref()
+            .and_then(|save| save.owner["coins"].as_i64());
+        let coins_changed = previous_coins
+            .zip(candidate.owner["coins"].as_i64())
+            .is_some_and(|(previous, next)| previous != next);
         match self.write_candidate(&candidate) {
             Ok(backed_up) => {
+                let was_hatched = self.view.hatched;
                 self.save = Some(candidate);
                 self.apply_change(change);
+                self.update_early_life_route(was_hatched);
                 let saved = self.save.as_ref().expect("save was just written");
                 self.view.achievements = piggy_core::achievements::view(saved);
                 self.view.needed_cure = piggy_core::life::current_illness(saved)
@@ -304,7 +310,14 @@ impl PiggyPanel {
                 if let Some(kind) = event {
                     self.react_to_care(kind);
                 }
-                self.dialogue_index = self.dialogue_index.wrapping_add(1);
+                if self.view.hatched
+                    && ((was_hatched && next_level > previous_level) || !achievements.is_empty())
+                {
+                    self.play_sound(sound::Effect::LevelUp);
+                    self.pet_celebration();
+                } else if coins_changed {
+                    self.play_sound(sound::Effect::Coin);
+                }
                 self.retry_save = None;
                 Ok(backed_up)
             }
@@ -321,8 +334,10 @@ impl PiggyPanel {
         };
         match self.write_candidate(&pending.candidate) {
             Ok(_) => {
+                let was_hatched = self.view.hatched;
                 self.save = Some(pending.candidate);
                 self.apply_change(pending.change);
+                self.update_early_life_route(was_hatched);
                 self.notice = Some("重试成功，已保存".to_string());
                 if self.view.activity.is_some() {
                     self.start_travel_timer(cx);
@@ -536,9 +551,6 @@ impl PiggyPanel {
                 Ok(false)
             }
         };
-        if result.is_ok() && self.view.sound_on {
-            sound::play_click(self.view.volume);
-        }
         let message = match result {
             Ok(true) => "❤️ 摸摸：心情 +10（已保存）".to_string(),
             Ok(false) => "❤️ 摸摸：心情 +10（未找到可写入的存档）".to_string(),

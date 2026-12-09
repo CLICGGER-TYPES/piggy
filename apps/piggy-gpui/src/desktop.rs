@@ -104,11 +104,13 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
         last_x11_layout: None,
         panel_input_size: None,
     });
+    load_fonts(cx);
     model.update(cx, |model, cx| model.start_services(cx));
     if launch.show_pet() {
         crate::desktop_pet::open(&model, cx).expect("open desktop pet");
     }
-    if launch.show_panel()
+    if model.read(cx).view.needs_name()
+        || launch.show_panel()
         || (launch.mode == Mode::Desktop && std::env::var_os("PIGGY_ROOM_AUTO").is_some())
     {
         show_panel(cx);
@@ -181,7 +183,22 @@ fn hide_panel(cx: &mut App) {
     });
 }
 
-fn show_panel(cx: &mut App) {
+fn load_fonts(cx: &mut App) {
+    if !cx.global::<Desktop>().fonts_loaded {
+        cx.global_mut::<Desktop>().fonts_loaded = true;
+        if std::env::var_os("PIGGY_NO_EMOJI_FONT").is_none()
+            && let Err(error) = cx
+                .text_system()
+                .add_fonts(vec![Cow::Borrowed(
+                    include_bytes!("../assets/NotoColorEmoji.ttf") as &[u8],
+                )])
+        {
+            eprintln!("failed to load bundled emoji font: {error}");
+        }
+    }
+}
+
+pub(crate) fn show_panel(cx: &mut App) {
     let desktop = cx.global::<Desktop>();
     if !desktop.panel_allowed {
         return;
@@ -192,6 +209,10 @@ fn show_panel(cx: &mut App) {
     if let Some(panel) = desktop.panel
         && panel
             .update(cx, |model, window, _| {
+                let requested = size(px(model.panel_width()), px(model.height_for()));
+                if window.viewport_size() != requested {
+                    window.resize(requested);
+                }
                 if panel_only {
                     model.platform.window.show(window);
                 } else if platform::PlatformKind::detect() == platform::PlatformKind::X11 {
@@ -207,19 +228,6 @@ fn show_panel(cx: &mut App) {
         return;
     }
     cx.global_mut::<Desktop>().open_pending = false;
-    if !cx.global::<Desktop>().fonts_loaded {
-        cx.global_mut::<Desktop>().fonts_loaded = true;
-        if std::env::var_os("PIGGY_NO_EMOJI_FONT").is_none()
-            && let Err(error) = cx
-                .text_system()
-                .add_fonts(vec![Cow::Borrowed(
-                    include_bytes!("../assets/NotoColorEmoji.ttf") as &[u8],
-                )])
-        {
-            eprintln!("failed to load bundled emoji font: {error}");
-        }
-    }
-
     let (saved_position, width, height) = {
         let state = model.read(cx);
         (
@@ -373,7 +381,7 @@ pub(crate) fn panel_is_attached(cx: &App) -> bool {
 
 pub(crate) fn close_panel_if_group_inactive(panel: gpui::AnyWindowHandle, cx: &mut App) {
     let desktop = cx.global::<Desktop>();
-    if desktop.panel.map(Into::into) != Some(panel) {
+    if desktop.panel.map(Into::into) != Some(panel) || desktop.model.read(cx).view.needs_name() {
         return;
     }
     let active = cx.active_window();
