@@ -107,13 +107,13 @@ impl PetX11 {
 
     pub(crate) fn screen_anchor(
         &self,
+        (root_x, root_y): (i32, i32),
         x: f32,
         y: f32,
         width: f32,
         height: f32,
-    ) -> Option<ScreenAnchor> {
-        let (root_x, root_y) = self.origin()?;
-        Some(ScreenAnchor {
+    ) -> ScreenAnchor {
+        ScreenAnchor {
             pet: Rect {
                 x: root_x + self.pixels(x),
                 y: root_y + self.pixels(y),
@@ -122,7 +122,7 @@ impl PetX11 {
             },
             gap: self.pixels(GAP),
             work_area: self.work_area,
-        })
+        }
     }
 
     pub(crate) fn pointer(&self) -> Option<(i32, i32)> {

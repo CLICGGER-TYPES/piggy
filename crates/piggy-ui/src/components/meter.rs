@@ -1,6 +1,9 @@
 //! Attribute meter and labelled bar.
 
-use gpui::{Div, FontWeight, SharedString, div, prelude::*, px, relative, rgb};
+use gpui::{
+    Div, FontWeight, SharedString, div, linear_color_stop, linear_gradient, prelude::*, px,
+    relative, rgb,
+};
 
 use super::emoji::emoji_label;
 use crate::theme;
@@ -31,12 +34,16 @@ pub fn meter(percent: f32, color: MeterColor) -> Div {
     let fraction = (percent.clamp(0., 100.)) / 100.;
 
     div()
-        .h(px(9.))
+        .h(px(10.))
         .w_full()
         .mt(px(3.))
         .mb(px(8.))
         .rounded(px(5.))
-        .bg(rgb(theme::BG_DISABLED))
+        .bg(linear_gradient(
+            180.,
+            linear_color_stop(rgb(0xe2dccf), 0.),
+            linear_color_stop(rgb(0xefece2), 0.65),
+        ))
         .overflow_hidden()
         .child(
             div()
@@ -60,14 +67,15 @@ pub fn labelled_bar(
     div()
         .flex()
         .flex_col()
+        .flex_shrink_0()
         .child(
             div()
                 .flex()
                 .justify_between()
-                .h(px(15.))
+                .h(px(16.))
                 .items_center()
                 .text_size(px(11.))
-                .font_weight(FontWeight::SEMIBOLD)
+                .font_weight(FontWeight::BOLD)
                 .text_color(rgb(theme::TEXT_BODY))
                 .child(emoji_label(label, 11.))
                 .child(

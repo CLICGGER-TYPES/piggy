@@ -127,9 +127,7 @@ impl PiggyPanel {
                     .gap(px(8.))
                     .child(
                         mini_button("name-confirm", "就叫这个", true)
-                            .bg(rgb(0x6fb3a0))
-                            .border_color(rgb(0x588e7d))
-                            .text_color(rgb(0x2d463c))
+                            .h(px(30.))
                             .px(px(11.))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.finish_onboarding(false, window, cx)
@@ -137,6 +135,7 @@ impl PiggyPanel {
                     )
                     .child(
                         mini_button("name-default", "先叫团子", false)
+                            .h(px(30.))
                             .px(px(11.))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.finish_onboarding(true, window, cx)

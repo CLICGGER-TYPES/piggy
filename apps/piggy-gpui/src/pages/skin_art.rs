@@ -139,6 +139,22 @@ pub(crate) enum Pose {
     Fly,
 }
 
+impl Pose {
+    pub(crate) const ALL: [Self; 11] = [
+        Self::Idle,
+        Self::Blink,
+        Self::Eat,
+        Self::Bathe,
+        Self::Play,
+        Self::Pet,
+        Self::Sleep,
+        Self::Work,
+        Self::Study,
+        Self::Trip,
+        Self::Fly,
+    ];
+}
+
 pub(crate) fn pet_art(skin: &str, form: &str, pose: Pose) -> String {
     if skin != "default" && bytes(skin).is_some() {
         return skin.to_owned();
@@ -176,26 +192,13 @@ mod tests {
 
     #[test]
     fn poses_use_form_art_and_gracefully_fall_back() {
-        let poses = [
-            Pose::Idle,
-            Pose::Blink,
-            Pose::Eat,
-            Pose::Bathe,
-            Pose::Play,
-            Pose::Pet,
-            Pose::Sleep,
-            Pose::Work,
-            Pose::Study,
-            Pose::Trip,
-            Pose::Fly,
-        ];
         for (pack, prefix) in [
             ("", "piglet/"),
             ("fat", "fat/"),
             ("devil", "devil/"),
             ("king", "king/"),
         ] {
-            for pose in poses {
+            for pose in Pose::ALL {
                 let key = pet_art("default", pack, pose);
                 assert!(key.starts_with(prefix), "{key}");
                 let bytes = asset_bytes(&key).unwrap_or_else(|| panic!("missing {key}"));

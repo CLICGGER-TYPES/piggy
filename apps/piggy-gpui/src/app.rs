@@ -44,6 +44,7 @@ impl Render for PiggyPanel {
         }
         desktop::shape_panel_input(window, cx);
         self.maintain_care(cx);
+        desktop::sync_panel_size(window, self, cx);
         let content = match self.route {
             Route::Home => self.render_home(cx).into_any_element(),
             Route::Onboarding => self.render_onboarding(window, cx).into_any_element(),
@@ -66,10 +67,9 @@ impl Render for PiggyPanel {
         };
         panel_shell_width(self.panel_width())
             .relative()
-            .when(
-                matches!(self.route, Route::Home | Route::Onboarding),
-                |shell| shell.bg(rgb(0xfaf7f0)),
-            )
+            .when_some(desktop::panel_font(cx), |shell, font| {
+                shell.font_family(font)
+            })
             .child(content)
     }
 }

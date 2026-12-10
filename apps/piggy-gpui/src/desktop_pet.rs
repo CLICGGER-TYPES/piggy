@@ -2,17 +2,19 @@ use crate::desktop_visuals::{Rect, activity_progress, burst, dress_overlays};
 use crate::pages::skin_art::{self, Pose};
 use crate::*;
 use chrono::Timelike;
-use gpui::{MouseButton, ObjectFit, Pixels, Point, Render, Subscription, img};
+use gpui::{MouseButton, ObjectFit, Pixels, Point, Render, Subscription};
 use piggy_core::dialogue::event_line;
 use piggy_core::motion::{PetMotion, PetMotionState};
 use piggy_core::voice::VoiceEvent;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-const WIDTH: f32 = 254.0;
-const HEIGHT: f32 = 280.0;
-const PIG_SIZE: f32 = 144.0;
-const BASELINE: f32 = 258.0;
+const WIDTH: f32 = 174.0;
+const HEIGHT: f32 = 160.0;
+const PIG_SIZE: f32 = 72.0;
+const BOX_SIZE: f32 = 64.0;
+const BASELINE: f32 = 137.0;
+const INPUT_MARGIN: f32 = 4.0;
 const INITIAL_POSITION: (i32, i32) = (455, 135);
 const REACTION_TIME: Duration = Duration::from_secs(3);
 const MOTION_TIME: Duration = Duration::from_millis(1500);
@@ -32,13 +34,25 @@ pub(crate) struct DesktopPet {
     motion: PetMotion,
     press: Option<Press>,
     x11: Option<desktop_x11::PetX11>,
-    art_cache: HashMap<(String, bool), SkinMask>,
-    art_extent: u32,
+    x11_origin: Option<(i32, i32)>,
+    wayland: bool,
+    box_art: SkinMask,
+    art_cache: HashMap<String, [SkinMask; 2]>,
+    art_source: Option<ArtSource>,
+    cached_custom: bool,
     fly_until: Option<Instant>,
-    last_input: Option<(gpui::ImageId, i32, i32)>,
-    walk_offset: i32,
-    walk_at: u64,
+    last_input: Option<[Option<Rect>; 4]>,
+    last_attachment: Option<desktop::PetAttachment>,
+    walk_offset: f32,
+    walk_phase: Option<f32>,
+    walk_remainder: f32,
     walking_to: i32,
+}
+
+#[derive(PartialEq, Eq)]
+enum ArtSource {
+    Soul,
+    Pig { skin: String, form: String },
 }
 
 struct Press {
@@ -46,12 +60,13 @@ struct Press {
     pointer: Option<(i32, i32)>,
     origin: Option<(i32, i32)>,
     moved: bool,
-    new_origin: Option<(i32, i32)>,
 }
 
 struct SkinMask {
+    source: image::DynamicImage,
     image: Arc<gpui::RenderImage>,
     rows: Vec<x11rb::protocol::xproto::Rectangle>,
+    extent: u32,
     left: f32,
     right: f32,
     top: f32,
@@ -63,6 +78,11 @@ fn position(save: Option<&NativeSave>) -> Option<(i32, i32)> {
     let x = pig.get("desktopPetX")?.as_i64()?;
     let y = pig.get("desktopPetY")?.as_i64()?;
     Some((i32::try_from(x).ok()?, i32::try_from(y).ok()?))
+}
+
+fn sprite_size(view: &PanelView) -> f32 {
+    let base = if view.hatched { PIG_SIZE } else { BOX_SIZE };
+    base * f32::from(view.scene_scale.clamp(70, 130)) / 100.
 }
 
 pub(crate) fn open(model: &Entity<PiggyPanel>, cx: &mut App) -> gpui::Result<()> {
@@ -91,13 +111,17 @@ pub(crate) fn open(model: &Entity<PiggyPanel>, cx: &mut App) -> gpui::Result<()>
             let model = model.clone();
             cx.new(|cx| {
                 let started = Instant::now();
-                let observe = cx.observe(&model, |_: &mut DesktopPet, _, cx| cx.notify());
+                let observe = cx.observe(&model, |pet: &mut DesktopPet, model, cx| {
+                    pet.prepare_art(&model.read(cx).view);
+                    cx.notify();
+                });
                 cx.spawn_in(window, async move |view, cx| {
-                    let mut frame_interval = Duration::from_millis(40);
+                    let mut frame_interval = Duration::from_millis(16);
                     loop {
                         Timer::after(frame_interval).await;
                         let Ok(interval) = view.update_in(cx, |pet, window, cx| {
-                            if pet.x11.is_none()
+                            if !pet.wayland
+                                && pet.x11.is_none()
                                 && started.elapsed() < Duration::from_secs(2)
                                 && let Some(x11) =
                                     desktop_x11::PetX11::find("piggy-pet", window.scale_factor())
@@ -106,8 +130,10 @@ pub(crate) fn open(model: &Entity<PiggyPanel>, cx: &mut App) -> gpui::Result<()>
                                     x11.pixels(INITIAL_POSITION.0 as f32),
                                     x11.pixels(INITIAL_POSITION.1 as f32),
                                 ));
-                                x11.move_to(x, y, WIDTH, HEIGHT);
+                                pet.x11_origin = Some(x11.move_to(x, y, WIDTH, HEIGHT));
                                 pet.x11 = Some(x11);
+                                let model = pet.model.clone();
+                                pet.prepare_art(&model.read(cx).view);
                             }
                             // A shaped X11 window can move out from under
                             // the pointer before GPUI sees the release.
@@ -119,9 +145,9 @@ pub(crate) fn open(model: &Entity<PiggyPanel>, cx: &mut App) -> gpui::Result<()>
                             cx.notify();
                             let view = &pet.model.read(cx).view;
                             Duration::from_millis(if view.quiet || view.anim_intensity <= 50 {
-                                80
+                                33
                             } else {
-                                40
+                                16
                             })
                         }) else {
                             break;
@@ -130,7 +156,9 @@ pub(crate) fn open(model: &Entity<PiggyPanel>, cx: &mut App) -> gpui::Result<()>
                     }
                 })
                 .detach();
-                DesktopPet::new(model, observe, started)
+                let mut pet = DesktopPet::new(model.clone(), observe, started, window);
+                pet.prepare_art(&model.read(cx).view);
+                pet
             })
         },
     )?;
@@ -138,7 +166,12 @@ pub(crate) fn open(model: &Entity<PiggyPanel>, cx: &mut App) -> gpui::Result<()>
 }
 
 impl DesktopPet {
-    fn new(model: Entity<PiggyPanel>, observe: Subscription, started: Instant) -> Self {
+    fn new(
+        model: Entity<PiggyPanel>,
+        observe: Subscription,
+        started: Instant,
+        window: &Window,
+    ) -> Self {
         Self {
             model,
             _observe: observe,
@@ -147,14 +180,79 @@ impl DesktopPet {
             motion: PetMotion::default(),
             press: None,
             x11: None,
+            x11_origin: None,
+            wayland: platform::PlatformKind::detect() == platform::PlatformKind::Wayland,
+            box_art: SkinMask::box_emoji(window, BOX_SIZE as u32).unwrap_or_else(|| {
+                SkinMask::from_image(SkinMask::load("default"), BOX_SIZE as u32)
+            }),
             art_cache: HashMap::new(),
-            art_extent: 0,
+            art_source: None,
+            cached_custom: false,
             fly_until: None,
             last_input: None,
-            walk_offset: 0,
-            walk_at: 0,
+            last_attachment: None,
+            walk_offset: 0.,
+            walk_phase: None,
+            walk_remainder: 0.,
             walking_to: 1,
         }
+    }
+
+    fn prepare_art(&mut self, view: &PanelView) {
+        let size = sprite_size(view);
+        let extent = self
+            .x11
+            .as_ref()
+            .map_or_else(|| size.round() as i32, |x11| x11.pixels(size))
+            .max(1) as u32;
+        let source = if !view.hatched {
+            None
+        } else if view.dead {
+            Some(ArtSource::Soul)
+        } else {
+            Some(ArtSource::Pig {
+                skin: view.current_skin.clone(),
+                form: view.form.clone(),
+            })
+        };
+        if source != self.art_source {
+            self.art_cache.clear();
+            self.last_input = None;
+            self.cached_custom = false;
+            match &source {
+                None => {}
+                Some(ArtSource::Soul) => self.cache_art("soul".into(), extent),
+                Some(ArtSource::Pig { skin, form }) => {
+                    self.cached_custom = custom_skin_path(skin).is_some();
+                    for pose in Pose::ALL {
+                        let key = if self.cached_custom {
+                            skin.clone()
+                        } else {
+                            skin_art::pet_art(skin, form, pose)
+                        };
+                        self.cache_art(key, extent);
+                    }
+                }
+            }
+            self.art_source = source;
+        }
+        if !view.hatched {
+            self.box_art.resize_mask(extent);
+        }
+        for mask in self.art_cache.values_mut().flatten() {
+            mask.resize_mask(extent);
+        }
+    }
+
+    fn cache_art(&mut self, key: String, extent: u32) {
+        self.art_cache.entry(key).or_insert_with_key(|key| {
+            let source = SkinMask::load(key);
+            let mirrored = source.fliph();
+            [
+                SkinMask::from_image(source, extent),
+                SkinMask::from_image(mirrored, extent),
+            ]
+        });
     }
 
     fn begin_drag(&mut self, position: Point<Pixels>) {
@@ -163,7 +261,6 @@ impl DesktopPet {
             pointer: self.x11.as_ref().and_then(|x11| x11.pointer()),
             origin: self.x11.as_ref().and_then(|x11| x11.origin()),
             moved: false,
-            new_origin: None,
         });
     }
 
@@ -179,9 +276,9 @@ impl DesktopPet {
                 (press.pointer, press.origin, x11.pointer())
         {
             let (dx, dy) = (current.0 - pointer.0, current.1 - pointer.1);
-            if press.moved || dx.abs().max(dy.abs()) >= 5 {
+            if press.moved || dx.abs().max(dy.abs()) >= x11.pixels(5.) {
                 press.moved = true;
-                press.new_origin = Some(x11.move_to(x + dx, y + dy, WIDTH, HEIGHT));
+                self.x11_origin = Some(x11.move_to(x + dx, y + dy, WIDTH, HEIGHT));
             }
         } else if !press.moved
             && (event.position.x - press.local.x)
@@ -201,7 +298,9 @@ impl DesktopPet {
         let Some(press) = self.press.take() else {
             return false;
         };
-        if let Some((x, y)) = press.new_origin {
+        if press.moved
+            && let Some((x, y)) = self.x11_origin
+        {
             self.model.update(cx, |state, cx| {
                 state.persist_pet_position(x, y);
                 cx.notify();
@@ -214,31 +313,41 @@ impl DesktopPet {
     }
 
     fn walk(&mut self, elapsed: Duration, enabled: bool) -> bool {
-        let second = elapsed.as_secs();
-        let active = enabled && self.press.is_none() && (6..9).contains(&(second % 14));
-        if active && let Some(x11) = &self.x11 {
-            let tick = (elapsed.as_millis() / 80) as u64;
-            if tick != self.walk_at
-                && let Some((x, y)) = x11.origin()
-            {
-                self.walk_at = tick;
-                let (next, _) = x11.move_to(x + self.walking_to * x11.pixels(2.), y, WIDTH, HEIGHT);
-                if next == x {
-                    self.walking_to *= -1;
+        let phase = (elapsed.as_secs_f32() % 14. - 6.) / 3.;
+        let held = self.press.is_some();
+        let active = enabled && !held && (0.0..1.0).contains(&phase);
+        if let (true, Some(x11), Some((x, y))) = (active, &self.x11, self.x11_origin) {
+            let eased = phase * phase * (3. - 2. * phase);
+            if let Some(previous) = self.walk_phase.replace(eased) {
+                let delta = (eased - previous) * x11.pixels(48.) as f32 + self.walk_remainder;
+                let step = delta.round() as i32;
+                self.walk_remainder = delta - step as f32;
+                if step != 0 {
+                    let position = x11.move_to(x + self.walking_to * step, y, WIDTH, HEIGHT);
+                    if position.0 == x {
+                        self.walking_to *= -1;
+                    }
+                    self.x11_origin = Some(position);
                 }
             }
+        } else {
+            self.walk_phase = None;
+            self.walk_remainder = 0.;
         }
-        let direction = if (second / 14).is_multiple_of(2) {
-            1
+        let direction = if (elapsed.as_secs() / 14).is_multiple_of(2) {
+            1.
         } else {
-            -1
+            -1.
         };
-        self.walk_offset = if active && self.x11.is_none() {
-            let phase = (elapsed.as_secs_f32() % 14. - 6.) / 3.;
-            (direction as f32 * (phase * std::f32::consts::PI).sin() * 20.) as i32
-        } else {
-            0
-        };
+        if !held {
+            let destination = if active && self.x11.is_none() {
+                direction * (phase * std::f32::consts::PI).sin().powi(2) * 20.
+            } else {
+                0.
+            };
+            // Also ease back to the center if a reaction interrupts a walk.
+            self.walk_offset += (destination - self.walk_offset).clamp(-1., 1.);
+        }
         active
     }
 }
@@ -250,6 +359,31 @@ fn placed((x, y, width, height): Rect) -> Div {
         .top(px(y))
         .w(px(width))
         .h(px(height))
+}
+
+fn input_changed(previous: &[Option<Rect>; 4], next: &[Option<Rect>; 4]) -> bool {
+    previous
+        .iter()
+        .zip(next)
+        .any(|(old, new)| match (old, new) {
+            (Some((x, y, w, h)), Some((nx, ny, nw, nh))) => {
+                [x - nx, y - ny, x + w - nx - nw, y + h - ny - nh]
+                    .into_iter()
+                    .any(|delta| delta.abs() >= INPUT_MARGIN)
+            }
+            _ => old.is_some() != new.is_some(),
+        })
+}
+
+fn input_bounds((x, y, width, height): Rect) -> Bounds<Pixels> {
+    let left = (x - INPUT_MARGIN).floor().max(0.);
+    let top = (y - INPUT_MARGIN).floor().max(0.);
+    let right = (x + width + INPUT_MARGIN).ceil().min(WIDTH);
+    let bottom = (y + height + INPUT_MARGIN).ceil().min(HEIGHT);
+    Bounds::new(
+        point(px(left), px(top)),
+        size(px(right - left), px(bottom - top)),
+    )
 }
 
 fn pill(bounds: Rect) -> Div {
@@ -297,9 +431,9 @@ fn bubble_bounds(text: &str, center: f32, bottom: f32, text_size: f32) -> Rect {
         .map(|ch| if ch.is_ascii() { 0.6 } else { 1.05 })
         .sum::<f32>()
         * text_size;
-    let width = (text_width + 28.).clamp(86., WIDTH - 24.);
-    let lines = (text_width / (width - 24.)).ceil().max(1.);
-    let height = (lines * text_size * 1.35 + 12.).ceil();
+    let width = (text_width + 22.).clamp(70., WIDTH - 12.);
+    let lines = (text_width / (width - 20.)).ceil().max(1.);
+    let height = (lines * text_size * 1.35 + 8.).ceil();
     (
         (center - width / 2.).clamp(4., WIDTH - 4. - width),
         (bottom - height).max(4.),
@@ -331,11 +465,11 @@ fn particles(
         .enumerate()
         .map(|(index, &glyph)| {
             let angle = index as f32 * 2.4;
-            let x = center + angle.cos() * (24. + 49. * phase);
-            let y = top + 23. + angle.sin() * 14. - phase * (22. + 34. * intensity);
+            let x = center + angle.cos() * (14. + 30. * phase);
+            let y = top + 13. + angle.sin() * 9. - phase * (15. + 22. * intensity);
             (
                 glyph,
-                (x - 10., y.max(4.), 20., 20.),
+                (x - 7., y.max(4.), 14., 14.),
                 (1. - phase).min(0.48) / 0.48,
             )
         })
@@ -375,47 +509,59 @@ impl SkinMask {
         Some(Self::from_image(rgba.into(), extent))
     }
 
-    fn load(key: &str, facing_left: bool, extent: u32) -> Self {
-        let decoded = skin_art::asset_bytes(key)
+    fn load(key: &str) -> image::DynamicImage {
+        skin_art::asset_bytes(key)
             .and_then(|bytes| image::load_from_memory(bytes).ok())
             .or_else(|| custom_skin_path(key).and_then(|path| image::open(path).ok()))
             .unwrap_or_else(|| {
                 image::load_from_memory(skin_art::bytes("default").expect("bundled pig"))
                     .expect("bundled pig decodes")
-            });
-        let decoded = if facing_left {
-            decoded.fliph()
-        } else {
-            decoded
-        };
-        Self::from_image(decoded, extent)
+            })
     }
 
-    fn from_image(decoded: image::DynamicImage, extent: u32) -> Self {
-        let rows = desktop_x11::image_rows(&decoded, extent);
-        let left = rows.iter().map(|row| row.x).min().map_or(0., f32::from);
-        let top = rows.first().map_or(0., |row| f32::from(row.y));
-        let right = rows
-            .iter()
-            .map(|row| i32::from(row.x) + i32::from(row.width))
-            .max()
-            .unwrap_or(extent as i32) as f32;
-        let bottom = rows
-            .last()
-            .map_or(extent as f32, |row| f32::from(row.y) + 1.);
-        let mut bgra = decoded.into_rgba8();
+    fn from_image(source: image::DynamicImage, extent: u32) -> Self {
+        let mut bgra = source.to_rgba8();
         for pixel in bgra.chunks_exact_mut(4) {
             pixel.swap(0, 2);
         }
         let image = Arc::new(gpui::RenderImage::new(vec![image::Frame::new(bgra)]));
-        Self {
+        let mut mask = Self {
+            source,
             image,
-            rows,
-            left,
-            right,
-            top,
-            bottom,
+            rows: Vec::new(),
+            extent: 0,
+            left: 0.,
+            right: 0.,
+            top: 0.,
+            bottom: 0.,
+        };
+        mask.resize_mask(extent);
+        mask
+    }
+
+    fn resize_mask(&mut self, extent: u32) {
+        if self.extent == extent {
+            return;
         }
+        self.extent = extent;
+        self.rows = desktop_x11::image_rows(&self.source, extent);
+        self.left = self
+            .rows
+            .iter()
+            .map(|row| row.x)
+            .min()
+            .map_or(0., f32::from);
+        self.top = self.rows.first().map_or(0., |row| f32::from(row.y));
+        self.right = self
+            .rows
+            .iter()
+            .map(|row| i32::from(row.x) + i32::from(row.width))
+            .max()
+            .unwrap_or(extent as i32) as f32;
+        self.bottom = self
+            .rows
+            .last()
+            .map_or(extent as f32, |row| f32::from(row.y) + 1.);
     }
 }
 
@@ -499,70 +645,62 @@ impl Render for DesktopPet {
             } else {
                 (now.as_secs() / 14).is_multiple_of(2) != (now.as_secs_f32() % 14. < 7.5)
             };
-        let key = if boxed {
-            "paper-box".to_owned()
-        } else if dead {
-            "soul".to_owned()
-        } else if custom_skin_path(&view.current_skin).is_some() {
-            view.current_skin.clone()
-        } else {
-            skin_art::pet_art(&view.current_skin, &view.form, pose)
-        };
-        let scale = f32::from(view.scene_scale) / 100.;
-        let pig = if boxed { 88. * scale } else { PIG_SIZE * scale };
-        let mut x = (WIDTH - pig) / 2. + self.walk_offset as f32 * intensity;
-        let mut y = BASELINE - pig + (age * phase).sin() * intensity * if active { 4. } else { 2. };
-        if boxed {
-            y = BASELINE - 26. - pig + (time * 2.1).sin() * 2.2 * intensity;
-        }
-        if dead {
-            y -= 14. + (time * 1.8).sin() * 5. * intensity;
-        }
+        let pig = sprite_size(view);
+        let stable_x = (WIDTH - pig) / 2. + self.walk_offset * intensity;
+        let stable_y = BASELINE
+            - pig
+            - if boxed {
+                17.
+            } else if dead {
+                9.
+            } else {
+                0.
+            };
+        let mut x = stable_x;
+        let mut y = stable_y
+            + intensity
+                * if boxed {
+                    (time * 2.1).sin() * 1.8
+                } else if dead {
+                    (time * 1.8).sin() * 3.
+                } else {
+                    (age * phase).sin() * if active { 3. } else { 1.6 }
+                };
+        let resting_y = y;
         match effect {
             Some((sound::Effect::Poke(count), age)) if age.as_secs_f32() < 0.5 => {
                 let age = age.as_secs_f32();
-                x += (age * 54.).sin() * (1. - 2. * age) * (2. + 3. * f32::from(count)) * intensity;
+                x += (age * 54.).sin() * (1. - 2. * age) * (2. + 2. * f32::from(count)) * intensity;
             }
             Some((sound::Effect::Hatch, age)) if age.as_secs_f32() < 0.62 => {
-                y -= (age.as_secs_f32() * std::f32::consts::PI / 0.62).sin() * 35. * intensity;
+                y -= (age.as_secs_f32() * std::f32::consts::PI / 0.62).sin() * 20. * intensity;
             }
             _ => (),
         }
-        let extent = self
-            .x11
-            .as_ref()
-            .map_or(pig.round() as i32, |x11| x11.pixels(pig))
-            .max(1) as u32;
-        if extent != self.art_extent {
-            self.art_cache.clear();
-            self.art_extent = extent;
-        }
-        let mask = self
-            .art_cache
-            .entry((key.clone(), facing_left))
-            .or_insert_with(|| {
-                if boxed && let Some(mask) = SkinMask::box_emoji(window, extent) {
-                    mask
-                } else {
-                    SkinMask::load(&key, facing_left, extent)
-                }
-            });
-        let unit = pig / extent as f32;
+        let mask = if boxed {
+            &self.box_art
+        } else {
+            let key = if dead {
+                std::borrow::Cow::Borrowed("soul")
+            } else if self.cached_custom {
+                std::borrow::Cow::Borrowed(view.current_skin.as_str())
+            } else {
+                std::borrow::Cow::Owned(skin_art::pet_art(&view.current_skin, &view.form, pose))
+            };
+            &self.art_cache[key.as_ref()][usize::from(facing_left)]
+        };
+        let unit = pig / mask.extent as f32;
         let left = x + mask.left * unit;
         let top = y + mask.top * unit;
         let right = x + mask.right * unit;
         let bottom = y + mask.bottom * unit;
         let center = (left + right) / 2.;
+        let stable_center = stable_x + pig / 2.;
         let hint = boxed.then(|| {
-            let width = if model.box_pokes == 0 { 72. } else { 83. };
+            let width = if model.box_pokes == 0 { 68. } else { 78. };
             (
                 model.box_prompt(),
-                (
-                    center - width / 2.,
-                    (bottom + 3.).min(HEIGHT - 23.),
-                    width,
-                    22.,
-                ),
+                (stable_center - width / 2., stable_y + pig + 3., width, 18.),
             )
         });
         let line = if boxed || effect.is_some_and(|(sound, _)| sound == sound::Effect::Hatch) {
@@ -584,9 +722,9 @@ impl Render for DesktopPet {
                 })
             })
         };
-        let text_size = 13. * f32::from(view.bubble_scale) / 100.;
+        let text_size = 11. * f32::from(view.bubble_scale.clamp(80, 120)) / 100.;
         let bubble = line.map(|text| {
-            let bounds = bubble_bounds(&text, center, top - 5., text_size);
+            let bounds = bubble_bounds(&text, stable_center, stable_y - 3., text_size);
             (text, bounds)
         });
         let dress = if boxed || dead {
@@ -601,7 +739,7 @@ impl Render for DesktopPet {
         let progress = progress.map(|progress| {
             (
                 progress,
-                (center - 51., (bottom + 3.).min(HEIGHT - 23.), 102., 20.),
+                (stable_center - 46., stable_y + pig + 2., 92., 17.),
             )
         });
         let sparks = if quiet {
@@ -614,7 +752,6 @@ impl Render for DesktopPet {
                 .collect()
         };
         let art = mask.image.clone();
-        let origin = (x.round() as i32, y.round() as i32);
         if let Some(x11) = &mut self.x11 {
             let overlays = bubble
                 .iter()
@@ -624,47 +761,54 @@ impl Render for DesktopPet {
                 .chain(progress.iter().map(|(_, rect)| *rect))
                 .chain(sparks.iter().map(|(_, rect, _)| *rect));
             x11.shape(&mask.rows, x, y, overlays);
-        } else if platform::PlatformKind::detect() == platform::PlatformKind::Wayland {
-            let input = (art.id, origin.0, origin.1);
-            if self.last_input != Some(input) {
-                let region: Vec<_> = mask
-                    .rows
-                    .iter()
-                    .map(|row| {
-                        Bounds::new(
-                            point(
-                                px(origin.0 as f32 + f32::from(row.x)),
-                                px(origin.1 as f32 + f32::from(row.y)),
-                            ),
-                            size(px(f32::from(row.width)), px(f32::from(row.height))),
-                        )
-                    })
-                    .collect();
+        } else if self.wayland {
+            // The margin covers breathing while the resting box controls invalidation.
+            let input = [
+                Some((left, top + stable_y - resting_y, right - left, bottom - top)),
+                bubble.as_ref().map(|(_, rect)| *rect),
+                hint.map(|(_, rect)| rect),
+                progress.map(|(_, rect)| rect),
+            ];
+            if self
+                .last_input
+                .as_ref()
+                .is_none_or(|last| input_changed(last, &input))
+            {
+                let region: Vec<_> = input.into_iter().flatten().map(input_bounds).collect();
                 window.set_input_region(&region);
                 self.last_input = Some(input);
             }
         }
-        let anchor_top = bubble.as_ref().map_or(top, |(_, (_, y, _, _))| top.min(*y));
-        let anchor_top = hint.map_or(anchor_top, |(_, (_, y, _, _))| anchor_top.min(y));
-        let anchor_bottom = progress.map_or(bottom, |(_, (_, y, _, h))| y + h);
-        let anchor_bottom =
-            hint.map_or(anchor_bottom, |(_, (_, y, _, h))| anchor_bottom.max(y + h));
-        let screen = self.x11.as_ref().and_then(|x11| {
-            x11.screen_anchor(left, anchor_top, right - left, anchor_bottom - anchor_top)
+        let anchor_top = (stable_y - INPUT_MARGIN).max(0.);
+        let anchor_bottom = hint
+            .map(|(_, rect)| rect)
+            .or_else(|| progress.map(|(_, rect)| rect))
+            .map_or(stable_y + pig, |(_, y, _, h)| y + h);
+        let screen = self.x11.as_ref().zip(self.x11_origin).map(|(x11, origin)| {
+            x11.screen_anchor(
+                origin,
+                stable_x,
+                anchor_top,
+                pig,
+                anchor_bottom - anchor_top,
+            )
         });
-        if screen.is_some() || platform::PlatformKind::detect() == platform::PlatformKind::Wayland {
+        if screen.is_some() || self.wayland {
             let gap = desktop_placement::GAP;
             let native_top = (anchor_top - gap).max(0.);
             let native_bottom = (anchor_bottom + gap).min(HEIGHT);
             let pet = desktop::PetAttachment {
                 parent: window.window_handle(),
                 anchor: Bounds::new(
-                    point(px(left), px(native_top)),
-                    size(px(right - left), px(native_bottom - native_top)),
+                    point(px(stable_x.round()), px(native_top.round())),
+                    size(px(pig.round()), px((native_bottom - native_top).round())),
                 ),
                 screen,
             };
-            cx.defer(move |cx| desktop::update_attachment(pet, cx));
+            if self.last_attachment != Some(pet) {
+                self.last_attachment = Some(pet);
+                cx.defer(move |cx| desktop::update_attachment(pet, cx));
+            }
         }
 
         div()
@@ -673,6 +817,23 @@ impl Render for DesktopPet {
             .when(boxed && self.x11.is_none(), |root| {
                 root.child(placed((x, y, pig, pig)).child(box_shadow(pig)))
             })
+            .child(
+                gpui::canvas(
+                    |_, _, _| (),
+                    move |bounds, (), window, _| {
+                        // Layout rounds element origins. Paint the sprite at its animated position.
+                        let sprite = Bounds::new(
+                            bounds.origin + point(px(x), px(y)),
+                            size(px(pig), px(pig)),
+                        );
+                        let sprite = ObjectFit::Contain.get_bounds(sprite, art.size(0));
+                        let _ = window.paint_image_subpixel(sprite, art);
+                    },
+                )
+                .absolute()
+                .inset(px(0.))
+                .opacity(if dead { 0.74 } else { 1. }),
+            )
             .on_mouse_up_out(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
@@ -698,11 +859,9 @@ impl Render for DesktopPet {
                                         state
                                             .poke_box()
                                             .then_some(desktop::show_panel as fn(&mut App))
-                                    } else if state.view.needs_name() {
-                                        Some(desktop::show_panel)
                                     } else {
                                         state.desktop_care(false);
-                                        Some(desktop::toggle_panel)
+                                        None
                                     };
                                     cx.notify();
                                     action
@@ -713,28 +872,9 @@ impl Render for DesktopPet {
                             }
                         }),
                     )
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(|this, _, _, cx| {
-                            this.model.update(cx, |state, cx| {
-                                if state.view.hatched {
-                                    state.desktop_care(true);
-                                } else {
-                                    state.pet_line(
-                                        PetMotionState::Speak,
-                                        "戳三下打开纸盒看看吧".into(),
-                                    );
-                                }
-                                cx.notify();
-                            });
-                        }),
-                    )
-                    .child(
-                        img(art)
-                            .size_full()
-                            .object_fit(ObjectFit::Contain)
-                            .opacity(if dead { 0.74 } else { 1. }),
-                    ),
+                    .on_mouse_up(MouseButton::Right, |_, _, cx| {
+                        cx.defer(desktop::toggle_panel)
+                    }),
             )
             .children(dress.into_iter().map(|(glyph, rect)| {
                 placed(rect)
@@ -746,15 +886,15 @@ impl Render for DesktopPet {
             .when_some(hint, |root, (line, bounds)| {
                 root.child(
                     pill(bounds)
-                        .text_size(px(11.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(emoji_label(line.into(), 11.)),
+                        .text_size(px(10.))
+                        .font_weight(FontWeight::BOLD)
+                        .child(emoji_label(line.into(), 10.)),
                 )
             })
             .when_some(bubble, |root, (line, bounds)| {
                 root.child(
                     pill(bounds)
-                        .px(px(11.))
+                        .px(px(9.))
                         .text_size(px(text_size))
                         .line_height(gpui::relative(1.35))
                         .text_center()
@@ -769,15 +909,15 @@ impl Render for DesktopPet {
                         .child(progress.label())
                         .child(
                             div()
-                                .h(px(4.))
-                                .w(px(31.))
+                                .h(px(3.))
+                                .w(px(25.))
                                 .rounded(px(3.))
                                 .overflow_hidden()
                                 .bg(rgb(0xeadac4))
                                 .child(
                                     div()
                                         .h_full()
-                                        .w(px(31. * progress.fraction))
+                                        .w(px(25. * progress.fraction))
                                         .rounded(px(3.))
                                         .bg(rgb(0x6fb3a0)),
                                 ),
@@ -790,8 +930,7 @@ impl Render for DesktopPet {
                     .items_center()
                     .justify_center()
                     .opacity(opacity)
-                    .text_size(px(15.))
-                    .child(glyph)
+                    .child(emoji_span(glyph, 12.))
             }))
     }
 }
@@ -931,5 +1070,19 @@ mod tests {
         save.pig["desktopPetX"] = 100.into();
         save.pig["desktopPetY"] = 200.into();
         assert_eq!(position(Some(&save)), Some((100, 200)));
+    }
+
+    #[test]
+    fn input_region_only_updates_for_movement_or_visible_overlay_changes() {
+        let resting = [Some((45., 28., 72., 60.)), None, None, None];
+        let mut moved = resting;
+        moved[0] = Some((48.5, 31.5, 72., 60.));
+        assert!(!input_changed(&resting, &moved));
+        moved[0] = Some((49., 28., 72., 60.));
+        assert!(input_changed(&resting, &moved));
+        let mut bubble = resting;
+        bubble[1] = Some((35., 4., 92., 20.));
+        assert!(input_changed(&resting, &bubble));
+        assert!(input_changed(&bubble, &resting));
     }
 }

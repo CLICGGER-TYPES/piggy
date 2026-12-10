@@ -136,22 +136,22 @@ impl PiggyPanel {
             );
         }
 
-        let mut actions = action_area().gap(px(6.)).mt(px(8.));
+        let mut actions = action_area();
         for (id, icon, label, shelf) in [
             ("care-feed", "🍎", "喂食", Some(BagShelf::Food)),
             ("care-bathe", "🛁", "洗澡", Some(BagShelf::Bath)),
             ("care-play", "🎾", "玩耍", Some(BagShelf::Toy)),
             ("care-pet", "❤️", "摸摸", None),
         ] {
-            let mut care = button(id, icon, label).h(px(31.));
+            let mut care = button(id, icon, label);
             let count = shelf.map_or(0, |shelf| self.bag_shelf_count(shelf));
             if count > 0 {
                 care = care.child(
                     div()
                         .px(px(5.))
                         .rounded_full()
-                        .bg(rgb(theme::BG_DISABLED))
-                        .text_size(px(9.))
+                        .bg(rgb(theme::BG_CONTENT))
+                        .text_size(px(10.))
                         .text_color(rgb(theme::TEXT_2))
                         .child(count.to_string()),
                 );
@@ -209,12 +209,13 @@ impl PiggyPanel {
             format!("已经陪伴 {} 天", self.view.age_days)
         };
 
-        let mut profile_actions = div().grid().grid_cols(3).gap(px(6.)).mt(px(8.));
+        let mut profile_actions = div().grid().grid_cols(3).gap(px(7.)).mt(px(10.)).pb(px(4.));
         profile_actions =
             profile_actions
                 .child(
                     mini_button("status-owner", "✏️ 称呼", true)
-                        .h(px(25.))
+                        .h(px(32.))
+                        .rounded(px(16.))
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.card_edit = None;
                             this.start_owner_edit(window, cx);
@@ -222,7 +223,8 @@ impl PiggyPanel {
                 )
                 .child(
                     mini_button("status-name", "✏️ 名字", true)
-                        .h(px(25.))
+                        .h(px(32.))
+                        .rounded(px(16.))
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.owner_edit = None;
                             this.start_card_edit(CardField::Name, window, cx);
@@ -238,7 +240,8 @@ impl PiggyPanel {
                         },
                         true,
                     )
-                    .h(px(25.))
+                    .h(px(32.))
+                    .rounded(px(16.))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.apply_quiet(!this.view.quiet, window, cx)
                     })),
@@ -285,8 +288,10 @@ impl PiggyPanel {
                     .items_center()
                     .gap(px(8.))
                     .h(px(16.))
+                    .flex_shrink_0()
                     .text_size(px(10.5))
                     .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::TEXT_2))
                     .child(icon_label("🧠", format!("智力 {}", self.view.intel), 10.5))
                     .child(icon_label("✨", format!("魅力 {}", self.view.charm), 10.5))
                     .child(icon_label("💪", format!("武力 {}", self.view.strong), 10.5)),
@@ -326,12 +331,11 @@ impl PiggyPanel {
                     div()
                         .mt(px(8.))
                         .pt(px(5.))
-                        .border_t(px(1.))
-                        .border_dashed()
+                        .border_t(px(2.))
                         .border_color(rgb(theme::BORDER_LIGHT))
-                        .text_size(px(9.5))
+                        .text_size(px(10.))
                         .line_height(px(15.))
-                        .text_color(rgb(theme::TEXT_2))
+                        .text_color(rgb(theme::TEXT_MUTED))
                         .children(memories.map(|memory| div().truncate().child(memory.clone()))),
                 )
             })
@@ -367,7 +371,8 @@ fn status_row(icon: &'static str, label: impl Into<gpui::SharedString>, value: D
         .flex()
         .items_center()
         .justify_between()
-        .h(px(16.))
+        .h(px(19.))
+        .flex_shrink_0()
         .text_size(px(11.))
         .font_weight(FontWeight::SEMIBOLD)
         .child(icon_label(icon, label, 11.))

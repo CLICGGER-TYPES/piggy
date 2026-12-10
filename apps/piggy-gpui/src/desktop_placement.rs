@@ -20,7 +20,7 @@ impl Rect {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ScreenAnchor {
     pub pet: Rect,
     pub work_area: Rect,

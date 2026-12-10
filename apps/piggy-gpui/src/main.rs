@@ -76,11 +76,11 @@ const HOME_PAGE_SIZE: usize = 9;
 /// Home content is three 72px rows plus title, dots, and version.
 const HOME_HEIGHT: f32 = 336.0;
 const BOX_HEIGHT: f32 = 172.0;
-const NAMING_HEIGHT: f32 = 214.0;
+const NAMING_HEIGHT: f32 = 222.0;
 /// Old panel minimum height.
 const APP_HEIGHT: f32 = 120.0;
 /// Status page content height before optional notices and memories.
-const STATUS_HEIGHT: f32 = 396.0;
+const STATUS_HEIGHT: f32 = 444.0;
 const NOTICE_HEIGHT: f32 = 39.0;
 /// Resident card height (header, 5 fields, footer).
 const CARD_HEIGHT: f32 = 373.0;

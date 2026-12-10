@@ -75,14 +75,17 @@ struct Desktop {
     panel_only: bool,
     panel_allowed: bool,
     fonts_loaded: bool,
+    panel_font: Option<&'static str>,
     attachment: Option<PetAttachment>,
     open_pending: bool,
     panel_x11: Option<desktop_x11::PetX11>,
     last_x11_layout: Option<Rect>,
+    last_requested_size: Option<gpui::Size<gpui::Pixels>>,
     panel_input_size: Option<gpui::Size<gpui::Pixels>>,
+    trace_attachment: bool,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub(crate) struct PetAttachment {
     pub parent: gpui::AnyWindowHandle,
     pub anchor: Bounds<gpui::Pixels>,
@@ -98,11 +101,14 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
         panel_only: launch.mode == Mode::Panel,
         panel_allowed: launch.mode != Mode::Pet,
         fonts_loaded: false,
+        panel_font: None,
         attachment: None,
         open_pending: false,
         panel_x11: None,
         last_x11_layout: None,
+        last_requested_size: None,
         panel_input_size: None,
+        trace_attachment: std::env::var_os("PIGGY_TRACE_ATTACHMENT").is_some(),
     });
     load_fonts(cx);
     model.update(cx, |model, cx| model.start_services(cx));
@@ -171,6 +177,7 @@ fn hide_panel(cx: &mut App) {
     desktop.open_pending = false;
     desktop.panel_x11 = None;
     desktop.last_x11_layout = None;
+    desktop.last_requested_size = None;
     desktop.panel_input_size = None;
     let Some(panel) = desktop.panel else { return };
     let panel_only = desktop.panel_only;
@@ -195,7 +202,20 @@ fn load_fonts(cx: &mut App) {
         {
             eprintln!("failed to load bundled emoji font: {error}");
         }
+        let names = cx.text_system().all_font_names();
+        cx.global_mut::<Desktop>().panel_font = [
+            "Noto Sans CJK SC",
+            "PingFang SC",
+            "Source Han Sans SC",
+            "WenQuanYi Micro Hei",
+        ]
+        .into_iter()
+        .find(|family| names.iter().any(|name| name == family));
     }
+}
+
+pub(crate) fn panel_font(cx: &App) -> Option<&'static str> {
+    cx.global::<Desktop>().panel_font
 }
 
 pub(crate) fn show_panel(cx: &mut App) {
@@ -289,10 +309,20 @@ pub(crate) fn show_panel(cx: &mut App) {
             desktop.panel = Some(panel);
             desktop.panel_x11 = None;
             desktop.last_x11_layout = None;
+            desktop.last_requested_size = None;
             desktop.panel_input_size = None;
             if !panel_only {
-                if let Some(pet) = attachment {
-                    update_attachment(pet, cx);
+                if platform == platform::PlatformKind::X11 {
+                    cx.spawn(async move |cx| {
+                        // X11 window managers may reparent the panel after it maps.
+                        Timer::after(Duration::from_millis(80)).await;
+                        let _ = cx.update(|cx| {
+                            if cx.global::<Desktop>().panel == Some(panel) {
+                                layout_x11_panel(cx);
+                            }
+                        });
+                    })
+                    .detach();
                 }
             } else if platform == platform::PlatformKind::X11 {
                 cx.spawn(async move |cx| {
@@ -319,6 +349,9 @@ pub(crate) fn show_panel(cx: &mut App) {
 
 pub(crate) fn update_attachment(pet: PetAttachment, cx: &mut App) {
     let desktop = cx.global_mut::<Desktop>();
+    if desktop.trace_attachment {
+        eprintln!("PIGGY_ATTACHMENT {:?}", pet.anchor);
+    }
     desktop.attachment = Some(pet);
     if desktop.open_pending {
         desktop.open_pending = false;
@@ -335,7 +368,18 @@ pub(crate) fn update_attachment(pet: PetAttachment, cx: &mut App) {
     if desktop.panel_only {
         return;
     }
-    if let Some(anchor) = pet.screen {
+    if pet.screen.is_some() {
+        layout_x11_panel(cx);
+    } else {
+        let _ = panel.update(cx, |_, window, _| window.set_popup_anchor(pet.anchor));
+    }
+}
+
+fn layout_x11_panel(cx: &mut App) {
+    let desktop = cx.global::<Desktop>();
+    if let (Some(panel), Some(anchor)) =
+        (desktop.panel, desktop.attachment.and_then(|pet| pet.screen))
+    {
         let Ok((scale, viewport, requested)) = panel.update(cx, |state, window, _| {
             (
                 window.scale_factor(),
@@ -346,11 +390,13 @@ pub(crate) fn update_attachment(pet: PetAttachment, cx: &mut App) {
             return;
         };
         let desktop = cx.global_mut::<Desktop>();
-        let Some(x11) = desktop.panel_x11.as_mut() else {
+        if desktop.panel_x11.is_none() {
             desktop.panel_x11 = desktop_x11::PetX11::find("piggy-panel", scale);
             if let Some(x11) = &desktop.panel_x11 {
                 x11.keep_above();
             }
+        }
+        let Some(x11) = desktop.panel_x11.as_mut() else {
             return;
         };
         let layout = anchor.panel(
@@ -369,8 +415,23 @@ pub(crate) fn update_attachment(pet: PetAttachment, cx: &mut App) {
                 window.resize(size(px(width), px(height)))
             });
         }
-    } else {
-        let _ = panel.update(cx, |_, window, _| window.set_popup_anchor(pet.anchor));
+    }
+}
+
+pub(crate) fn sync_panel_size(window: &Window, state: &PiggyPanel, cx: &mut Context<PiggyPanel>) {
+    let desktop = cx.global_mut::<Desktop>();
+    if desktop.panel_only || desktop.attachment.is_none_or(|pet| pet.screen.is_none()) {
+        return;
+    }
+    let requested = size(px(state.panel_width()), px(state.height_for()));
+    if desktop.last_requested_size != Some(requested) {
+        desktop.last_requested_size = Some(requested);
+        let handle = window.window_handle();
+        cx.defer(move |cx| {
+            if cx.global::<Desktop>().panel.map(Into::into) == Some(handle) {
+                layout_x11_panel(cx);
+            }
+        });
     }
 }
 

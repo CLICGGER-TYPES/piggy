@@ -3146,10 +3146,36 @@ impl Window {
         frame_index: usize,
         grayscale: bool,
     ) -> Result<()> {
+        self.paint_image_with_pixel_snap(bounds, corner_radii, data, frame_index, grayscale, true)
+    }
+
+    /// Paint an image at its exact fractional bounds, for an animated canvas.
+    pub fn paint_image_subpixel(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        data: Arc<RenderImage>,
+    ) -> Result<()> {
+        self.paint_image_with_pixel_snap(bounds, Corners::default(), data, 0, false, false)
+    }
+
+    fn paint_image_with_pixel_snap(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        corner_radii: Corners<Pixels>,
+        data: Arc<RenderImage>,
+        frame_index: usize,
+        grayscale: bool,
+        snap: bool,
+    ) -> Result<()> {
         self.invalidator.debug_assert_paint();
 
         let scale_factor = self.scale_factor();
-        let bounds = bounds.scale(scale_factor);
+        let mut bounds = bounds.scale(scale_factor);
+        if snap {
+            bounds = bounds
+                .map_origin(|origin| origin.floor())
+                .map_size(|size| size.ceil());
+        }
         let params = RenderImageParams {
             image_id: data.id,
             frame_index,
@@ -3175,9 +3201,7 @@ impl Window {
             order: 0,
             pad: 0,
             grayscale,
-            bounds: bounds
-                .map_origin(|origin| origin.floor())
-                .map_size(|size| size.ceil()),
+            bounds,
             content_mask,
             corner_radii,
             tile,

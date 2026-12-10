@@ -77,11 +77,11 @@ pub fn tile_shadow(lift: f32) -> BoxShadow {
     }
 }
 
-/// Primary button edge: the old 3px `box-shadow` that gives the pill depth.
-pub fn button_edge() -> BoxShadow {
+/// Primary button edge in the same mint as the outline.
+pub fn primary_edge(lift: f32) -> BoxShadow {
     BoxShadow {
-        color: rgba(0xd4c4a8cc).into(),
-        offset: point(px(0.), px(3.)),
+        color: gpui::rgb(PRIMARY_ACTIVE).into(),
+        offset: point(px(0.), px(lift)),
         blur_radius: px(0.),
         spread_radius: px(0.),
     }
