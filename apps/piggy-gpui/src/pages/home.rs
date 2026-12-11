@@ -70,7 +70,6 @@ impl PiggyPanel {
                             this.dex_section = None;
                             this.dex_detail = None;
                         }
-                        AppKey::Skins => this.skin_guide = false,
                         _ => {}
                     }
                     window.resize(size(px(this.panel_width()), px(this.height_for())));

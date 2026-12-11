@@ -326,9 +326,9 @@ impl PiggyPanel {
             .justify_center()
             .size(px(23.))
             .rounded_full()
-            .border(px(1.5))
+            .border_2()
             .border_color(rgb(border))
-            .bg(rgb(theme::BG_INPUT))
+            .bg(rgb(0xfffbe7))
             .cursor_pointer()
             .hover(|style| style.bg(rgb(theme::PRIMARY_SOFT)))
             .child(emoji_span("✏️", 11.))
@@ -380,6 +380,8 @@ impl PiggyPanel {
     pub(crate) fn render_card(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let on_back = cx.listener(|this, _, window, cx| {
             this.card_edit = None;
+            this.owner_edit = None;
+            this.avatar_edit = false;
             this.route = Route::Home;
             this.notice = None;
             window.resize(size(px(this.panel_width()), px(this.height_for())));
@@ -416,17 +418,9 @@ impl PiggyPanel {
         let editing = self.card_edit.as_ref().map(|edit| edit.field);
 
         let (card_bg, card_border, dot, sex) = self.resident_theme();
-        let art: gpui::ImageSource = crate::desktop_pet::custom_skin_path(&self.view.current_skin)
-            .map(Into::into)
-            .unwrap_or_else(|| {
-                let key = super::skin_art::pet_art(
-                    &self.view.current_skin,
-                    &self.view.form,
-                    super::skin_art::Pose::Idle,
-                );
-                format!("piggy-skin/{key}").into()
-            });
         let avatar = div()
+            .relative()
+            .group("resident-avatar")
             .flex()
             .flex_none()
             .items_center()
@@ -437,10 +431,19 @@ impl PiggyPanel {
             .border_2()
             .border_color(rgb(card_border))
             .shadow(vec![theme::tile_shadow(3.)])
+            .child(self.avatar_inner(60.))
             .child(
-                gpui::img(art)
-                    .size(px(60.))
-                    .object_fit(gpui::ObjectFit::Contain),
+                self.profile_pencil("resident-avatar-edit")
+                    .absolute()
+                    .left(px(2.))
+                    .bottom(px(2.))
+                    .opacity(0.)
+                    .group_hover("resident-avatar", |style| style.opacity(1.))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.avatar_edit = !this.avatar_edit;
+                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        cx.notify();
+                    })),
             );
 
         let mut who = div().flex().flex_col().gap(px(3.)).min_w_0().flex_1();
@@ -451,7 +454,9 @@ impl PiggyPanel {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(6.))
+                    .relative()
+                    .pr(px(25.))
+                    .min_h(px(23.))
                     .group("card-name")
                     .min_w_0()
                     .child(
@@ -465,6 +470,9 @@ impl PiggyPanel {
                     )
                     .child(
                         self.card_pencil(CardField::Name, cx)
+                            .absolute()
+                            .right(px(0.))
+                            .top(px(0.))
                             .opacity(0.)
                             .group_hover("card-name", |style| style.opacity(1.)),
                     ),
@@ -538,21 +546,51 @@ impl PiggyPanel {
                     ),
             );
         }
-        if editing == Some(CardField::Catchphrase) {
-            details = details.child(self.render_card_editor(Some("口头禅"), cx));
+        details = details.child(if self.owner_edit.is_some() {
+            edit_row("叫你", self.owner_editor(cx))
         } else {
-            details = details.child(
-                card_field("口头禅", self.view.catchphrase.clone(), false)
-                    .child(self.card_pencil(CardField::Catchphrase, cx)),
-            );
-        }
-        if editing == Some(CardField::Motto) {
-            details = details.child(self.render_card_editor(Some("签名"), cx));
-        } else {
-            details = details.child(
-                card_field("签名", format!("「{}」", self.view.motto), true)
-                    .child(self.card_pencil(CardField::Motto, cx)),
-            );
+            card_field("叫你", "（悄悄记着，不写出来）".into(), false)
+                .relative()
+                .group("resident-owner")
+                .child(
+                    self.profile_pencil("resident-owner-edit")
+                        .absolute()
+                        .right(px(3.))
+                        .top(px(1.))
+                        .opacity(0.)
+                        .group_hover("resident-owner", |style| style.opacity(1.))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.start_owner_edit(window, cx);
+                        })),
+                )
+        });
+        for (field, group, value) in [
+            (
+                CardField::Catchphrase,
+                "resident-catchphrase",
+                self.view.catchphrase.clone(),
+            ),
+            (
+                CardField::Motto,
+                "resident-motto",
+                format!("「{}」", self.view.motto),
+            ),
+        ] {
+            details = details.child(if editing == Some(field) {
+                self.render_card_editor(Some(field.label()), cx)
+            } else {
+                card_field(field.label(), value, field == CardField::Motto)
+                    .relative()
+                    .group(group)
+                    .child(
+                        self.card_pencil(field, cx)
+                            .absolute()
+                            .right(px(3.))
+                            .top(px(if field == CardField::Motto { 3. } else { 1. }))
+                            .opacity(0.)
+                            .group_hover(group, |style| style.opacity(1.)),
+                    )
+            });
         }
         details = details.child(self.crown_block(cx));
         details = details.child(
@@ -597,6 +635,7 @@ impl PiggyPanel {
                                 .child(avatar)
                                 .child(who),
                         )
+                        .when(self.avatar_edit, |card| card.child(self.avatar_choices(cx)))
                         .child(details),
                 ),
         )

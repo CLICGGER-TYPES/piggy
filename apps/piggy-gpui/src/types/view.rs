@@ -229,12 +229,12 @@ impl PanelView {
         let avatar_kind = pig
             .get("avatarKind")
             .and_then(Value::as_str)
-            .unwrap_or("emoji")
+            .unwrap_or("default")
             .to_string();
         let avatar_value = pig
             .get("avatarValue")
             .and_then(Value::as_str)
-            .unwrap_or("🐷")
+            .unwrap_or("")
             .to_string();
         let offline_feed = pig
             .get("isOfflineFeedEnabled")
@@ -636,8 +636,8 @@ impl PanelView {
             notify_quiet: "22-8".to_string(),
             notify_interval_secs: 300,
             notify_warning: None,
-            avatar_kind: "emoji".to_string(),
-            avatar_value: "🐷".to_string(),
+            avatar_kind: "default".to_string(),
+            avatar_value: String::new(),
             dex: Value::Object(Default::default()),
             lessons: Value::Object(Default::default()),
             current_skin: "default".to_string(),
@@ -748,6 +748,7 @@ pub(crate) struct PiggyPanel {
     pub(crate) card_edit: Option<CardEdit>,
     pub(crate) owner_edit: Option<Entity<TextField>>,
     pub(crate) personality_picker: bool,
+    pub(crate) avatar_edit: bool,
     pub(crate) birthday_edit: Option<(Entity<TextField>, Entity<TextField>)>,
     pub(crate) last_online_poll: i64,
     pub(crate) save: Option<NativeSave>,
@@ -762,7 +763,6 @@ pub(crate) struct PiggyPanel {
     pub(crate) work_pick: Option<&'static str>,
     pub(crate) study_stage: Option<&'static str>,
     pub(crate) switch_ask: Option<SwitchTarget>,
-    pub(crate) skin_guide: bool,
     pub(crate) pomodoro: PomodoroState,
     pub(crate) pomodoro_ticker_generation: Option<u64>,
     pub(crate) frame_bench: Option<FrameBench>,

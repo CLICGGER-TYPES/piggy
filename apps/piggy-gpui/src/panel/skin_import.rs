@@ -128,7 +128,6 @@ impl PiggyPanel {
             Ok(_) => format!("皮肤导入成功 🎨 已换上 {label}"),
             Err(error) => format!("皮肤导入保存失败，可点重试：{error}"),
         });
-        self.skin_guide = false;
         cx.notify();
     }
 

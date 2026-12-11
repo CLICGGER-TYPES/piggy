@@ -25,8 +25,10 @@ impl PiggyPanel {
     pub(crate) fn avatar_label(&self) -> String {
         if self.view.avatar_kind == "image" {
             "自定义头像".to_string()
-        } else {
+        } else if self.view.avatar_kind == "emoji" && !self.view.avatar_value.is_empty() {
             self.view.avatar_value.clone()
+        } else {
+            "🐷".into()
         }
     }
 
@@ -50,26 +52,52 @@ impl PiggyPanel {
                 .object_fit(ObjectFit::Cover)
                 .into_any_element();
         }
-        div()
-            .flex()
-            .items_center()
-            .justify_center()
-            .size(px(size))
-            .text_size(px(size * 0.56))
-            .line_height(px(size * 0.6))
-            .child(self.avatar_label())
-            .into_any_element()
+        if self.view.avatar_kind == "emoji" && !self.view.avatar_value.is_empty() {
+            return emoji_span(self.view.avatar_value.clone(), size * 0.64).into_any_element();
+        }
+        self.pig_portrait(size).into_any_element()
     }
 
-    pub(crate) fn apply_avatar_builtin(
-        &mut self,
-        emoji: &'static str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.save_avatar("emoji", emoji, cx);
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
-        cx.notify();
+    pub(crate) fn avatar_choices(&self, cx: &mut Context<Self>) -> Div {
+        let mut builtin = div().flex().flex_wrap().items_center().gap(px(4.));
+        for emoji in ["🐷", "🐖", "🐽", "👑", "🐹"] {
+            builtin = builtin.child(
+                mini_button(
+                    gpui::SharedString::from(format!("avatar-{emoji}")),
+                    emoji,
+                    self.view.avatar_kind == "emoji" && self.view.avatar_value == emoji,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.save_avatar("emoji", emoji, cx);
+                })),
+            );
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .p(px(8.))
+            .rounded(px(12.))
+            .bg(rgb(theme::BG_INPUT))
+            .border_2()
+            .border_color(rgb(theme::BORDER_LIGHT))
+            .child(div().font_weight(FontWeight::BOLD).child("头像"))
+            .child(builtin)
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(5.))
+                    .child(
+                        mini_button("avatar-pick-local", "选择本地图片", true)
+                            .on_click(cx.listener(|this, _, _, cx| this.pick_avatar_image(cx))),
+                    )
+                    .child(
+                        mini_button("avatar-default", "恢复小猪立绘", false).on_click(
+                            cx.listener(|this, _, _, cx| this.save_avatar("default", "", cx)),
+                        ),
+                    ),
+            )
     }
 
     pub(crate) fn pick_avatar_image(&mut self, cx: &mut Context<Self>) {

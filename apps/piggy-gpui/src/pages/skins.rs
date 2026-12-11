@@ -3,9 +3,6 @@ use gpui::prelude::*;
 
 impl PiggyPanel {
     pub(crate) fn render_skins(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        if self.skin_guide {
-            return self.render_skin_guide(cx);
-        }
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
             this.route = Route::Home;
@@ -52,14 +49,7 @@ impl PiggyPanel {
         }
 
         let unlocked_count = entries.iter().filter(|entry| entry.5).count();
-        let mut list = div()
-            .id("skin-list")
-            .flex()
-            .flex_col()
-            .flex_none()
-            .gap(px(6.))
-            .h(px(344.))
-            .overflow_y_scroll();
+        let mut list = div().flex().flex_col().flex_none().gap(px(7.));
         for (key, label, emoji, description, source, unlocked) in entries {
             let current = self.view.current_skin == key;
             let art = Self::custom_skin_art_path(&key)
@@ -91,7 +81,7 @@ impl PiggyPanel {
                     .text_size(px(9.5))
                     .font_weight(FontWeight::BOLD)
                     .text_color(rgb(theme::TEXT_DISABLED))
-                    .child("🔒 职业解锁")
+                    .child("未解锁")
                     .into_any_element()
             } else {
                 let key = key.clone();
@@ -107,7 +97,8 @@ impl PiggyPanel {
             };
             let art_box: AnyElement = if let Some(path) = art {
                 gpui::img(path)
-                    .size(px(46.))
+                    .size(px(48.))
+                    .grayscale(!unlocked)
                     .object_fit(gpui::ObjectFit::Contain)
                     .into_any_element()
             } else {
@@ -125,8 +116,8 @@ impl PiggyPanel {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .px(px(8.))
-                    .h(px(64.))
+                    .px(px(9.))
+                    .min_h(px(62.))
                     .flex_none()
                     .py(px(7.))
                     .rounded(px(14.))
@@ -148,10 +139,8 @@ impl PiggyPanel {
                             .flex_none()
                             .items_center()
                             .justify_center()
-                            .size(px(46.))
-                            .rounded(px(12.))
-                            .bg(rgb(0xf3ead6))
-                            .opacity(if unlocked { 1. } else { 0.5 })
+                            .size(px(48.))
+                            .opacity(if unlocked { 1. } else { 0.48 })
                             .child(art_box),
                     )
                     .child(
@@ -165,7 +154,15 @@ impl PiggyPanel {
                                     .text_size(px(11.))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(rgb(theme::TEXT))
-                                    .child(label),
+                                    .child(emoji_label(
+                                        if unlocked {
+                                            format!("{emoji} {label}")
+                                        } else {
+                                            format!("🔒 职业 · {label}")
+                                        }
+                                        .into(),
+                                        11.,
+                                    )),
                             )
                             .child(
                                 div()
@@ -180,63 +177,13 @@ impl PiggyPanel {
                                             format!("{description} · {source}")
                                         }
                                     } else {
-                                        "完成对应职业工作后解锁".to_string()
+                                        format!("完成{}工作后解锁", label.trim_end_matches('猪'))
                                     }),
                             ),
                     )
                     .child(control),
             );
         }
-
-        let mut avatar_choices = div().flex().flex_wrap().items_center().gap(px(3.));
-        for emoji in ["🐷", "🐖", "🐽", "👑", "🐹"] {
-            avatar_choices = avatar_choices.child(
-                mini_button(
-                    gpui::SharedString::from(format!("avatar-{emoji}")),
-                    emoji,
-                    self.view.avatar_kind == "emoji" && self.view.avatar_value == emoji,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.apply_avatar_builtin(emoji, window, cx);
-                })),
-            );
-        }
-        avatar_choices = avatar_choices.child(
-            mini_button("avatar-pick-local", "本地图片", false)
-                .on_click(cx.listener(|this, _, _, cx| this.pick_avatar_image(cx))),
-        );
-        let avatar_block = div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .mb(px(6.))
-            .child(
-                div()
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .size(px(48.))
-                    .rounded(px(13.))
-                    .bg(rgb(theme::BG_INPUT))
-                    .border_2()
-                    .border_color(rgb(0xd4c4a8))
-                    .child(self.avatar_inner(42.)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(4.))
-                    .min_w_0()
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .font_weight(FontWeight(700.))
-                            .text_color(rgb(theme::TEXT))
-                            .child("头像"),
-                    )
-                    .child(avatar_choices),
-            );
 
         let content = panel_content().child(app_header(
             "🎨",
@@ -252,162 +199,29 @@ impl PiggyPanel {
             on_back,
         ));
         content
-            .child(avatar_block)
             .child(
-                div()
-                    .mb(px(4.))
-                    .text_size(px(9.5))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::TEXT_2))
-                    .child("形态优先显示；厨师、宇航员完成对应工作解锁。"),
+                div().flex().flex_none().flex_col().gap(px(4.)).mb(px(10.))
+                    .p(px(9.)).rounded(px(12.)).border_2()
+                    .border_color(rgb(theme::BORDER_LIGHT)).bg(rgb(theme::BG_CONTENT))
+                    .child(div().font_weight(FontWeight::BOLD).child("给猪猪换件新衣服"))
+                    .child(div().text_size(px(10.5)).text_color(rgb(theme::TEXT_2))
+                        .child("厨师与宇航员完成对应工作后解锁；其他皮肤可直接使用。形态会优先显示。")),
             )
-            .child(
-                if self.view.body_class == "round" || self.view.body_class == "fat" {
-                    div()
-                        .mb(px(4.))
-                        .text_size(px(9.5))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(theme::TEXT_2))
-                        .child("穿皮肤会变普通体型；胖胖体型只有默认皮肤有")
-                        .into_any_element()
-                } else {
-                    div().into_any_element()
-                },
-            )
-            .child(
-                div()
-                    .flex()
-                    .gap(px(5.))
-                    .mb(px(5.))
-                    .child(
-                        mini_button("skin-import", "📦 导入 ZIP", true)
-                            .on_click(cx.listener(|this, _, _, cx| this.pick_skin_zip(cx))),
-                    )
-                    .child(
-                        mini_button("skin-guide", "📐 制作指南", false).on_click(cx.listener(
-                            |this, _, window, cx| {
-                                this.skin_guide = true;
-                                this.notice = None;
-                                window.resize(size(px(this.panel_width()), px(this.height_for())));
-                                cx.notify();
-                            },
-                        )),
-                    ),
-            )
+            .when(matches!(self.view.body_class.as_str(), "round" | "fat"), |content| {
+                content.child(div().flex_none().mb(px(6.)).text_color(rgb(theme::TEXT_2))
+                    .child("穿皮肤会变普通体型；胖胖体型只有默认皮肤有"))
+            })
             .child(list)
-            .into_any_element()
-    }
-
-    fn render_skin_guide(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let on_back = cx.listener(|this, _, window, cx| {
-            this.skin_guide = false;
-            this.notice = None;
-            window.resize(size(px(this.panel_width()), px(this.height_for())));
-            cx.notify();
-        });
-        let poses = [
-            ("idle.png", "必须", "平时待着；缺少可选动作时也用它"),
-            ("eat.png", "必须", "吃东西"),
-            ("bathe.png", "必须", "洗澡"),
-            ("play.png", "必须", "玩耍"),
-            ("pet.png", "必须", "被摸摸"),
-            ("relaxed.png", "可选", "放松、番茄钟陪你专注"),
-            ("work.png", "可选", "打工"),
-            ("study.png", "可选", "上学"),
-            ("trip.png", "可选", "旅行"),
-            ("fish.png", "可选", "钓鱼"),
-            ("sleep.png", "可选", "打盹时横躺睡觉"),
-        ];
-        let mut rows = div().flex().flex_col().gap(px(3.));
-        for (file, need, when) in poses {
-            rows = rows.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .py(px(2.))
-                    .border_b(px(1.))
-                    .border_color(rgb(theme::BORDER_LIGHT))
-                    .border_dashed()
-                    .child(
-                        div()
-                            .w(px(64.))
-                            .flex_none()
-                            .text_size(px(9.5))
-                            .font_weight(FontWeight::BOLD)
-                            .child(file),
-                    )
-                    .child(
-                        div()
-                            .w(px(30.))
-                            .flex_none()
-                            .text_size(px(9.))
-                            .text_color(if need == "必须" {
-                                rgb(theme::TEXT)
-                            } else {
-                                rgb(theme::TEXT_2)
-                            })
-                            .child(need),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .text_size(px(9.))
-                            .text_color(rgb(theme::TEXT_2))
-                            .child(when),
-                    ),
-            );
-        }
-        let rules = [
-            "透明底 PNG，推荐长边 256px，最多 1024px",
-            "猪的身体居中、脚底贴同一条线，切换动作才不会跳",
-            "单张 ≤ 96 KB，整个 ZIP ≤ 2 MB",
-            "ZIP 打开直接看到 skin.json 和 PNG，不要再套文件夹",
-            "key 只能用小写字母、数字、短横线",
-        ];
-        let mut rule_list = div().flex().flex_col().gap(px(2.)).mt(px(4.));
-        for rule in rules {
-            rule_list = rule_list.child(
-                div()
-                    .text_size(px(9.5))
-                    .text_color(rgb(theme::TEXT_BODY))
-                    .child(format!("• {rule}")),
-            );
-        }
-        let content = panel_content();
-        content
-            .child(app_header("📐", "制作皮肤", Some("11 张图".into()), on_back))
             .child(
-                div()
-                    .mb(px(4.))
-                    .text_size(px(9.5))
-                    .line_height(px(14.))
-                    .text_color(rgb(theme::TEXT_2))
-                    .child("一套皮肤 = 一个 ZIP：skin.json + 动作 PNG。前 5 张必须有，后 6 张可选。"),
-            )
-            .child(rows)
-            .child(rule_list)
-            .child(
-                div()
-                    .mt(px(6.))
-                    .p(px(7.))
-                    .rounded(px(10.))
-                    .bg(rgb(theme::BG_INPUT))
-                    .child(
-                        div()
-                            .text_size(px(9.5))
-                            .font_weight(FontWeight::BOLD)
-                            .child("skin.json"),
-                    )
-                    .child(
-                        div()
-                            .mt(px(2.))
-                            .text_size(px(9.))
-                            .line_height(px(13.))
-                            .text_color(rgb(theme::TEXT_BODY))
-                            .child("{\n  \"key\": \"my-blue-pig\",\n  \"label\": \"蓝莓猪\",\n  \"author\": \"你的名字\",\n  \"emoji\": \"🫐\"\n}"),
-                    ),
+                div().flex().flex_none().items_center().gap(px(8.)).mt(px(10.))
+                    .p(px(9.)).rounded(px(12.)).border_2()
+                    .border_color(rgb(theme::BORDER_LIGHT)).bg(rgb(theme::BG_CONTENT))
+                    .child(div().flex().flex_col().flex_1().gap(px(3.))
+                        .child(div().font_weight(FontWeight::BOLD).child(emoji_label("📦 导入自己的皮肤".into(), 11.)))
+                        .child(div().text_size(px(10.)).text_color(rgb(theme::TEXT_2))
+                            .child("选择 ZIP，导入成功后会自动使用。")))
+                    .child(mini_button("skin-import", "选择 ZIP", true)
+                        .on_click(cx.listener(|this, _, _, cx| this.pick_skin_zip(cx)))),
             )
             .into_any_element()
     }

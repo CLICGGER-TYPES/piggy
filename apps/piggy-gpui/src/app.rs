@@ -115,7 +115,6 @@ impl PiggyPanel {
             Route::App(AppKey::Dex) => {
                 u8::from(self.dex_section.is_some()) + u8::from(self.dex_detail.is_some())
             }
-            Route::App(AppKey::Skins) => u8::from(self.skin_guide),
             _ => 0,
         };
         let location = (route, page, depth);
@@ -190,8 +189,14 @@ impl PiggyPanel {
             Route::App(AppKey::Work) if self.work_trait.take().is_some() => {}
             Route::App(AppKey::Dex) if self.dex_detail.take().is_some() => {}
             Route::App(AppKey::Dex) if self.dex_section.take().is_some() => {}
-            Route::App(AppKey::Skins) if std::mem::take(&mut self.skin_guide) => {}
+            Route::App(AppKey::Card) if std::mem::take(&mut self.avatar_edit) => {}
             Route::App(AppKey::Card) if std::mem::take(&mut self.personality_picker) => {}
+            Route::App(AppKey::Card) => {
+                self.card_edit = None;
+                self.owner_edit = None;
+                self.birthday_edit = None;
+                self.route = Route::Home;
+            }
             Route::App(AppKey::Fishing) if self.fish_sell_confirm.take().is_some() => {}
             Route::App(AppKey::Fishing) if self.selected_fish.take().is_some() => {}
             Route::App(AppKey::Fishing) => {

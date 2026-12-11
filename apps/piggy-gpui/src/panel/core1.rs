@@ -123,6 +123,7 @@ impl PiggyPanel {
             card_edit: None,
             owner_edit: None,
             personality_picker: false,
+            avatar_edit: false,
             birthday_edit: None,
             last_online_poll: 0,
             save,
@@ -137,7 +138,6 @@ impl PiggyPanel {
             work_pick: None,
             study_stage: None,
             switch_ask: None,
-            skin_guide: false,
             pomodoro,
             pomodoro_ticker_generation: None,
             frame_bench: FrameBench::from_env(),
@@ -308,6 +308,8 @@ impl PiggyPanel {
                         0.
                     }
                     + if self.personality_picker { 76. } else { 0. }
+                    + if self.owner_edit.is_some() { 15. } else { 0. }
+                    + if self.avatar_edit { 116. } else { 0. }
                     + self.crown_extra_height()
                     + if self.notice.is_some() {
                         self.notice_height()
