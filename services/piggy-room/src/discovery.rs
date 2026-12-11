@@ -95,7 +95,7 @@ mod tests {
             service: "piggy-room".to_string(),
             server_version: "0.1.0-alpha.0".to_string(),
             instance: "abc12345".to_string(),
-            addr: "192.168.31.222".to_string(),
+            addr: "192.0.2.22".to_string(),
             port: 47824,
             rooms: vec![RoomAd {
                 code: "ABC234".to_string(),

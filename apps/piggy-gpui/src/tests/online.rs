@@ -162,7 +162,7 @@ fn discovery_results_update_online_state() {
         service: "piggy-room".to_string(),
         server_version: "test".to_string(),
         instance: "abc".to_string(),
-        addr: "192.168.31.222".to_string(),
+        addr: "192.0.2.22".to_string(),
         port: 47824,
         rooms: vec![RoomAd {
             code: "ABC234".to_string(),
@@ -175,6 +175,6 @@ fn discovery_results_update_online_state() {
     assert!(online.poll_discovery());
     assert!(!online.discovery_busy);
     assert_eq!(online.discovered.len(), 1);
-    assert_eq!(online.discovered[0].addr, "192.168.31.222");
+    assert_eq!(online.discovered[0].addr, "192.0.2.22");
     assert!(online.notice.as_deref().unwrap().contains("发现 1"));
 }
