@@ -26,14 +26,27 @@ impl PiggyPanel {
                     app.color(),
                     self.home_tile_badge(app),
                     f32::from(self.view.anim_intensity) / 100.,
+                    self.home_hovered == Some(app),
                 )
                 .id(gpui::SharedString::from(format!("home-tile-{}", app.key())))
+                .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                    let previous = this.home_hovered;
+                    if *hovered {
+                        this.home_hovered = Some(app);
+                    } else if previous == Some(app) {
+                        this.home_hovered = None;
+                    }
+                    if previous != this.home_hovered {
+                        cx.notify();
+                    }
+                }))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     if this.home_drag_moved {
                         this.home_drag_moved = false;
                         return;
                     }
                     this.play_sound(sound::Effect::Click);
+                    this.home_hovered = None;
                     this.route = Route::App(app);
                     this.notice = None;
                     match app {

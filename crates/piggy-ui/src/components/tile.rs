@@ -15,6 +15,7 @@ pub struct TileStyle {
     pub count: Option<i64>,
     pub note: Option<SharedString>,
     pub badge: Option<&'static str>,
+    pub hovered: bool,
 }
 
 pub fn app_tile(
@@ -62,6 +63,9 @@ fn tile_with_motion(
                 1.
             })
             .group_hover(group.clone(), raised_tile)
+            .when(style.hovered && strength > 0., |face| {
+                face.top(px(-2.)).shadow(vec![theme::tile_shadow(5.)])
+            })
             .group_active(group.clone(), pressed_tile)
             .child(emoji_span(emoji, if style.small { 21. } else { 24. })),
     );
@@ -195,6 +199,7 @@ pub fn tile_with_pulsing_badge(
     color: TileColor,
     badge: Option<&'static str>,
     strength: f32,
+    hovered: bool,
 ) -> Div {
     tile_with_motion(
         key,
@@ -203,6 +208,7 @@ pub fn tile_with_pulsing_badge(
         color,
         TileStyle {
             badge,
+            hovered,
             ..TileStyle::default()
         },
         strength,

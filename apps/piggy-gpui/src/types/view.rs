@@ -736,6 +736,7 @@ pub(crate) struct PiggyPanel {
     pub(crate) home_page: usize,
     pub(crate) home_drag_start: Option<f32>,
     pub(crate) home_drag_moved: bool,
+    pub(crate) home_hovered: Option<AppKey>,
     pub(crate) view: PanelView,
     pub(crate) notice: Option<String>,
     pub(crate) toast: Option<(String, Instant)>,

@@ -111,6 +111,7 @@ impl PiggyPanel {
             home_page: 0,
             home_drag_start: None,
             home_drag_moved: false,
+            home_hovered: None,
             view,
             notice,
             toast: None,

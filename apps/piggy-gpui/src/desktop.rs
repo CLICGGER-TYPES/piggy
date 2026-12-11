@@ -301,6 +301,7 @@ pub(crate) fn show_panel(cx: &mut App) {
             model.update(cx, |state, cx| {
                 state.focus_lost_hooked = false;
                 state.panel_location = None;
+                state.home_hovered = None;
                 if panel_only {
                     state.watch_window_bounds(window, cx);
                 }
