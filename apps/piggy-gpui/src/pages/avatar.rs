@@ -9,14 +9,10 @@ const AVATAR_SIZE: u32 = 96;
 
 impl PiggyPanel {
     pub(crate) fn pig_portrait(&self, edge: f32) -> impl IntoElement {
-        use crate::pages::skin_art::{Pose, pet_art};
-        let art = crate::desktop_pet::custom_skin_path(&self.view.current_skin).map_or_else(
-            || {
-                gpui::ImageSource::from(format!(
-                    "piggy-skin/{}",
-                    pet_art(&self.view.current_skin, &self.view.form, Pose::Idle)
-                ))
-            },
+        use crate::pages::skin_art::{Pose, look, pet_art};
+        let (skin, form) = look(&self.view);
+        let art = crate::desktop_pet::custom_skin_path(skin).map_or_else(
+            || gpui::ImageSource::from(format!("piggy-skin/{}", pet_art(skin, form, Pose::Idle))),
             gpui::ImageSource::from,
         );
         img(art).size(px(edge)).object_fit(ObjectFit::Contain)

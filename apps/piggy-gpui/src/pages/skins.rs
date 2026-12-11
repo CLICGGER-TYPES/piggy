@@ -123,15 +123,11 @@ impl PiggyPanel {
                     .rounded(px(14.))
                     .border_2()
                     .border_color(rgb(if current {
-                        theme::PRIMARY_ACTIVE
+                        0x9db0d6
                     } else {
                         theme::BORDER_LIGHT
                     }))
-                    .bg(rgb(if current {
-                        theme::PRIMARY_SOFT
-                    } else {
-                        theme::BG_INPUT
-                    }))
+                    .bg(rgb(if current { 0xeaf1fb } else { theme::BG_INPUT }))
                     .shadow(vec![theme::soft_shadow()])
                     .child(
                         div()

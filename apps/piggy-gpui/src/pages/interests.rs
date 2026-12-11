@@ -10,7 +10,12 @@ impl PiggyPanel {
             window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
-        let mut content = panel_content().child(app_header("🎯", "兴趣", None, on_back));
+        let mut content = panel_content().child(app_header(
+            "🎯",
+            "兴趣",
+            Some(format!("上满 {CERTIFICATE_AFTER} 次拿证").into()),
+            on_back,
+        ));
         content = content.child(self.switch_banner(cx));
         if let Some(activity) = &self.view.interest_activity {
             let label = INTERESTS
@@ -38,10 +43,10 @@ impl PiggyPanel {
                 self.view.health,
                 self.view.interest_activity.is_some(),
             );
-            let note = if times >= u64::from(CERTIFICATE_AFTER) {
-                "📜 已拿证".to_string()
+            let badge = if times >= u64::from(CERTIFICATE_AFTER) {
+                "📜".to_string()
             } else {
-                format!("🏅 {times}/{CERTIFICATE_AFTER}")
+                format!("{times}/{CERTIFICATE_AFTER}")
             };
             let tile = app_tile(
                 interest.key,
@@ -50,8 +55,9 @@ impl PiggyPanel {
                 TileColor::Orange,
                 TileStyle {
                     small: true,
-                    dim: blocked.is_some(),
-                    note: Some(note.into()),
+                    dim: blocked == Some("金币不足"),
+                    progress_badge: Some(badge.into()),
+                    note: Some(format!("{} 分 · {} 🪙", interest.minutes, interest.cost).into()),
                     ..Default::default()
                 },
             )
@@ -81,6 +87,7 @@ impl PiggyPanel {
             || self.view.interest_activity.is_some()
         {
             self.notice = Some("活动中，先结束当前活动。".to_string());
+            window.resize(size(px(self.panel_width()), px(self.height_for())));
             cx.notify();
             return;
         }
@@ -96,6 +103,7 @@ impl PiggyPanel {
             } else {
                 reason.to_string()
             });
+            window.resize(size(px(self.panel_width()), px(self.height_for())));
             cx.notify();
             return;
         }

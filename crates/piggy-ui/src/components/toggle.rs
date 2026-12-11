@@ -6,48 +6,57 @@ use crate::theme;
 
 /// Old `.dp-switch`: a cream pill with a white knob and a 开/关 label.
 pub fn switch(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
+    let knob = || {
+        div()
+            .flex_none()
+            .size(px(13.))
+            .rounded_full()
+            .border_1()
+            .border_color(rgb(theme::BORDER_LIGHT))
+            .bg(gpui::white())
+    };
     div()
         .id(id)
         .flex()
+        .flex_none()
         .items_center()
         .justify_between()
-        .w(px(56.))
+        .w(px(41.))
+        .h(px(21.))
         .px(px(3.))
-        .py(px(2.))
-        .rounded(px(50.))
+        .rounded_full()
         .border_2()
-        .border_color(rgb(theme::BORDER_LIGHT))
-        .bg(if on {
-            rgb(theme::PRIMARY)
+        .border_color(rgb(if on {
+            theme::PRIMARY_ACTIVE
         } else {
-            rgb(theme::BG_CONTENT)
-        })
+            theme::BORDER_LIGHT
+        }))
+        .bg(rgb(if on {
+            theme::PRIMARY
+        } else {
+            theme::BG_CONTENT
+        }))
         .cursor_pointer()
+        .when(!on, |switch| switch.child(knob()))
         .child(
             div()
-                .size(px(16.))
-                .rounded(px(8.))
-                .bg(gpui::white())
-                .border_2()
-                .border_color(rgb(theme::BORDER_LIGHT)),
-        )
-        .child(
-            div()
-                .text_size(px(10.5))
+                .text_size(px(9.))
                 .font_weight(FontWeight::BOLD)
                 .text_color(if on {
                     gpui::white()
                 } else {
-                    gpui::Hsla::from(rgb(theme::TEXT_2))
+                    rgb(theme::TEXT_2).into()
                 })
                 .child(if on { "开" } else { "关" }),
         )
+        .when(on, |switch| switch.child(knob()))
 }
 
 /// The rounded tray that holds segmented buttons.
 pub fn segmented_control() -> Div {
     div()
         .flex()
+        .flex_none()
         .gap(px(4.))
         .mt(px(8.))
         .p(px(3.))

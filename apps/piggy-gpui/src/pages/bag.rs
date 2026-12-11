@@ -17,7 +17,9 @@ impl PiggyPanel {
             cx.notify();
         });
         let subtitle = match shelf {
-            BagShelf::Overview | BagShelf::Diary | BagShelf::Souvenir => None,
+            BagShelf::Overview => None,
+            BagShelf::Diary => Some(format!("{} 篇", self.bag_shelf_count(shelf)).into()),
+            BagShelf::Souvenir => Some(format!("{} 件", self.bag_shelf_count(shelf)).into()),
             BagShelf::Dress => Some("点一下穿 / 脱".into()),
             _ => Some("点一下就用".into()),
         };
@@ -48,6 +50,7 @@ impl PiggyPanel {
                     )))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.bag_shelf = candidate;
+                        this.bag_diary_index = 0;
                         this.bag_confirm = None;
                         this.bag_souvenir = None;
                         this.notice = None;
@@ -60,18 +63,61 @@ impl PiggyPanel {
         }
         if shelf == BagShelf::Diary {
             let entries = self.bag_diary();
+            if entries.is_empty() {
+                return content
+                    .child(empty_state("日记还空着。"))
+                    .into_any_element();
+            }
+            let selected = self.bag_diary_index.min(entries.len() - 1);
+            let mut books = tile_grid();
+            let mut page = None;
+            for (index, entry) in entries.iter().rev().enumerate() {
+                let (date, text) = entry
+                    .split_once(" · ")
+                    .filter(|(date, _)| date.len() == 10 && date.as_bytes()[4] == b'-')
+                    .unwrap_or(("往事", entry));
+                if index == selected {
+                    page = Some((date, text));
+                }
+                books = books.child(
+                    app_tile(
+                        "diary-entry",
+                        "📔",
+                        date.get(5..).unwrap_or(date).to_owned(),
+                        TileColor::Brown,
+                        TileStyle {
+                            small: true,
+                            selected: index == selected,
+                            ..Default::default()
+                        },
+                    )
+                    .id(("bag-diary", index))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.bag_diary_index = index;
+                        cx.notify();
+                    })),
+                );
+            }
             return content
-                .when(entries.is_empty(), |content| {
-                    content.child(empty_state("日记还空着。"))
+                .child(books)
+                .when_some(page, |content, (date, text)| {
+                    content.child(
+                        div()
+                            .flex_none()
+                            .flex()
+                            .flex_col()
+                            .gap(px(5.))
+                            .mt(px(8.))
+                            .p(px(9.))
+                            .rounded(px(11.))
+                            .border_2()
+                            .border_color(rgb(theme::BORDER_LIGHT))
+                            .bg(rgb(theme::BG_CONTENT))
+                            .line_height(px(16.))
+                            .child(div().font_weight(FontWeight::BOLD).child(date.to_owned()))
+                            .child(text.to_owned()),
+                    )
                 })
-                .children(entries.into_iter().rev().map(|entry| {
-                    div()
-                        .p(px(7.))
-                        .mb(px(5.))
-                        .rounded(px(10.))
-                        .bg(rgb(theme::BG_CONTENT))
-                        .child(entry)
-                }))
                 .into_any_element();
         }
         if shelf == BagShelf::Souvenir {

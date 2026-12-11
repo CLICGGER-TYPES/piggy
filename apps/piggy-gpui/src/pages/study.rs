@@ -30,7 +30,7 @@ impl PiggyPanel {
                 stage.label,
                 Some(
                     format!(
-                        "{}分 · {}🪙 · +{}",
+                        "{} 分钟 · {} 🪙 · +{}",
                         stage.minutes, stage.tuition, stage.gain
                     )
                     .into(),
@@ -118,6 +118,15 @@ impl PiggyPanel {
                         stage_color(stage.key),
                         TileStyle {
                             locked,
+                            count: Some(
+                                SUBJECTS
+                                    .iter()
+                                    .filter(|subject| {
+                                        standing_for(lesson_count(subject.key), stage)
+                                            == Standing::Done
+                                    })
+                                    .count() as i64,
+                            ),
                             ..Default::default()
                         },
                     )
@@ -150,6 +159,7 @@ impl PiggyPanel {
 
 pub(super) fn activity_strip(icon: &'static str, text: String) -> Div {
     div()
+        .flex_none()
         .mb(px(6.))
         .px(px(9.))
         .py(px(6.))

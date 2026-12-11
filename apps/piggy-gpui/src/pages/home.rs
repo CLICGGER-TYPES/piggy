@@ -107,37 +107,17 @@ impl PiggyPanel {
             );
         }
 
-        let content = panel_content();
-        content
+        panel_content()
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(
-                        div()
-                            .flex_none()
-                            .items_center()
-                            .justify_center()
-                            .size(px(24.))
-                            .rounded(px(7.))
-                            .bg(rgb(theme::BG_INPUT))
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .child(self.pig_portrait(24.)),
-                            ),
-                    )
-                    .child(div().flex_1().min_w_0().child(section_title(
-                        format!(
-                            "{} Lv.{}",
-                            self.view.name,
-                            level_progress(self.view.xp).level
-                        ),
-                        Some(format!("🪙 {}", self.view.coins).into()),
-                    ))),
+                section_title(
+                    format!(
+                        "{} Lv.{}",
+                        self.view.name,
+                        level_progress(self.view.xp).level
+                    ),
+                    Some(format!("🪙 {}", self.view.coins).into()),
+                )
+                .flex_none(),
             )
             .child(
                 div()

@@ -119,6 +119,7 @@ impl PiggyPanel {
             panel_location: None,
             panel_transition: (0, piggy_ui::components::EntryMotion::Open),
             bag_shelf: BagShelf::Overview,
+            bag_diary_index: 0,
             bag_back: Route::Home,
             card_edit: None,
             owner_edit: None,
@@ -140,6 +141,7 @@ impl PiggyPanel {
             study_stage: None,
             switch_ask: None,
             pomodoro,
+            pomodoro_custom: None,
             pomodoro_ticker_generation: None,
             frame_bench: FrameBench::from_env(),
             startup_logged: false,
@@ -390,7 +392,9 @@ impl PiggyPanel {
                         0.
                     }
             }
-            Route::App(AppKey::Pomodoro) => POMODORO_HEIGHT,
+            Route::App(AppKey::Pomodoro) => {
+                POMODORO_HEIGHT + self.notice.as_ref().map_or(0., |_| self.notice_height())
+            }
             Route::App(AppKey::Work) => {
                 self.work_trait.map_or(144., |key| {
                     let rows = JOBS
@@ -398,7 +402,7 @@ impl PiggyPanel {
                         .filter(|job| job.trait_key == key)
                         .count()
                         .div_ceil(3);
-                    179. + 75. * rows as f32
+                    59. + 75. * rows as f32 + if self.work_pick.is_some() { 120. } else { 0. }
                 }) + if self.view.work_activity.is_some() {
                     30.
                 } else {
@@ -445,7 +449,7 @@ impl PiggyPanel {
                     (Some(_), _) => 360.,
                     (_, Some(DexSection::Forms)) => 174.,
                     (_, Some(_)) => theme::PANEL_HEIGHT,
-                    (_, None) => 256.,
+                    (_, None) => 276.,
                 };
                 base + if self.notice.is_some() {
                     self.notice_height()

@@ -96,7 +96,7 @@ impl PiggyPanel {
             self.onboarding_input = Some(input);
         }
         let input = self.onboarding_input.clone().expect("naming field");
-        let content = panel_content()
+        panel_content()
             .items_center()
             .justify_center()
             .gap(px(9.))
@@ -141,8 +141,7 @@ impl PiggyPanel {
                                 this.finish_onboarding(true, window, cx)
                             })),
                     ),
-            );
-        content
+            )
     }
 
     fn finish_onboarding(

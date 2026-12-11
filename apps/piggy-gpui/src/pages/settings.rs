@@ -516,8 +516,13 @@ impl PiggyPanel {
             ))
             .child(setting_body_block(
                 "Emoji 样式",
-                "默认彩色 / 简洁文字",
+                "内置彩色 Emoji，也可以跟随系统字体。",
                 emoji_control,
+            ))
+            .child(setting_switch_block(
+                "免打扰",
+                "不主动弹气泡，手动操作仍有反馈",
+                quiet,
             ))
             .child(setting_switch_block(
                 "点击外部收起",
@@ -592,7 +597,6 @@ impl PiggyPanel {
                 "鱼篓最多能放多少条",
                 fish_cap_control,
             ))
-            .child(setting_switch_block("免打扰", "不主动弹气泡", quiet))
             .child(setting_switch_block(
                 "开机自启",
                 "随桌面登录自动启动；可随时关闭",
@@ -623,6 +627,7 @@ impl PiggyPanel {
 
 fn setting_switch_block(title: &'static str, note: &'static str, control: impl IntoElement) -> Div {
     div()
+        .flex_none()
         .py(px(10.))
         .border_b(px(1.5))
         .border_color(rgb(theme::BORDER_LIGHT))
@@ -665,6 +670,7 @@ fn setting_body_block(
 ) -> Div {
     let note: gpui::SharedString = note.into();
     div()
+        .flex_none()
         .py(px(10.))
         .border_b(px(1.5))
         .border_color(rgb(theme::BORDER_LIGHT))

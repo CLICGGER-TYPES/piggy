@@ -1,8 +1,8 @@
 //! App header: back button, emoji + title, optional right-side info.
 
 use gpui::{
-    App, ClickEvent, Div, FontWeight, InteractiveElement, PathBuilder, SharedString, Window,
-    canvas, div, point, prelude::*, px, rgb,
+    App, Bounds, ClickEvent, Div, FontWeight, InteractiveElement, PathBuilder, SharedString,
+    Window, canvas, div, fill, point, prelude::*, px, rgb, size,
 };
 
 use super::emoji::{emoji_label, emoji_span};
@@ -37,21 +37,25 @@ pub fn app_header(
                 |_, _, _| (),
                 |bounds, (), window, _| {
                     let center = bounds.center();
-                    let at = |x, y| center + point(px(x), px(y));
-                    let mut arrow = PathBuilder::fill();
-                    arrow.move_to(at(-3.5, -0.8));
-                    arrow.line_to(at(1.7, -5.8));
-                    arrow.curve_to(at(3.5, -5.), at(3.5, -6.6));
-                    arrow.curve_to(at(3.1, -4.2), at(3.5, -4.55));
-                    arrow.line_to(at(-1.3, 0.));
-                    arrow.line_to(at(3.1, 4.2));
-                    arrow.curve_to(at(3.5, 5.), at(3.5, 4.55));
-                    arrow.curve_to(at(1.7, 5.8), at(3.5, 6.6));
-                    arrow.line_to(at(-3.5, 0.8));
-                    arrow.curve_to(at(-3.5, -0.8), at(-4.3, 0.));
-                    arrow.close();
+                    let tips = [
+                        center + point(px(2.6), px(-4.8)),
+                        center + point(px(-2.6), px(0.)),
+                        center + point(px(2.6), px(4.8)),
+                    ];
+                    let weight = px(2.2);
+                    let ink = rgb(theme::TEXT);
+                    let mut arrow = PathBuilder::stroke(weight);
+                    arrow.move_to(tips[0]);
+                    arrow.line_to(tips[1]);
+                    arrow.move_to(tips[1]);
+                    arrow.line_to(tips[2]);
                     if let Ok(arrow) = arrow.build() {
-                        window.paint_path(arrow, rgb(theme::TEXT));
+                        window.paint_path(arrow, ink);
+                    }
+                    for tip in tips {
+                        let mut cap = fill(Bounds::centered_at(tip, size(weight, weight)), ink);
+                        cap.corner_radii = (weight / 2.).into();
+                        window.paint_quad(cap);
                     }
                 },
             )
@@ -89,7 +93,7 @@ pub fn app_header(
         row = row.child(
             div()
                 .flex_none()
-                .max_w(px(92.))
+                .max_w(px(130.))
                 .truncate()
                 .text_size(px(10.))
                 .font_weight(FontWeight::SEMIBOLD)

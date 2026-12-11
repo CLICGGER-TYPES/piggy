@@ -12,8 +12,7 @@ impl PiggyPanel {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
             this.switch_ask = None;
-            this.work_pick = None;
-            if this.work_trait.take().is_none() {
+            if this.work_pick.take().is_none() && this.work_trait.take().is_none() {
                 this.route = Route::Home;
             }
             window.resize(size(px(this.panel_width()), px(this.height_for())));
@@ -41,10 +40,7 @@ impl PiggyPanel {
         let mut grid = tile_grid();
         if let Some(&(key, _, _, color)) = category {
             let jobs = JOBS.iter().filter(|job| job.trait_key == key);
-            let selected = jobs
-                .clone()
-                .find(|job| self.work_pick == Some(job.key))
-                .or_else(|| jobs.clone().next());
+            let selected = jobs.clone().find(|job| self.work_pick == Some(job.key));
             for job in jobs {
                 let locked = self.work_requirement(job).is_some();
                 grid = grid.child(
@@ -63,7 +59,7 @@ impl PiggyPanel {
                     )
                     .id(gpui::SharedString::from(format!("work-job-{}", job.key)))
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.work_pick = Some(job.key);
+                        this.work_pick = (this.work_pick != Some(job.key)).then_some(job.key);
                         this.notice = None;
                         window.resize(size(px(this.panel_width()), px(this.height_for())));
                         cx.notify();
@@ -145,6 +141,7 @@ impl PiggyPanel {
             |_| format!("需要 {}", job.requirements),
         );
         let mut detail = div()
+            .flex_none()
             .mt(px(8.))
             .px(px(9.))
             .py(px(8.))

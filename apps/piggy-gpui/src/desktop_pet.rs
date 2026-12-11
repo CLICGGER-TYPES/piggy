@@ -341,14 +341,15 @@ impl DesktopPet {
             .as_ref()
             .map_or_else(|| size.round() as i32, |x11| x11.pixels(size))
             .max(1) as u32;
+        let (skin, form) = skin_art::look(view);
         let source = if !view.hatched {
             None
         } else if view.dead {
             Some(ArtSource::Soul)
         } else {
             Some(ArtSource::Pig {
-                skin: view.current_skin.clone(),
-                form: view.form.clone(),
+                skin: skin.into(),
+                form: form.into(),
             })
         };
         if source != self.art_source {
@@ -932,8 +933,7 @@ impl Render for DesktopPet {
             } else {
                 0.
             };
-        let royal =
-            view.current_skin == "default" && matches!(view.form.as_str(), "king" | "pig-king");
+        let royal = skin_art::look(view).1 == "king";
         let animation = match effect {
             Some((sound::Effect::Poke(count), age)) => {
                 Some((Clip::Poke, if count == 1 { age / 2 } else { age }))
@@ -1085,12 +1085,15 @@ impl Render for DesktopPet {
             .map(|(_, age)| Clip::Zzz.sample(age, intensity))
             .filter(|motion| bubble.is_none() && motion.opacity > 0.);
         let daily = if !boxed && !dead && !quiet && !view.needs_name() {
-            if view.birthday_today && !view.cake_taken {
-                Some(DailyReward::Cake)
-            } else if view.daily.unclaimed > 0 {
-                Some(DailyReward::Gift)
-            } else {
-                view.daily.can_sign_in.then_some(DailyReward::SignIn)
+            match (
+                view.birthday_today && !view.cake_taken,
+                view.daily.unclaimed > 0,
+                bubble.is_none(),
+            ) {
+                (true, _, true) => Some(DailyReward::Cake),
+                (_, true, _) => Some(DailyReward::Gift),
+                (false, false, true) if view.daily.can_sign_in => Some(DailyReward::SignIn),
+                _ => None,
             }
         } else {
             None
@@ -1101,9 +1104,14 @@ impl Render for DesktopPet {
             } else {
                 3.
             };
+            let daily_y = if bubble.is_some() {
+                stable_y + 13.
+            } else {
+                stable_y - 10.
+            };
             (
                 reward,
-                (daily_x, (stable_y - 10.).max(4.), DAILY_WIDTH, DAILY_HEIGHT),
+                (daily_x, daily_y.max(4.), DAILY_WIDTH, DAILY_HEIGHT),
             )
         });
         let prop = progress.filter(|_| !royal).map(|progress| {

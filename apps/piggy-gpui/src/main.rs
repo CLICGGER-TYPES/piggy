@@ -48,9 +48,7 @@ use piggy_core::profile::{
 };
 use piggy_core::save::{NativeSave, SaveStore};
 use piggy_core::school::{SUBJECTS, StudyActivity, Subject, stage_for_next_lesson};
-use piggy_core::travel::{
-    TRIPS, TripActivity, best_rarity, pick_souvenir, souvenir_by_key, trip_by_key,
-};
+use piggy_core::travel::{TRIPS, TripActivity, pick_souvenir, souvenir_by_key, trip_by_key};
 use piggy_ui::components::text_field::{
     Backspace, Copy, Cut, Delete, End, Home, Left, Paste, Right, SelectAll, SelectLeft, SelectRight,
 };
@@ -83,7 +81,7 @@ const APP_HEIGHT: f32 = 120.0;
 const STATUS_HEIGHT: f32 = 444.0;
 const NOTICE_HEIGHT: f32 = 39.0;
 /// Resident card height (header, 5 fields, footer).
-const CARD_HEIGHT: f32 = 373.0;
+const CARD_HEIGHT: f32 = 408.0;
 /// Bag base height for one row of items (header, chips, grid row).
 const STATS_HEIGHT: f32 = 700.0;
 /// Pomodoro page height (hero, options, stats).

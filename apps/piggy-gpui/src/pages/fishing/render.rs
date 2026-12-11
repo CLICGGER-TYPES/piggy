@@ -255,11 +255,29 @@ impl PiggyPanel {
                 if index >= FISH_ROWS_SHOWN {
                     break;
                 }
-                let emoji = entry
-                    .get("emoji")
+                let icon = entry
+                    .get("key")
                     .and_then(Value::as_str)
-                    .unwrap_or("🐟")
-                    .to_string();
+                    .filter(|key| FISH.iter().any(|species| species.key == *key))
+                    .map_or_else(
+                        || {
+                            emoji_span(
+                                entry
+                                    .get("emoji")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("🐟")
+                                    .to_owned(),
+                                18.,
+                            )
+                            .into_any_element()
+                        },
+                        |key| {
+                            gpui::img(format!("piggy-fish/{key}"))
+                                .size(px(32.))
+                                .object_fit(gpui::ObjectFit::Contain)
+                                .into_any_element()
+                        },
+                    );
                 let label = entry
                     .get("label")
                     .and_then(Value::as_str)
@@ -313,7 +331,7 @@ impl PiggyPanel {
                                 .flex_none()
                                 .cursor_pointer()
                                 .text_size(px(15.))
-                                .child(gpui::SharedString::from(emoji))
+                                .child(icon)
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.selected_fish = Some(index);
                                     cx.notify();

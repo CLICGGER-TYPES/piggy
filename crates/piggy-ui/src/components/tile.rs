@@ -13,6 +13,7 @@ pub struct TileStyle {
     pub locked: bool,
     pub selected: bool,
     pub count: Option<i64>,
+    pub progress_badge: Option<SharedString>,
     pub note: Option<SharedString>,
     pub badge: Option<&'static str>,
     pub hovered: bool,
@@ -81,6 +82,9 @@ fn tile_with_motion(
     }
     if let Some(count) = style.count.filter(|&count| count > 0) {
         icon = icon.child(tile_badge(false, theme::PRIMARY, count.to_string(), false));
+    }
+    if let Some(progress) = style.progress_badge {
+        icon = icon.child(tile_badge(false, 0x6cae76, progress, false));
     }
     if style.locked {
         icon = icon.child(tile_badge(true, 0xf4dc8a, "🔒", true));

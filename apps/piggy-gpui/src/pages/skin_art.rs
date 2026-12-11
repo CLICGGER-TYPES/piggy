@@ -174,6 +174,17 @@ impl Pose {
     ];
 }
 
+pub(crate) fn look(view: &crate::PanelView) -> (&str, &str) {
+    let promotion = view.form.strip_prefix("pig-").unwrap_or(&view.form);
+    if matches!(promotion, "king" | "devil") {
+        return ("default", promotion);
+    }
+    if view.current_skin == "default" && matches!(view.body_class.as_str(), "round" | "fat") {
+        return ("default", &view.body_class);
+    }
+    (&view.current_skin, &view.form)
+}
+
 pub(crate) fn pet_art(skin: &str, form: &str, pose: Pose) -> String {
     if skin != "default" && bytes(skin).is_some() {
         return skin.to_owned();
@@ -213,6 +224,7 @@ mod tests {
     fn poses_use_form_art_and_gracefully_fall_back() {
         for (pack, prefix) in [
             ("", "piglet/"),
+            ("round", "round/"),
             ("fat", "fat/"),
             ("devil", "devil/"),
             ("king", "king/"),
