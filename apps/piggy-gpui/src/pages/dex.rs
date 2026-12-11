@@ -275,7 +275,7 @@ impl PiggyPanel {
                 .flex()
                 .flex_none()
                 .items_center()
-                .gap(px(3.))
+                .gap(px(2.))
                 .overflow_x_scroll()
                 .mb(px(8.))
                 .min_h(px(28.)),
@@ -289,7 +289,7 @@ impl PiggyPanel {
                         active == index,
                     )
                     .flex_none()
-                    .px(px(5.))
+                    .px(px(4.))
                     .when(active == index, |button| {
                         button.bg(rgb(0xe59768)).border_color(rgb(0xd98758))
                     })
@@ -576,8 +576,8 @@ fn museum_card(section: DexSection, entry: &CollectionEntry, index: usize) -> Di
         })
         .child(
             div()
-                .min_w_0()
-                .max_w_full()
+                .w_full()
+                .flex_none()
                 .truncate()
                 .text_center()
                 .text_size(px(9.))

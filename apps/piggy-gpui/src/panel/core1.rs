@@ -164,6 +164,7 @@ impl PiggyPanel {
             fishing_phase: FishingPhase::Idle,
             fishing_fight_generation: 0,
             selected_fish: None,
+            fishing_basket_back: None,
             update_status: None,
             update_manifest: None,
             update_installed: None,
@@ -329,18 +330,12 @@ impl PiggyPanel {
                     }
             }
             Route::App(AppKey::Fishing) => {
-                FISHING_HEIGHT
-                    + if matches!(self.fishing_phase, FishingPhase::Fight { .. }) {
-                        56.
-                    } else {
-                        0.
-                    }
-                    + if self.view.fish_bag > 0 { 30. } else { 0. }
-                    + if fish_over_cap(self.view.fish_bag, self.view.fish_bag_cap) {
-                        20.
-                    } else {
-                        0.
-                    }
+                if self.fishing_basket_back.is_none() {
+                    return FISHING_HEIGHT
+                        + self.notice.as_ref().map_or(0., |_| self.notice_height());
+                }
+                (145. + self.view.fish_bag.min(FISH_ROWS_SHOWN as i64) as f32 * 44.)
+                    .min(theme::PANEL_HEIGHT)
                     + if !self.fish_selected.is_empty() {
                         26.
                     } else {

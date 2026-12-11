@@ -91,7 +91,7 @@ const POMODORO_BREAK_MINUTES: u32 = 5;
 /// Travel page height with a scrolling destination list.
 const TRAVEL_HEIGHT: f32 = 500.0;
 /// Fishing page height (spots + rods).
-const FISHING_HEIGHT: f32 = 830.0;
+const FISHING_HEIGHT: f32 = 520.0;
 const FISH_CONFIRM_HEIGHT: f32 = 78.0;
 const FISH_ROWS_SHOWN: usize = 10;
 const FISH_UNDO_MS: i64 = 30_000;

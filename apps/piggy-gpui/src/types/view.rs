@@ -787,6 +787,7 @@ pub(crate) struct PiggyPanel {
     pub(crate) fishing_phase: FishingPhase,
     pub(crate) fishing_fight_generation: u64,
     pub(crate) fishing_seed: u64,
+    pub(crate) fishing_basket_back: Option<Route>,
     pub(crate) selected_fish: Option<usize>,
     pub(crate) update_status: Option<String>,
     pub(crate) update_manifest: Option<piggy_core::update::UpdateManifest>,

@@ -1293,13 +1293,19 @@ impl Render for DesktopPet {
                     }),
             );
         } else if self.wayland {
-            // The margin covers breathing while the resting box controls invalidation.
+            // Blinks use the resting silhouette, and transforms of either
+            // the hand or body never change the input rectangle.
+            let hit = if pose == Pose::Blink {
+                &self.art_cache[&self.art_keys[Pose::Idle as usize]][usize::from(mirrored)]
+            } else {
+                mask
+            };
             let input = [
                 Some((
-                    stable_x + mask.left * unit,
-                    stable_y + mask.top * unit,
-                    right - left,
-                    bottom - top,
+                    stable_x + hit.left * unit,
+                    stable_y + hit.top * unit,
+                    (hit.right - hit.left) * unit,
+                    (hit.bottom - hit.top) * unit,
                 )),
                 bubble.as_ref().map(|(_, rect)| *rect),
                 hint.map(|(_, rect)| rect),

@@ -64,10 +64,20 @@ impl PiggyPanel {
     pub(crate) fn bag_height(&self) -> f32 {
         let shelf = self.bag_shelf;
         if shelf == BagShelf::Overview {
-            return 305.;
+            let has_bait = self.bag_shelf_count(BagShelf::Bait) > 0;
+            return if self.view.fish_bag > 0 && has_bait {
+                384.
+            } else {
+                305.
+            };
         }
         if shelf == BagShelf::Diary {
-            return (70. + self.bag_diary().len().max(1) as f32 * 38.).min(theme::PANEL_HEIGHT);
+            let entries = self.bag_diary().len();
+            return if entries == 0 {
+                APP_HEIGHT
+            } else {
+                (180. + entries.div_ceil(3) as f32 * 75.).min(theme::PANEL_HEIGHT)
+            };
         }
         let items = if shelf == BagShelf::Souvenir {
             self.view.souvenir_list.as_array().map_or(0, Vec::len)

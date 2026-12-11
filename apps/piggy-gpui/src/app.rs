@@ -199,6 +199,10 @@ impl PiggyPanel {
             }
             Route::App(AppKey::Fishing) if self.fish_sell_confirm.take().is_some() => {}
             Route::App(AppKey::Fishing) if self.selected_fish.take().is_some() => {}
+            Route::App(AppKey::Fishing) if self.fishing_basket_back.is_some() => {
+                self.route = self.fishing_basket_back.take().unwrap_or(Route::Home);
+                self.fish_selected.clear();
+            }
             Route::App(AppKey::Fishing) => {
                 self.fishing_phase = FishingPhase::Idle;
                 self.fishing_fight_generation = self.fishing_fight_generation.wrapping_add(1);

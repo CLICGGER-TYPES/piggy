@@ -59,6 +59,24 @@ impl PiggyPanel {
                     })),
                 );
             }
+            if self.view.fish_bag > 0 {
+                grid = grid.child(
+                    app_tile(
+                        "bag-fish",
+                        "🐟",
+                        "鱼篓",
+                        TileColor::Blue,
+                        TileStyle {
+                            count: Some(self.view.fish_bag),
+                            ..Default::default()
+                        },
+                    )
+                    .id("bag-fish")
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_fishing_basket(Route::App(AppKey::Bag), window, cx);
+                    })),
+                );
+            }
             return content.child(grid).into_any_element();
         }
         if shelf == BagShelf::Diary {

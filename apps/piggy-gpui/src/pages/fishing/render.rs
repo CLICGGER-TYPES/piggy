@@ -2,7 +2,10 @@ use crate::*;
 use gpui::prelude::*;
 
 impl PiggyPanel {
-    pub(crate) fn render_fishing(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn render_fishing(&mut self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
+        if self.fishing_basket_back.is_some() {
+            return self.render_fish_basket(cx);
+        }
         if matches!(self.fishing_phase, FishingPhase::Idle)
             && let Ok(mode) = std::env::var("PIGGY_FIGHT_TEST_MODE")
         {
@@ -239,6 +242,233 @@ impl PiggyPanel {
             );
         }
 
+        let mut bait_chips = div().flex().gap(px(4.)).mb(px(4.));
+        for (key, emoji, label) in [
+            ("bait_worm", "🪱", "蚯蚓"),
+            ("bait_shrimp", "🦐", "鲜虾"),
+            ("bait_glow", "✨", "夜光"),
+        ] {
+            let count = self
+                .view
+                .inventory
+                .iter()
+                .find(|(inventory_key, _)| inventory_key == key)
+                .map(|(_, count)| *count)
+                .unwrap_or(0);
+            bait_chips = bait_chips.child(
+                filter_chip(
+                    gpui::SharedString::from(format!("bait-{key}")),
+                    emoji,
+                    label,
+                    Some(count),
+                    self.view.fishing_bait == key,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_fishing_bait(key, window, cx);
+                })),
+            );
+        }
+        let mut bait_buy = div().flex().gap(px(4.)).mb(px(4.));
+        for (key, emoji) in [
+            ("bait_worm", "🪱"),
+            ("bait_shrimp", "🦐"),
+            ("bait_glow", "✨"),
+        ] {
+            bait_buy = bait_buy.child(
+                mini_button(
+                    gpui::SharedString::from(format!("buy-{key}")),
+                    format!("{emoji}+5"),
+                    false,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.buy_fishing_bait(key, window, cx);
+                })),
+            );
+        }
+        let auto = self
+            .save
+            .as_ref()
+            .map(piggy_core::fishing::automation::view)
+            .unwrap_or_default();
+        let content = panel_content();
+        content
+            .child(app_header(
+                "🎣",
+                "钓鱼",
+                Some(format!("鱼篓 {}/{}", self.view.fish_bag, self.view.fish_bag_cap).into()),
+                on_back,
+            ))
+            .child(
+                if fish_over_cap(self.view.fish_bag, self.view.fish_bag_cap) {
+                    div()
+                        .mb(px(4.))
+                        .px(px(7.))
+                        .py(px(3.))
+                        .rounded(px(8.))
+                        .bg(rgb(theme::BG_DISABLED))
+                        .text_size(px(9.5))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(TileColor::Red.hex()))
+                        .child(format!(
+                            "鱼篓超限 {} 条，先卖鱼再抛竿",
+                            self.view.fish_bag - self.view.fish_bag_cap as i64
+                        ))
+                        .into_any_element()
+                } else {
+                    div().into_any_element()
+                },
+            )
+            .child(
+                div().flex().flex_none().justify_end().mb(px(6.)).child(
+                    mini_button(
+                        "fishing-basket",
+                        format!("🐟 打开鱼篓 · {} 条", self.view.fish_bag),
+                        false,
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_fishing_basket(Route::App(AppKey::Fishing), window, cx);
+                    })),
+                ),
+            )
+            .child(bait_chips)
+            .child(bait_buy)
+            .child(manual)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.))
+                    .py(px(7.))
+                    .border_b(px(1.5))
+                    .border_color(rgb(theme::BORDER_LIGHT))
+                    .border_dashed()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(theme::TEXT))
+                                    .child("自动钓鱼"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(9.5))
+                                    .line_height(px(13.))
+                                    .text_color(rgb(theme::TEXT_2))
+                                    .child(if self.view.auto_fish {
+                                        if self.view.auto_fish_at > 0 {
+                                            format!(
+                                                "下一次收竿 · {}",
+                                                format_clock(
+                                                    ((self.view.auto_fish_at - now_ms()).max(0)
+                                                        / 1_000)
+                                                        as u64
+                                                )
+                                            )
+                                        } else {
+                                            "自动钓鱼中…".to_string()
+                                        }
+                                    } else {
+                                        "开启后按间隔自动收竿，离线也会结算。".to_string()
+                                    }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .items_end()
+                            .gap(px(3.))
+                            .child(div().flex().gap(px(3.)).children(auto.choices.iter().map(
+                                |minutes| {
+                                    let minutes = *minutes;
+                                    mini_button(
+                                        gpui::SharedString::from(format!("auto-{minutes}")),
+                                        format!("{minutes} 分"),
+                                        self.view.auto_fish_every == minutes * 60_000,
+                                    )
+                                    .on_click(cx.listener(
+                                        move |this, _, window, cx| {
+                                            this.apply_auto_fish(true, minutes, window, cx);
+                                        },
+                                    ))
+                                },
+                            )))
+                            .child(
+                                div()
+                                    .text_size(px(8.8))
+                                    .text_color(rgb(theme::TEXT_2))
+                                    .child(format!("等待 {} / {} 条", auto.stock, auto.capacity)),
+                            )
+                            .child(div().flex().gap(px(3.)).children(auto.upgrades.iter().map(
+                                |upgrade| {
+                                    let key = upgrade.key;
+                                    mini_button(
+                                        gpui::SharedString::from(format!("auto-upgrade-{key}")),
+                                        format!("{} {}", upgrade.label, upgrade.price),
+                                        false,
+                                    )
+                                    .on_click(cx.listener(
+                                        move |this, _, window, cx| {
+                                            this.apply_auto_upgrade(key, window, cx);
+                                        },
+                                    ))
+                                },
+                            )))
+                            .when(auto.stock > 0, |row| {
+                                row.child(
+                                    mini_button(
+                                        "auto-collect",
+                                        format!("收取 {} 条", auto.stock),
+                                        true,
+                                    )
+                                    .on_click(cx.listener(
+                                        |this, _, window, cx| {
+                                            this.apply_collect_auto_fish(window, cx);
+                                        },
+                                    )),
+                                )
+                            })
+                            .child(
+                                switch("auto-fish", self.view.auto_fish).on_click(cx.listener(
+                                    |this, _, window, cx| {
+                                        this.apply_auto_fish(!this.view.auto_fish, 30, window, cx);
+                                    },
+                                )),
+                            ),
+                    ),
+            )
+            .child(div().mt(px(6.)).child(section_title("钓点", None)))
+            .child(spots)
+            .child(div().mt(px(8.)).child(section_title("鱼竿", None)))
+            .child(rods)
+    }
+
+    pub(crate) fn open_fishing_basket(
+        &mut self,
+        previous: Route,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.fishing_basket_back = Some(previous);
+        self.route = Route::App(AppKey::Fishing);
+        self.notice = None;
+        self.resize_panel(window, cx);
+        cx.notify();
+    }
+
+    fn render_fish_basket(&mut self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
+        let on_back = cx.listener(|this, _, window, cx| {
+            this.back_one_level();
+            this.resize_panel(window, cx);
+            cx.notify();
+        });
         let fish_entries = self.view.fish_list.as_array().cloned().unwrap_or_default();
         let mut fish_rows = div().flex().flex_col();
         if fish_entries.is_empty() {
@@ -405,49 +635,6 @@ impl PiggyPanel {
                         "还有 {} 条未展开；可使用「全部卖出」",
                         fish_entries.len() - FISH_ROWS_SHOWN
                     )),
-            );
-        }
-        let mut bait_chips = div().flex().gap(px(4.)).mb(px(4.));
-        for (key, emoji, label) in [
-            ("bait_worm", "🪱", "蚯蚓"),
-            ("bait_shrimp", "🦐", "鲜虾"),
-            ("bait_glow", "✨", "夜光"),
-        ] {
-            let count = self
-                .view
-                .inventory
-                .iter()
-                .find(|(inventory_key, _)| inventory_key == key)
-                .map(|(_, count)| *count)
-                .unwrap_or(0);
-            bait_chips = bait_chips.child(
-                filter_chip(
-                    gpui::SharedString::from(format!("bait-{key}")),
-                    emoji,
-                    label,
-                    Some(count),
-                    self.view.fishing_bait == key,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.apply_fishing_bait(key, window, cx);
-                })),
-            );
-        }
-        let mut bait_buy = div().flex().gap(px(4.)).mb(px(4.));
-        for (key, emoji) in [
-            ("bait_worm", "🪱"),
-            ("bait_shrimp", "🦐"),
-            ("bait_glow", "✨"),
-        ] {
-            bait_buy = bait_buy.child(
-                mini_button(
-                    gpui::SharedString::from(format!("buy-{key}")),
-                    format!("{emoji}+5"),
-                    false,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.buy_fishing_bait(key, window, cx);
-                })),
             );
         }
         let fish_detail: AnyElement = match self.selected_fish {
@@ -626,154 +813,13 @@ impl PiggyPanel {
             } else {
                 div().into_any_element()
             };
-        let auto = self
-            .save
-            .as_ref()
-            .map(piggy_core::fishing::automation::view)
-            .unwrap_or_default();
-        let content = panel_content();
-        content
+        panel_content()
             .child(app_header(
-                "🎣",
-                "钓鱼",
-                Some(format!("鱼篓 {}/{}", self.view.fish_bag, self.view.fish_bag_cap).into()),
+                "🐟",
+                "鱼篓",
+                Some(format!("{} / {} 条", self.view.fish_bag, self.view.fish_bag_cap).into()),
                 on_back,
             ))
-            .child(
-                if fish_over_cap(self.view.fish_bag, self.view.fish_bag_cap) {
-                    div()
-                        .mb(px(4.))
-                        .px(px(7.))
-                        .py(px(3.))
-                        .rounded(px(8.))
-                        .bg(rgb(theme::BG_DISABLED))
-                        .text_size(px(9.5))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(TileColor::Red.hex()))
-                        .child(format!(
-                            "鱼篓超限 {} 条，先卖鱼再抛竿",
-                            self.view.fish_bag - self.view.fish_bag_cap as i64
-                        ))
-                        .into_any_element()
-                } else {
-                    div().into_any_element()
-                },
-            )
-            .child(bait_chips)
-            .child(bait_buy)
-            .child(manual)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(8.))
-                    .py(px(7.))
-                    .border_b(px(1.5))
-                    .border_color(rgb(theme::BORDER_LIGHT))
-                    .border_dashed()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.))
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .text_size(px(12.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(theme::TEXT))
-                                    .child("自动钓鱼"),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(9.5))
-                                    .line_height(px(13.))
-                                    .text_color(rgb(theme::TEXT_2))
-                                    .child(if self.view.auto_fish {
-                                        if self.view.auto_fish_at > 0 {
-                                            format!(
-                                                "下一次收竿 · {}",
-                                                format_clock(
-                                                    ((self.view.auto_fish_at - now_ms()).max(0)
-                                                        / 1_000)
-                                                        as u64
-                                                )
-                                            )
-                                        } else {
-                                            "自动钓鱼中…".to_string()
-                                        }
-                                    } else {
-                                        "开启后按间隔自动收竿，离线也会结算。".to_string()
-                                    }),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .items_end()
-                            .gap(px(3.))
-                            .child(div().flex().gap(px(3.)).children(auto.choices.iter().map(
-                                |minutes| {
-                                    let minutes = *minutes;
-                                    mini_button(
-                                        gpui::SharedString::from(format!("auto-{minutes}")),
-                                        format!("{minutes} 分"),
-                                        self.view.auto_fish_every == minutes * 60_000,
-                                    )
-                                    .on_click(cx.listener(
-                                        move |this, _, window, cx| {
-                                            this.apply_auto_fish(true, minutes, window, cx);
-                                        },
-                                    ))
-                                },
-                            )))
-                            .child(
-                                div()
-                                    .text_size(px(8.8))
-                                    .text_color(rgb(theme::TEXT_2))
-                                    .child(format!("等待 {} / {} 条", auto.stock, auto.capacity)),
-                            )
-                            .child(div().flex().gap(px(3.)).children(auto.upgrades.iter().map(
-                                |upgrade| {
-                                    let key = upgrade.key;
-                                    mini_button(
-                                        gpui::SharedString::from(format!("auto-upgrade-{key}")),
-                                        format!("{} {}", upgrade.label, upgrade.price),
-                                        false,
-                                    )
-                                    .on_click(cx.listener(
-                                        move |this, _, window, cx| {
-                                            this.apply_auto_upgrade(key, window, cx);
-                                        },
-                                    ))
-                                },
-                            )))
-                            .when(auto.stock > 0, |row| {
-                                row.child(
-                                    mini_button(
-                                        "auto-collect",
-                                        format!("收取 {} 条", auto.stock),
-                                        true,
-                                    )
-                                    .on_click(cx.listener(
-                                        |this, _, window, cx| {
-                                            this.apply_collect_auto_fish(window, cx);
-                                        },
-                                    )),
-                                )
-                            })
-                            .child(
-                                switch("auto-fish", self.view.auto_fish).on_click(cx.listener(
-                                    |this, _, window, cx| {
-                                        this.apply_auto_fish(!this.view.auto_fish, 30, window, cx);
-                                    },
-                                )),
-                            ),
-                    ),
-            )
-            .child(section_title("鱼篓", None))
             .child(selection_tools)
             .child(undo_bar)
             .child(if fish_entries.is_empty() {
@@ -845,16 +891,5 @@ impl PiggyPanel {
             })
             .child(fish_detail)
             .child(fish_rows)
-            .child(div().mt(px(6.)).child(section_title("钓点", None)))
-            .child(spots)
-            .child(div().mt(px(8.)).child(section_title("鱼竿", None)))
-            .child(rods)
-            .child(
-                div()
-                    .mt(px(8.))
-                    .text_size(px(9.5))
-                    .line_height(px(14.))
-                    .text_color(rgb(theme::TEXT_2)),
-            )
     }
 }
