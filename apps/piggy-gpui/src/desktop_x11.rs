@@ -1,6 +1,7 @@
 //! Window operations missing from GPUI's public X11 API.
 
 use crate::desktop_placement::{GAP, Rect, ScreenAnchor};
+use piggy_core::motion::desktop::Transform;
 use x11rb::connection::Connection;
 use x11rb::protocol::{shape, xproto::*};
 use x11rb::rust_connection::RustConnection;
@@ -153,6 +154,14 @@ impl PetX11 {
         Some((i32::from(reply.dst_x), i32::from(reply.dst_y)))
     }
 
+    pub(crate) fn toward_center(&self, x: i32, window_width: f32) -> f32 {
+        if x + self.pixels(window_width) / 2 > self.work_area.x + self.work_area.width / 2 {
+            -1.
+        } else {
+            1.
+        }
+    }
+
     pub(crate) fn move_to(&self, x: i32, y: i32, width: f32, height: f32) -> (i32, i32) {
         let x = x.clamp(0, (self.width - self.pixels(width)).max(0));
         let y = y.clamp(0, (self.height - self.pixels(height)).max(0));
@@ -197,16 +206,52 @@ impl PetX11 {
     pub(crate) fn shape(
         &mut self,
         rows: &[Rectangle],
-        x: f32,
-        y: f32,
+        origin: (f32, f32),
+        edge: f32,
+        motion: Transform,
         overlays: impl IntoIterator<Item = crate::desktop_visuals::Rect>,
     ) {
-        let x = self.pixels(x) as i16;
-        let y = self.pixels(y) as i16;
-        let translated = rows.iter().map(|row| Rectangle {
-            x: row.x + x,
-            y: row.y + y,
-            ..*row
+        let (x, y) = (origin.0 * self.scale_factor, origin.1 * self.scale_factor);
+        let edge = edge * self.scale_factor;
+        let (sin, cos) = motion.degrees.to_radians().sin_cos();
+        let translated = rows.iter().map(|row| {
+            if motion.sx == 1. && motion.sy == 1. && motion.degrees == 0. {
+                return Rectangle {
+                    x: row.x + x.round() as i16,
+                    y: row.y + y.round() as i16,
+                    ..*row
+                };
+            }
+            let pivot = (edge * 0.5, edge * 0.85);
+            let project = |px, py| {
+                let dx = (px - pivot.0) * motion.sx;
+                let dy = (py - pivot.1) * motion.sy;
+                (
+                    x + pivot.0 + cos * dx - sin * dy,
+                    y + pivot.1 + sin * dx + cos * dy,
+                )
+            };
+            let (left, top) = (f32::from(row.x), f32::from(row.y));
+            let (right, bottom) = (left + f32::from(row.width), top + f32::from(row.height));
+            let origin = project(left, top);
+            let (left, top, right, bottom) = [
+                project(right, top),
+                project(left, bottom),
+                project(right, bottom),
+            ]
+            .into_iter()
+            .fold(
+                (origin.0, origin.1, origin.0, origin.1),
+                |(left, top, right, bottom), (px, py)| {
+                    (left.min(px), top.min(py), right.max(px), bottom.max(py))
+                },
+            );
+            Rectangle {
+                x: left.floor() as i16,
+                y: top.floor() as i16,
+                width: (right.ceil() - left.floor()) as u16,
+                height: (bottom.ceil() - top.floor()) as u16,
+            }
         });
         let geometry = |r: &Rectangle| (r.x, r.y, r.width, r.height);
         if !self.needs_bounding_shape

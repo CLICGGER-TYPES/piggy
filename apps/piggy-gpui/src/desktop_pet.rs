@@ -1,9 +1,12 @@
 use crate::desktop_visuals::{Rect, activity_progress, burst, dress_overlays};
 use crate::pages::skin_art::{self, Pose};
+use crate::panel::DailyReward;
 use crate::*;
-use chrono::Timelike;
 use gpui::{MouseButton, ObjectFit, Pixels, Point, Render, Subscription};
 use piggy_core::dialogue::event_line;
+use piggy_core::motion::desktop::{
+    DesktopLife, DesktopMotion as Clip, Transform, hold_transform, release_transform,
+};
 use piggy_core::motion::{PetMotion, PetMotionState, breathing, pose_blend};
 use piggy_core::voice::VoiceEvent;
 use std::collections::HashMap;
@@ -24,6 +27,7 @@ pub(crate) struct PetFeedback {
     line: String,
     started: Instant,
     effect: Option<sound::Effect>,
+    contact: Option<&'static str>,
 }
 
 pub(crate) struct DesktopPet {
@@ -37,6 +41,13 @@ pub(crate) struct DesktopPet {
     static_wake: bool,
     initial_position: Option<(i32, i32)>,
     motion: PetMotion,
+    life: DesktopLife,
+    bubble_started: Instant,
+    bubble_text: Option<String>,
+    promote_started: Option<Instant>,
+    landing: Option<(Instant, f32)>,
+    art_keys: [String; Pose::ALL.len()],
+    emojis: HashMap<&'static str, Option<Arc<gpui::RenderImage>>>,
     press: Option<Press>,
     x11: Option<desktop_x11::PetX11>,
     x11_origin: Option<(i32, i32)>,
@@ -46,12 +57,12 @@ pub(crate) struct DesktopPet {
     art_source: Option<ArtSource>,
     cached_custom: bool,
     fly_until: Option<Instant>,
-    last_input: Option<[Option<Rect>; 4]>,
+    last_input: Option<[Option<Rect>; 5]>,
     last_attachment: Option<desktop::PetAttachment>,
     walk_offset: f32,
-    walk_phase: Option<f32>,
-    walk_remainder: f32,
-    walking_to: i32,
+    walk_home: Option<(i32, i32)>,
+    walk_direction: f32,
+    walked: bool,
 }
 
 #[derive(PartialEq, Eq)]
@@ -69,6 +80,10 @@ struct Press {
     stroke_started: Instant,
     stroke_distance: f32,
     last_pat: Option<Instant>,
+    began: Instant,
+    last_move: Instant,
+    velocity: f32,
+    contact: &'static str,
 }
 
 impl Press {
@@ -76,7 +91,15 @@ impl Press {
         let net = |from: Point<Pixels>| {
             f32::from(position.x - from.x).hypot(f32::from(position.y - from.y))
         };
+        let dt = now.saturating_duration_since(self.last_move).as_secs_f32();
+        if dt > 0. {
+            let current = f32::from(position.x - self.last.x) / dt;
+            self.velocity = (0.4 * self.velocity + 0.6 * current).clamp(-2200., 2200.);
+        }
+        self.last_move = now;
         self.moved |= net(self.local) >= 4.;
+        let step = net(self.last);
+        self.last = position;
         if self.moved {
             return false;
         }
@@ -84,8 +107,7 @@ impl Press {
             self.stroke_distance = 0.;
             self.stroke_started = now;
         }
-        self.stroke_distance += net(self.last);
-        self.last = position;
+        self.stroke_distance += step;
         if self.stroke_distance < 320.
             || self
                 .last_pat
@@ -109,6 +131,24 @@ struct SkinMask {
     right: f32,
     top: f32,
     bottom: f32,
+}
+
+fn contact_glyph(x: f32, y: f32) -> &'static str {
+    if y > 0.8 {
+        "🐾"
+    } else if x > 0.8 && y < 0.45 {
+        "🌀"
+    } else if x < 0.42 && y > 0.58 {
+        "💦"
+    } else if x < 0.45 && y < 0.38 {
+        "〰️"
+    } else if x < 0.5 {
+        "❤️"
+    } else if y > 0.6 {
+        "😆"
+    } else {
+        "✨"
+    }
 }
 
 fn position(save: Option<&NativeSave>) -> Option<(i32, i32)> {
@@ -170,6 +210,13 @@ impl DesktopPet {
         initial_position: Option<(i32, i32)>,
         window: &Window,
     ) -> Self {
+        let mut life = DesktopLife::new(now_ms() as u64);
+        if std::env::var_os("PIGGY_TRACE_ATTACHMENT").is_some()
+            && let Ok(delay) = std::env::var("PIGGY_BENCH_PET_WALK_AT_MS")
+            && let Ok(delay) = delay.parse()
+        {
+            life.walk_at(Duration::from_millis(delay));
+        }
         Self {
             model,
             _observe: observe,
@@ -181,13 +228,21 @@ impl DesktopPet {
             static_wake: false,
             initial_position,
             motion: PetMotion::default(),
+            life,
+            bubble_started: started,
+            bubble_text: None,
+            promote_started: None,
+            landing: None,
+            art_keys: Default::default(),
+            emojis: HashMap::new(),
             press: None,
             x11: None,
             x11_origin: None,
             wayland: platform::PlatformKind::detect() == platform::PlatformKind::Wayland,
-            box_art: SkinMask::box_emoji(window, BOX_SIZE as u32).unwrap_or_else(|| {
-                SkinMask::from_image(SkinMask::load("default"), BOX_SIZE as u32)
-            }),
+            box_art: SkinMask::from_image(
+                SkinMask::emoji(window, "📦").unwrap_or_else(|| SkinMask::load("default")),
+                BOX_SIZE as u32,
+            ),
             art_cache: HashMap::new(),
             art_source: None,
             cached_custom: false,
@@ -195,9 +250,9 @@ impl DesktopPet {
             last_input: None,
             last_attachment: None,
             walk_offset: 0.,
-            walk_phase: None,
-            walk_remainder: 0.,
-            walking_to: 1,
+            walk_home: None,
+            walk_direction: 1.,
+            walked: false,
         }
     }
 
@@ -289,6 +344,14 @@ impl DesktopPet {
             })
         };
         if source != self.art_source {
+            if let (
+                Some(ArtSource::Pig { form: before, .. }),
+                Some(ArtSource::Pig { form: after, .. }),
+            ) = (&self.art_source, &source)
+                && before != after
+            {
+                self.promote_started = Some(Instant::now());
+            }
             self.art_cache.clear();
             self.last_input = None;
             self.cached_custom = false;
@@ -303,6 +366,7 @@ impl DesktopPet {
                         } else {
                             skin_art::pet_art(skin, form, pose)
                         };
+                        self.art_keys[pose as usize] = key.clone();
                         self.cache_art(key, extent);
                     }
                 }
@@ -328,8 +392,14 @@ impl DesktopPet {
         });
     }
 
-    fn begin_drag(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+    fn begin_drag(
+        &mut self,
+        position: Point<Pixels>,
+        contact: &'static str,
+        cx: &mut Context<Self>,
+    ) {
         self.fly_until = None;
+        self.landing = None;
         self.model.update(cx, |state, _| state.touch_desktop_pet());
         self.press = Some(Press {
             local: position,
@@ -340,6 +410,10 @@ impl DesktopPet {
             stroke_started: Instant::now(),
             stroke_distance: 0.,
             last_pat: None,
+            began: Instant::now(),
+            last_move: Instant::now(),
+            velocity: 0.,
+            contact,
         });
         cx.notify();
     }
@@ -354,7 +428,7 @@ impl DesktopPet {
         let was_moved = press.moved;
         if press.motion(event.position, Instant::now()) {
             self.model.update(cx, |state, cx| {
-                state.desktop_care();
+                state.desktop_care(press.contact);
                 cx.notify();
             });
         }
@@ -377,10 +451,8 @@ impl DesktopPet {
         cx.notify();
     }
 
-    fn finish_drag(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(press) = self.press.take() else {
-            return false;
-        };
+    fn finish_drag(&mut self, cx: &mut Context<Self>) -> Option<&'static str> {
+        let press = self.press.take()?;
         if press.moved
             && let Some((x, y)) = self.x11_origin
         {
@@ -390,16 +462,23 @@ impl DesktopPet {
             });
         }
         if press.moved {
-            self.fly_until = Some(Instant::now() + Duration::from_millis(600));
+            let velocity = if press.last_move.elapsed() < Duration::from_millis(60)
+                && !desktop::pet_panel_open(cx)
+            {
+                press.velocity
+            } else {
+                0.
+            };
+            self.landing = Some((Instant::now(), velocity));
         }
-        !press.moved && press.last_pat.is_none()
+        (!press.moved && press.last_pat.is_none()).then_some(press.contact)
     }
 
     fn release(&mut self, cx: &mut Context<Self>) {
-        if self.finish_drag(cx) {
+        if let Some(contact) = self.finish_drag(cx) {
             self.model.update(cx, |state, cx| {
                 if state.view.hatched {
-                    state.desktop_care();
+                    state.desktop_care(contact);
                 } else {
                     state.poke_box();
                 }
@@ -409,43 +488,89 @@ impl DesktopPet {
         cx.notify();
     }
 
-    fn walk(&mut self, elapsed: Duration, enabled: bool) -> bool {
-        let phase = (elapsed.as_secs_f32() % 14. - 6.) / 3.;
-        let held = self.press.is_some();
-        let active = enabled && !held && (0.0..1.0).contains(&phase);
-        if let (true, Some(x11), Some((x, y))) = (active, &self.x11, self.x11_origin) {
-            let eased = phase * phase * (3. - 2. * phase);
-            if let Some(previous) = self.walk_phase.replace(eased) {
-                let delta = (eased - previous) * x11.pixels(48.) as f32 + self.walk_remainder;
-                let step = delta.round() as i32;
-                self.walk_remainder = delta - step as f32;
-                if step != 0 {
-                    let position = x11.move_to(x + self.walking_to * step, y, WIDTH, HEIGHT);
-                    if position.0 == x {
-                        self.walking_to *= -1;
-                    }
-                    self.x11_origin = Some(position);
-                }
+    fn emoji_art(
+        &mut self,
+        window: &Window,
+        glyph: &'static str,
+    ) -> Option<Arc<gpui::RenderImage>> {
+        self.emojis
+            .entry(glyph)
+            .or_insert_with(|| {
+                SkinMask::emoji(window, glyph).map(|image| SkinMask::from_image(image, 24).image)
+            })
+            .clone()
+    }
+
+    fn walk(&mut self, now: Duration, eligible: bool, pig: f32) -> Option<(bool, Duration)> {
+        let native = self.x11.as_ref().zip(self.x11_origin);
+        let margin = ((WIDTH - pig) * 0.5 - 7.).max(0.);
+        let sample = self
+            .life
+            .walk(now, eligible, if native.is_some() { 300. } else { margin });
+        if let Some(sample) = sample {
+            if !self.walked {
+                self.walk_home = self.x11_origin;
+                self.walk_direction = native.map_or(-self.walk_direction, |(x11, (x, _))| {
+                    x11.toward_center(x, WIDTH)
+                });
             }
-        } else {
-            self.walk_phase = None;
-            self.walk_remainder = 0.;
-        }
-        let direction = if (elapsed.as_secs() / 14).is_multiple_of(2) {
-            1.
-        } else {
-            -1.
-        };
-        if !held {
-            let destination = if active && self.x11.is_none() {
-                direction * (phase * std::f32::consts::PI).sin().powi(2) * 20.
+            self.walked = true;
+            let offset = sample.distance * self.walk_direction;
+            if let Some((x11, origin)) = native
+                && let Some((home_x, home_y)) = self.walk_home
+            {
+                let step = x11.pixels(offset);
+                let desired = home_x + step;
+                if origin.0 != desired {
+                    self.x11_origin = Some(x11.move_to(desired, home_y, WIDTH, HEIGHT));
+                }
             } else {
-                0.
-            };
-            // Also ease back to the center if a reaction interrupts a walk.
-            self.walk_offset += (destination - self.walk_offset).clamp(-1., 1.);
+                self.walk_offset = offset;
+            }
+            let left = (self.walk_direction < 0.) != sample.returning;
+            return Some((left, sample.age));
         }
-        active
+        if self.walked
+            && eligible
+            && let (Some((x11, origin)), Some(home)) = (native, self.walk_home)
+            && origin != home
+        {
+            self.x11_origin = Some(x11.move_to(home.0, home.1, WIDTH, HEIGHT));
+        }
+        self.walked = false;
+        self.walk_home = None;
+        // Wayland has a fixed toplevel origin, so settle the art back within it.
+        self.walk_offset *= 0.78;
+        if self.walk_offset.abs() < 0.05 {
+            self.walk_offset = 0.;
+        }
+        None
+    }
+}
+
+fn paint_sprite(
+    window: &mut Window,
+    bounds: Bounds<Pixels>,
+    image: Arc<gpui::RenderImage>,
+    transform: Transform,
+) {
+    let pivot = bounds.origin + point(bounds.size.width * 0.5, bounds.size.height * 0.85);
+    let mut sprite = ObjectFit::Contain.get_bounds(bounds, image.size(0));
+    let dw = sprite.size.width * (transform.sx - 1.);
+    let dh = sprite.size.height * (transform.sy - 1.);
+    sprite.origin.x -= dw * 0.5;
+    sprite.origin.y -= dh * 0.85;
+    sprite.size.width += dw;
+    sprite.size.height += dh;
+    if transform.degrees == 0. {
+        let _ = window.paint_image_subpixel(sprite, image);
+    } else {
+        let _ = window.paint_image_rotated(
+            sprite,
+            image,
+            pivot,
+            gpui::Radians(transform.degrees.to_radians()),
+        );
     }
 }
 
@@ -458,7 +583,7 @@ fn placed((x, y, width, height): Rect) -> Div {
         .h(px(height))
 }
 
-fn input_changed(previous: &[Option<Rect>; 4], next: &[Option<Rect>; 4]) -> bool {
+fn input_changed(previous: &[Option<Rect>; 5], next: &[Option<Rect>; 5]) -> bool {
     previous
         .iter()
         .zip(next)
@@ -574,8 +699,7 @@ fn particles(
 }
 
 impl SkinMask {
-    fn box_emoji(window: &Window, extent: u32) -> Option<Self> {
-        let glyph = "📦";
+    fn emoji(window: &Window, glyph: &str) -> Option<image::DynamicImage> {
         let font_size = px(128.);
         let text = window.text_system();
         let layout = text.layout_line(
@@ -603,7 +727,7 @@ impl SkinMask {
             pixel.swap(0, 2);
         }
         let rgba = image::RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, bgra)?;
-        Some(Self::from_image(rgba.into(), extent))
+        Some(rgba.into())
     }
 
     fn load(key: &str) -> image::DynamicImage {
@@ -675,12 +799,13 @@ impl Render for DesktopPet {
         let platform_pending = !self.wayland && self.x11.is_none() && now < Duration::from_secs(2);
         let progress = activity_progress(view, &model.pomodoro, now_ms());
         let sick = !boxed && !dead && (view.needed_cure.is_some() || view.health <= 1);
-        let sleeping = model.save.as_ref().is_some_and(|save| {
-            save.pig["sleeping"].as_bool() == Some(true)
-                || save.pig["energy"]
-                    .as_f64()
-                    .is_some_and(|energy| energy <= 0.2)
-        }) || ((0..6).contains(&Local::now().hour()) && !view.needs_name());
+        let resting = self.press.is_none()
+            && model.save.as_ref().is_some_and(|save| {
+                save.pig["sleeping"].as_bool() == Some(true)
+                    || save.pig["energy"]
+                        .as_f64()
+                        .is_some_and(|energy| energy <= 0.2)
+            });
         let feedback = model
             .desktop_feedback
             .as_ref()
@@ -703,27 +828,31 @@ impl Render for DesktopPet {
         let celebration = model
             .desktop_celebration
             .map(|start| (sound::Effect::LevelUp, start.elapsed()));
-        let walking = view.desktop_walk
-            && !boxed
+        let pig = sprite_size(view);
+        let home_idle = !boxed
             && !dead
             && !view.needs_name()
-            && !sleeping
+            && !resting
             && !sick
             && progress.is_none()
-            && intensity > 0.
-            && feedback.is_none();
-        let active = self.walk(now, walking);
-        let frame = self.motion.advance(now, active, sleeping, sick);
-        let age = frame.elapsed.as_secs_f32();
-        let time = now.as_secs_f32();
-        let phase = match frame.state {
-            PetMotionState::Eat | PetMotionState::Play | PetMotionState::Bathe => 12.,
-            PetMotionState::Walk => 14.,
-            PetMotionState::Sleep | PetMotionState::Sick => 1.8,
-            _ => 2.8,
-        };
-        let flying = self.press.as_ref().is_some_and(|press| press.moved)
-            || self.fly_until.is_some_and(|until| until > Instant::now());
+            && feedback.is_none()
+            && self.press.is_none()
+            && intensity > 0.;
+        let own_time = home_idle && !desktop::pet_panel_open(cx);
+        let walk = self.walk(now, own_time && view.desktop_walk && !quiet, pig);
+        let idle = self.life.idle(now, own_time && walk.is_none());
+        let sleeping = resting || idle.is_some_and(|(clip, _)| clip == Clip::Nap);
+        let blink = self
+            .life
+            .blink(now, home_idle && walk.is_none() && idle.is_none());
+        let frame = self.motion.advance(now, walk.is_some(), sleeping, sick);
+        let instant = Instant::now();
+        if let Some(until) = self.fly_until.filter(|&until| instant >= until) {
+            self.fly_until = None;
+            self.landing = Some((until, 0.));
+        }
+        let flying =
+            self.press.as_ref().is_some_and(|press| press.moved) || self.fly_until.is_some();
         let pose = match (frame.state, effect) {
             _ if flying && matches!(view.form.as_str(), "devil" | "pig-devil") => Pose::Fly,
             (PetMotionState::Play, Some((sound::Effect::Pet, _))) => Pose::Pet,
@@ -732,20 +861,12 @@ impl Render for DesktopPet {
             (PetMotionState::Bathe, _) => Pose::Bathe,
             (PetMotionState::Play, _) => Pose::Play,
             _ if progress.is_some() => progress.expect("active task").pose,
-            (PetMotionState::Sleep | PetMotionState::Sick, _) => Pose::Sleep,
-            (PetMotionState::Idle, _) if intensity > 0. && now.as_millis() % 4300 >= 4120 => {
-                Pose::Blink
-            }
+            (PetMotionState::Sleep, _) => Pose::Sleep,
+            _ if blink => Pose::Blink,
             _ => Pose::Idle,
         };
-        let facing_left = active
-            && if self.x11.is_some() {
-                self.walking_to < 0
-            } else {
-                (now.as_secs() / 14).is_multiple_of(2) != (now.as_secs_f32() % 14. < 7.5)
-            };
-        let pig = sprite_size(view);
-        let stable_x = (WIDTH - pig) / 2. + self.walk_offset * intensity;
+        let mirrored = walk.is_some_and(|(left, _)| !left);
+        let stable_x = (WIDTH - pig) * 0.5 + self.walk_offset;
         let stable_y = BASELINE
             - pig
             - if boxed {
@@ -755,47 +876,88 @@ impl Render for DesktopPet {
             } else {
                 0.
             };
-        let (breath_y, scale_x, scale_y) =
-            if !boxed && !dead && !active && frame.state == PetMotionState::Idle {
-                breathing(now, Duration::from_millis(1800), intensity)
-            } else {
-                (0., 1., 1.)
-            };
-        let mut x = stable_x;
-        let mut y = stable_y
-            + intensity
-                * if boxed {
-                    (time * 2.1).sin() * 1.8
-                } else if dead {
-                    (time * 1.8).sin() * 3.
-                } else if frame.state == PetMotionState::Idle {
-                    0.
-                } else {
-                    (age * phase).sin() * if active { 3. } else { 1.6 }
+        let royal =
+            view.current_skin == "default" && matches!(view.form.as_str(), "king" | "pig-king");
+        let animation = match effect {
+            Some((sound::Effect::Poke(count), age)) => {
+                Some((Clip::Poke, if count == 1 { age / 2 } else { age }))
+            }
+            Some((sound::Effect::Pet, age)) => Some((Clip::Pet, age)),
+            Some((sound::Effect::Feed, age)) => Some((Clip::Feed, age)),
+            Some((sound::Effect::Play, age)) => Some((Clip::Play, age)),
+            Some((sound::Effect::Bathe, age)) => Some((Clip::Bathe, age)),
+            Some((sound::Effect::Hatch, age)) => Some((Clip::Jump, age)),
+            _ if boxed => Some((Clip::Box, now)),
+            _ if dead => Some((Clip::Haunt, now)),
+            _ if let Some((_, age)) = walk => Some((Clip::Walk, age)),
+            _ if let Some(progress) = progress => Some((
+                match (progress.pose, royal) {
+                    (Pose::Study, true) => Clip::KingStudy,
+                    (Pose::Work, true) => Clip::KingWork,
+                    (Pose::Trip, true) => Clip::KingWalk,
+                    (Pose::Study, false) => Clip::Read,
+                    (Pose::Trip, false) => Clip::Trip,
+                    _ => Clip::Type,
+                },
+                now,
+            )),
+            _ if sick => Some((Clip::Sick, now)),
+            _ if let Some((_, age)) = celebration
+                && age < Duration::from_millis(950) =>
+            {
+                Some((Clip::Jump, age))
+            }
+            _ if view.satiety <= 15 => Some((Clip::Scratch, now / 5)),
+            _ => idle,
+        };
+        let mut transform = animation.map_or_else(
+            || {
+                let (y, sx, sy) = breathing(
+                    now,
+                    Duration::from_millis(if sleeping { 3600 } else { 1800 }),
+                    intensity,
+                );
+                Transform {
+                    y,
+                    sx,
+                    sy,
+                    ..Default::default()
                 }
-            + breath_y;
-        let resting_y = y;
-        match effect {
-            Some((sound::Effect::Poke(count), age)) if age.as_secs_f32() < 0.5 => {
-                let age = age.as_secs_f32();
-                x += (age * 54.).sin() * (1. - 2. * age) * (2. + 2. * f32::from(count)) * intensity;
-            }
-            Some((sound::Effect::Hatch, age)) if age.as_secs_f32() < 0.62 => {
-                y -= (age.as_secs_f32() * std::f32::consts::PI / 0.62).sin() * 20. * intensity;
-            }
-            _ => (),
+            },
+            |(clip, age)| clip.sample(age, intensity),
+        );
+        if let Some(press) = &self.press {
+            let lifted = press.moved
+                && (f32::from(press.last.x - press.local.x)
+                    .hypot(f32::from(press.last.y - press.local.y))
+                    > 6.);
+            transform = hold_transform(press.began.elapsed(), lifted, press.velocity, intensity);
+        } else if let Some(until) = self.fly_until {
+            let age =
+                Duration::from_millis(900).saturating_sub(until.saturating_duration_since(instant));
+            transform = hold_transform(age, true, 0., intensity);
+        } else if let Some((started, velocity)) = self.landing
+            && started.elapsed() < Duration::from_millis(750)
+        {
+            transform = release_transform(started.elapsed(), velocity, intensity);
+        } else if let Some((started, velocity)) = self.landing
+            && velocity.abs() >= 1500.
+            && started.elapsed() < Duration::from_millis(3150)
+        {
+            transform =
+                Clip::Dizzy.sample(started.elapsed() - Duration::from_millis(750), intensity);
         }
+        let x = stable_x + transform.x;
+        let y = stable_y + transform.y;
         let mask = if boxed {
             &self.box_art
         } else {
             let key = if dead {
-                std::borrow::Cow::Borrowed("soul")
-            } else if self.cached_custom {
-                std::borrow::Cow::Borrowed(view.current_skin.as_str())
+                "soul"
             } else {
-                std::borrow::Cow::Owned(skin_art::pet_art(&view.current_skin, &view.form, pose))
+                &self.art_keys[pose as usize]
             };
-            &self.art_cache[key.as_ref()][usize::from(facing_left)]
+            &self.art_cache[key][usize::from(mirrored)]
         };
         let unit = pig / mask.extent as f32;
         let left = x + mask.left * unit;
@@ -811,37 +973,104 @@ impl Render for DesktopPet {
                 (stable_center - width / 2., stable_y + pig + 3., width, 18.),
             )
         });
-        let line = if boxed || effect.is_some_and(|(sound, _)| sound == sound::Effect::Hatch) {
-            feedback.map(|reaction| reaction.line.clone())
-        } else if dead {
-            Some("小猪化作了小小的灵魂".to_string())
-        } else if quiet || view.needs_name() {
+        let line = feedback.map(|reaction| reaction.line.clone()).or_else(|| {
+            if boxed || quiet || view.needs_name() {
+                return None;
+            }
+            if dead {
+                return Some("小猪化作了小小的灵魂".into());
+            }
+            if progress.is_none() && (now < Duration::from_secs(5) || sick) {
+                let mood = mood_for(
+                    view.satiety,
+                    view.happiness,
+                    if sick { 1 } else { view.health },
+                );
+                return Some(line_for(mood, 0).into());
+            }
             None
-        } else {
-            feedback.map(|reaction| reaction.line.clone()).or_else(|| {
-                let cycle = now.as_secs() % 22;
-                (progress.is_none() && (sick || cycle < 5)).then(|| {
-                    let mood = mood_for(
-                        view.satiety,
-                        view.happiness,
-                        if sick { 1 } else { view.health },
-                    );
-                    line_for(mood, (now.as_secs() / 22) as usize).to_string()
-                })
-            })
-        };
+        });
+        if self.bubble_text != line {
+            self.bubble_text.clone_from(&line);
+            self.bubble_started = instant;
+        }
         let text_size = 11. * f32::from(view.bubble_scale.clamp(80, 120)) / 100.;
         let bubble = line.map(|text| {
             let bounds = bubble_bounds(&text, stable_center, stable_y - 3., text_size);
             (text, bounds)
         });
+        let bubble_alpha = if intensity > 0. {
+            let gain = pose_blend(self.bubble_started.elapsed() / 2);
+            let tail = feedback.map_or(1., |reaction| {
+                pose_blend(REACTION_TIME.saturating_sub(reaction.started.elapsed()) / 2)
+            });
+            gain.min(tail)
+        } else {
+            1.
+        };
+        let nap = idle
+            .filter(|(clip, _)| *clip == Clip::Nap)
+            .map(|(_, age)| Clip::Zzz.sample(age, intensity))
+            .filter(|motion| bubble.is_none() && motion.opacity > 0.);
+        let daily = if !boxed && !dead && !quiet && !view.needs_name() {
+            if view.birthday_today && !view.cake_taken {
+                Some(DailyReward::Cake)
+            } else if view.daily.unclaimed > 0 {
+                Some(DailyReward::Gift)
+            } else {
+                view.daily.can_sign_in.then_some(DailyReward::SignIn)
+            }
+        } else {
+            None
+        };
+        let daily = daily.map(|reward| {
+            let daily_x = if stable_center < WIDTH * 0.5 {
+                WIDTH - 53.
+            } else {
+                2.
+            };
+            (reward, (daily_x, (stable_y + 8.).max(4.), 51., 19.))
+        });
+        let prop = progress.filter(|_| !royal).map(|progress| {
+            let motion = match progress.pose {
+                Pose::Trip => Clip::TripProp,
+                Pose::Study => Clip::StudyProp,
+                _ => Clip::Prop,
+            }
+            .sample(now, intensity);
+            (
+                progress.icon,
+                (
+                    stable_center + pig * 0.3 + motion.x,
+                    stable_y + 14. + motion.y,
+                    24.,
+                    24.,
+                ),
+                motion,
+            )
+        });
+        let promote = self
+            .promote_started
+            .filter(|start| {
+                intensity > 0. && !quiet && start.elapsed() < Duration::from_millis(1800)
+            })
+            .map(|start| {
+                (
+                    start.elapsed(),
+                    match view.form.trim_start_matches("pig-") {
+                        "king" => "👑",
+                        "devil" => "😈",
+                        _ => "✨",
+                    },
+                )
+            });
         let dress = if boxed || dead {
             Vec::new()
         } else {
             dress_overlays(
                 &view.worn,
                 (left, top, right - left, bottom - top),
-                facing_left,
+                mirrored,
             )
         };
         let progress = progress.map(|progress| {
@@ -850,7 +1079,7 @@ impl Render for DesktopPet {
                 (stable_center - 46., stable_y + pig + 2., 92., 17.),
             )
         });
-        let sparks = if quiet {
+        let mut sparks = if quiet {
             Vec::new()
         } else {
             effect
@@ -859,6 +1088,77 @@ impl Render for DesktopPet {
                 .flat_map(|(effect, age)| particles(effect, age, intensity, center, top))
                 .collect()
         };
+        if let Some(glyph) = feedback.and_then(|feedback| feedback.contact)
+            && let Some(first) = sparks.first_mut()
+        {
+            first.0 = glyph;
+        }
+        let mut ornaments = Vec::new();
+        ornaments.extend(prop);
+        if let Some((age, glyph)) = promote {
+            ornaments.push((
+                glyph,
+                (stable_center - 23., stable_y - 13., 46., 46.),
+                Clip::Promote.sample(age, intensity),
+            ));
+            for index in 0..6 {
+                let offset = Duration::from_millis(index * 72);
+                if let Some(age) = age.checked_sub(offset) {
+                    let phase = (age.as_secs_f32() / 1.35).min(1.);
+                    let x = 7. + index as f32 * 27. + phase * 9. * intensity;
+                    let y = -18. + phase * phase * HEIGHT * 1.15;
+                    ornaments.push((
+                        if index % 2 == 0 { glyph } else { "✨" },
+                        (x, y, 20., 20.),
+                        Transform {
+                            degrees: (phase * 45. - 15.) * intensity,
+                            opacity: (phase / 0.12).min(1.) * (1. - phase),
+                            ..Default::default()
+                        },
+                    ));
+                }
+            }
+        }
+        if sick && intensity > 0. && !quiet {
+            let phase = now.as_secs_f32() / 3.2 * std::f32::consts::TAU;
+            ornaments.push((
+                "🦠",
+                (
+                    stable_center + phase.cos() * 26.,
+                    stable_y + phase.sin() * 8.,
+                    13.,
+                    13.,
+                ),
+                Transform {
+                    degrees: phase.sin() * 20. * intensity,
+                    ..Default::default()
+                },
+            ));
+        }
+        if let Some((clip, age)) = idle
+            && age < Duration::from_millis(1100)
+            && !quiet
+        {
+            let glyph = match clip {
+                Clip::Roll => "💫",
+                Clip::Scratch => "〰️",
+                Clip::Butterfly => "🦋",
+                Clip::Look => "❓",
+                Clip::Bubbles => "🫧",
+                _ => "✨",
+            };
+            if clip != Clip::Nap {
+                let phase = age.as_secs_f32() / 1.1;
+                ornaments.push((
+                    glyph,
+                    (center + 18., top - 30. * phase, 16., 16.),
+                    Transform {
+                        opacity: (phase / 0.18).min(1.) * (1. - phase),
+                        ..Default::default()
+                    },
+                ));
+            }
+        }
         let art = mask.image.clone();
         let previous = self.last_sprite.replace(art.clone());
         if intensity == 0. {
@@ -885,15 +1185,23 @@ impl Render for DesktopPet {
                 .chain(hint.iter().map(|(_, rect)| *rect))
                 .chain(dress.iter().map(|(_, rect)| *rect))
                 .chain(progress.iter().map(|(_, rect)| *rect))
+                .chain(daily.iter().map(|(_, rect)| *rect))
+                .chain(ornaments.iter().map(|(_, rect, _)| *rect))
                 .chain(sparks.iter().map(|(_, rect, _)| *rect));
-            x11.shape(&mask.rows, x, y, overlays);
+            x11.shape(&mask.rows, (x, y), pig, transform, overlays);
         } else if self.wayland {
             // The margin covers breathing while the resting box controls invalidation.
             let input = [
-                Some((left, top + stable_y - resting_y, right - left, bottom - top)),
+                Some((
+                    stable_x + mask.left * unit,
+                    stable_y + mask.top * unit,
+                    right - left,
+                    bottom - top,
+                )),
                 bubble.as_ref().map(|(_, rect)| *rect),
                 hint.map(|(_, rect)| rect),
                 progress.map(|(_, rect)| rect),
+                daily.map(|(_, rect)| rect),
             ];
             if self
                 .last_input
@@ -937,6 +1245,13 @@ impl Render for DesktopPet {
             }
         }
 
+        let ornaments: Vec<_> = ornaments
+            .into_iter()
+            .map(|(glyph, rect, motion)| {
+                let image = self.emoji_art(window, glyph);
+                (glyph, rect, motion, image)
+            })
+            .collect();
         self.schedule_frame(
             window,
             cx,
@@ -954,20 +1269,13 @@ impl Render for DesktopPet {
                             bounds.origin + point(px(x), px(y)),
                             size(px(pig), px(pig)),
                         );
-                        let mut sprite = ObjectFit::Contain.get_bounds(base, image.size(0));
-                        let dw = sprite.size.width * (scale_x - 1.);
-                        let dh = sprite.size.height * (scale_y - 1.);
-                        sprite.origin.x -= dw * 0.5;
-                        sprite.origin.y -= dh * 0.85;
-                        sprite.size.width += dw;
-                        sprite.size.height += dh;
-                        let _ = window.paint_image_subpixel(sprite, image);
+                        paint_sprite(window, base, image, transform);
                     },
                 )
                 .size_full(),
             )
         };
-        let opacity = if dead { 0.74 } else { 1. };
+        let opacity = transform.opacity;
         div()
             .size_full()
             .relative()
@@ -975,7 +1283,7 @@ impl Render for DesktopPet {
                 root.child(placed((x, y, pig, pig)).child(box_shadow(pig)))
             })
             .when_some(outgoing, |root, image| {
-                root.child(sprite(image, (1. - blend) * opacity))
+                root.child(sprite(image, (1. - blend * blend) * opacity))
             })
             .child(sprite(art, blend * opacity))
             .on_mouse_up_out(
@@ -990,12 +1298,16 @@ impl Render for DesktopPet {
             )
             .on_mouse_move(cx.listener(|this, event, window, cx| this.drag(event, window, cx)))
             .child(
-                placed((x, y, pig, pig))
+                placed((left - 2., top - 2., right - left + 4., bottom - top + 4.))
                     .cursor_pointer()
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
-                            this.begin_drag(event.position, cx);
+                        cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                            let part_x = (f32::from(event.position.x) - x) / pig;
+                            let part_y = (f32::from(event.position.y) - y) / pig;
+                            let contact =
+                                contact_glyph(if mirrored { 1. - part_x } else { part_x }, part_y);
+                            this.begin_drag(event.position, contact, cx);
                         }),
                     )
                     .on_mouse_up(MouseButton::Right, |_, _, cx| {
@@ -1011,20 +1323,31 @@ impl Render for DesktopPet {
             }))
             .when_some(hint, |root, (line, bounds)| {
                 root.child(
-                    pill(bounds)
-                        .text_size(px(10.))
-                        .font_weight(FontWeight::BOLD)
-                        .child(emoji_label(line.into(), 10.)),
+                    pill((
+                        bounds.0,
+                        bounds.1 + Clip::Hint.sample(now, intensity).y,
+                        bounds.2,
+                        bounds.3,
+                    ))
+                    .text_size(px(10.))
+                    .font_weight(FontWeight::BOLD)
+                    .child(emoji_label(line.into(), 10.)),
                 )
             })
             .when_some(bubble, |root, (line, bounds)| {
                 root.child(
-                    pill(bounds)
-                        .px(px(9.))
-                        .text_size(px(text_size))
-                        .line_height(gpui::relative(1.35))
-                        .text_center()
-                        .child(line),
+                    pill((
+                        bounds.0,
+                        bounds.1 + (1. - bubble_alpha) * 3.,
+                        bounds.2,
+                        bounds.3,
+                    ))
+                    .opacity(bubble_alpha)
+                    .px(px(9.))
+                    .text_size(px(text_size))
+                    .line_height(gpui::relative(1.35))
+                    .text_center()
+                    .child(line),
                 )
             })
             .when_some(progress, |root, (progress, rect)| {
@@ -1032,7 +1355,14 @@ impl Render for DesktopPet {
                     pill(rect)
                         .gap(px(5.))
                         .text_size(px(9.))
-                        .child(progress.label())
+                        .child(if royal || prop.is_some() {
+                            progress
+                                .label()
+                                .split_once(' ')
+                                .map_or_else(String::new, |(_, time)| time.into())
+                        } else {
+                            progress.label()
+                        })
                         .child(
                             div()
                                 .h(px(3.))
@@ -1048,6 +1378,54 @@ impl Render for DesktopPet {
                                         .bg(rgb(0x6fb3a0)),
                                 ),
                         ),
+                )
+            })
+            .when_some(nap, |root, motion| {
+                root.child(
+                    pill((
+                        stable_center - 16.,
+                        stable_y - 21. + motion.y,
+                        32. * motion.sx,
+                        16. * motion.sy,
+                    ))
+                    .opacity(motion.opacity)
+                    .text_size(px(10.))
+                    .font_weight(FontWeight::BOLD)
+                    .child("Zzz"),
+                )
+            })
+            .children(ornaments.into_iter().map(|(glyph, rect, motion, image)| {
+                let overlay = placed(rect).opacity(motion.opacity);
+                match image {
+                    Some(image) => overlay.child(
+                        gpui::canvas(
+                            |_, _, _| (),
+                            move |bounds, (), window, _| {
+                                paint_sprite(window, bounds, image.clone(), motion);
+                            },
+                        )
+                        .size_full(),
+                    ),
+                    None => overlay.child(emoji_span(glyph, rect.2)),
+                }
+            }))
+            .when_some(daily, |root, (reward, bounds)| {
+                let y = Clip::Hint.sample(now.mul_f32(2. / 3.), intensity).y;
+                root.child(
+                    pill((bounds.0, bounds.1 + y, bounds.2, bounds.3))
+                        .id("desktop-daily")
+                        .cursor_pointer()
+                        .text_size(px(10.))
+                        .font_weight(FontWeight::BOLD)
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.model.update(cx, |model, cx| {
+                                let message = model.claim_daily(reward);
+                                model.pet_line(PetMotionState::Speak, message);
+                                cx.notify();
+                            });
+                        }))
+                        .child(emoji_label(reward.label().into(), 10.)),
                 )
             })
             .children(sparks.into_iter().map(|(glyph, rect, opacity)| {
@@ -1094,7 +1472,7 @@ impl PiggyPanel {
         }
     }
 
-    fn desktop_care(&mut self) {
+    fn desktop_care(&mut self, contact: &'static str) {
         let now = now_ms();
         if !action_allowed(self.desktop_action_at, now, panel_action_cooldown_ms()) {
             return;
@@ -1104,6 +1482,11 @@ impl PiggyPanel {
             return;
         }
         self.pet_from_scene();
+        if let Some(feedback) = &mut self.desktop_feedback
+            && feedback.effect == Some(sound::Effect::Pet)
+        {
+            feedback.contact = Some(contact);
+        }
         if self.retry_save.is_some() {
             self.pet_line(
                 PetMotionState::Speak,
@@ -1159,6 +1542,7 @@ impl PiggyPanel {
             line: line.to_owned(),
             started: Instant::now(),
             effect,
+            contact: None,
         });
     }
 
@@ -1198,6 +1582,10 @@ mod tests {
             stroke_started: t,
             stroke_distance: 0.,
             last_pat: None,
+            began: t,
+            last_move: t,
+            velocity: 0.,
+            contact: "❤️",
         };
         let mut pats = 0;
         for i in 0..100 {
@@ -1223,7 +1611,7 @@ mod tests {
 
     #[test]
     fn input_region_only_updates_for_movement_or_visible_overlay_changes() {
-        let resting = [Some((45., 28., 72., 60.)), None, None, None];
+        let resting = [Some((45., 28., 72., 60.)), None, None, None, None];
         let mut moved = resting;
         moved[0] = Some((48.5, 31.5, 72., 60.));
         assert!(!input_changed(&resting, &moved));

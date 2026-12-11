@@ -66,9 +66,11 @@ impl Scene {
 
     pub fn insert_primitive(&mut self, primitive: impl Into<Primitive>) {
         let mut primitive = primitive.into();
-        let clipped_bounds = primitive
-            .bounds()
-            .intersect(&primitive.content_mask().bounds);
+        let bounds = match &primitive {
+            Primitive::PolychromeSprite(sprite) => sprite.transformation.enclose(sprite.bounds),
+            _ => *primitive.bounds(),
+        };
+        let clipped_bounds = bounds.intersect(&primitive.content_mask().bounds);
 
         if clipped_bounds.is_empty() {
             return;
@@ -597,6 +599,23 @@ impl TransformationMatrix {
         }
     }
 
+    fn enclose(self, bounds: Bounds<ScaledPixels>) -> Bounds<ScaledPixels> {
+        if self == Self::unit() {
+            return bounds;
+        }
+        let project = |p: Point<ScaledPixels>| self.apply(p.map(|p| Pixels(p.0)))
+            .map(|p| ScaledPixels(p.0));
+        let origin = project(bounds.origin);
+        let (min, max) = [bounds.top_right(), bounds.bottom_left(), bounds.bottom_right()]
+            .into_iter()
+            .map(project)
+            .fold((origin, origin), |(min, max), p| (
+                Point::new(min.x.min(p.x), min.y.min(p.y)),
+                Point::new(max.x.max(p.x), max.y.max(p.y)),
+            ));
+        Bounds::from_corners(min, max)
+    }
+
     /// Apply transformation to a point, mainly useful for debugging
     pub fn apply(&self, point: Point<Pixels>) -> Point<Pixels> {
         let input = [point.x.0, point.y.0];
@@ -645,6 +664,7 @@ pub(crate) struct PolychromeSprite {
     pub content_mask: ContentMask<ScaledPixels>,
     pub corner_radii: Corners<ScaledPixels>,
     pub tile: AtlasTile,
+    pub transformation: TransformationMatrix,
 }
 
 impl From<PolychromeSprite> for Primitive {

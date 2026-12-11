@@ -1,6 +1,7 @@
 //! Deterministic desk-pet animation state. Times are relative to the renderer's clock.
 
 use std::time::Duration;
+pub mod desktop;
 
 /// Fractional translation and stretch for the breathing cycle. The vertical
 /// stretch is anchored at the feet by the renderer.

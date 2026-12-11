@@ -160,13 +160,16 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
     .detach();
 }
 
-pub(crate) fn toggle_panel(cx: &mut App) {
+pub(crate) fn pet_panel_open(cx: &App) -> bool {
     let desktop = cx.global::<Desktop>();
-    if desktop.open_pending
+    desktop.open_pending
         || desktop
             .panel
             .is_some_and(|panel| cx.windows().contains(&panel.into()))
-    {
+}
+
+pub(crate) fn toggle_panel(cx: &mut App) {
+    if pet_panel_open(cx) {
         hide_panel(cx);
     } else {
         show_panel(cx);

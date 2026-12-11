@@ -1,7 +1,55 @@
 use crate::*;
 use piggy_core::life;
 
+#[derive(Clone, Copy)]
+pub(crate) enum DailyReward {
+    SignIn,
+    Gift,
+    Cake,
+}
+
+impl DailyReward {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::SignIn => "📅 签到",
+            Self::Gift => "🎁 礼包",
+            Self::Cake => "🎂 蛋糕",
+        }
+    }
+
+    fn claim(self, save: &mut NativeSave, now: i64) -> Result<String, life::LifeError> {
+        match self {
+            Self::SignIn => life::sign_in(save, &local_day_key(now)),
+            Self::Gift => {
+                let roll = ((now as u64).wrapping_mul(6364136223846793005) >> 33) as f64
+                    / (1u64 << 31) as f64;
+                life::open_gift(save, roll).map(|reward| format!("在线礼包：{reward}"))
+            }
+            Self::Cake => {
+                life::take_cake(save, &local_day_key(now)).map(|()| "🎂 生日快乐！".into())
+            }
+        }
+    }
+}
+
 impl PiggyPanel {
+    pub(crate) fn claim_daily(&mut self, reward: DailyReward) -> String {
+        let Some(mut candidate) = self.save.clone() else {
+            return "没有可写入的存档".into();
+        };
+        let now = now_ms();
+        let message = match reward.claim(&mut candidate, now) {
+            Ok(message) => message,
+            Err(error) => return error.zh().into(),
+        };
+        let _ = life::remember(&mut candidate, &message, now);
+        let view = PanelView::from_native(&candidate);
+        match self.save_change(candidate, PendingChange::View(view)) {
+            Ok(_) => message,
+            Err(error) => format!("保存失败，可点重试：{error}"),
+        }
+    }
+
     fn life_commit(
         &mut self,
         mut candidate: NativeSave,
@@ -20,52 +68,27 @@ impl PiggyPanel {
         cx.notify();
     }
 
+    fn daily_from_panel(
+        &mut self,
+        reward: DailyReward,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.notice = Some(self.claim_daily(reward));
+        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        cx.notify();
+    }
+
     pub(crate) fn apply_sign_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(mut candidate) = self.save.clone() else {
-            self.notice = Some("没有可写入的存档".into());
-            cx.notify();
-            return;
-        };
-        let day = local_day_key(now_ms());
-        match life::sign_in(&mut candidate, &day) {
-            Ok(message) => self.life_commit(candidate, message, window, cx),
-            Err(error) => {
-                self.notice = Some(error.zh().into());
-                cx.notify();
-            }
-        }
+        self.daily_from_panel(DailyReward::SignIn, window, cx);
     }
 
     pub(crate) fn apply_open_gift(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(mut candidate) = self.save.clone() else {
-            self.notice = Some("没有可写入的存档".into());
-            cx.notify();
-            return;
-        };
-        let now = now_ms();
-        let roll =
-            ((now as u64).wrapping_mul(6364136223846793005) >> 33) as f64 / (1u64 << 31) as f64;
-        match life::open_gift(&mut candidate, roll) {
-            Ok(reward) => self.life_commit(candidate, format!("在线礼包：{reward}"), window, cx),
-            Err(error) => {
-                self.notice = Some(error.zh().into());
-                cx.notify();
-            }
-        }
+        self.daily_from_panel(DailyReward::Gift, window, cx);
     }
 
     pub(crate) fn apply_cake(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(mut candidate) = self.save.clone() else {
-            return;
-        };
-        let day = local_day_key(now_ms());
-        match life::take_cake(&mut candidate, &day) {
-            Ok(()) => self.life_commit(candidate, "🎂 生日快乐！".into(), window, cx),
-            Err(error) => {
-                self.notice = Some(error.zh().into());
-                cx.notify();
-            }
-        }
+        self.daily_from_panel(DailyReward::Cake, window, cx);
     }
 
     pub(crate) fn apply_adopt(&mut self, window: &mut Window, cx: &mut Context<Self>) {

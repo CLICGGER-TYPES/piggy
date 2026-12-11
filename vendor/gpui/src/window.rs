@@ -815,6 +815,12 @@ impl Frame {
     }
 }
 
+enum ImagePlacement {
+    PixelAligned,
+    Fractional,
+    Rotated { pivot: Point<Pixels>, angle: crate::Radians },
+}
+
 /// Holds the state for a specific window.
 pub struct Window {
     pub(crate) handle: AnyWindowHandle,
@@ -3066,6 +3072,7 @@ impl Window {
                 content_mask,
                 tile,
                 opacity,
+                transformation: TransformationMatrix::unit(),
             });
         }
         Ok(())
@@ -3146,7 +3153,7 @@ impl Window {
         frame_index: usize,
         grayscale: bool,
     ) -> Result<()> {
-        self.paint_image_with_pixel_snap(bounds, corner_radii, data, frame_index, grayscale, true)
+        self.paint_image_with_placement(bounds, corner_radii, data, frame_index, grayscale, ImagePlacement::PixelAligned)
     }
 
     /// Paint an image at its exact fractional bounds, for an animated canvas.
@@ -3155,27 +3162,55 @@ impl Window {
         bounds: Bounds<Pixels>,
         data: Arc<RenderImage>,
     ) -> Result<()> {
-        self.paint_image_with_pixel_snap(bounds, Corners::default(), data, 0, false, false)
+        self.paint_image_with_placement(bounds, Corners::default(), data, 0, false, ImagePlacement::Fractional)
     }
 
-    fn paint_image_with_pixel_snap(
+    /// Paint a cached image using exact bounds and a rotation about a window-space pivot.
+    pub fn paint_image_rotated(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        data: Arc<RenderImage>,
+        pivot: Point<Pixels>,
+        angle: crate::Radians,
+    ) -> Result<()> {
+        self.paint_image_with_placement(
+            bounds,
+            Corners::default(),
+            data,
+            0,
+            false,
+            ImagePlacement::Rotated { pivot, angle },
+        )
+    }
+
+    fn paint_image_with_placement(
         &mut self,
         bounds: Bounds<Pixels>,
         corner_radii: Corners<Pixels>,
         data: Arc<RenderImage>,
         frame_index: usize,
         grayscale: bool,
-        snap: bool,
+        placement: ImagePlacement,
     ) -> Result<()> {
         self.invalidator.debug_assert_paint();
 
         let scale_factor = self.scale_factor();
         let mut bounds = bounds.scale(scale_factor);
-        if snap {
+        if matches!(placement, ImagePlacement::PixelAligned) {
             bounds = bounds
                 .map_origin(|origin| origin.floor())
                 .map_size(|size| size.ceil());
         }
+        let transformation = match placement {
+            ImagePlacement::Rotated { pivot, angle } => {
+                let pivot = pivot.map(|p| p.scale(scale_factor));
+                TransformationMatrix::unit()
+                    .translate(pivot)
+                    .rotate(angle)
+                    .translate(pivot.map(|p| crate::ScaledPixels(-p.0)))
+            }
+            _ => TransformationMatrix::unit(),
+        };
         let params = RenderImageParams {
             image_id: data.id,
             frame_index,
@@ -3206,6 +3241,7 @@ impl Window {
             corner_radii,
             tile,
             opacity,
+            transformation,
         });
         Ok(())
     }
