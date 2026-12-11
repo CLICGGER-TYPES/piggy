@@ -1,6 +1,6 @@
 //! Durable room state: atomic JSON snapshots plus corrupt-file quarantine.
 //!
-//! Only token hashes are persisted, never plaintext credentials. Writes go to a
+//! Only credential hashes are persisted. Writes go to a
 //! mode-0600 temp file in the same directory, fsync, rename, then fsync the
 //! directory, so a crash leaves either the old or the new snapshot.
 
@@ -38,6 +38,10 @@ pub struct StoredRoom {
     pub created_at_ms: i64,
     pub seq: u64,
     pub host: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_players: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password_hash: Option<token::PasswordHash>,
     pub players: Vec<StoredPlayer>,
 }
 
@@ -236,6 +240,18 @@ pub fn validate(state: &StoredState) -> Result<(), String> {
         if room.players.is_empty() {
             return Err(format!("room {} has no players", room.code));
         }
+        if let Some(max) = room.max_players
+            && (!(1..=8).contains(&max) || room.players.iter().any(|p| p.seat >= max))
+        {
+            return Err(format!("room {} has invalid capacity", room.code));
+        }
+        if room
+            .password_hash
+            .as_ref()
+            .is_some_and(|hash| !hash.valid())
+        {
+            return Err(format!("room {} has invalid password hash", room.code));
+        }
         let mut seats = HashSet::new();
         let mut host_players = 0;
         for player in &room.players {
@@ -308,6 +324,8 @@ mod tests {
                 created_at_ms: 1_765_000_000_000,
                 seq: 2,
                 host: "00000001".to_string(),
+                max_players: None,
+                password_hash: None,
                 players: vec![
                     StoredPlayer {
                         player_id: "00000001".to_string(),

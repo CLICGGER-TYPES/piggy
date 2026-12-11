@@ -69,6 +69,7 @@ mod tests {
 
     fn packet(instance: &str, sent: i64) -> DiscoveryPacket {
         DiscoveryPacket {
+            tls: false,
             format: DISCOVERY_FORMAT.to_string(),
             version: DISCOVERY_VERSION,
             service: "piggy-room".to_string(),

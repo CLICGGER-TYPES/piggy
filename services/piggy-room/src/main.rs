@@ -32,6 +32,8 @@ fn usage() -> &'static str {
      \x20                  [--data-dir DIR] [--state-file PATH] [--no-persist]\n\
      \x20                  [--health-listen IP:PORT] [--no-health]\n\
      \x20                  [--admin-socket PATH] [--no-admin]\n\
+     \x20                  [--tls-cert PATH --tls-key PATH] [--access-key KEY]\n\
+     \x20                  [--admin-http IP:PORT] [--admin-token TOKEN] [--admin-https]\n\
      \x20                  [--reconnect-grace SECS]\n\
      \x20                  [--max-rooms N] [--max-players N] [--max-connections N]\n\
      \x20                  [--idle-timeout SECS] [--rate CAPACITY] [--refill PER_SEC]\n\
@@ -49,7 +51,11 @@ fn take(args: &[String], index: &mut usize, name: &str) -> Result<String, Box<dy
 }
 
 fn parse_args(args: &[String]) -> Result<ServerConfig, Box<dyn Error>> {
-    let mut cfg = ServerConfig::default();
+    let mut cfg = ServerConfig {
+        access_key: std::env::var("PIGGY_ROOM_ACCESS_KEY").ok(),
+        admin_http_token: std::env::var("PIGGY_ROOM_ADMIN_TOKEN").ok(),
+        ..ServerConfig::default()
+    };
     let mut addr: Option<SocketAddr> = None;
     let mut ip: Option<IpAddr> = None;
     let mut port: Option<u16> = None;
@@ -104,6 +110,18 @@ fn parse_args(args: &[String]) -> Result<ServerConfig, Box<dyn Error>> {
                 cfg.advertise_addr = Some(take(args, &mut index, "--advertise-addr")?.parse()?);
             }
             "--no-admin" => no_admin = true,
+            "--tls-cert" => {
+                cfg.tls_cert = Some(PathBuf::from(take(args, &mut index, "--tls-cert")?))
+            }
+            "--tls-key" => cfg.tls_key = Some(PathBuf::from(take(args, &mut index, "--tls-key")?)),
+            "--access-key" => cfg.access_key = Some(take(args, &mut index, "--access-key")?),
+            "--admin-http" => {
+                cfg.admin_http_listen = Some(take(args, &mut index, "--admin-http")?.parse()?)
+            }
+            "--admin-token" => {
+                cfg.admin_http_token = Some(take(args, &mut index, "--admin-token")?)
+            }
+            "--admin-https" => cfg.admin_http_tls = true,
             "--reconnect-grace" => {
                 let secs: i64 = take(args, &mut index, "--reconnect-grace")?.parse()?;
                 cfg.hub.reconnect_grace_ms = secs.max(1) * 1000;
@@ -113,8 +131,8 @@ fn parse_args(args: &[String]) -> Result<ServerConfig, Box<dyn Error>> {
             }
             "--max-players" => {
                 cfg.hub.max_players = take(args, &mut index, "--max-players")?.parse()?;
-                if cfg.hub.max_players == 0 || cfg.hub.max_players > 8 {
-                    return Err("--max-players must be 1..=8".into());
+                if !(2..=4).contains(&cfg.hub.max_players) {
+                    return Err("--max-players must be 2..=4".into());
                 }
             }
             "--max-connections" => {
@@ -159,7 +177,7 @@ fn parse_args(args: &[String]) -> Result<ServerConfig, Box<dyn Error>> {
         cfg.state_file = state_file;
     }
 
-    if !no_admin {
+    if !no_admin || cfg.admin_http_listen.is_some() {
         if let Some(dir) = &data_dir {
             if admin_socket.is_none() {
                 admin_socket = Some(dir.join("admin.sock"));
@@ -171,7 +189,9 @@ fn parse_args(args: &[String]) -> Result<ServerConfig, Box<dyn Error>> {
                 audit_log = Some(dir.join("audit.log"));
             }
         }
-        cfg.admin_socket = admin_socket;
+        if !no_admin {
+            cfg.admin_socket = admin_socket;
+        }
         cfg.admin_policy_file = policy_file;
         cfg.audit_log = audit_log;
     }

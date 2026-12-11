@@ -78,11 +78,13 @@ pub enum ErrorCode {
     Kicked,
     Banned,
     WhitelistDenied,
+    BadPassword,
+    BadAccessKey,
 }
 
 impl ErrorCode {
     /// Every code, in stable id order. Used by tests and future docs generators.
-    pub const ALL: [ErrorCode; 26] = [
+    pub const ALL: [ErrorCode; 28] = [
         ErrorCode::MalformedFrame,
         ErrorCode::FrameTooLarge,
         ErrorCode::UnsupportedProtocol,
@@ -109,6 +111,8 @@ impl ErrorCode {
         ErrorCode::Kicked,
         ErrorCode::Banned,
         ErrorCode::WhitelistDenied,
+        ErrorCode::BadPassword,
+        ErrorCode::BadAccessKey,
     ];
 
     pub const fn id(self) -> u16 {
@@ -139,6 +143,8 @@ impl ErrorCode {
             ErrorCode::Kicked => 24,
             ErrorCode::Banned => 25,
             ErrorCode::WhitelistDenied => 26,
+            ErrorCode::BadPassword => 27,
+            ErrorCode::BadAccessKey => 28,
         }
     }
 
@@ -170,13 +176,18 @@ impl ErrorCode {
             ErrorCode::Kicked => "KICKED",
             ErrorCode::Banned => "BANNED",
             ErrorCode::WhitelistDenied => "WHITELIST_DENIED",
+            ErrorCode::BadPassword => "BAD_PASSWORD",
+            ErrorCode::BadAccessKey => "BAD_ACCESS_KEY",
         }
     }
 
     const fn default_status(self) -> Option<u16> {
         match self {
             ErrorCode::Kicked => Some(410),
-            ErrorCode::Banned | ErrorCode::WhitelistDenied => Some(403),
+            ErrorCode::Banned
+            | ErrorCode::WhitelistDenied
+            | ErrorCode::BadPassword
+            | ErrorCode::BadAccessKey => Some(403),
             _ => None,
         }
     }
@@ -209,6 +220,8 @@ impl ErrorCode {
             ErrorCode::Kicked => "you were removed from the room by the host",
             ErrorCode::Banned => "you are banned from this room",
             ErrorCode::WhitelistDenied => "this room only allows whitelisted players",
+            ErrorCode::BadPassword => "room password is incorrect",
+            ErrorCode::BadAccessKey => "server access key is incorrect",
         }
     }
 }
@@ -419,6 +432,7 @@ pub struct HelloData {
     pub proto: String,
     #[serde(default)]
     pub client: Option<ClientInfo>,
+    pub access_key: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -439,6 +453,8 @@ pub struct PlayerName {
 #[derive(Debug, Clone, Deserialize)]
 pub struct CreateData {
     pub player: PlayerName,
+    pub max_players: Option<u8>,
+    pub password: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -448,6 +464,58 @@ pub struct JoinData {
     pub player: Option<PlayerName>,
     #[serde(default)]
     pub token: Option<String>,
+    pub password: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ChatData {
+    #[serde(flatten)]
+    pub seat: SeatData,
+    pub text: Option<String>,
+    pub emote: Option<String>,
+}
+
+#[derive(Deserialize, Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum InteractionKind {
+    Pet,
+    Feed,
+    Gift,
+    Wave,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct InteractData {
+    #[serde(flatten)]
+    pub seat: SeatData,
+    pub target_player_id: String,
+    pub kind: InteractionKind,
+    pub item_id: Option<String>,
+    pub item_name: Option<String>,
+}
+
+#[derive(Deserialize, Serialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum Gesture {
+    Rock,
+    Paper,
+    Scissors,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub(crate) enum GameAction {
+    Start,
+    Move { choice: Gesture },
+    Cancel,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct GameData {
+    #[serde(flatten)]
+    pub seat: SeatData,
+    #[serde(flatten)]
+    pub action: GameAction,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -511,7 +579,10 @@ mod tests {
         ids.dedup();
         assert_eq!(ids.len(), ErrorCode::ALL.len());
         assert_eq!(ids.first(), Some(&1));
-        assert_eq!(ids.last(), Some(&26));
+        assert_eq!(ids, (1..=28).collect::<Vec<_>>());
+        assert_eq!(ErrorCode::WhitelistDenied.id(), 26);
+        assert_eq!(ErrorCode::BadPassword.id(), 27);
+        assert_eq!(ErrorCode::BadAccessKey.id(), 28);
 
         let mut names: Vec<&str> = ErrorCode::ALL.iter().map(|c| c.as_str()).collect();
         names.sort_unstable();

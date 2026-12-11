@@ -4,25 +4,30 @@
 //! `now_ms`, returns snapshots and event intents, and never touches sockets.
 //! That keeps the state machine deterministic and directly unit testable.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::policy::Policy;
-use crate::protocol::{ErrorCode, PigPose, RoomError};
+use crate::protocol::{
+    ChatData, ErrorCode, GameData, InteractData, InteractionKind, PigPose, RoomError, SeatData,
+};
+use crate::room_game::{RoomGame, RoomGameView};
 use crate::store::{LoadResult, Store, StoredPlayer, StoredRoom, StoredState};
 use crate::{SERVICE_VERSION, room_code, token};
 
 pub const DEFAULT_MAX_ROOMS: usize = 256;
 pub const DEFAULT_MAX_PLAYERS: usize = 2;
+pub const ROOM_CAPACITY_RANGE: std::ops::RangeInclusive<u8> = 2..=4;
+const CHAT_HISTORY_LIMIT: usize = 20;
 pub const DEFAULT_MAX_NAME_CHARS: usize = 24;
 pub const DEFAULT_RECONNECT_GRACE_MS: i64 = 60_000;
 pub const DEFAULT_CODE_RETRIES: usize = 16;
 
-/// Server-side room limits. M3.1 keeps these process-wide and static.
+/// Server-side limits and defaults for new rooms.
 #[derive(Debug, Clone)]
 pub struct HubConfig {
     pub max_rooms: usize,
@@ -61,7 +66,7 @@ impl Role {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlayerView {
     pub player_id: String,
     pub name: String,
@@ -73,7 +78,7 @@ pub struct PlayerView {
     pub pig: Option<PigPose>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoomView {
     pub code: String,
     pub created_at_ms: i64,
@@ -81,6 +86,16 @@ pub struct RoomView {
     pub status: String,
     pub host: String,
     pub players: Vec<PlayerView>,
+    #[serde(default = "default_room_capacity")]
+    pub max_players: u8,
+    #[serde(default)]
+    pub has_password: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game: Option<RoomGameView>,
+}
+
+fn default_room_capacity() -> u8 {
+    DEFAULT_MAX_PLAYERS as u8
 }
 
 /// The caller's own seat. `token` is populated exactly once, on create/join.
@@ -112,33 +127,56 @@ pub struct Left {
     pub room_closed: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
 pub enum EventKind {
-    PlayerJoined { room: RoomView, player: PlayerView },
-    PlayerLeft { room: RoomView, player: PlayerView },
-    RoomClosed { code: String, reason: &'static str },
+    PlayerJoined {
+        room: RoomView,
+        player: PlayerView,
+    },
+    PlayerLeft {
+        room: RoomView,
+        player: PlayerView,
+    },
+    RoomClosed {
+        code: String,
+        reason: &'static str,
+    },
+    RoomChat(RoomChat),
+    RoomInteract {
+        room: String,
+        seq: u64,
+        from_player_id: String,
+        from_name: String,
+        target_player_id: String,
+        target_name: String,
+        kind: InteractionKind,
+        item_id: Option<String>,
+        item_name: Option<String>,
+        at_ms: i64,
+    },
+    RoomGame {
+        room: String,
+        seq: u64,
+        game: Option<RoomGameView>,
+    },
 }
 
 impl EventKind {
     pub fn to_wire(&self) -> Value {
-        match self {
-            EventKind::PlayerJoined { room, player } => json!({
-                "type": "player_joined",
-                "room": room,
-                "player": player,
-            }),
-            EventKind::PlayerLeft { room, player } => json!({
-                "type": "player_left",
-                "room": room,
-                "player": player,
-            }),
-            EventKind::RoomClosed { code, reason } => json!({
-                "type": "room_closed",
-                "code": code,
-                "reason": reason,
-            }),
-        }
+        serde_json::to_value(self).expect("event serializes")
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RoomChat {
+    room: String,
+    seq: u64,
+    from_player_id: String,
+    from_name: String,
+    text: Option<String>,
+    emote: Option<String>,
+    at_ms: i64,
 }
 
 /// An event plus the connection ids it should be written to.
@@ -248,6 +286,15 @@ struct Room {
     seq: u64,
     host: String,
     players: Vec<Player>,
+    options: RoomOptions,
+    chat: VecDeque<RoomChat>,
+    game: RoomGame,
+}
+
+#[derive(Debug)]
+struct RoomOptions {
+    max_players: u8,
+    password_hash: Option<token::PasswordHash>,
 }
 
 impl Room {
@@ -259,6 +306,9 @@ impl Room {
             status: "open".to_string(),
             host: self.host.clone(),
             players: self.players.iter().map(Player::view).collect(),
+            max_players: self.options.max_players,
+            has_password: self.options.password_hash.is_some(),
+            game: self.game.view(),
         }
     }
 
@@ -276,6 +326,37 @@ impl Room {
             .filter(|p| p.connected)
             .map(|p| p.conn_id)
             .collect()
+    }
+
+    fn event(&self, kind: EventKind) -> HubEvent {
+        HubEvent {
+            targets: self.target_conns(),
+            kind,
+        }
+    }
+
+    fn game_event(&self) -> HubEvent {
+        self.event(EventKind::RoomGame {
+            room: self.code.clone(),
+            seq: self.seq,
+            game: self.game.view(),
+        })
+    }
+
+    fn settle_game(&mut self, now_ms: i64) -> bool {
+        let connected: Vec<_> = self
+            .players
+            .iter()
+            .filter(|p| p.connected)
+            .map(|p| p.player_id.as_str())
+            .collect();
+        self.game.settle(&connected, now_ms)
+    }
+
+    fn after_departure(&mut self, player_id: &str, now_ms: i64) -> Option<HubEvent> {
+        let removed_pick = self.game.remove_pick(player_id, now_ms);
+        let settled = self.settle_game(now_ms);
+        (settled || removed_pick).then(|| self.game_event())
     }
 }
 
@@ -411,6 +492,7 @@ impl Inner {
                 self.rooms.remove(&code);
                 continue;
             }
+            let game_event = room.after_departure(&removed.player_id, now_ms);
             let view = room.view();
             events.push(HubEvent {
                 targets: room.target_conns(),
@@ -419,6 +501,7 @@ impl Inner {
                     player: removed.view(),
                 },
             });
+            events.extend(game_event);
         }
         events
     }
@@ -426,6 +509,7 @@ impl Inner {
     fn create(
         &mut self,
         cfg: &HubConfig,
+        options: RoomOptions,
         name: &str,
         conn_id: u64,
         now_ms: i64,
@@ -459,6 +543,9 @@ impl Inner {
             seq: 1,
             host: player_id.clone(),
             players: vec![player],
+            options,
+            chat: VecDeque::new(),
+            game: RoomGame::default(),
         };
         let view = room.view();
         self.tokens.insert(
@@ -488,18 +575,22 @@ impl Inner {
 
     fn join(
         &mut self,
-        cfg: &HubConfig,
         code: &str,
         name: Option<&str>,
         token: Option<&str>,
+        password: Option<&str>,
         conn_id: u64,
         now_ms: i64,
     ) -> Result<(Issued, Vec<HubEvent>), RoomError> {
         if self.member_of_conn(conn_id).is_some() {
             return Err(RoomError::new(ErrorCode::AlreadyInRoom));
         }
-        if !self.rooms.contains_key(code) {
-            return Err(RoomError::new(ErrorCode::UnknownRoom));
+        let room = self.rooms.get(code).ok_or(ErrorCode::UnknownRoom)?;
+        if let Some(hash) = &room.options.password_hash
+            && !token.is_some_and(|token| self.authorize(code, token).is_ok())
+            && !hash.matches(password.unwrap_or_default().trim())
+        {
+            return Err(ErrorCode::BadPassword.into());
         }
 
         if let Some(token) = token {
@@ -554,7 +645,7 @@ impl Inner {
         let token_hash = token::hash(&token);
         let player_id = self.issue_player_id();
         let room = self.rooms.get_mut(code).expect("checked above");
-        if room.players.len() >= cfg.max_players {
+        if room.players.len() >= usize::from(room.options.max_players) {
             return Err(RoomError::new(ErrorCode::RoomFull));
         }
         if room
@@ -564,7 +655,7 @@ impl Inner {
         {
             return Err(RoomError::new(ErrorCode::NameTaken));
         }
-        let seat = (0..cfg.max_players as u8)
+        let seat = (0..room.options.max_players)
             .find(|seat| !room.players.iter().any(|p| p.seat == *seat))
             .ok_or_else(|| RoomError::new(ErrorCode::RoomFull))?;
         let role = if room.players.is_empty() {
@@ -682,7 +773,34 @@ impl Inner {
         Ok(room.view())
     }
 
-    fn leave(&mut self, code: &str, token: &str) -> Result<(Left, Vec<HubEvent>), RoomError> {
+    fn active_member(
+        &mut self,
+        seat: &SeatData,
+        conn_id: u64,
+    ) -> Result<(&mut Room, usize), RoomError> {
+        let code = room_code::normalize(&seat.code).ok_or(ErrorCode::BadRoomCode)?;
+        let record = self.authorize(&code, &seat.token)?;
+        let room = self.rooms.get_mut(&code).expect("authorize checked");
+        let pos = room
+            .players
+            .iter()
+            .position(|p| p.seat == record.seat)
+            .ok_or(ErrorCode::NotInRoom)?;
+        if !room.players[pos].connected {
+            return Err(ErrorCode::NotInRoom.into());
+        }
+        if room.players[pos].conn_id != conn_id {
+            return Err(ErrorCode::TokenInUse.into());
+        }
+        Ok((room, pos))
+    }
+
+    fn leave(
+        &mut self,
+        code: &str,
+        token: &str,
+        now_ms: i64,
+    ) -> Result<(Left, Vec<HubEvent>), RoomError> {
         let record = self.authorize(code, token)?;
         let removed = {
             let room = self.rooms.get_mut(code).expect("authorize checked");
@@ -723,14 +841,16 @@ impl Inner {
                 Vec::new(),
             ));
         }
+        let game_event = room.after_departure(&removed.player_id, now_ms);
         let view = room.view();
-        let events = vec![HubEvent {
+        let mut events = vec![HubEvent {
             targets: room.target_conns(),
             kind: EventKind::PlayerLeft {
                 room: view,
                 player: removed.view(),
             },
         }];
+        events.extend(game_event);
         Ok((
             Left {
                 code: code.to_string(),
@@ -741,7 +861,7 @@ impl Inner {
         ))
     }
 
-    fn disconnect(&mut self, conn_id: u64, now_ms: i64) -> bool {
+    fn disconnect(&mut self, conn_id: u64, now_ms: i64) -> (bool, Option<HubEvent>) {
         for room in self.rooms.values_mut() {
             if let Some(player) = room
                 .players
@@ -751,10 +871,12 @@ impl Inner {
                 player.connected = false;
                 player.disconnected_at_ms = Some(now_ms);
                 room.seq += 1;
-                return true;
+                let player_id = player.player_id.clone();
+                let event = room.after_departure(&player_id, now_ms);
+                return (true, event);
             }
         }
-        false
+        (false, None)
     }
 
     fn to_stored(&self, now_ms: i64) -> StoredState {
@@ -770,6 +892,8 @@ impl Inner {
                     created_at_ms: room.created_at_ms,
                     seq: room.seq,
                     host: room.host.clone(),
+                    max_players: Some(room.options.max_players),
+                    password_hash: room.options.password_hash.clone(),
                     players: players
                         .into_iter()
                         .map(|player| StoredPlayer {
@@ -793,7 +917,12 @@ impl Inner {
         StoredState::new(now_ms, SERVICE_VERSION, self.next_player, rooms)
     }
 
-    fn apply_stored(&mut self, state: StoredState, now_ms: i64) -> (usize, usize) {
+    fn apply_stored(
+        &mut self,
+        state: StoredState,
+        default_capacity: u8,
+        now_ms: i64,
+    ) -> (usize, usize) {
         self.next_player = state.next_player;
         let mut players_total = 0;
         for room in state.rooms {
@@ -830,6 +959,10 @@ impl Inner {
                     },
                 );
             }
+            let max_players = room.max_players.unwrap_or_else(|| {
+                let occupied = players.iter().map(|p| p.seat + 1).max().unwrap_or(0);
+                default_capacity.max(occupied)
+            });
             self.rooms.insert(
                 room.code.clone(),
                 Room {
@@ -838,15 +971,25 @@ impl Inner {
                     seq: room.seq,
                     host: room.host,
                     players,
+                    options: RoomOptions {
+                        max_players,
+                        password_hash: room.password_hash,
+                    },
+                    chat: VecDeque::new(),
+                    game: RoomGame::default(),
                 },
             );
         }
         (self.rooms.len(), players_total)
     }
 
-    fn dump(&self, now_ms: i64) -> Value {
+    fn room_views(&self) -> Vec<RoomView> {
         let mut rooms: Vec<&Room> = self.rooms.values().collect();
         rooms.sort_by(|a, b| a.code.cmp(&b.code));
+        rooms.into_iter().map(Room::view).collect()
+    }
+
+    fn dump(&self, now_ms: i64) -> Value {
         let active_tokens = self
             .tokens
             .values()
@@ -860,7 +1003,7 @@ impl Inner {
                 "active": active_tokens,
                 "consumed": consumed_tokens,
             },
-            "rooms": rooms.iter().map(|room| room.view()).collect::<Vec<_>>(),
+            "rooms": self.room_views(),
         })
     }
 }
@@ -944,7 +1087,8 @@ impl Hub {
                 inner.persist.load_status = "fresh".to_string();
             }
             LoadResult::Loaded(state) => {
-                let (rooms, players) = inner.apply_stored(*state, now_ms);
+                let (rooms, players) =
+                    inner.apply_stored(*state, cfg.max_players.clamp(1, 8) as u8, now_ms);
                 report.status = "restored".to_string();
                 report.rooms = rooms;
                 report.players = players;
@@ -1009,13 +1153,40 @@ impl Hub {
         self.lock().dump(now_ms)
     }
 
+    pub(crate) fn room_views(&self) -> Vec<RoomView> {
+        self.lock().room_views()
+    }
+
     pub fn create(
         &self,
         name: &str,
         conn_id: u64,
         now_ms: i64,
     ) -> Result<(Issued, Vec<HubEvent>), RoomError> {
+        self.create_with_options(name, None, None, conn_id, now_ms)
+    }
+
+    pub fn create_with_options(
+        &self,
+        name: &str,
+        max_players: Option<u8>,
+        password: Option<&str>,
+        conn_id: u64,
+        now_ms: i64,
+    ) -> Result<(Issued, Vec<HubEvent>), RoomError> {
         let name = validate_name(name, self.cfg.max_name_chars)?;
+        if max_players.is_some_and(|max| !ROOM_CAPACITY_RANGE.contains(&max)) {
+            return Err(
+                RoomError::new(ErrorCode::BadRequest).with_message("max_players must be 2..=4")
+            );
+        }
+        let password = bounded_text(password, 32)?;
+        let options = RoomOptions {
+            max_players: max_players.unwrap_or(self.cfg.max_players.clamp(1, 8) as u8),
+            password_hash: password
+                .map(|password| token::PasswordHash::new(&password).ok_or(ErrorCode::Internal))
+                .transpose()?,
+        };
         let mut inner = self.lock();
         let mut events = inner.sweep(now_ms, &self.cfg);
         let peer_ip = inner.peer_ip(conn_id);
@@ -1026,7 +1197,7 @@ impl Hub {
             self.persist(&mut inner, now_ms);
             return Err(RoomError::new(code));
         }
-        let result = match inner.create(&self.cfg, &name, conn_id, now_ms) {
+        let result = match inner.create(&self.cfg, options, &name, conn_id, now_ms) {
             Ok((issued, mut more)) => {
                 events.append(&mut more);
                 Ok((issued, events))
@@ -1042,6 +1213,18 @@ impl Hub {
         code: &str,
         name: Option<&str>,
         token: Option<&str>,
+        conn_id: u64,
+        now_ms: i64,
+    ) -> Result<(Issued, Vec<HubEvent>), RoomError> {
+        self.join_with_password(code, name, token, None, conn_id, now_ms)
+    }
+
+    pub fn join_with_password(
+        &self,
+        code: &str,
+        name: Option<&str>,
+        token: Option<&str>,
+        password: Option<&str>,
         conn_id: u64,
         now_ms: i64,
     ) -> Result<(Issued, Vec<HubEvent>), RoomError> {
@@ -1075,7 +1258,7 @@ impl Hub {
                 return Err(RoomError::new(error_code));
             }
         }
-        let result = match inner.join(&self.cfg, &code, name.as_deref(), token, conn_id, now_ms) {
+        let result = match inner.join(&code, name.as_deref(), token, password, conn_id, now_ms) {
             Ok((issued, mut more)) => {
                 events.append(&mut more);
                 Ok((issued, events))
@@ -1122,6 +1305,88 @@ impl Hub {
         result
     }
 
+    pub(crate) fn chat(
+        &self,
+        data: ChatData,
+        conn_id: u64,
+        now_ms: i64,
+    ) -> Result<HubEvent, RoomError> {
+        let text = bounded_text(data.text.as_deref(), 80)?;
+        let emote = bounded_text(data.emote.as_deref(), 16)?;
+        if text.is_none() && emote.is_none() {
+            return Err(RoomError::new(ErrorCode::BadRequest)
+                .with_message("chat requires text or an emote"));
+        }
+        let mut inner = self.lock();
+        let (room, sender) = inner.active_member(&data.seat, conn_id)?;
+        room.seq += 1;
+        let from = &room.players[sender];
+        let chat = RoomChat {
+            room: room.code.clone(),
+            seq: room.seq,
+            from_player_id: from.player_id.clone(),
+            from_name: from.name.clone(),
+            text,
+            emote,
+            at_ms: now_ms,
+        };
+        if room.chat.len() >= CHAT_HISTORY_LIMIT {
+            room.chat.pop_front();
+        }
+        room.chat.push_back(chat.clone());
+        Ok(room.event(EventKind::RoomChat(chat)))
+    }
+
+    pub(crate) fn interact(
+        &self,
+        data: InteractData,
+        conn_id: u64,
+        now_ms: i64,
+    ) -> Result<HubEvent, RoomError> {
+        let mut inner = self.lock();
+        let (room, sender) = inner.active_member(&data.seat, conn_id)?;
+        let from = &room.players[sender];
+        let target = room
+            .players
+            .iter()
+            .find(|p| p.player_id == data.target_player_id)
+            .ok_or_else(|| {
+                RoomError::new(ErrorCode::BadRequest).with_message("target is not in the room")
+            })?;
+        if target.player_id == from.player_id && data.kind != InteractionKind::Wave {
+            return Err(RoomError::new(ErrorCode::BadRequest)
+                .with_message("interaction requires another player"));
+        }
+        room.seq += 1;
+        Ok(room.event(EventKind::RoomInteract {
+            room: room.code.clone(),
+            seq: room.seq,
+            from_player_id: from.player_id.clone(),
+            from_name: from.name.clone(),
+            target_player_id: target.player_id.clone(),
+            target_name: target.name.clone(),
+            kind: data.kind,
+            item_id: data.item_id,
+            item_name: data.item_name,
+            at_ms: now_ms,
+        }))
+    }
+
+    pub(crate) fn game(
+        &self,
+        data: GameData,
+        conn_id: u64,
+        now_ms: i64,
+    ) -> Result<HubEvent, RoomError> {
+        let mut inner = self.lock();
+        let (room, sender) = inner.active_member(&data.seat, conn_id)?;
+        let sender = room.players[sender].player_id.clone();
+        room.game.apply(data.action, sender, now_ms);
+        room.settle_game(now_ms);
+        room.seq += 1;
+        Ok(room.game_event())
+    }
+
     pub fn leave(
         &self,
         code: &str,
@@ -1132,7 +1397,7 @@ impl Hub {
             room_code::normalize(code).ok_or_else(|| RoomError::new(ErrorCode::BadRoomCode))?;
         let mut inner = self.lock();
         let mut events = inner.sweep(now_ms, &self.cfg);
-        let result = match inner.leave(&code, token) {
+        let result = match inner.leave(&code, token, now_ms) {
             Ok((left, mut more)) => {
                 events.append(&mut more);
                 Ok((left, events))
@@ -1144,10 +1409,16 @@ impl Hub {
     }
 
     pub fn disconnect(&self, conn_id: u64, now_ms: i64) {
+        self.disconnect_with_event(conn_id, now_ms);
+    }
+
+    pub(crate) fn disconnect_with_event(&self, conn_id: u64, now_ms: i64) -> Option<HubEvent> {
         let mut inner = self.lock();
-        if inner.disconnect(conn_id, now_ms) {
+        let (changed, event) = inner.disconnect(conn_id, now_ms);
+        if changed {
             self.persist(&mut inner, now_ms);
         }
+        event
     }
 
     pub fn note_peer(&self, conn_id: u64, ip: &str) {
@@ -1235,6 +1506,7 @@ impl Hub {
         }
 
         if let Some(room) = inner.rooms.get_mut(&code) {
+            let game_event = room.after_departure(&removed.player_id, now_ms);
             let targets = room.target_conns();
             let view = room.view();
             let empty = room.players.is_empty();
@@ -1248,6 +1520,7 @@ impl Hub {
                         player: removed.view(),
                     },
                 });
+                events.extend(game_event);
             }
         }
         outcome.events = events;
@@ -1256,13 +1529,26 @@ impl Hub {
     }
 
     pub fn room_summaries(&self) -> Vec<(String, usize)> {
+        self.room_ads()
+            .into_iter()
+            .map(|(code, count, _)| (code, count))
+            .collect()
+    }
+
+    pub(crate) fn room_ads(&self) -> Vec<(String, usize, u8)> {
         let inner = self.lock();
-        let mut rooms: Vec<(String, usize)> = inner
+        let mut rooms: Vec<_> = inner
             .rooms
             .values()
-            .map(|room| (room.code.clone(), room.players.len()))
+            .map(|room| {
+                (
+                    room.code.clone(),
+                    room.players.len(),
+                    room.options.max_players,
+                )
+            })
             .collect();
-        rooms.sort_by(|a, b| a.0.cmp(&b.0));
+        rooms.sort_unstable();
         rooms
     }
 
@@ -1273,6 +1559,18 @@ impl Hub {
             players: inner.rooms.values().map(|r| r.players.len()).sum(),
         }
     }
+}
+
+fn bounded_text(value: Option<&str>, max_chars: usize) -> Result<Option<String>, RoomError> {
+    let Some(text) = value.map(str::trim).filter(|text| !text.is_empty()) else {
+        return Ok(None);
+    };
+    if text.chars().count() > max_chars {
+        return Err(
+            RoomError::new(ErrorCode::BadRequest).with_message("text exceeds its character limit")
+        );
+    }
+    Ok(Some(text.to_string()))
 }
 
 /// Trim and validate a display name. Names are not identities; `player_id` is.
@@ -1328,6 +1626,42 @@ mod tests {
 
     fn create(hub: &Hub, conn: u64, name: &str) -> Issued {
         hub.create(name, conn, T0).unwrap().0
+    }
+
+    #[test]
+    fn old_room_view_defaults_to_two_public_seats_and_no_game() {
+        let room: RoomView = serde_json::from_value(json!({
+            "code": "ABC234", "created_at_ms": 1, "seq": 1,
+            "status": "open", "host": "00000001", "players": [],
+        }))
+        .unwrap();
+        assert_eq!(room.max_players, 2);
+        assert!(!room.has_password);
+        assert!(room.game.is_none());
+    }
+
+    #[test]
+    fn chat_history_keeps_only_the_latest_twenty_items() {
+        let hub = hub();
+        let issued = create(&hub, 1, "Host");
+        let code = issued.room.code;
+        let token = issued.you.token.unwrap();
+        for at_ms in 1..=25 {
+            let data = ChatData {
+                seat: SeatData {
+                    code: code.clone(),
+                    token: token.clone(),
+                },
+                text: Some(format!("message {at_ms}")),
+                emote: None,
+            };
+            hub.chat(data, 1, at_ms).unwrap();
+        }
+        let inner = hub.lock();
+        let items = &inner.rooms[&code].chat;
+        assert_eq!(items.len(), 20);
+        assert_eq!(items[0].text.as_deref(), Some("message 6"));
+        assert_eq!(items[19].text.as_deref(), Some("message 25"));
     }
 
     #[test]

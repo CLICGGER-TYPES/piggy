@@ -2,7 +2,7 @@
 //!
 //! One acceptor thread plus one thread per connection. Inbound frames are
 //! rate limited per connection; room mutations go through [`crate::hub::Hub`];
-//! outbound replies and broadcast events are written under a per-socket lock.
+//! bounded outbound queues leave all stream I/O to each connection's thread.
 
 use std::collections::{HashMap, VecDeque};
 use std::fs;
@@ -14,7 +14,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::str::FromStr;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc::{self, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -24,12 +25,13 @@ use crate::discovery::{DISCOVERY_FORMAT, DISCOVERY_VERSION, DiscoveryPacket, Roo
 use serde_json::{Value, json};
 
 use crate::audit::{AuditEntry, AuditLog};
-use crate::hub::{Hub, HubConfig, HubEvent, LoadReport, now_ms};
+use crate::connection_io::{self, ConnectionIo, retry_io};
+use crate::hub::{EventKind, Hub, HubConfig, HubEvent, LoadReport, now_ms};
 use crate::limiter::RateLimiter;
 use crate::policy::{BanRequest, BanScope, Policy, TargetIds};
 use crate::protocol::{self, ErrorCode, MAX_FRAME_BYTES, PROTOCOL, Reply, Request, RoomError};
 use crate::store::Store;
-use crate::{SERVICE_NAME, SERVICE_VERSION};
+use crate::{SERVICE_NAME, SERVICE_VERSION, token, web_admin};
 
 /// Default loopback port for local play and integration evidence.
 pub const DEFAULT_LISTEN_PORT: u16 = 47824;
@@ -43,7 +45,12 @@ const MAX_MALFORMED_FRAMES: u8 = 3;
 /// Sliding window for duplicate request ids.
 const SEEN_ID_WINDOW: usize = 64;
 
-#[derive(Debug, Clone)]
+const OUTBOUND_LIMIT: usize = 64;
+const OPEN: u8 = 0;
+const OVERLOADED: u8 = 1;
+const KICKED: u8 = 2;
+
+#[derive(Clone)]
 pub struct ServerConfig {
     pub listen: SocketAddr,
     pub hub: HubConfig,
@@ -51,6 +58,12 @@ pub struct ServerConfig {
     pub state_file: Option<PathBuf>,
     /// Loopback HTTP `/health` listener; `None` disables it.
     pub health_listen: Option<SocketAddr>,
+    pub tls_cert: Option<PathBuf>,
+    pub tls_key: Option<PathBuf>,
+    pub access_key: Option<String>,
+    pub admin_http_listen: Option<SocketAddr>,
+    pub admin_http_token: Option<String>,
+    pub admin_http_tls: bool,
     /// Local Unix admin socket; `None` disables it.
     pub admin_socket: Option<PathBuf>,
     /// Persisted bans/whitelist; `None` keeps policy in memory.
@@ -72,6 +85,18 @@ pub struct ServerConfig {
     pub log: bool,
 }
 
+impl std::fmt::Debug for ServerConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ServerConfig")
+            .field("listen", &self.listen)
+            .field("hub", &self.hub)
+            .field("tls_cert", &self.tls_cert)
+            .field("admin_http_listen", &self.admin_http_listen)
+            .field("admin_http_tls", &self.admin_http_tls)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Default for ServerConfig {
     fn default() -> Self {
         Self {
@@ -79,6 +104,12 @@ impl Default for ServerConfig {
             hub: HubConfig::default(),
             state_file: None,
             health_listen: None,
+            tls_cert: None,
+            tls_key: None,
+            access_key: None,
+            admin_http_listen: None,
+            admin_http_token: None,
+            admin_http_tls: false,
             admin_socket: None,
             admin_policy_file: None,
             audit_log: None,
@@ -96,15 +127,36 @@ impl Default for ServerConfig {
     }
 }
 
-struct Shared {
-    cfg: ServerConfig,
-    hub: Hub,
-    writers: Mutex<HashMap<u64, Arc<Mutex<TcpStream>>>>,
+#[derive(Clone)]
+struct Outbound {
+    frames: SyncSender<Vec<u8>>,
+    status: Arc<AtomicU8>,
+}
+
+impl Outbound {
+    fn send(&self, frame: Vec<u8>) {
+        if self.status.load(Ordering::Acquire) == OPEN
+            && let Err(TrySendError::Full(_)) = self.frames.try_send(frame)
+        {
+            let _ =
+                self.status
+                    .compare_exchange(OPEN, OVERLOADED, Ordering::AcqRel, Ordering::Acquire);
+        }
+    }
+}
+
+pub(crate) struct Shared {
+    pub(crate) cfg: ServerConfig,
+    pub(crate) hub: Hub,
+    pub(crate) tls: Option<Arc<rustls::ServerConfig>>,
+    writers: Mutex<HashMap<u64, Outbound>>,
+    // Order hub transitions and their queue inserts consistently across connections.
+    transitions: Mutex<()>,
     connections: AtomicUsize,
     next_conn: AtomicU64,
     started_at: Instant,
     last_persist_error: Mutex<Option<String>>,
-    audit: Option<AuditLog>,
+    pub(crate) audit: Option<AuditLog>,
     admin_identity: String,
     admin_policy_file: Option<PathBuf>,
     game_addr: SocketAddr,
@@ -113,7 +165,7 @@ struct Shared {
 }
 
 impl Shared {
-    fn log(&self, message: &str) {
+    pub(crate) fn log(&self, message: &str) {
         if self.log {
             println!("ts={} level=info {}", now_ms(), message);
             let _ = io::stdout().flush();
@@ -131,7 +183,7 @@ impl Shared {
         self.started_at.elapsed().as_millis().min(u64::MAX as u128) as u64
     }
 
-    fn health_json(&self) -> Value {
+    pub(crate) fn health_json(&self) -> Value {
         let stats = self.hub.stats();
         let persistence = self.hub.persistence();
         let unhealthy = persistence.last_save_error.is_some();
@@ -162,6 +214,10 @@ impl Shared {
         })
     }
 
+    pub(crate) fn access_key(&self) -> Option<&str> {
+        self.cfg.access_key.as_deref().filter(|key| !key.is_empty())
+    }
+
     fn check_persist_change(&self) {
         let current = self.hub.persistence().last_save_error;
         let mut previous = self
@@ -184,6 +240,7 @@ impl Shared {
 pub struct Server {
     listener: TcpListener,
     health_listener: Option<TcpListener>,
+    web_admin_listener: Option<TcpListener>,
     admin_listener: Option<UnixListener>,
     admin_path: Option<PathBuf>,
     discovery_listener: Option<UdpSocket>,
@@ -193,6 +250,17 @@ pub struct Server {
 
 impl Server {
     pub fn bind(cfg: ServerConfig) -> io::Result<Self> {
+        let tls = match (&cfg.tls_cert, &cfg.tls_key) {
+            (Some(cert), Some(key)) => Some(connection_io::tls_config(cert, key)?),
+            (None, None) => None,
+            _ => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "--tls-cert and --tls-key must be supplied together",
+                ));
+            }
+        };
+        let web_admin_listener = web_admin::bind(&cfg, tls.is_some())?;
         let listener = TcpListener::bind(cfg.listen)?;
         listener.set_nonblocking(true)?;
 
@@ -247,6 +315,8 @@ impl Server {
             .collect::<String>();
         let shared = Arc::new(Shared {
             writers: Mutex::new(HashMap::new()),
+            transitions: Mutex::new(()),
+            tls,
             connections: AtomicUsize::new(0),
             next_conn: AtomicU64::new(0),
             started_at: Instant::now(),
@@ -263,6 +333,7 @@ impl Server {
         let server = Self {
             listener,
             health_listener,
+            web_admin_listener,
             admin_listener,
             admin_path,
             discovery_listener,
@@ -292,6 +363,12 @@ impl Server {
                 server
                     .shared
                     .log(&format!("event=admin_socket path={}", path.display()));
+            }
+            if let Some(addr) = server.admin_http_local_addr()? {
+                server.shared.log(&format!(
+                    "event=admin_http_listen addr={addr} tls={}",
+                    server.shared.cfg.admin_http_tls
+                ));
             }
             if let Some(path) = &server.shared.admin_policy_file {
                 server.shared.log(&format!(
@@ -348,6 +425,13 @@ impl Server {
         self.admin_path.as_deref()
     }
 
+    pub fn admin_http_local_addr(&self) -> io::Result<Option<SocketAddr>> {
+        self.web_admin_listener
+            .as_ref()
+            .map(TcpListener::local_addr)
+            .transpose()
+    }
+
     pub fn discovery_addr(&self) -> Option<SocketAddr> {
         self.discovery_addr
     }
@@ -355,35 +439,55 @@ impl Server {
     /// Accept until `stop` flips (or forever when `stop` is `None`).
     pub fn run(mut self, stop: Option<Arc<AtomicBool>>) -> io::Result<()> {
         let stop = stop.unwrap_or_else(|| Arc::new(AtomicBool::new(false)));
+        let mut listeners = Vec::new();
 
         if let Some(listener) = self.health_listener.take() {
             let shared = Arc::clone(&self.shared);
             let flag = Arc::clone(&stop);
-            thread::Builder::new()
-                .name("piggy-room-health".to_string())
-                .spawn(move || serve_health(listener, shared, flag))?;
+            listeners.push(
+                thread::Builder::new()
+                    .name("piggy-room-health".to_string())
+                    .spawn(move || serve_health(listener, shared, flag))?,
+            );
         }
         if let Some(listener) = self.admin_listener.take() {
             let shared = Arc::clone(&self.shared);
             let flag = Arc::clone(&stop);
-            thread::Builder::new()
-                .name("piggy-room-admin".to_string())
-                .spawn(move || serve_admin(listener, shared, flag))?;
+            listeners.push(
+                thread::Builder::new()
+                    .name("piggy-room-admin".to_string())
+                    .spawn(move || serve_admin(listener, shared, flag))?,
+            );
+        }
+        if let Some(listener) = self.web_admin_listener.take() {
+            let shared = Arc::clone(&self.shared);
+            let flag = Arc::clone(&stop);
+            listeners.push(
+                thread::Builder::new()
+                    .name("piggy-room-web-admin".to_string())
+                    .spawn(move || web_admin::serve(listener, shared, flag))?,
+            );
         }
         if let Some(socket) = self.discovery_listener.take() {
             let shared = Arc::clone(&self.shared);
             let flag = Arc::clone(&stop);
-            thread::Builder::new()
-                .name("piggy-room-discovery".to_string())
-                .spawn(move || serve_discovery(socket, shared, flag))?;
+            listeners.push(
+                thread::Builder::new()
+                    .name("piggy-room-discovery".to_string())
+                    .spawn(move || serve_discovery(socket, shared, flag))?,
+            );
         }
 
+        let mut workers: Vec<JoinHandle<()>> = Vec::new();
         loop {
             if stop.load(Ordering::SeqCst) {
                 break;
             }
             match self.listener.accept() {
-                Ok((stream, peer)) => self.accept(stream, peer),
+                Ok((stream, peer)) => {
+                    workers.retain(|worker| !worker.is_finished());
+                    workers.extend(self.accept(stream, peer, &stop));
+                }
                 Err(err) if err.kind() == io::ErrorKind::WouldBlock => thread::sleep(ACCEPT_POLL),
                 Err(err) => {
                     self.shared.log(&format!("event=accept_error error={err}"));
@@ -391,32 +495,44 @@ impl Server {
                 }
             }
         }
+        for handle in workers.into_iter().chain(listeners) {
+            let _ = handle.join();
+        }
         Ok(())
     }
 
-    fn accept(&self, stream: TcpStream, peer: SocketAddr) {
+    fn accept(
+        &self,
+        stream: TcpStream,
+        peer: SocketAddr,
+        stop: &Arc<AtomicBool>,
+    ) -> Option<JoinHandle<()>> {
         let current = self.shared.connections.fetch_add(1, Ordering::SeqCst);
         if current >= self.shared.cfg.max_connections {
             self.shared.connections.fetch_sub(1, Ordering::SeqCst);
             self.shared.log(&format!(
                 "event=connection_rejected peer={peer} reason=CONNECTION_LIMIT"
             ));
-            reject_connection(&stream);
-            return;
+            if self.shared.tls.is_none() {
+                reject_connection(&stream);
+            }
+            return None;
         }
 
         let conn_id = self.shared.next_conn.fetch_add(1, Ordering::SeqCst) + 1;
         let shared = Arc::clone(&self.shared);
+        let stop = Arc::clone(stop);
         let result = thread::Builder::new()
             .name(format!("piggy-room-conn-{conn_id}"))
             .spawn(move || {
-                handle_connection(stream, peer, conn_id, shared);
+                handle_connection(stream, peer, conn_id, shared, stop);
             });
         if result.is_err() {
             self.shared.connections.fetch_sub(1, Ordering::SeqCst);
             self.shared
                 .log("event=connection_error reason=spawn_failed");
         }
+        result.ok()
     }
 }
 
@@ -432,6 +548,7 @@ impl Drop for Server {
 pub struct RunningServer {
     pub addr: SocketAddr,
     pub health_addr: Option<SocketAddr>,
+    pub admin_http_addr: Option<SocketAddr>,
     pub admin_path: Option<PathBuf>,
     pub discovery_addr: Option<SocketAddr>,
     stop: Arc<AtomicBool>,
@@ -443,6 +560,7 @@ impl RunningServer {
         let server = Server::bind(cfg)?;
         let addr = server.local_addr()?;
         let health_addr = server.health_local_addr()?;
+        let admin_http_addr = server.admin_http_local_addr()?;
         let admin_path = server.admin_path().map(|path| path.to_path_buf());
         let discovery_addr = server.discovery_addr();
         let stop = Arc::new(AtomicBool::new(false));
@@ -455,6 +573,7 @@ impl RunningServer {
         Ok(Self {
             addr,
             health_addr,
+            admin_http_addr,
             admin_path,
             discovery_addr,
             stop,
@@ -679,7 +798,7 @@ fn handle_admin(stream: UnixStream, shared: Arc<Shared>) {
                     break;
                 }
                 let reply = match serde_json::from_str::<Value>(line.trim_end()) {
-                    Ok(value) => admin_command(&shared, value),
+                    Ok(value) => admin_command(&shared, &value, &shared.admin_identity),
                     Err(_) => json!({"ok": false, "error": "BAD_REQUEST"}),
                 };
                 if send_json_line(&mut writer, &reply).is_err() {
@@ -704,12 +823,12 @@ fn send_json_line(writer: &mut UnixStream, value: &Value) -> io::Result<()> {
 fn discovery_packet(shared: &Shared, advertise: IpAddr) -> DiscoveryPacket {
     let rooms = shared
         .hub
-        .room_summaries()
+        .room_ads()
         .into_iter()
-        .map(|(code, players)| RoomAd {
+        .map(|(code, players, max_players)| RoomAd {
             code,
             players: players.min(u8::MAX as usize) as u8,
-            max_players: shared.cfg.hub.max_players.min(u8::MAX as usize) as u8,
+            max_players,
         })
         .collect();
     DiscoveryPacket {
@@ -720,6 +839,7 @@ fn discovery_packet(shared: &Shared, advertise: IpAddr) -> DiscoveryPacket {
         instance: shared.discovery_instance.clone(),
         addr: advertise.to_string(),
         port: shared.game_addr.port(),
+        tls: shared.tls.is_some(),
         rooms,
         sent_at_ms: now_ms(),
     }
@@ -771,7 +891,11 @@ fn serve_discovery(socket: UdpSocket, shared: Arc<Shared>, stop: Arc<AtomicBool>
     }
 }
 
-fn admin_command(shared: &Shared, value: Value) -> Value {
+pub(crate) fn admin_command(shared: &Shared, value: &Value, operator: &str) -> Value {
+    let _transition = shared
+        .transitions
+        .lock()
+        .unwrap_or_else(|err| err.into_inner());
     let op = value.get("op").and_then(Value::as_str);
     match op {
         Some("ping") => json!({
@@ -787,11 +911,11 @@ fn admin_command(shared: &Shared, value: Value) -> Value {
             "now_ms": now_ms(),
             "state": shared.hub.dump(now_ms()),
         }),
-        Some("kick") => admin_kick(shared, &value),
-        Some("ban") => admin_ban(shared, &value),
-        Some("unban") => admin_unban(shared, &value),
+        Some("kick") => admin_kick(shared, value, operator),
+        Some("ban") => admin_ban(shared, value, operator),
+        Some("unban") => admin_unban(shared, value, operator),
         Some("list-bans") => admin_list_bans(shared),
-        Some("whitelist") => admin_whitelist(shared, &value),
+        Some("whitelist") => admin_whitelist(shared, value, operator),
         Some(other) => json!({"ok": false, "error": "UNKNOWN_COMMAND", "op": other}),
         None => json!({"ok": false, "error": "BAD_REQUEST"}),
     }
@@ -820,10 +944,10 @@ fn require_audit(shared: &Shared) -> Result<&AuditLog, Value> {
         .ok_or_else(|| admin_fail("AUDIT_DISABLED"))
 }
 
-fn audit_entry(shared: &Shared, action: &str, target: Value) -> AuditEntry {
+fn audit_entry(operator: &str, action: &str, target: Value) -> AuditEntry {
     AuditEntry {
         ts_ms: now_ms(),
-        operator: shared.admin_identity.clone(),
+        operator: operator.to_string(),
         action: action.to_string(),
         target,
         result: "ok".to_string(),
@@ -832,29 +956,15 @@ fn audit_entry(shared: &Shared, action: &str, target: Value) -> AuditEntry {
 }
 
 fn kick_connection(shared: &Shared, conn_id: u64) -> bool {
-    let writer = {
-        let writers = shared.writers.lock().unwrap_or_else(|err| err.into_inner());
-        writers.get(&conn_id).cloned()
-    };
-    let Some(writer) = writer else {
+    let writers = shared.writers.lock().unwrap_or_else(|err| err.into_inner());
+    let Some(writer) = writers.get(&conn_id) else {
         return false;
     };
-    let sent = send(
-        &writer,
-        &Reply::error(
-            None,
-            RoomError::new(ErrorCode::Kicked).with_message("removed by admin"),
-        ),
-    )
-    .is_ok();
-    let _ = writer
-        .lock()
-        .unwrap_or_else(|err| err.into_inner())
-        .shutdown(Shutdown::Both);
-    sent
+    writer.status.store(KICKED, Ordering::Release);
+    true
 }
 
-fn admin_kick(shared: &Shared, value: &Value) -> Value {
+fn admin_kick(shared: &Shared, value: &Value, operator: &str) -> Value {
     let Some(room) = admin_string(value, "room") else {
         return admin_fail("BAD_REQUEST");
     };
@@ -873,7 +983,7 @@ fn admin_kick(shared: &Shared, value: &Value) -> Value {
         return admin_fail("AUDIT_DISABLED");
     };
     let entry = audit_entry(
-        shared,
+        operator,
         "kick",
         json!({
             "room": found.room,
@@ -955,7 +1065,7 @@ fn target_ids(shared: &Shared, scope: &BanScope, player: &str, include_ip: bool)
     }
 }
 
-fn admin_ban(shared: &Shared, value: &Value) -> Value {
+fn admin_ban(shared: &Shared, value: &Value, operator: &str) -> Value {
     let Some(player) = admin_string(value, "player") else {
         return admin_fail("BAD_REQUEST");
     };
@@ -981,11 +1091,7 @@ fn admin_ban(shared: &Shared, value: &Value) -> Value {
         target,
         duration_ms,
     };
-    let ban = match shared
-        .hub
-        .policy()
-        .ban(request, &shared.admin_identity, audit, now_ms())
-    {
+    let ban = match shared.hub.policy().ban(request, operator, audit, now_ms()) {
         Ok(ban) => ban,
         Err(err) => return err.to_json(),
     };
@@ -1006,18 +1112,14 @@ fn admin_ban(shared: &Shared, value: &Value) -> Value {
     json!({"ok": true, "action": "ban", "ban": ban, "kicked": kicked})
 }
 
-fn admin_unban(shared: &Shared, value: &Value) -> Value {
+fn admin_unban(shared: &Shared, value: &Value, operator: &str) -> Value {
     let Some(id) = admin_string(value, "id") else {
         return admin_fail("BAD_REQUEST");
     };
     let Ok(audit) = require_audit(shared) else {
         return admin_fail("AUDIT_DISABLED");
     };
-    match shared
-        .hub
-        .policy()
-        .unban(id, &shared.admin_identity, audit, now_ms())
-    {
+    match shared.hub.policy().unban(id, operator, audit, now_ms()) {
         Ok(ban) => json!({"ok": true, "action": "unban", "ban": ban}),
         Err(err) => err.to_json(),
     }
@@ -1038,14 +1140,17 @@ fn admin_list_bans(shared: &Shared) -> Value {
     json!({"ok": true, "now_ms": now, "bans": bans})
 }
 
-fn admin_whitelist(shared: &Shared, value: &Value) -> Value {
+fn admin_whitelist(shared: &Shared, value: &Value, operator: &str) -> Value {
     let Some(action) = admin_string(value, "action") else {
         return admin_fail("BAD_REQUEST");
     };
+    if action == "list" {
+        let (enabled, entries) = shared.hub.policy().whitelist();
+        return json!({"ok": true, "enabled": enabled, "entries": entries});
+    }
     let Ok(audit) = require_audit(shared) else {
         return admin_fail("AUDIT_DISABLED");
     };
-    let operator = &shared.admin_identity;
     match action {
         "on" | "off" => {
             match shared
@@ -1083,10 +1188,6 @@ fn admin_whitelist(shared: &Shared, value: &Value) -> Value {
                 Ok(entry) => json!({"ok": true, "action": "whitelist_remove", "entry": entry}),
                 Err(err) => err.to_json(),
             }
-        }
-        "list" => {
-            let (enabled, entries) = shared.hub.policy().whitelist();
-            json!({"ok": true, "enabled": enabled, "entries": entries})
         }
         _ => admin_fail("BAD_REQUEST"),
     }
@@ -1132,217 +1233,239 @@ impl Conn {
 
 enum FrameRead {
     Line(Vec<u8>),
+    Pending,
     Eof,
     TooLarge,
 }
 
 struct FrameReader {
-    inner: BufReader<TcpStream>,
-    max: usize,
+    inner: BufReader<ConnectionIo>,
+    pending: Vec<u8>,
 }
 
 impl FrameReader {
-    fn new(stream: TcpStream, max: usize) -> Self {
-        Self {
-            inner: BufReader::new(stream),
-            max,
+    fn poll_frame(&mut self) -> io::Result<FrameRead> {
+        let available = match self.inner.fill_buf() {
+            Ok(bytes) => bytes,
+            Err(err) if retry_io(&err) => return Ok(FrameRead::Pending),
+            Err(err) => return Err(err),
+        };
+        if available.is_empty() {
+            return Ok(if self.pending.is_empty() {
+                FrameRead::Eof
+            } else {
+                FrameRead::Line(std::mem::take(&mut self.pending))
+            });
         }
-    }
-
-    fn set_read_timeout(&self, timeout: Duration) {
-        let _ = self.inner.get_ref().set_read_timeout(Some(timeout));
-    }
-
-    fn read_frame(&mut self) -> io::Result<FrameRead> {
-        let mut out = Vec::new();
-        loop {
-            let (found, consumed) = {
-                let available = self.inner.fill_buf()?;
-                if available.is_empty() {
-                    if out.is_empty() {
-                        return Ok(FrameRead::Eof);
-                    }
-                    return Ok(FrameRead::Line(out));
-                }
-                match available.iter().position(|b| *b == b'\n') {
-                    Some(pos) => {
-                        out.extend_from_slice(&available[..pos]);
-                        (true, pos + 1)
-                    }
-                    None => {
-                        out.extend_from_slice(available);
-                        (false, available.len())
-                    }
-                }
-            };
-            self.inner.consume(consumed);
-            if found {
-                if out.last() == Some(&b'\r') {
-                    out.pop();
-                }
-                if out.len() > self.max {
-                    return Ok(FrameRead::TooLarge);
-                }
-                return Ok(FrameRead::Line(out));
-            }
-            if out.len() > self.max {
-                return Ok(FrameRead::TooLarge);
-            }
+        let newline = available.iter().position(|b| *b == b'\n');
+        let len = newline.unwrap_or(available.len());
+        self.pending.extend_from_slice(&available[..len]);
+        self.inner.consume(len + usize::from(newline.is_some()));
+        if self.pending.last() == Some(&b'\r') && newline.is_some() {
+            self.pending.pop();
+        }
+        if self.pending.len() > MAX_FRAME_BYTES {
+            return Ok(FrameRead::TooLarge);
+        }
+        if newline.is_some() {
+            Ok(FrameRead::Line(std::mem::take(&mut self.pending)))
+        } else {
+            Ok(FrameRead::Pending)
         }
     }
 }
 
-fn handle_connection(stream: TcpStream, peer: SocketAddr, conn_id: u64, shared: Arc<Shared>) {
-    let cfg = &shared.cfg;
+fn handle_connection(
+    stream: TcpStream,
+    peer: SocketAddr,
+    conn_id: u64,
+    shared: Arc<Shared>,
+    stop: Arc<AtomicBool>,
+) {
+    let Ok(stream) = ConnectionIo::new(stream, shared.tls.as_ref()) else {
+        shared.connections.fetch_sub(1, Ordering::SeqCst);
+        return;
+    };
+    let (frames, receiver) = mpsc::sync_channel(OUTBOUND_LIMIT);
+    let outbound = Outbound {
+        frames,
+        status: Arc::new(AtomicU8::new(OPEN)),
+    };
+    shared
+        .writers
+        .lock()
+        .unwrap_or_else(|err| err.into_inner())
+        .insert(conn_id, outbound.clone());
     shared.hub.note_peer(conn_id, &peer.ip().to_string());
     shared.log(&format!(
         "event=conn_open conn={conn_id} peer={peer} active={}",
         shared.connections.load(Ordering::SeqCst)
     ));
 
-    let _ = stream.set_nodelay(true);
-    let _ = stream.set_write_timeout(Some(cfg.write_timeout));
-    let writer = match stream.try_clone() {
-        Ok(clone) => Arc::new(Mutex::new(clone)),
-        Err(err) => {
-            shared.log(&format!(
-                "event=conn_error conn={conn_id} error={err} reason=clone_failed"
-            ));
-            shared.connections.fetch_sub(1, Ordering::SeqCst);
-            return;
-        }
+    let mut reader = FrameReader {
+        inner: BufReader::new(stream),
+        pending: Vec::new(),
     };
+    let mut conn = Conn::new(&shared.cfg);
+    let reason = run_connection(
+        &shared,
+        &mut conn,
+        conn_id,
+        &outbound,
+        &receiver,
+        &mut reader,
+        &stop,
+    );
+    reader.inner.get_mut().close();
+
     {
-        let mut writers = shared.writers.lock().unwrap_or_else(|err| err.into_inner());
-        writers.insert(conn_id, Arc::clone(&writer));
+        let _transition = shared
+            .transitions
+            .lock()
+            .unwrap_or_else(|err| err.into_inner());
+        shared
+            .writers
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .remove(&conn_id);
+        if let Some((code, _token)) = conn.member.take() {
+            if let Some(event) = shared.hub.disconnect_with_event(conn_id, now_ms()) {
+                broadcast(&shared, vec![event], conn_id);
+            }
+            shared.check_persist_change();
+            shared.log(&format!(
+                "event=seat_detached conn={conn_id} room={code} reason=disconnect"
+            ));
+        }
+        shared.hub.forget_peer(conn_id);
     }
+    shared.connections.fetch_sub(1, Ordering::SeqCst);
+    shared.log(&format!(
+        "event=conn_closed conn={conn_id} reason={reason} active={}",
+        shared.connections.load(Ordering::SeqCst)
+    ));
+}
 
-    let mut reader = FrameReader::new(stream, MAX_FRAME_BYTES);
-    let mut conn = Conn::new(cfg);
-    let close_reason;
-
-    loop {
-        reader.set_read_timeout(match conn.phase {
-            Phase::New => cfg.handshake_timeout,
-            Phase::Idle | Phase::InRoom => cfg.idle_timeout,
-        });
-        let frame = match reader.read_frame() {
-            Ok(frame) => frame,
-            Err(err) => {
-                close_reason = if err.kind() == io::ErrorKind::WouldBlock
-                    || err.kind() == io::ErrorKind::TimedOut
-                {
-                    if conn.phase == Phase::New {
-                        "handshake_timeout"
-                    } else {
-                        "idle_timeout"
-                    }
-                } else {
-                    "read_error"
-                };
-                shared.log(&format!(
-                    "event=conn_close conn={conn_id} reason={close_reason}"
-                ));
-                break;
+fn run_connection(
+    shared: &Shared,
+    conn: &mut Conn,
+    conn_id: u64,
+    outbound: &Outbound,
+    receiver: &mpsc::Receiver<Vec<u8>>,
+    reader: &mut FrameReader,
+    stop: &AtomicBool,
+) -> &'static str {
+    let cfg = &shared.cfg;
+    let stopped = || stop.load(Ordering::Acquire);
+    let interrupted = || stopped() || outbound.status.load(Ordering::Acquire) != OPEN;
+    let handshake_started = Instant::now();
+    if reader
+        .inner
+        .get_mut()
+        .handshake(cfg.handshake_timeout, stopped)
+        .is_err()
+    {
+        return "tls_handshake_failed";
+    }
+    let mut last_frame = Instant::now();
+    'connection: loop {
+        if stopped() {
+            return "shutdown";
+        }
+        match outbound.status.load(Ordering::Acquire) {
+            KICKED => {
+                let frame = Reply::error(
+                    None,
+                    RoomError::new(ErrorCode::Kicked).with_message("removed by admin"),
+                )
+                .to_line();
+                let timeout = cfg.write_timeout.min(connection_io::POLL_INTERVAL * 2);
+                let _ = reader.inner.get_mut().write_all(&frame, timeout, stopped);
+                return "kicked";
             }
+            OVERLOADED => return "slow_peer",
+            _ => {}
+        }
+        if conn.phase == Phase::New && handshake_started.elapsed() >= cfg.handshake_timeout {
+            return "handshake_timeout";
+        }
+        if conn.phase != Phase::New && last_frame.elapsed() >= cfg.idle_timeout {
+            return "idle_timeout";
+        }
+        for frame in receiver.try_iter().take(OUTBOUND_LIMIT) {
+            match reader
+                .inner
+                .get_mut()
+                .write_all(&frame, cfg.write_timeout, interrupted)
+            {
+                Ok(()) => {}
+                Err(err) if err.kind() == io::ErrorKind::Interrupted => continue 'connection,
+                Err(_) => return "write_error",
+            }
+        }
+        if interrupted() {
+            continue;
+        }
+        let bytes = match reader.poll_frame() {
+            Ok(FrameRead::Line(bytes)) => bytes,
+            Ok(FrameRead::Pending) => continue,
+            Ok(FrameRead::Eof) => return "eof",
+            Ok(FrameRead::TooLarge) => {
+                let frame = Reply::error(None, ErrorCode::FrameTooLarge.into()).to_line();
+                let _ = reader
+                    .inner
+                    .get_mut()
+                    .write_all(&frame, cfg.write_timeout, interrupted);
+                return "frame_too_large";
+            }
+            Err(_) => return "read_error",
         };
-
-        let bytes = match frame {
-            FrameRead::Line(bytes) => bytes,
-            FrameRead::Eof => {
-                close_reason = "eof";
-                break;
-            }
-            FrameRead::TooLarge => {
-                let _ = send(
-                    &writer,
-                    &Reply::error(None, RoomError::new(ErrorCode::FrameTooLarge)),
-                );
-                close_reason = "frame_too_large";
-                break;
-            }
-        };
-
+        last_frame = Instant::now();
         if let Err(retry_after_ms) = conn.limiter.check() {
             shared.log(&format!(
                 "event=rate_limited conn={conn_id} retry_after_ms={retry_after_ms}"
             ));
-            let _ = send(
-                &writer,
-                &Reply::error(
+            outbound.send(
+                Reply::error(
                     None,
                     RoomError::new(ErrorCode::RateLimited).with_retry_after(retry_after_ms),
-                ),
+                )
+                .to_line(),
             );
             continue;
         }
-
         let req = match protocol::parse_request(&bytes, MAX_FRAME_BYTES) {
             Ok(req) => req,
             Err(err) => {
                 conn.malformed += 1;
-                let _ = send(&writer, &Reply::error(None, err));
+                let frame = Reply::error(None, err).to_line();
                 if conn.malformed >= MAX_MALFORMED_FRAMES {
-                    close_reason = "malformed_frames";
-                    break;
+                    let _ =
+                        reader
+                            .inner
+                            .get_mut()
+                            .write_all(&frame, cfg.write_timeout, interrupted);
+                    return "malformed_frames";
                 }
+                outbound.send(frame);
                 continue;
             }
         };
 
         if conn.phase == Phase::New {
-            if req.op != "hello" {
-                let _ = send(
-                    &writer,
-                    &Reply::error(req.id, RoomError::new(ErrorCode::NotHello)),
-                );
-                close_reason = "not_hello";
-                break;
-            }
-            match protocol::parse_hello(&req) {
-                Ok(hello) if hello.proto == PROTOCOL => {
+            match hello(shared, &req, conn_id) {
+                Ok(welcome) => {
                     conn.phase = Phase::Idle;
-                    let client = hello.client.unwrap_or_default();
-                    shared.log(&format!(
-                        "event=hello conn={conn_id} client={} version={} instance={}",
-                        sanitize(&client.name),
-                        sanitize(&client.version),
-                        sanitize(&client.instance)
-                    ));
-                    let welcome = json!({
-                        "proto": PROTOCOL,
-                        "server": {
-                            "name": SERVICE_NAME,
-                            "version": SERVICE_VERSION,
-                        },
-                        "session": format!("{conn_id:08x}"),
-                        "limits": {
-                            "max_players": cfg.hub.max_players,
-                            "frame_bytes": MAX_FRAME_BYTES,
-                            "idle_timeout_ms": cfg.idle_timeout.as_millis() as u64,
-                            "rate": {
-                                "capacity": cfg.rate_capacity,
-                                "refill_per_sec": cfg.rate_refill_per_sec,
-                            },
-                        },
-                    });
-                    if send(&writer, &Reply::welcome(welcome)).is_err() {
-                        close_reason = "write_error";
-                        break;
-                    }
-                }
-                Ok(_) => {
-                    let _ = send(
-                        &writer,
-                        &Reply::error(req.id, RoomError::new(ErrorCode::UnsupportedProtocol)),
-                    );
-                    close_reason = "unsupported_protocol";
-                    break;
+                    outbound.send(welcome.to_line());
                 }
                 Err(err) => {
-                    let _ = send(&writer, &Reply::error(req.id, err));
-                    close_reason = "bad_hello";
-                    break;
+                    let frame = Reply::error(req.id, err).to_line();
+                    let _ =
+                        reader
+                            .inner
+                            .get_mut()
+                            .write_all(&frame, cfg.write_timeout, interrupted);
+                    return "bad_hello";
                 }
             }
             continue;
@@ -1351,61 +1474,66 @@ fn handle_connection(stream: TcpStream, peer: SocketAddr, conn_id: u64, shared: 
         if let Some(id) = req.id
             && !conn.remember_id(id)
         {
-            let _ = send(
-                &writer,
-                &Reply::error(Some(id), RoomError::new(ErrorCode::Replay)),
-            );
+            outbound.send(Reply::error(Some(id), ErrorCode::Replay.into()).to_line());
             continue;
         }
-
-        let mut events: Vec<HubEvent> = Vec::new();
-        let result = dispatch(&shared, &mut conn, &req, conn_id, now_ms(), &mut events);
-
-        match result {
-            Ok(data) => {
-                if send(&writer, &Reply::ok(req.id, data)).is_err() {
-                    close_reason = "write_error";
-                    break;
-                }
-            }
+        let _transition = shared
+            .transitions
+            .lock()
+            .unwrap_or_else(|err| err.into_inner());
+        if interrupted() {
+            continue;
+        }
+        let mut events = Vec::new();
+        let reply = match dispatch(shared, conn, &req, conn_id, now_ms(), &mut events) {
+            Ok(data) => Reply::ok(req.id, data),
             Err(err) => {
                 shared.log(&format!(
                     "event=error conn={conn_id} op={} code={}",
                     sanitize(&req.op),
                     err.code
                 ));
-                if send(&writer, &Reply::error(req.id, err)).is_err() {
-                    close_reason = "write_error";
-                    break;
-                }
+                Reply::error(req.id, err)
             }
-        }
-
-        broadcast(&shared, events, conn_id);
+        };
+        outbound.send(reply.to_line());
+        broadcast(shared, events, conn_id);
         shared.check_persist_change();
     }
+}
 
-    if let Some((code, _token)) = conn.member.take() {
-        shared.hub.disconnect(conn_id, now_ms());
-        shared.check_persist_change();
-        shared.log(&format!(
-            "event=seat_detached conn={conn_id} room={code} reason=disconnect"
-        ));
+fn hello(shared: &Shared, req: &Request, conn_id: u64) -> Result<Reply, RoomError> {
+    if req.op != "hello" {
+        return Err(ErrorCode::NotHello.into());
     }
+    let hello = protocol::parse_hello(req)?;
+    if hello.proto != PROTOCOL {
+        return Err(ErrorCode::UnsupportedProtocol.into());
+    }
+    if let Some(expected) = shared.access_key()
+        && !token::credential_matches(expected, hello.access_key.as_deref().unwrap_or_default())
     {
-        let mut writers = shared.writers.lock().unwrap_or_else(|err| err.into_inner());
-        writers.remove(&conn_id);
+        return Err(ErrorCode::BadAccessKey.into());
     }
-    shared.hub.forget_peer(conn_id);
-    shared.connections.fetch_sub(1, Ordering::SeqCst);
+    let client = hello.client.unwrap_or_default();
     shared.log(&format!(
-        "event=conn_closed conn={conn_id} reason={close_reason} active={}",
-        shared.connections.load(Ordering::SeqCst)
+        "event=hello conn={conn_id} client={} version={} instance={}",
+        sanitize(&client.name),
+        sanitize(&client.version),
+        sanitize(&client.instance)
     ));
-    let _ = writer
-        .lock()
-        .unwrap_or_else(|err| err.into_inner())
-        .shutdown(Shutdown::Both);
+    let cfg = &shared.cfg;
+    Ok(Reply::welcome(json!({
+        "proto": PROTOCOL,
+        "server": {"name": SERVICE_NAME, "version": SERVICE_VERSION},
+        "session": format!("{conn_id:08x}"),
+        "limits": {
+            "max_players": cfg.hub.max_players,
+            "frame_bytes": MAX_FRAME_BYTES,
+            "idle_timeout_ms": cfg.idle_timeout.as_millis() as u64,
+            "rate": {"capacity": cfg.rate_capacity, "refill_per_sec": cfg.rate_refill_per_sec},
+        },
+    })))
 }
 
 fn dispatch(
@@ -1421,7 +1549,13 @@ fn dispatch(
         "ping" => Ok(json!({"pong": true, "now_ms": ts})),
         "create" => {
             let create = protocol::parse_create(req)?;
-            let (issued, more) = shared.hub.create(create.player.name.trim(), conn_id, ts)?;
+            let (issued, more) = shared.hub.create_with_options(
+                &create.player.name,
+                create.max_players,
+                create.password.as_deref(),
+                conn_id,
+                ts,
+            )?;
             let token = issued.you.token.clone().unwrap_or_default();
             conn.member = Some((issued.room.code.clone(), token));
             conn.phase = Phase::InRoom;
@@ -1435,10 +1569,14 @@ fn dispatch(
         "join" => {
             let join = protocol::parse_join(req)?;
             let name = join.player.as_ref().map(|p| p.name.trim());
-            let (issued, more) =
-                shared
-                    .hub
-                    .join(&join.code, name, join.token.as_deref(), conn_id, ts)?;
+            let (issued, more) = shared.hub.join_with_password(
+                &join.code,
+                name,
+                join.token.as_deref(),
+                join.password.as_deref(),
+                conn_id,
+                ts,
+            )?;
             let token = issued
                 .you
                 .token
@@ -1493,6 +1631,17 @@ fn dispatch(
             ));
             serde_json::to_value(&room).map_err(|_| RoomError::new(ErrorCode::Internal))
         }
+        "chat" | "interact" | "game" => {
+            let event = match req.op.as_str() {
+                "chat" => shared.hub.chat(protocol::parse_data(req)?, conn_id, ts)?,
+                "interact" => shared
+                    .hub
+                    .interact(protocol::parse_data(req)?, conn_id, ts)?,
+                _ => shared.hub.game(protocol::parse_data(req)?, conn_id, ts)?,
+            };
+            events.push(event);
+            Ok(json!({}))
+        }
         "leave" => {
             let seat = protocol::parse_seat(req)?;
             if let Some((member_code, _)) = &conn.member
@@ -1515,27 +1664,20 @@ fn dispatch(
     }
 }
 
-fn send(writer: &Mutex<TcpStream>, reply: &Reply) -> io::Result<()> {
-    let line = reply.to_line();
-    let mut stream = writer.lock().unwrap_or_else(|err| err.into_inner());
-    stream.write_all(&line)?;
-    stream.flush()
-}
-
 fn broadcast(shared: &Shared, events: Vec<HubEvent>, origin: u64) {
     for event in events {
-        let payload = event.kind.to_wire();
-        let targets: Vec<Arc<Mutex<TcpStream>>> = {
-            let writers = shared.writers.lock().unwrap_or_else(|err| err.into_inner());
-            event
-                .targets
-                .iter()
-                .filter(|id| **id != origin)
-                .filter_map(|id| writers.get(id).cloned())
-                .collect()
-        };
-        for target in targets {
-            let _ = send(&target, &Reply::event(payload.clone()));
+        let include_origin = matches!(
+            event.kind,
+            EventKind::RoomChat(_) | EventKind::RoomInteract { .. } | EventKind::RoomGame { .. }
+        );
+        let frame = Reply::event(event.kind.to_wire()).to_line();
+        let writers = shared.writers.lock().unwrap_or_else(|err| err.into_inner());
+        for id in event.targets {
+            if (id != origin || include_origin)
+                && let Some(target) = writers.get(&id)
+            {
+                target.send(frame.clone());
+            }
         }
     }
 }
@@ -1547,5 +1689,33 @@ fn sanitize(input: &str) -> String {
         "-".to_string()
     } else {
         cleaned.replace(' ', "_")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_outbound_queue_shuts_down_only_the_slow_peer() {
+        let (frames, slow_reader) = mpsc::sync_channel(1);
+        let slow = Outbound {
+            frames,
+            status: Arc::new(AtomicU8::new(OPEN)),
+        };
+        let (frames, fast_reader) = mpsc::sync_channel(1);
+        let fast = Outbound {
+            frames,
+            status: Arc::new(AtomicU8::new(OPEN)),
+        };
+        slow.send(vec![1]);
+        slow.send(vec![2]);
+        fast.send(vec![2]);
+
+        assert_eq!(slow.status.load(Ordering::Acquire), OVERLOADED);
+        assert_eq!(fast.status.load(Ordering::Acquire), OPEN);
+        assert_eq!(slow_reader.try_recv().unwrap(), vec![1]);
+        assert_eq!(fast_reader.try_recv().unwrap(), vec![2]);
+        assert!(slow_reader.try_recv().is_err());
     }
 }

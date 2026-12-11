@@ -30,6 +30,8 @@ pub struct DiscoveryPacket {
     pub addr: String,
     /// Game TCP port.
     pub port: u16,
+    #[serde(default)]
+    pub tls: bool,
     pub rooms: Vec<RoomAd>,
     pub sent_at_ms: i64,
 }
@@ -97,6 +99,7 @@ mod tests {
             instance: "abc12345".to_string(),
             addr: "192.0.2.22".to_string(),
             port: 47824,
+            tls: false,
             rooms: vec![RoomAd {
                 code: "ABC234".to_string(),
                 players: 2,

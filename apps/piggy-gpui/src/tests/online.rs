@@ -157,6 +157,7 @@ fn discovery_results_update_online_state() {
     online.discovery_rx = Some(rx);
     online.discovery_busy = true;
     tx.send(Ok(vec![DiscoveryPacket {
+        tls: false,
         format: DISCOVERY_FORMAT.to_string(),
         version: DISCOVERY_VERSION,
         service: "piggy-room".to_string(),
