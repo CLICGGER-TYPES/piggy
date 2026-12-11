@@ -20,7 +20,7 @@ impl PiggyPanel {
             if this.study_stage.take().is_none() {
                 this.route = Route::Home;
             }
-            window.resize(size(px(this.panel_width()), px(this.height_for())));
+            this.resize_panel(window, cx);
             cx.notify();
         });
         let stage = self.study_stage.and_then(piggy_core::school::stage_by_key);
@@ -137,7 +137,7 @@ impl PiggyPanel {
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.study_stage = Some(stage.key);
                         this.notice = None;
-                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        this.resize_panel(window, cx);
                         cx.notify();
                     })),
                 );
@@ -148,7 +148,7 @@ impl PiggyPanel {
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.notice = None;
                         this.route = Route::Interests;
-                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        this.resize_panel(window, cx);
                         cx.notify();
                     })),
             );
@@ -183,7 +183,7 @@ impl PiggyPanel {
         if self.has_activity() {
             self.switch_ask = Some(SwitchTarget::Study(subject));
             self.notice = Some("猪正在活动，确认是否结束当前活动再上课。".to_string());
-            window.resize(size(px(self.panel_width()), px(self.height_for())));
+            self.resize_panel(window, cx);
             cx.notify();
             return;
         }
@@ -263,7 +263,7 @@ impl PiggyPanel {
         if succeeded {
             self.start_study_timer(cx);
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 

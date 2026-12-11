@@ -43,7 +43,7 @@ impl PiggyPanel {
         let focus = input.read(cx).focus_handle(cx);
         self.card_edit = Some(CardEdit { field, input });
         window.focus(&focus);
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -53,7 +53,7 @@ impl PiggyPanel {
         let focus = input.read(cx).focus_handle(cx);
         self.owner_edit = Some(input);
         window.focus(&focus);
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -89,7 +89,7 @@ impl PiggyPanel {
                 mini_button("owner-cancel", "算了", false).on_click(cx.listener(
                     |this, _, window, cx| {
                         this.owner_edit = None;
-                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        this.resize_panel(window, cx);
                         cx.notify();
                     },
                 )),
@@ -146,7 +146,7 @@ impl PiggyPanel {
                 mini_button("birthday-cancel", "算了", false).on_click(cx.listener(
                     |this, _, window, cx| {
                         this.birthday_edit = None;
-                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        this.resize_panel(window, cx);
                         cx.notify();
                     },
                 )),
@@ -280,13 +280,13 @@ impl PiggyPanel {
                 self.notice = Some(format!("保存失败，可点重试：{error}"));
             }
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
     pub(crate) fn cancel_card_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.card_edit = None;
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -384,7 +384,7 @@ impl PiggyPanel {
             this.avatar_edit = false;
             this.route = Route::Home;
             this.notice = None;
-            window.resize(size(px(this.panel_width()), px(this.height_for())));
+            this.resize_panel(window, cx);
             cx.notify();
         });
 
@@ -441,7 +441,7 @@ impl PiggyPanel {
                     .group_hover("resident-avatar", |style| style.opacity(1.))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.avatar_edit = !this.avatar_edit;
-                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        this.resize_panel(window, cx);
                         cx.notify();
                     })),
             );
@@ -513,7 +513,7 @@ impl PiggyPanel {
                             .group_hover("card-birthday", |style| style.opacity(1.))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.start_birthday_edit(cx);
-                                window.resize(size(px(this.panel_width()), px(this.height_for())));
+                                this.resize_panel(window, cx);
                             })),
                     ),
             );
@@ -540,7 +540,7 @@ impl PiggyPanel {
                             .group_hover("card-personality", |style| style.opacity(1.))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.personality_picker = true;
-                                window.resize(size(px(this.panel_width()), px(this.height_for())));
+                                this.resize_panel(window, cx);
                                 cx.notify();
                             })),
                     ),

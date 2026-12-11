@@ -13,7 +13,7 @@ impl PiggyPanel {
             this.bag_confirm = None;
             this.bag_souvenir = None;
             this.notice = None;
-            window.resize(size(px(this.panel_width()), px(this.height_for())));
+            this.resize_panel(window, cx);
             cx.notify();
         });
         let subtitle = match shelf {
@@ -54,7 +54,7 @@ impl PiggyPanel {
                         this.bag_confirm = None;
                         this.bag_souvenir = None;
                         this.notice = None;
-                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        this.resize_panel(window, cx);
                         cx.notify();
                     })),
                 );
@@ -172,7 +172,7 @@ impl PiggyPanel {
                             this.bag_confirm_qty = 1;
                             this.bag_hold_direction = 0;
                         }
-                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        this.resize_panel(window, cx);
                         cx.notify();
                     })),
             );
@@ -232,7 +232,7 @@ impl PiggyPanel {
                     }
                     let message = this.use_bag_items(&key, qty);
                     this.notice = Some(message);
-                    window.resize(size(px(this.panel_width()), px(this.height_for())));
+                    this.resize_panel(window, cx);
                     cx.notify();
                 },
             ));
@@ -240,7 +240,7 @@ impl PiggyPanel {
                 |this, _, window, cx| {
                     this.bag_confirm = None;
                     this.bag_confirm_qty = 1;
-                    window.resize(size(px(this.panel_width()), px(this.height_for())));
+                    this.resize_panel(window, cx);
                     cx.notify();
                 },
             ));
@@ -386,7 +386,7 @@ impl PiggyPanel {
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.bag_souvenir = Some(index);
                         this.notice = None;
-                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        this.resize_panel(window, cx);
                         cx.notify();
                     })),
             );

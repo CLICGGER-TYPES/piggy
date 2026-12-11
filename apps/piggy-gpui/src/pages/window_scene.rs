@@ -123,7 +123,7 @@ impl PiggyPanel {
                 self.notice = Some(format!("保存失败，可点重试：{error}"));
             }
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -202,7 +202,7 @@ impl PiggyPanel {
             Ok(_) => format!("窗口位置已保存：({x}, {y})，下次启动恢复"),
             Err(error) => format!("保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -264,7 +264,7 @@ impl PiggyPanel {
             Ok(_) => format!("已换上 {label}（未找到可写入的存档）"),
             Err(error) => format!("换肤保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 }

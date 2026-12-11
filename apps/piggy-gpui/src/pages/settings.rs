@@ -8,7 +8,7 @@ impl PiggyPanel {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
             this.route = Route::Home;
-            window.resize(size(px(this.panel_width()), px(this.height_for())));
+            this.resize_panel(window, cx);
             cx.notify();
         });
 
@@ -469,7 +469,7 @@ impl PiggyPanel {
                     Ok(removed) => format!("清理了 {removed} 份旧备份，保留最近 10 份"),
                     Err(error) => format!("清理失败：{error}"),
                 });
-                window.resize(size(px(this.panel_width()), px(this.height_for())));
+                this.resize_panel(window, cx);
                 cx.notify();
             }),
         );
@@ -491,7 +491,7 @@ impl PiggyPanel {
                     Ok(message) => message,
                     Err(error) => format!("导出失败：{error}"),
                 });
-                window.resize(size(px(this.panel_width()), px(this.height_for())));
+                this.resize_panel(window, cx);
                 cx.notify();
             }),
         );

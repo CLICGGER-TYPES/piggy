@@ -61,7 +61,7 @@ impl PiggyPanel {
                                     .list_scroll
                                     .set_offset(point(px(0.), px(0.)));
                                 this.notice = None;
-                                window.resize(size(px(this.panel_width()), px(this.height_for())));
+                                this.resize_panel(window, cx);
                                 cx.notify();
                             })),
                     )
@@ -134,7 +134,7 @@ impl PiggyPanel {
             self.route = Route::Home;
         }
         self.notice = None;
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -152,7 +152,7 @@ impl PiggyPanel {
         self.dex_browser
             .detail_scroll
             .set_offset(point(px(0.), px(0.)));
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 

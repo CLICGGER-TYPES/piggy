@@ -360,7 +360,7 @@ impl PiggyPanel {
                 self.notice = Some(format!("重试仍失败：{error}"));
             }
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -539,7 +539,7 @@ impl PiggyPanel {
             }
             Err(error) => format!("家当保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -570,7 +570,7 @@ impl PiggyPanel {
             Err(error) => format!("保存失败，可点重试：{error}"),
         };
         self.notice = Some(message);
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -602,7 +602,7 @@ impl PiggyPanel {
             }
             Err(error) => self.notice = Some(format!("保存失败：{error}")),
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -634,7 +634,7 @@ impl PiggyPanel {
             }
             Err(error) => self.notice = Some(format!("保存失败：{error}")),
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 }

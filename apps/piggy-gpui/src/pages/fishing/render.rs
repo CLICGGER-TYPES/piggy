@@ -33,7 +33,7 @@ impl PiggyPanel {
             this.fishing_phase = FishingPhase::Idle;
             this.fishing_fight_generation = this.fishing_fight_generation.wrapping_add(1);
             this.route = Route::Home;
-            window.resize(size(px(this.panel_width()), px(this.height_for())));
+            this.resize_panel(window, cx);
             cx.notify();
         });
 
@@ -317,10 +317,7 @@ impl PiggyPanel {
                                     } else {
                                         this.fish_selected.push(index);
                                     }
-                                    window.resize(size(
-                                        px(this.panel_width()),
-                                        px(this.height_for()),
-                                    ));
+                                    this.resize_panel(window, cx);
                                     cx.notify();
                                 },
                             )),
@@ -535,7 +532,7 @@ impl PiggyPanel {
                     } else {
                         this.fish_selected = indices.clone();
                     }
-                    window.resize(size(px(this.panel_width()), px(this.height_for())));
+                    this.resize_panel(window, cx);
                     cx.notify();
                 })),
             );
@@ -562,14 +559,14 @@ impl PiggyPanel {
             let sell_selected = mini_button("sell-selected-fish", "卖出选中", true).on_click(
                 cx.listener(move |this, _, window, cx| {
                     this.fish_sell_confirm = Some(selected_indices.clone());
-                    window.resize(size(px(this.panel_width()), px(this.height_for())));
+                    this.resize_panel(window, cx);
                     cx.notify();
                 }),
             );
             let clear = mini_button("clear-fish-selection", "清空", false).on_click(cx.listener(
                 |this, _, window, cx| {
                     this.fish_selected.clear();
-                    window.resize(size(px(this.panel_width()), px(this.height_for())));
+                    this.resize_panel(window, cx);
                     cx.notify();
                 },
             ));
@@ -791,7 +788,7 @@ impl PiggyPanel {
                 let batch = mini_button("sell-all-fish", format!("全部卖出 {total}🪙"), false)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.fish_sell_confirm = Some(all_indices.clone());
-                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        this.resize_panel(window, cx);
                         cx.notify();
                     }));
                 div()
@@ -819,7 +816,7 @@ impl PiggyPanel {
                 let cancel = mini_button("cancel-sell-all-fish", "取消", false).on_click(
                     cx.listener(|this, _, window, cx| {
                         this.fish_sell_confirm = None;
-                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        this.resize_panel(window, cx);
                         cx.notify();
                     }),
                 );

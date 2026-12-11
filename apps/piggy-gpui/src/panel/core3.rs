@@ -351,7 +351,7 @@ impl PiggyPanel {
             }
             Err(error) => self.notice = Some(format!("保存失败：{error}")),
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -377,7 +377,7 @@ impl PiggyPanel {
             Ok(_) => format!("面板尺寸已设为 {scale}%（已保存）"),
             Err(error) => format!("保存失败：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -403,7 +403,7 @@ impl PiggyPanel {
             Ok(_) => format!("气泡大小已设为 {scale}%（已保存）"),
             Err(error) => format!("保存失败：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 }

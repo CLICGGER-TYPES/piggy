@@ -82,7 +82,7 @@ impl PiggyPanel {
         match piggy_core::extensions::buy_item(&mut save, extension, item) {
             Ok(balance) => {
                 self.commit_ext(save, format!("买入 {item}，余额 {balance}"), cx);
-                window.resize(size(px(self.panel_width()), px(self.height_for())));
+                self.resize_panel(window, cx);
             }
             Err(error) => {
                 self.notice = Some(error);

@@ -37,7 +37,7 @@ impl Render for PiggyPanel {
                         } else if this.route != Route::Home {
                             this.route = Route::Home;
                             this.notice = None;
-                            window.resize(size(px(this.panel_width()), px(this.height_for())));
+                            this.resize_panel(window, cx);
                             cx.notify();
                         }
                     }
@@ -75,7 +75,7 @@ impl Render for PiggyPanel {
                 cx.listener(|this, _, window, cx| {
                     if this.back_one_level() {
                         this.stop_bag_hold(cx);
-                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        this.resize_panel(window, cx);
                         cx.notify();
                     }
                 }),
@@ -152,7 +152,7 @@ impl PiggyPanel {
                     }) {
                         state.notice = None;
                         state.toast = None;
-                        window.resize(size(px(state.panel_width()), px(state.height_for())));
+                        state.resize_panel(window, cx);
                         cx.notify();
                     }
                 });

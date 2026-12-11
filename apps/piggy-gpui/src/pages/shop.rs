@@ -14,7 +14,7 @@ impl PiggyPanel {
             } else {
                 this.route = Route::Home;
             }
-            window.resize(size(px(this.panel_width()), px(this.height_for())));
+            this.resize_panel(window, cx);
             cx.notify();
         });
 
@@ -46,7 +46,7 @@ impl PiggyPanel {
                         this.shop_shelf = Some(candidate);
                         this.shop_pick = None;
                         this.notice = None;
-                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        this.resize_panel(window, cx);
                         cx.notify();
                     })),
                 );
@@ -59,7 +59,7 @@ impl PiggyPanel {
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.shop_ext = Some(key.clone());
                             this.shop_shelf = None;
-                            window.resize(size(px(this.panel_width()), px(this.height_for())));
+                            this.resize_panel(window, cx);
                             cx.notify();
                         })),
                 );
@@ -73,7 +73,7 @@ impl PiggyPanel {
                     cx.listener(move |this, _, window, cx| {
                         this.shop_shelf = Some(shelf);
                         this.notice = None;
-                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        this.resize_panel(window, cx);
                         cx.notify();
                     }),
                 ));
@@ -139,7 +139,7 @@ impl PiggyPanel {
                             });
                             this.notice = None;
                         }
-                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        this.resize_panel(window, cx);
                         cx.notify();
                     })),
             );
@@ -180,7 +180,7 @@ impl PiggyPanel {
         let on_back = cx.listener(|this, _, window, cx| {
             this.shop_ext = None;
             this.notice = None;
-            window.resize(size(px(this.panel_width()), px(this.height_for())));
+            this.resize_panel(window, cx);
             cx.notify();
         });
         let mut grid = tile_grid();

@@ -36,7 +36,7 @@ impl PiggyPanel {
         if on && succeeded {
             self.start_auto_fish_timer(cx);
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -156,7 +156,7 @@ impl PiggyPanel {
             }
             Err(error) => self.notice = Some(error),
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -178,7 +178,7 @@ impl PiggyPanel {
                 Err(error) => format!("收鱼保存失败，可点重试：{error}"),
             },
         );
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 }

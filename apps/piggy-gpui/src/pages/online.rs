@@ -153,7 +153,7 @@ impl PiggyPanel {
 
         let want = size(px(self.panel_width()), px(self.height_for()));
         if window.bounds().size != want {
-            window.resize(want);
+            self.resize_panel(window, cx);
         }
 
         let state = self.online.state();
@@ -161,7 +161,7 @@ impl PiggyPanel {
             this.online.disconnect();
             this.route = Route::Home;
             this.notice = None;
-            window.resize(size(px(this.panel_width()), px(this.height_for())));
+            this.resize_panel(window, cx);
             cx.notify();
         });
 

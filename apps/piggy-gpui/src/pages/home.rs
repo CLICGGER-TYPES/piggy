@@ -72,7 +72,7 @@ impl PiggyPanel {
                         }
                         _ => {}
                     }
-                    window.resize(size(px(this.panel_width()), px(this.height_for())));
+                    this.resize_panel(window, cx);
                     cx.notify();
                 })),
             );

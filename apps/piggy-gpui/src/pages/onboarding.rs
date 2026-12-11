@@ -68,7 +68,7 @@ impl PiggyPanel {
 
     pub(crate) fn poke_from_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.poke_box();
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
         if !self.view.hatched {
             cx.spawn(async move |this, cx| {
@@ -171,7 +171,7 @@ impl PiggyPanel {
                 self.notice = Some("名字还没保存，再试一次吧。".into());
             }
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 }

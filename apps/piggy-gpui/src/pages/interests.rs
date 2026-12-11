@@ -7,7 +7,7 @@ impl PiggyPanel {
             this.notice = None;
             this.switch_ask = None;
             this.route = Route::App(AppKey::Study);
-            window.resize(size(px(this.panel_width()), px(this.height_for())));
+            this.resize_panel(window, cx);
             cx.notify();
         });
         let mut content = panel_content().child(app_header(
@@ -87,7 +87,7 @@ impl PiggyPanel {
             || self.view.interest_activity.is_some()
         {
             self.notice = Some("活动中，先结束当前活动。".to_string());
-            window.resize(size(px(self.panel_width()), px(self.height_for())));
+            self.resize_panel(window, cx);
             cx.notify();
             return;
         }
@@ -103,7 +103,7 @@ impl PiggyPanel {
             } else {
                 reason.to_string()
             });
-            window.resize(size(px(self.panel_width()), px(self.height_for())));
+            self.resize_panel(window, cx);
             cx.notify();
             return;
         }
@@ -149,7 +149,7 @@ impl PiggyPanel {
         if succeeded {
             self.start_interest_timer(cx);
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 

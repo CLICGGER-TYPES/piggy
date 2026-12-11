@@ -8,7 +8,7 @@ impl PiggyPanel {
             this.notice = None;
             this.pomodoro_custom = None;
             this.route = Route::Home;
-            window.resize(size(px(this.panel_width()), px(this.height_for())));
+            this.resize_panel(window, cx);
             cx.notify();
         });
         let seconds = |end: Instant| {

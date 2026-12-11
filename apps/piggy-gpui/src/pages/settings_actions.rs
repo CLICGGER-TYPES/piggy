@@ -28,7 +28,7 @@ impl PiggyPanel {
             Ok(_) => format!("鱼篓容量已设为 {cap}（已保存）"),
             Err(error) => format!("保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -55,7 +55,7 @@ impl PiggyPanel {
             }
             Err(error) => format!("保存失败：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -93,7 +93,7 @@ impl PiggyPanel {
             Ok(_) => "通知设置已保存".to_string(),
             Err(error) => format!("保存失败：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -136,7 +136,7 @@ impl PiggyPanel {
             ),
             Err(error) => format!("保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -192,7 +192,7 @@ impl PiggyPanel {
             ),
             Err(error) => format!("保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -215,7 +215,7 @@ impl PiggyPanel {
                 self.notice = Some(format!("开机自启设置失败：{error}"));
             }
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -365,7 +365,7 @@ impl PiggyPanel {
         if key == "fullscreen" && value.as_bool().unwrap_or(false) {
             window.toggle_fullscreen();
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -472,7 +472,7 @@ impl PiggyPanel {
             }
             Err(error) => self.notice = Some(format!("云同步失败：{}", error.zh())),
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 }

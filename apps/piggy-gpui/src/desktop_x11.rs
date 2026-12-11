@@ -174,6 +174,18 @@ impl PetX11 {
         (x, y)
     }
 
+    pub(crate) fn place_panel(&self, layout: Rect) {
+        let _ = self.connection.configure_window(
+            self.id,
+            &ConfigureWindowAux::new()
+                .x(layout.x)
+                .y(layout.y)
+                .width(layout.width as u32)
+                .height(layout.height as u32),
+        );
+        let _ = self.connection.flush();
+    }
+
     pub(crate) fn shape_panel(&mut self, width: i32, height: i32, radius: i32) {
         if self.panel_shape_size == Some((width, height)) {
             return;

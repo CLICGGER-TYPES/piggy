@@ -56,7 +56,7 @@ impl PiggyPanel {
             Ok(_) => format!("买了 {label} ×5：-{total}🪙（已保存）"),
             Err(error) => format!("鱼饵购买保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -105,7 +105,7 @@ impl PiggyPanel {
             Ok(_) => format!("{message}（已保存）"),
             Err(error) => format!("钓点保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -154,7 +154,7 @@ impl PiggyPanel {
             Ok(_) => format!("{message}（已保存）"),
             Err(error) => format!("鱼竿保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -182,7 +182,7 @@ impl PiggyPanel {
             }
             Err(error) => format!("鱼饵保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -192,7 +192,7 @@ impl PiggyPanel {
                 "鱼篓已满（{}/{}），先卖几条鱼再抛竿。",
                 self.view.fish_bag, self.view.fish_bag_cap
             ));
-            window.resize(size(px(self.panel_width()), px(self.height_for())));
+            self.resize_panel(window, cx);
             cx.notify();
             return;
         }
@@ -288,7 +288,7 @@ impl PiggyPanel {
             preview.emoji
         ));
         self.fishing_phase = FishingPhase::Bite(preview);
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -314,7 +314,7 @@ impl PiggyPanel {
         };
         self.notice = Some("上钩了！快速连点「拉！」，别让它跑掉。".to_string());
         self.start_fishing_fight_timer(cx);
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -508,7 +508,7 @@ impl PiggyPanel {
             });
         })
         .detach();
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -590,7 +590,7 @@ impl PiggyPanel {
                 self.notice = Some(format!("撤销失败，可重试：{error}"));
             }
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -614,7 +614,7 @@ impl PiggyPanel {
                 self.fish_sell_confirm = None;
                 self.fish_selected.clear();
                 self.notice = Some(reason);
-                window.resize(size(px(self.panel_width()), px(self.height_for())));
+                self.resize_panel(window, cx);
                 cx.notify();
                 return;
             }
@@ -663,7 +663,7 @@ impl PiggyPanel {
             Ok(_) => format!("{message}（已保存）"),
             Err(error) => format!("批量卖鱼保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -733,7 +733,7 @@ impl PiggyPanel {
             Ok(_) => format!("{message}（已保存）"),
             Err(error) => format!("卖鱼保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -788,7 +788,7 @@ impl PiggyPanel {
             Ok(_) => format!("{message}（已保存）"),
             Err(error) => format!("喂鱼保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 }

@@ -15,7 +15,7 @@ impl PiggyPanel {
             if this.work_pick.take().is_none() && this.work_trait.take().is_none() {
                 this.route = Route::Home;
             }
-            window.resize(size(px(this.panel_width()), px(this.height_for())));
+            this.resize_panel(window, cx);
             cx.notify();
         });
         let category = JOB_TRAITS
@@ -61,7 +61,7 @@ impl PiggyPanel {
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.work_pick = (this.work_pick != Some(job.key)).then_some(job.key);
                         this.notice = None;
-                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        this.resize_panel(window, cx);
                         cx.notify();
                     })),
                 );
@@ -92,7 +92,7 @@ impl PiggyPanel {
                         this.work_trait = Some(key);
                         this.work_pick = None;
                         this.notice = None;
-                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        this.resize_panel(window, cx);
                         cx.notify();
                     })),
                 );
@@ -209,7 +209,7 @@ impl PiggyPanel {
         if self.has_activity() {
             self.switch_ask = Some(SwitchTarget::Work(job, short));
             self.notice = Some("猪正在活动，确认是否结束当前活动再上工。".to_string());
-            window.resize(size(px(self.panel_width()), px(self.height_for())));
+            self.resize_panel(window, cx);
             cx.notify();
             return;
         }
@@ -279,7 +279,7 @@ impl PiggyPanel {
         if succeeded {
             self.start_work_timer(cx);
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 

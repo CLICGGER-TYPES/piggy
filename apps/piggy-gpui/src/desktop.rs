@@ -235,11 +235,8 @@ pub(crate) fn show_panel(cx: &mut App) {
     let model = desktop.model.clone();
     if let Some(panel) = desktop.panel
         && panel
-            .update(cx, |model, window, _| {
-                let requested = size(px(model.panel_width()), px(model.height_for()));
-                if window.viewport_size() != requested {
-                    window.resize(requested);
-                }
+            .update(cx, |model, window, cx| {
+                model.resize_panel(window, cx);
                 if panel_only {
                     model.platform.window.show(window);
                 } else if platform::PlatformKind::detect() == platform::PlatformKind::X11 {
@@ -390,10 +387,9 @@ fn layout_x11_panel(cx: &mut App) {
     if let (Some(panel), Some(anchor)) =
         (desktop.panel, desktop.attachment.and_then(|pet| pet.screen))
     {
-        let Ok((scale, viewport, requested)) = panel.update(cx, |state, window, _| {
+        let Ok((scale, requested)) = panel.update(cx, |state, window, _| {
             (
                 window.scale_factor(),
-                window.viewport_size(),
                 size(px(state.panel_width()), px(state.height_for())),
             )
         }) else {
@@ -415,17 +411,27 @@ fn layout_x11_panel(cx: &mut App) {
             desktop.panel_x11_edge,
         );
         desktop.panel_x11_edge = Some(edge);
-        let width = layout.width as f32 / scale;
-        let height = layout.height as f32 / scale;
         if desktop.last_x11_layout != Some(layout) {
-            x11.move_to(layout.x, layout.y, width, height);
+            x11.place_panel(layout);
             x11.shape_panel(layout.width, layout.height, x11.pixels(theme::RADIUS_CARD));
             desktop.last_x11_layout = Some(layout);
         }
-        if viewport != size(px(width), px(height)) {
-            let _ = panel.update(cx, |_, window, _| {
-                window.resize(size(px(width), px(height)))
-            });
+    }
+}
+
+impl PiggyPanel {
+    pub(crate) fn resize_panel(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let desired = size(px(self.panel_width()), px(self.height_for()));
+        if let Some(desktop) = cx.try_global::<Desktop>()
+            && !desktop.panel_only
+            && desktop.attachment.is_some_and(|pet| pet.screen.is_some())
+        {
+            // X11 must position and size the mapped child in a single
+            // ConfigureWindow request. A size-only request lets the window
+            // manager relocate it before the anchored layout arrives.
+            sync_panel_size(window, self, cx);
+        } else {
+            window.resize(desired);
         }
     }
 }

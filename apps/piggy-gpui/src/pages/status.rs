@@ -10,7 +10,7 @@ impl PiggyPanel {
             this.owner_edit = None;
             this.card_edit = None;
             this.notice = None;
-            window.resize(size(px(this.panel_width()), px(this.height_for())));
+            this.resize_panel(window, cx);
             cx.notify();
         });
 
@@ -166,7 +166,7 @@ impl PiggyPanel {
                 } else {
                     this.apply_pet(window, cx);
                 }
-                window.resize(size(px(this.panel_width()), px(this.height_for())));
+                this.resize_panel(window, cx);
                 cx.notify();
             })));
         }

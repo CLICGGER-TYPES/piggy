@@ -258,7 +258,7 @@ impl PiggyPanel {
         self.retry_running = false;
         self.update_status = Some("已取消后台更新重试".to_string());
         self.notice = Some("已取消后台更新重试，可在设置页手动检查更新。".to_string());
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 

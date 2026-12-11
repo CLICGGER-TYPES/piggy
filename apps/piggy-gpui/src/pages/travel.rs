@@ -7,7 +7,7 @@ impl PiggyPanel {
             this.notice = None;
             this.recall_confirm = false;
             this.route = Route::Home;
-            window.resize(size(px(this.panel_width()), px(this.height_for())));
+            this.resize_panel(window, cx);
             cx.notify();
         });
         let astronaut_unlocked = self.dex_acquired(DexSection::Skins, "astronaut").is_some();
@@ -94,10 +94,7 @@ impl PiggyPanel {
                             .child(mini_button("recall-cancel", "取消", false).on_click(
                                 cx.listener(|this, _, window, cx| {
                                     this.recall_confirm = false;
-                                    window.resize(size(
-                                        px(this.panel_width()),
-                                        px(this.height_for()),
-                                    ));
+                                    this.resize_panel(window, cx);
                                     cx.notify();
                                 }),
                             ))
@@ -110,7 +107,7 @@ impl PiggyPanel {
                     mini_button("recall-travel", "召回", false).on_click(cx.listener(
                         |this, _, window, cx| {
                             this.recall_confirm = true;
-                            window.resize(size(px(this.panel_width()), px(this.height_for())));
+                            this.resize_panel(window, cx);
                             cx.notify();
                         },
                     )),
@@ -232,7 +229,7 @@ impl PiggyPanel {
         if succeeded {
             self.start_travel_timer(cx);
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -428,7 +425,7 @@ impl PiggyPanel {
             ),
             Err(error) => format!("召回保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -482,7 +479,7 @@ impl PiggyPanel {
             Ok(_) => format!("卖掉「{emoji} {label}」：+{price}🪙（未找到可写入的存档）"),
             Err(error) => format!("出售保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 }

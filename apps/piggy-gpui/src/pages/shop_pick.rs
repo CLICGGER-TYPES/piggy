@@ -59,7 +59,7 @@ impl PiggyPanel {
                                 };
                                 this.notice = Some(this.buy_item(&pick.key, pick.quantity));
                                 this.shop_pick = None;
-                                window.resize(size(px(this.panel_width()), px(this.height_for())));
+                                this.resize_panel(window, cx);
                                 cx.notify();
                             },
                         )),
@@ -68,7 +68,7 @@ impl PiggyPanel {
                         mini_button("shop-qty-cancel", "算了", false).on_click(cx.listener(
                             |this, _, window, cx| {
                                 this.shop_pick = None;
-                                window.resize(size(px(this.panel_width()), px(this.height_for())));
+                                this.resize_panel(window, cx);
                                 cx.notify();
                             },
                         )),
