@@ -17,8 +17,11 @@ pub use client::{ClientConfig, ConnectionState, RoomClient};
 pub use clock::{Clock, SystemClock};
 pub use error::{ClientError, ClientErrorCode};
 pub use event::ClientEvent;
-pub use model::{PlayerSnapshot, RoomInvite, RoomSnapshot, SessionInfo};
-pub use transport::{Connection, RecvOutcome, TcpTransport, Transport};
+pub use model::{
+    Gesture, InteractionKind, PlayerSnapshot, RoomChatEvent, RoomGameSnapshot, RoomInteractEvent,
+    RoomInvite, RoomSnapshot, RoundState, SessionInfo,
+};
+pub use transport::{Connection, RecvOutcome, TcpTransport, TlsOptions, TlsTransport, Transport};
 
 /// Version reported in the hello frame.
 pub const CLIENT_VERSION: &str = env!("CARGO_PKG_VERSION");

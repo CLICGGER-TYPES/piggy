@@ -23,6 +23,9 @@ fn room() -> RoomSnapshot {
         seq: 2,
         status: "open".to_string(),
         host: "p1".to_string(),
+        max_players: 2,
+        has_password: false,
+        game: None,
         players: vec![
             player("p1", "甲", 0, "host"),
             player("p2", "乙", 1, "guest"),

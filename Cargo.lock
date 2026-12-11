@@ -3959,8 +3959,12 @@ name = "piggy-room-client"
 version = "0.1.0-alpha.0"
 dependencies = [
  "piggy-room",
+ "rustls",
+ "rustls-pemfile",
+ "rustls-pki-types",
  "serde",
  "serde_json",
+ "webpki-roots",
 ]
 
 [[package]]

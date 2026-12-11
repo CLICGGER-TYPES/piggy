@@ -17,8 +17,10 @@ use crate::CLIENT_VERSION;
 use crate::clock::Clock;
 use crate::error::{ClientError, ClientErrorCode};
 use crate::event::ClientEvent;
-use crate::model::{PigPose, PlayerSnapshot, RoomInvite, RoomSnapshot, SessionInfo};
-use crate::transport::{Connection, RecvOutcome, Transport};
+use crate::model::{
+    PigPose, PlayerSnapshot, RoomGameSnapshot, RoomInvite, RoomSnapshot, SessionInfo,
+};
+use crate::transport::{Connection, RecvOutcome, TLS_PREFIX, Transport};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -30,7 +32,7 @@ pub enum ConnectionState {
     Fatal,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ClientConfig {
     pub handshake_timeout_ms: i64,
     pub connect_timeout_ms: u64,
@@ -38,6 +40,25 @@ pub struct ClientConfig {
     pub reconnect_max_ms: i64,
     pub ping_interval_ms: i64,
     pub idle_timeout_ms: i64,
+    /// Optional credential sent with each connection's hello.
+    pub access_key: Option<String>,
+}
+
+impl std::fmt::Debug for ClientConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ClientConfig")
+            .field("handshake_timeout_ms", &self.handshake_timeout_ms)
+            .field("connect_timeout_ms", &self.connect_timeout_ms)
+            .field("reconnect_base_ms", &self.reconnect_base_ms)
+            .field("reconnect_max_ms", &self.reconnect_max_ms)
+            .field("ping_interval_ms", &self.ping_interval_ms)
+            .field("idle_timeout_ms", &self.idle_timeout_ms)
+            .field(
+                "access_key",
+                &self.access_key.as_ref().map(|_| "[redacted]"),
+            )
+            .finish()
+    }
 }
 
 impl Default for ClientConfig {
@@ -49,21 +70,33 @@ impl Default for ClientConfig {
             reconnect_max_ms: 30_000,
             ping_interval_ms: 30_000,
             idle_timeout_ms: 90_000,
+            access_key: None,
         }
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 enum Action {
-    Create { name: String },
-    Join { code: String, name: String },
-    Resume { code: String, token: String },
+    Create {
+        name: String,
+        max_players: Option<u8>,
+        password: Option<String>,
+    },
+    Join {
+        code: String,
+        name: String,
+        password: Option<String>,
+    },
+    Resume {
+        code: String,
+        token: String,
+    },
 }
 
-#[derive(Debug)]
 struct Session {
     addr: String,
     action: Action,
+    tls: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -112,6 +145,13 @@ struct YouData {
     role: String,
     #[serde(default)]
     token: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct GameUpdate {
+    room: String,
+    seq: u64,
+    game: Option<RoomGameSnapshot>,
 }
 
 pub struct RoomClient {
@@ -205,23 +245,53 @@ impl RoomClient {
 
     /// Address + room code only; never exposes the seat credential token.
     pub fn room_invite(&self) -> Option<RoomInvite> {
+        self.room_invite_with_tls(self.session.as_ref()?.tls)
+    }
+
+    pub fn room_invite_with_tls(&self, tls: bool) -> Option<RoomInvite> {
         let session = self.session.as_ref()?;
         let room = self.room.as_ref()?;
-        RoomInvite::new(&session.addr, &room.code, None).ok()
+        let addr = session
+            .addr
+            .strip_prefix(TLS_PREFIX)
+            .unwrap_or(&session.addr);
+        RoomInvite::new_with_tls(addr, &room.code, None, tls).ok()
     }
 
     // ---- connect / leave ----------------------------------------------
 
     pub fn connect_create(&mut self, addr: &str, name: &str) -> Result<(), ClientError> {
+        self.connect_create_with(addr, name, None, None)
+    }
+
+    pub fn connect_create_with(
+        &mut self,
+        addr: &str,
+        name: &str,
+        max_players: Option<u8>,
+        password: Option<String>,
+    ) -> Result<(), ClientError> {
         self.begin(
             addr,
             Action::Create {
                 name: name.trim().to_string(),
+                max_players,
+                password,
             },
         )
     }
 
     pub fn connect_join(&mut self, addr: &str, code: &str, name: &str) -> Result<(), ClientError> {
+        self.connect_join_with(addr, code, name, None)
+    }
+
+    pub fn connect_join_with(
+        &mut self,
+        addr: &str,
+        code: &str,
+        name: &str,
+        password: Option<String>,
+    ) -> Result<(), ClientError> {
         let code = piggy_room::room_code::normalize(code)
             .ok_or_else(|| ClientError::new(ClientErrorCode::InviteInvalid))?;
         self.begin(
@@ -229,6 +299,7 @@ impl RoomClient {
             Action::Join {
                 code,
                 name: name.trim().to_string(),
+                password,
             },
         )
     }
@@ -258,26 +329,33 @@ impl RoomClient {
         invite: &RoomInvite,
         name: Option<&str>,
     ) -> Result<(), ClientError> {
+        let addr = if invite.tls && !invite.addr.starts_with(TLS_PREFIX) {
+            &format!("{TLS_PREFIX}{}", invite.addr)
+        } else {
+            &invite.addr
+        };
         match &invite.token {
-            Some(token) => self.connect_resume(&invite.addr, &invite.code, token),
+            Some(token) => self.connect_resume(addr, &invite.code, token),
             None => {
                 let name = name.ok_or_else(|| {
                     ClientError::new(ClientErrorCode::InviteInvalid).with_detail("name required")
                 })?;
-                self.connect_join(&invite.addr, &invite.code, name)
+                self.connect_join(addr, &invite.code, name)
             }
         }
     }
 
     fn begin(&mut self, addr: &str, action: Action) -> Result<(), ClientError> {
-        if addr.trim().is_empty() {
+        let addr = addr.trim();
+        if addr.is_empty() {
             return Err(ClientError::new(ClientErrorCode::InviteInvalid));
         }
         self.release_conn();
         self.pending.clear();
         self.session = Some(Session {
-            addr: addr.trim().to_string(),
+            addr: addr.to_string(),
             action,
+            tls: addr.starts_with(TLS_PREFIX),
         });
         self.room = None;
         self.me = None;
@@ -336,6 +414,61 @@ impl RoomClient {
             .map_err(|err| ClientError::new(ClientErrorCode::Network).with_detail(err.to_string()))
     }
 
+    /// Send text, an emote, or both. Delivery and rejection arrive via `poll`.
+    pub fn send_chat(
+        &mut self,
+        text: Option<&str>,
+        emote: Option<&str>,
+    ) -> Result<(), ClientError> {
+        self.send_room_action("chat", json!({"text": text, "emote": emote}))
+    }
+
+    pub fn send_interact(
+        &mut self,
+        target_player_id: &str,
+        kind: &str,
+        item_id: Option<&str>,
+        item_name: Option<&str>,
+    ) -> Result<(), ClientError> {
+        self.send_room_action(
+            "interact",
+            json!({
+                "target_player_id": target_player_id,
+                "kind": kind,
+                "item_id": item_id,
+                "item_name": item_name,
+            }),
+        )
+    }
+
+    pub fn send_game_start(&mut self) -> Result<(), ClientError> {
+        self.send_room_action("game", json!({"action": "start"}))
+    }
+
+    pub fn send_game_move(&mut self, choice: &str) -> Result<(), ClientError> {
+        self.send_room_action("game", json!({"action": "move", "choice": choice}))
+    }
+
+    pub fn send_game_cancel(&mut self) -> Result<(), ClientError> {
+        self.send_room_action("game", json!({"action": "cancel"}))
+    }
+
+    fn send_room_action(&mut self, op: &str, mut data: Value) -> Result<(), ClientError> {
+        if !self.is_joined() {
+            return Err(ClientError::new(ClientErrorCode::Network));
+        }
+        let (code, token) = self.resume_credentials()?;
+        data["code"] = json!(code);
+        data["token"] = json!(token);
+        let request = Request::new(Some(self.next_id()), op, data);
+        if let Err(err) = self.send_request(&request) {
+            let error = ClientError::new(ClientErrorCode::Network).with_detail(err.to_string());
+            self.retry_with_error(error.clone(), self.clock.now_ms());
+            return Err(error);
+        }
+        Ok(())
+    }
+
     /// Re-read `state` and emit diff + `RoomState` for the response.
     pub fn request_state(&mut self) -> Result<(), ClientError> {
         if self.state != ConnectionState::Joined {
@@ -389,21 +522,22 @@ impl RoomClient {
         if self.state == ConnectionState::Reconnecting && now < self.next_retry_at_ms {
             return;
         }
-        let Some(session) = self.session.as_ref() else {
+        let Some(session) = self.session.as_mut() else {
             self.fatal(ClientError::new(ClientErrorCode::Server).with_detail("no session"));
             return;
         };
-        let addr = session.addr.clone();
         let timeout = Duration::from_millis(self.cfg.connect_timeout_ms.max(1));
-        match self.transport.connect(&addr, timeout) {
+        match self.transport.connect(&session.addr, timeout) {
             Ok(conn) => {
+                session.tls |= conn.is_tls();
                 self.conn = Some(conn);
+                let now = self.clock.now_ms();
                 self.last_rx_ms = now;
                 self.send_hello(now);
             }
             Err(err) => {
                 let error = ClientError::new(ClientErrorCode::Network).with_detail(err.to_string());
-                self.retry_with_error(error, now);
+                self.retry_with_error(error, self.clock.now_ms());
             }
         }
     }
@@ -517,6 +651,16 @@ impl RoomClient {
     }
 
     fn on_error_frame(&mut self, frame: InboundReply) {
+        let data = frame.data.as_ref();
+        let code = data
+            .and_then(|data| data.get("code"))
+            .and_then(Value::as_str)
+            .unwrap_or("UNKNOWN");
+        let message = data
+            .and_then(|data| data.get("message"))
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let error = ClientError::from_wire(code, message);
         let kind = match &self.awaiting {
             Some(Awaiting::Welcome { .. }) => Some(PendingKind::Welcome),
             Some(Awaiting::Result { id, purpose, .. })
@@ -533,22 +677,11 @@ impl RoomClient {
             _ => None,
         };
         let Some(kind) = kind else {
-            // Server-initiated errors (kick/ban) arrive while we have no
-            // pending request; they must still reach the UI.
-            let code = frame
-                .data
-                .as_ref()
-                .and_then(|data| data.get("code"))
-                .and_then(Value::as_str)
-                .unwrap_or("UNKNOWN");
-            let message = frame
-                .data
-                .as_ref()
-                .and_then(|data| data.get("message"))
-                .and_then(Value::as_str)
-                .map(str::to_string);
-            let error = ClientError::from_wire(code, message);
-            if error.retryable() {
+            // A rejected in-room action should leave the seat usable.
+            let action_rejected = self.is_joined()
+                && frame.re.is_some()
+                && matches!(code, "BAD_REQUEST" | "UNKNOWN_COMMAND");
+            if action_rejected || error.retryable() {
                 self.emit_error(error);
             } else {
                 self.fatal(error);
@@ -556,19 +689,6 @@ impl RoomClient {
             return;
         };
         self.awaiting = None;
-        let code = frame
-            .data
-            .as_ref()
-            .and_then(|data| data.get("code"))
-            .and_then(Value::as_str)
-            .unwrap_or("UNKNOWN");
-        let message = frame
-            .data
-            .as_ref()
-            .and_then(|data| data.get("message"))
-            .and_then(Value::as_str)
-            .map(str::to_string);
-        let error = ClientError::from_wire(code, message);
         match kind {
             PendingKind::Welcome | PendingKind::Joined(_) => {
                 if error.retryable() {
@@ -633,6 +753,29 @@ impl RoomClient {
                 self.last_error = Some(error.clone());
                 self.pending.push_back(ClientEvent::Escalation { error });
                 self.set_state(ConnectionState::Fatal);
+            }
+            "room_chat" => {
+                if let Ok(message) = serde_json::from_value(data) {
+                    self.pending.push_back(ClientEvent::Chat { message });
+                }
+            }
+            "room_interact" => {
+                if let Ok(interaction) = serde_json::from_value(data) {
+                    self.pending
+                        .push_back(ClientEvent::Interaction { interaction });
+                }
+            }
+            "room_game" => {
+                if let Ok(update) = serde_json::from_value::<GameUpdate>(data)
+                    && let Some(room) = self.room.as_mut()
+                    && room.code == update.room
+                    && room.seq <= update.seq
+                {
+                    room.seq = update.seq;
+                    room.game = update.game.clone();
+                    self.pending
+                        .push_back(ClientEvent::GameUpdated { game: update.game });
+                }
             }
             _ => {}
         }
@@ -707,18 +850,18 @@ impl RoomClient {
     // ---- helpers -------------------------------------------------------
 
     fn send_hello(&mut self, now: i64) {
-        let request = Request::new(
-            Some(0),
-            "hello",
-            json!({
-                "proto": PROTOCOL,
-                "client": {
-                    "name": "piggy",
-                    "version": CLIENT_VERSION,
-                    "instance": "piggy-client",
-                }
-            }),
-        );
+        let mut data = json!({
+            "proto": PROTOCOL,
+            "client": {
+                "name": "piggy",
+                "version": CLIENT_VERSION,
+                "instance": "piggy-client",
+            }
+        });
+        if let Some(key) = self.cfg.access_key.as_deref().filter(|key| !key.is_empty()) {
+            data["access_key"] = json!(key);
+        }
+        let request = Request::new(Some(0), "hello", data);
         match self.send_request(&request) {
             Ok(()) => {
                 self.awaiting = Some(Awaiting::Welcome {
@@ -742,13 +885,32 @@ impl RoomClient {
             _ => Purpose::Initial,
         };
         let id = self.next_id();
-        let (op, data) = match action {
-            Action::Create { name } => ("create", json!({"player": {"name": name}})),
-            Action::Join { code, name } => {
-                ("join", json!({"code": code, "player": {"name": name}}))
+        let (op, mut data, password) = match action {
+            Action::Create {
+                name,
+                max_players,
+                password,
+            } => {
+                let mut data = json!({"player": {"name": name}});
+                if let Some(max_players) = max_players {
+                    data["max_players"] = json!(max_players);
+                }
+                ("create", data, password)
             }
-            Action::Resume { code, token } => ("join", json!({"code": code, "token": token})),
+            Action::Join {
+                code,
+                name,
+                password,
+            } => (
+                "join",
+                json!({"code": code, "player": {"name": name}}),
+                password,
+            ),
+            Action::Resume { code, token } => ("join", json!({"code": code, "token": token}), None),
         };
+        if let Some(password) = password {
+            data["password"] = json!(password);
+        }
         let request = Request::new(Some(id), op, data);
         match self.send_request(&request) {
             Ok(()) => {

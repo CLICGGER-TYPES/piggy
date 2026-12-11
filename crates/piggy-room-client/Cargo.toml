@@ -7,5 +7,9 @@ rust-version.workspace = true
 
 [dependencies]
 piggy-room = { path = "../../services/piggy-room" }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pemfile = "2"
+rustls-pki-types = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+webpki-roots = "1"

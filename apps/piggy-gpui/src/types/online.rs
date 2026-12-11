@@ -249,12 +249,9 @@ impl OnlineUiState {
             OnlineRequest::Invite { addr, text, name } => {
                 if let Ok(invite) = RoomInvite::parse(text) {
                     match (&invite.token, name.is_empty()) {
-                        (Some(token), _) => {
-                            client.connect_resume(&invite.addr, &invite.code, token)
-                        }
                         (None, true) => Err(ClientError::new(ClientErrorCode::InviteInvalid)
                             .with_detail("需要名字")),
-                        (None, false) => client.connect_join(&invite.addr, &invite.code, name),
+                        _ => client.connect_invite(&invite, Some(name)),
                     }
                 } else if let Ok(invite) = RoomInvite::new(addr, text, None) {
                     client.connect_join(&invite.addr, &invite.code, name)
@@ -313,7 +310,9 @@ impl OnlineUiState {
     pub(crate) fn apply_events(&mut self, events: Vec<ClientEvent>) -> bool {
         let mut drop_client = false;
         for event in events {
-            if let Ok(json) = serde_json::to_string(&event) {
+            if !matches!(&event, ClientEvent::Chat { .. })
+                && let Ok(json) = serde_json::to_string(&event)
+            {
                 online_log(&json);
             }
             self.event_log.push_back(event_summary(&event));
@@ -340,6 +339,9 @@ impl OnlineUiState {
                 } => {
                     self.notice = Some(format!("座位调整：{player_id} 从 {from} 号到 {to} 号"));
                 }
+                ClientEvent::Chat { .. }
+                | ClientEvent::Interaction { .. }
+                | ClientEvent::GameUpdated { .. } => {}
                 ClientEvent::Escalation { error } => {
                     self.notice = Some(error.zh().to_string());
                 }
@@ -403,6 +405,14 @@ fn event_summary(event: &ClientEvent) -> String {
         } => {
             format!("座位：{player_id} {from}→{to}")
         }
+        ClientEvent::Chat { message } => format!("聊天：{}", message.from_name),
+        ClientEvent::Interaction { interaction } => {
+            format!(
+                "互动：{} → {}",
+                interaction.from_name, interaction.target_name
+            )
+        }
+        ClientEvent::GameUpdated { .. } => "猜拳状态已更新".to_string(),
         ClientEvent::Escalation { error } => format!("错误：{}", error.zh()),
         ClientEvent::Left { room_code } => format!("已离开：{room_code}"),
     }
