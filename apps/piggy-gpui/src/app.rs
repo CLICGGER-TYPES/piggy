@@ -1,6 +1,7 @@
 use crate::*;
 use gpui::prelude::*;
 use gpui::{MouseButton, Render};
+use piggy_ui::components::{EntryMotion, TOAST_DURATION, enter};
 
 impl Render for PiggyPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -42,6 +43,8 @@ impl Render for PiggyPanel {
                     }
                 }));
         }
+        self.maintain_toast(window, cx);
+        self.update_panel_transition();
         desktop::shape_panel_input(window, cx);
         self.maintain_care(cx);
         desktop::sync_panel_size(window, self, cx);
@@ -80,11 +83,84 @@ impl Render for PiggyPanel {
             .when_some(desktop::panel_font(cx), |shell, font| {
                 shell.font_family(font)
             })
-            .child(content)
+            .child(enter(
+                ("panel-route", self.panel_transition.0),
+                self.panel_transition.1,
+                f32::from(self.view.anim_intensity) / 100.,
+                content,
+            ))
     }
 }
 
 impl PiggyPanel {
+    fn update_panel_transition(&mut self) {
+        let route = self.route;
+        let page = if route == Route::Home {
+            self.home_page
+        } else {
+            0
+        };
+        let depth = match route {
+            Route::App(AppKey::Bag) => u8::from(self.bag_shelf != BagShelf::Overview),
+            Route::App(AppKey::Shop) => {
+                u8::from(self.shop_shelf.is_some() || self.shop_ext.is_some())
+            }
+            Route::App(AppKey::Study) => u8::from(self.study_stage.is_some()),
+            Route::App(AppKey::Work) => {
+                u8::from(self.work_trait.is_some()) + u8::from(self.work_pick.is_some())
+            }
+            Route::App(AppKey::Dex) => {
+                u8::from(self.dex_section.is_some()) + u8::from(self.dex_detail.is_some())
+            }
+            Route::App(AppKey::Skins) => u8::from(self.skin_guide),
+            _ => 0,
+        };
+        let location = (route, page, depth);
+        if self.panel_location == Some(location) {
+            return;
+        }
+        let kind = match self.panel_location.replace(location) {
+            None => EntryMotion::Open,
+            Some((Route::Home, previous, _)) if route == Route::Home && page != previous => {
+                EntryMotion::Slide {
+                    direction: if page > previous { 1. } else { -1. },
+                }
+            }
+            _ => EntryMotion::Page,
+        };
+        self.panel_transition = (self.panel_transition.0.wrapping_add(1), kind);
+    }
+
+    fn maintain_toast(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let transient = self.notice.as_ref().filter(|message| {
+            self.retry_save.is_none() && !message.contains("失败") && !message.contains("未保存")
+        });
+        if let Some(message) = transient {
+            if self.toast.as_ref().is_some_and(|(text, _)| text == message) {
+                return;
+            }
+            let started = Instant::now();
+            self.toast = Some((message.clone(), started));
+            self.toast_generation = self.toast_generation.wrapping_add(1);
+            cx.spawn_in(window, async move |view, cx| {
+                Timer::after(TOAST_DURATION).await;
+                let _ = view.update_in(cx, |state, window, cx| {
+                    if state.toast.as_ref().is_some_and(|(text, at)| {
+                        *at == started && state.notice.as_ref() == Some(text)
+                    }) {
+                        state.notice = None;
+                        state.toast = None;
+                        window.resize(size(px(state.panel_width()), px(state.height_for())));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        } else {
+            self.toast = None;
+        }
+    }
+
     pub(crate) fn back_one_level(&mut self) -> bool {
         match self.route {
             Route::Home | Route::Onboarding => return false,
@@ -115,6 +191,11 @@ impl PiggyPanel {
             Route::App(AppKey::Card) if std::mem::take(&mut self.personality_picker) => {}
             Route::App(AppKey::Fishing) if self.fish_sell_confirm.take().is_some() => {}
             Route::App(AppKey::Fishing) if self.selected_fish.take().is_some() => {}
+            Route::App(AppKey::Fishing) => {
+                self.fishing_phase = FishingPhase::Idle;
+                self.fishing_fight_generation = self.fishing_fight_generation.wrapping_add(1);
+                self.route = Route::Home;
+            }
             Route::App(_) => self.route = Route::Home,
         }
         self.notice = None;

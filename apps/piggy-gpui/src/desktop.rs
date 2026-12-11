@@ -300,6 +300,7 @@ pub(crate) fn show_panel(cx: &mut App) {
             window.request_decorations(WindowDecorations::Client);
             model.update(cx, |state, cx| {
                 state.focus_lost_hooked = false;
+                state.panel_location = None;
                 if panel_only {
                     state.watch_window_bounds(window, cx);
                 }

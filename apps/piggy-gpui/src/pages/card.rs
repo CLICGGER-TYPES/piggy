@@ -512,7 +512,12 @@ impl PiggyPanel {
         }
         details = details.child(card_field("星座", zodiac, false));
         if self.personality_picker {
-            details = details.child(edit_row("性格", self.profile_picker(cx)));
+            details = details.child(piggy_ui::components::enter(
+                "personality-menu",
+                piggy_ui::components::EntryMotion::Menu,
+                f32::from(self.view.anim_intensity) / 100.,
+                edit_row("性格", self.profile_picker(cx)).into_any_element(),
+            ));
         } else {
             details = details.child(
                 card_field("性格", personality, false)
@@ -577,6 +582,9 @@ impl PiggyPanel {
                 .bg(rgb(card_bg))
                 .overflow_hidden()
                 .child(themed_card_dots(dot))
+                .child(piggy_ui::components::holographic_shine(
+                    f32::from(self.view.anim_intensity) / 100.,
+                ))
                 .child(
                     div()
                         .relative()

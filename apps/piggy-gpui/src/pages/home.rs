@@ -19,12 +19,13 @@ impl PiggyPanel {
         {
             let app = *app;
             grid = grid.child(
-                tile_with_badge(
+                piggy_ui::components::tile_with_pulsing_badge(
                     app.key(),
                     app.emoji(),
                     app.label(),
                     app.color(),
                     self.home_tile_badge(app),
+                    f32::from(self.view.anim_intensity) / 100.,
                 )
                 .id(gpui::SharedString::from(format!("home-tile-{}", app.key())))
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -35,11 +36,29 @@ impl PiggyPanel {
                     this.play_sound(sound::Effect::Click);
                     this.route = Route::App(app);
                     this.notice = None;
-                    if app == AppKey::Bag {
-                        this.bag_back = Route::Home;
-                        this.bag_shelf = BagShelf::Overview;
-                        this.bag_confirm = None;
-                        this.bag_souvenir = None;
+                    match app {
+                        AppKey::Bag => {
+                            this.bag_back = Route::Home;
+                            this.bag_shelf = BagShelf::Overview;
+                            this.bag_confirm = None;
+                            this.bag_souvenir = None;
+                        }
+                        AppKey::Shop => {
+                            this.shop_shelf = None;
+                            this.shop_ext = None;
+                            this.shop_pick = None;
+                        }
+                        AppKey::Study => this.study_stage = None,
+                        AppKey::Work => {
+                            this.work_trait = None;
+                            this.work_pick = None;
+                        }
+                        AppKey::Dex => {
+                            this.dex_section = None;
+                            this.dex_detail = None;
+                        }
+                        AppKey::Skins => this.skin_guide = false,
+                        _ => {}
                     }
                     window.resize(size(px(this.panel_width()), px(this.height_for())));
                     cx.notify();

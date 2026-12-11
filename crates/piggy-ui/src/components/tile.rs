@@ -3,6 +3,7 @@
 use gpui::{Div, FontWeight, SharedString, div, prelude::*, px, rgb};
 
 use super::emoji::{emoji_label, emoji_span};
+use super::motion::{pressed_tile, pulse, raised_tile};
 use crate::theme::{self, TileColor};
 
 #[derive(Default)]
@@ -23,10 +24,23 @@ pub fn app_tile(
     color: TileColor,
     style: TileStyle,
 ) -> Div {
+    tile_with_motion(key, emoji, label, color, style, 0.)
+}
+
+fn tile_with_motion(
+    key: &'static str,
+    emoji: impl Into<SharedString>,
+    label: impl Into<SharedString>,
+    color: TileColor,
+    style: TileStyle,
+    strength: f32,
+) -> Div {
     let group: SharedString = format!("tile-{key}").into();
     let edge = if style.small { 44. } else { 50. };
     let mut icon = div().relative().size(px(edge)).child(
         div()
+            .id(gpui::SharedString::from(format!("tile-icon-{key}")))
+            .relative()
             .size_full()
             .flex()
             .items_center()
@@ -47,9 +61,8 @@ pub fn app_tile(
             } else {
                 1.
             })
-            .group_hover(group.clone(), |style| {
-                style.shadow(vec![theme::tile_shadow(4.)])
-            })
+            .group_hover(group.clone(), raised_tile)
+            .group_active(group.clone(), pressed_tile)
             .child(emoji_span(emoji, if style.small { 21. } else { 24. })),
     );
     if style.selected {
@@ -68,7 +81,11 @@ pub fn app_tile(
     if style.locked {
         icon = icon.child(tile_badge(true, 0xf4dc8a, "🔒", true));
     } else if let Some(label) = style.badge {
-        icon = icon.child(tile_badge(true, 0xf2b84b, label, true));
+        icon = icon.child(pulse(
+            gpui::SharedString::from(format!("tile-alert-{key}")),
+            tile_badge(true, 0xf2b84b, label, true),
+            strength,
+        ));
     }
 
     div()
@@ -168,6 +185,27 @@ pub fn tile_with_badge(
             badge,
             ..Default::default()
         },
+    )
+}
+
+pub fn tile_with_pulsing_badge(
+    key: &'static str,
+    emoji: &'static str,
+    label: impl Into<SharedString>,
+    color: TileColor,
+    badge: Option<&'static str>,
+    strength: f32,
+) -> Div {
+    tile_with_motion(
+        key,
+        emoji,
+        label,
+        color,
+        TileStyle {
+            badge,
+            ..TileStyle::default()
+        },
+        strength,
     )
 }
 

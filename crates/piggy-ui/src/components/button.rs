@@ -3,6 +3,7 @@
 use gpui::{Div, ElementId, FontWeight, Stateful, div, prelude::*, px, rgb};
 
 use super::emoji::{emoji_label, emoji_span};
+use super::motion::depth;
 use crate::theme;
 
 /// Old `.dp-btn`: cream pill, 2px border, soft shadow, emoji + label.
@@ -13,6 +14,7 @@ pub fn button(
 ) -> Stateful<Div> {
     div()
         .id(id)
+        .relative()
         .flex()
         .items_center()
         .justify_center()
@@ -25,7 +27,7 @@ pub fn button(
         .border_2()
         .border_color(rgb(theme::BORDER))
         .bg(rgb(theme::BG_INPUT))
-        .shadow(vec![theme::tile_shadow(2.), theme::soft_shadow()])
+        .shadow(vec![theme::tile_shadow(3.), theme::soft_shadow()])
         .text_size(px(11.))
         .font_weight(FontWeight::BOLD)
         .text_color(rgb(theme::TEXT_BODY))
@@ -33,9 +35,10 @@ pub fn button(
         .hover(|style| {
             style
                 .border_color(rgb(0xa89878))
+                .top(px(-1.))
                 .shadow(vec![theme::tile_shadow(3.), theme::soft_shadow()])
         })
-        .active(|style| style.shadow(vec![theme::tile_shadow(1.)]))
+        .active(|style| depth(style, 2., Some(theme::tile_shadow(1.))))
         .child(emoji_span(leading, 12.))
         .child(div().flex_shrink_0().whitespace_nowrap().child(label))
 }
@@ -54,6 +57,7 @@ pub fn mini_button(
     let label: gpui::SharedString = label.into();
     div()
         .id(id)
+        .relative()
         .flex()
         .items_center()
         .justify_center()
@@ -97,11 +101,13 @@ pub fn mini_button(
         })
         .active(move |style| {
             if primary {
-                style
-                    .bg(rgb(theme::PRIMARY_ACTIVE))
-                    .shadow(vec![theme::primary_edge(1.)])
+                depth(
+                    style.bg(rgb(theme::PRIMARY_ACTIVE)),
+                    2.,
+                    Some(theme::primary_edge(1.)),
+                )
             } else {
-                style.shadow(vec![theme::tile_shadow(1.)])
+                depth(style, 2., Some(theme::tile_shadow(1.)))
             }
         })
         .child(emoji_label(label, 12.).flex_shrink_0().whitespace_nowrap())

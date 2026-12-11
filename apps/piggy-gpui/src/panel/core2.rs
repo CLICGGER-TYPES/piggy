@@ -364,7 +364,7 @@ impl PiggyPanel {
         cx.notify();
     }
 
-    pub(crate) fn notice_block(&mut self, message: String, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn notice_block(&mut self, message: String, cx: &mut Context<Self>) -> AnyElement {
         let mut banner = notice(NoticeKind::Info, None::<String>, message);
         if self.retry_save.is_some() {
             banner = banner.child(div().flex().justify_end().mt(px(4.)).child(
@@ -373,7 +373,15 @@ impl PiggyPanel {
                 ),
             ));
         }
-        banner
+        if self.toast.is_some() {
+            piggy_ui::components::toast(
+                self.toast_generation,
+                banner,
+                f32::from(self.view.anim_intensity) / 100.,
+            )
+        } else {
+            banner.into_any_element()
+        }
     }
 
     pub(crate) fn buy_item(&mut self, key: &str, quantity: u32) -> String {
