@@ -50,12 +50,17 @@ fn panel_back_returns_through_shop_and_work_layers() {
 }
 
 #[test]
-fn fishing_confirm_adds_height() {
+fn fishing_basket_confirmation_adds_height_and_returns_to_the_bag() {
     let mut panel = PiggyPanel::new();
     panel.route = Route::App(AppKey::Fishing);
+    panel.fishing_basket_back = Some(Route::App(AppKey::Bag));
     let normal = panel.height_for();
     panel.fish_sell_confirm = Some(vec![0, 1]);
     assert_eq!(panel.height_for(), normal + FISH_CONFIRM_HEIGHT);
+    assert!(panel.back_one_level());
+    assert_eq!(panel.height_for(), normal);
+    assert!(panel.back_one_level());
+    assert_eq!(panel.route, Route::App(AppKey::Bag));
 }
 
 #[test]
