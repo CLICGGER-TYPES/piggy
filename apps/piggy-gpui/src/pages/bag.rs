@@ -1,7 +1,7 @@
 use crate::*;
 use gpui::prelude::*;
 
-pub(crate) const STAT_STRIP_HEIGHT: f32 = 96.;
+pub(crate) const STAT_STRIP_HEIGHT: f32 = 102.;
 
 impl PiggyPanel {
     pub(crate) fn render_bag(&mut self, cx: &mut Context<Self>) -> AnyElement {
