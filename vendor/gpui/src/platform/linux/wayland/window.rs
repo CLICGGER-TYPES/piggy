@@ -121,6 +121,7 @@ pub(crate) struct Popup {
     parent: AnyWindowHandle,
     anchor: Bounds<Pixels>,
     requested_size: Size<Pixels>,
+    below_parent: bool,
     pending_size: Option<Size<Pixels>>,
     origin: Point<Pixels>,
     token: u32,
@@ -130,6 +131,7 @@ fn popup_positioner(
     globals: &Globals,
     anchor: Bounds<Pixels>,
     size: Size<Pixels>,
+    below_parent: bool,
 ) -> xdg_positioner::XdgPositioner {
     use xdg_positioner::{Anchor, ConstraintAdjustment, Gravity};
     let positioner = globals.wm_base.create_positioner(&globals.qh, ());
@@ -144,29 +146,21 @@ fn popup_positioner(
         (size.width.0.round() as i32).max(1),
         (size.height.0.round() as i32).max(1),
     );
-    // Tall panels need both the top and bottom portions of the display.
-    // Place them beside the parent so sliding vertically keeps the popup
-    // adjacent to the parent and leaves the pet visible.
-    let (edge, gravity, constraints) = if size.height > px(430.) {
-        (
-            Anchor::Right,
-            Gravity::Right,
-            ConstraintAdjustment::FlipX
-                | ConstraintAdjustment::SlideY
-                | ConstraintAdjustment::ResizeY,
-        )
+    // Keep the current vertical edge on reposition. Flipping is the
+    // compositor's fallback when the requested size needs the other edge.
+    let (edge, gravity) = if below_parent {
+        (Anchor::Bottom, Gravity::Bottom)
     } else {
-        (
-            Anchor::Top,
-            Gravity::Top,
-            ConstraintAdjustment::FlipY
-                | ConstraintAdjustment::SlideX
-                | ConstraintAdjustment::ResizeY,
-        )
+        (Anchor::Top, Gravity::Top)
     };
     positioner.set_anchor(edge);
     positioner.set_gravity(gravity);
-    positioner.set_constraint_adjustment(constraints.into());
+    positioner.set_constraint_adjustment(
+        (ConstraintAdjustment::FlipY
+            | ConstraintAdjustment::SlideX
+            | ConstraintAdjustment::ResizeY)
+            .into(),
+    );
     if positioner.version() >= 3 {
         positioner.set_reactive();
     }
@@ -180,7 +174,7 @@ fn reposition_popup(state: &mut WaylandWindowState) {
     if popup.role.version() < 3 || !state.acknowledged_first_configure {
         return;
     }
-    let positioner = popup_positioner(&state.globals, popup.anchor, popup.requested_size);
+    let positioner = popup_positioner(&state.globals, popup.anchor, popup.requested_size, popup.below_parent);
     popup.token = popup.token.wrapping_add(1);
     popup.role.reposition(&positioner, popup.token);
     positioner.destroy();
@@ -366,7 +360,7 @@ impl WaylandWindow {
             .get_xdg_surface(&surface, &globals.qh, surface.id());
         let (toplevel, popup) = if let Some(options) = params.anchored_popup {
             let parent = popup_parent.ok_or_else(|| anyhow::anyhow!("popup parent is closed"))?;
-            let positioner = popup_positioner(&globals, options.anchor, params.bounds.size);
+            let positioner = popup_positioner(&globals, options.anchor, params.bounds.size, false);
             let role = xdg_surface.get_popup(
                 Some(&parent.state.borrow().xdg_surface),
                 &positioner,
@@ -381,6 +375,7 @@ impl WaylandWindow {
                     parent: options.parent,
                     anchor: options.anchor,
                     requested_size: params.bounds.size,
+                    below_parent: false,
                     pending_size: None,
                     origin: Point::default(),
                     token: 0,
@@ -467,6 +462,11 @@ impl WaylandWindowStatePtr {
                 if let Some(popup) = &mut self.state.borrow_mut().popup {
                     popup.origin = crate::point(px(x as f32), px(y as f32));
                     popup.pending_size = Some(size(px(width as f32), px(height as f32)));
+                    if popup.origin.y >= popup.anchor.bottom() - px(1.) {
+                        popup.below_parent = true;
+                    } else if popup.origin.y + px(height as f32) <= popup.anchor.top() + px(1.) {
+                        popup.below_parent = false;
+                    }
                 }
             }
             xdg_popup::Event::PopupDone => self.close(),
