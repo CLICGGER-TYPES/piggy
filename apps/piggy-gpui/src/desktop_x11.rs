@@ -203,14 +203,21 @@ impl PetX11 {
     ) {
         let x = self.pixels(x) as i16;
         let y = self.pixels(y) as i16;
-        let pig: Vec<_> = rows
-            .iter()
-            .map(|row| Rectangle {
-                x: row.x + x,
-                y: row.y + y,
-                ..*row
-            })
-            .collect();
+        let translated = rows.iter().map(|row| Rectangle {
+            x: row.x + x,
+            y: row.y + y,
+            ..*row
+        });
+        let geometry = |r: &Rectangle| (r.x, r.y, r.width, r.height);
+        if !self.needs_bounding_shape
+            && translated
+                .clone()
+                .map(|row| geometry(&row))
+                .eq(self.last_shape.iter().map(geometry))
+        {
+            return;
+        }
+        let pig: Vec<_> = translated.collect();
         let mut visible = pig.clone();
         if self.needs_bounding_shape {
             for (x, y, width, height) in overlays {
@@ -226,11 +233,11 @@ impl PetX11 {
                 }));
             }
         }
-        let geometry = |r: &Rectangle| (r.x, r.y, r.width, r.height);
-        if visible
-            .iter()
-            .map(geometry)
-            .eq(self.last_shape.iter().map(geometry))
+        if self.needs_bounding_shape
+            && visible
+                .iter()
+                .map(geometry)
+                .eq(self.last_shape.iter().map(geometry))
         {
             return;
         }

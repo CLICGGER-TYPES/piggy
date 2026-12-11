@@ -2,6 +2,20 @@
 
 use std::time::Duration;
 
+/// Fractional translation and stretch for the breathing cycle. The vertical
+/// stretch is anchored at the feet by the renderer.
+pub fn breathing(elapsed: Duration, period: Duration, intensity: f32) -> (f32, f32, f32) {
+    let phase = elapsed.as_secs_f64().rem_euclid(period.as_secs_f64()) / period.as_secs_f64();
+    let swell = (1. - (phase * std::f64::consts::TAU).cos()) as f32 * 0.5 * intensity;
+    (swell, 1. + 0.035 * swell, 1. + 0.09 * swell)
+}
+
+/// Smooth the short handoff between cached poses without sampling by frame number.
+pub fn pose_blend(elapsed: Duration) -> f32 {
+    let t = (elapsed.as_secs_f32() / 0.09).clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PetMotionState {
     #[default]
@@ -70,6 +84,24 @@ impl PetMotion {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn breathing_interpolates_fractionally_and_respects_intensity() {
+        let ms = Duration::from_millis;
+        assert_eq!(breathing(ms(900), ms(1800), 0.), (0., 1., 1.));
+        assert_eq!(breathing(ms(900), ms(1800), 1.), (1., 1.035, 1.09));
+        let (y, _, height) = breathing(ms(450), ms(1800), 0.5);
+        assert!((y - 0.25).abs() < 1e-6);
+        assert!(height > 1. && height < 1.09);
+        assert_eq!(breathing(ms(1800), ms(1800), 1.), (0., 1., 1.));
+    }
+
+    #[test]
+    fn pose_handoff_finishes_in_ninety_milliseconds() {
+        assert_eq!(pose_blend(Duration::ZERO), 0.);
+        assert_eq!(pose_blend(Duration::from_millis(45)), 0.5);
+        assert_eq!(pose_blend(Duration::from_millis(90)), 1.);
+    }
 
     #[test]
     fn action_starts_a_sequence_and_returns_to_persistent_pose() {

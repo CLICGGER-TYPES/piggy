@@ -4,7 +4,7 @@ use crate::*;
 use chrono::Timelike;
 use gpui::{MouseButton, ObjectFit, Pixels, Point, Render, Subscription};
 use piggy_core::dialogue::event_line;
-use piggy_core::motion::{PetMotion, PetMotionState};
+use piggy_core::motion::{PetMotion, PetMotionState, breathing, pose_blend};
 use piggy_core::voice::VoiceEvent;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -31,6 +31,11 @@ pub(crate) struct DesktopPet {
     _observe: Subscription,
     started: Instant,
     last_feedback: Option<Instant>,
+    last_sprite: Option<Arc<gpui::RenderImage>>,
+    previous_sprite: Option<(Arc<gpui::RenderImage>, Instant)>,
+    next_quiet_frame: Option<Instant>,
+    static_wake: bool,
+    initial_position: Option<(i32, i32)>,
     motion: PetMotion,
     press: Option<Press>,
     x11: Option<desktop_x11::PetX11>,
@@ -148,48 +153,7 @@ pub(crate) fn open(model: &Entity<PiggyPanel>, cx: &mut App) -> gpui::Result<()>
                     pet.prepare_art(&model.read(cx).view);
                     cx.notify();
                 });
-                cx.spawn_in(window, async move |view, cx| {
-                    let mut frame_interval = Duration::from_millis(16);
-                    loop {
-                        Timer::after(frame_interval).await;
-                        let Ok(interval) = view.update_in(cx, |pet, window, cx| {
-                            if !pet.wayland
-                                && pet.x11.is_none()
-                                && started.elapsed() < Duration::from_secs(2)
-                                && let Some(x11) =
-                                    desktop_x11::PetX11::find("piggy-pet", window.scale_factor())
-                            {
-                                let (x, y) = saved.unwrap_or((
-                                    x11.pixels(INITIAL_POSITION.0 as f32),
-                                    x11.pixels(INITIAL_POSITION.1 as f32),
-                                ));
-                                pet.x11_origin = Some(x11.move_to(x, y, WIDTH, HEIGHT));
-                                pet.x11 = Some(x11);
-                                let model = pet.model.clone();
-                                pet.prepare_art(&model.read(cx).view);
-                            }
-                            // A shaped X11 window can move out from under
-                            // the pointer before GPUI sees the release.
-                            if pet.press.as_ref().is_some_and(|press| press.moved)
-                                && pet.x11.as_ref().is_some_and(|x11| x11.drag_released())
-                            {
-                                pet.finish_drag(cx);
-                            }
-                            cx.notify();
-                            let view = &pet.model.read(cx).view;
-                            Duration::from_millis(if view.quiet || view.anim_intensity <= 50 {
-                                33
-                            } else {
-                                16
-                            })
-                        }) else {
-                            break;
-                        };
-                        frame_interval = interval;
-                    }
-                })
-                .detach();
-                let mut pet = DesktopPet::new(model.clone(), observe, started, window);
+                let mut pet = DesktopPet::new(model.clone(), observe, started, saved, window);
                 pet.prepare_art(&model.read(cx).view);
                 pet
             })
@@ -203,6 +167,7 @@ impl DesktopPet {
         model: Entity<PiggyPanel>,
         observe: Subscription,
         started: Instant,
+        initial_position: Option<(i32, i32)>,
         window: &Window,
     ) -> Self {
         Self {
@@ -210,6 +175,11 @@ impl DesktopPet {
             _observe: observe,
             started,
             last_feedback: None,
+            last_sprite: None,
+            previous_sprite: None,
+            next_quiet_frame: None,
+            static_wake: false,
+            initial_position,
             motion: PetMotion::default(),
             press: None,
             x11: None,
@@ -229,6 +199,76 @@ impl DesktopPet {
             walk_remainder: 0.,
             walking_to: 1,
         }
+    }
+
+    fn prepare_platform(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if !self.wayland
+            && self.x11.is_none()
+            && self.started.elapsed() < Duration::from_secs(2)
+            && let Some(x11) = desktop_x11::PetX11::find("piggy-pet", window.scale_factor())
+        {
+            let (x, y) = self.initial_position.unwrap_or((
+                x11.pixels(INITIAL_POSITION.0 as f32),
+                x11.pixels(INITIAL_POSITION.1 as f32),
+            ));
+            self.x11_origin = Some(x11.move_to(x, y, WIDTH, HEIGHT));
+            self.x11 = Some(x11);
+            let model = self.model.clone();
+            self.prepare_art(&model.read(cx).view);
+        }
+        // The X11 input shape can move out from beneath an in-flight drag.
+        if self.press.as_ref().is_some_and(|press| press.moved)
+            && self.x11.as_ref().is_some_and(|x11| x11.drag_released())
+        {
+            self.finish_drag(cx);
+        }
+    }
+
+    fn schedule_frame(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        quiet: bool,
+        animated: bool,
+    ) {
+        if animated && !quiet {
+            self.next_quiet_frame = None;
+            window.request_animation_frame();
+        } else if animated {
+            let now = Instant::now();
+            let period = Duration::from_nanos(33_333_333);
+            let deadline = self.next_quiet_frame.unwrap_or(now).max(now - period) + period;
+            self.next_quiet_frame = Some(deadline);
+            Self::wake_for_quiet_frame(window, cx, deadline);
+        } else if !self.static_wake {
+            // Keep wall-clock activity labels and bubble expiry current in the
+            // static setting without drawing at the animation rate.
+            self.next_quiet_frame = None;
+            self.static_wake = true;
+            cx.spawn_in(window, async move |view, cx| {
+                Timer::after(Duration::from_secs(1)).await;
+                let _ = view.update_in(cx, |pet, _, cx| {
+                    pet.static_wake = false;
+                    if pet.model.read(cx).view.anim_intensity == 0 {
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+    }
+
+    fn wake_for_quiet_frame(window: &mut Window, cx: &mut Context<Self>, deadline: Instant) {
+        cx.on_next_frame(window, move |pet, window, cx| {
+            if pet.next_quiet_frame != Some(deadline) {
+                return;
+            }
+            if deadline.saturating_duration_since(Instant::now()) <= Duration::from_millis(1) {
+                cx.notify();
+            } else {
+                Self::wake_for_quiet_frame(window, cx, deadline);
+            }
+        });
     }
 
     fn prepare_art(&mut self, view: &PanelView) {
@@ -624,6 +664,7 @@ impl SkinMask {
 
 impl Render for DesktopPet {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.prepare_platform(window, cx);
         let now = self.started.elapsed();
         let model = self.model.read(cx);
         let view = &model.view;
@@ -631,6 +672,7 @@ impl Render for DesktopPet {
         let dead = view.dead;
         let quiet = view.quiet;
         let intensity = f32::from(view.anim_intensity) / 100.;
+        let platform_pending = !self.wayland && self.x11.is_none() && now < Duration::from_secs(2);
         let progress = activity_progress(view, &model.pomodoro, now_ms());
         let sick = !boxed && !dead && (view.needed_cure.is_some() || view.health <= 1);
         let sleeping = model.save.as_ref().is_some_and(|save| {
@@ -713,6 +755,12 @@ impl Render for DesktopPet {
             } else {
                 0.
             };
+        let (breath_y, scale_x, scale_y) =
+            if !boxed && !dead && !active && frame.state == PetMotionState::Idle {
+                breathing(now, Duration::from_millis(1800), intensity)
+            } else {
+                (0., 1., 1.)
+            };
         let mut x = stable_x;
         let mut y = stable_y
             + intensity
@@ -720,9 +768,12 @@ impl Render for DesktopPet {
                     (time * 2.1).sin() * 1.8
                 } else if dead {
                     (time * 1.8).sin() * 3.
+                } else if frame.state == PetMotionState::Idle {
+                    0.
                 } else {
                     (age * phase).sin() * if active { 3. } else { 1.6 }
-                };
+                }
+            + breath_y;
         let resting_y = y;
         match effect {
             Some((sound::Effect::Poke(count), age)) if age.as_secs_f32() < 0.5 => {
@@ -809,6 +860,24 @@ impl Render for DesktopPet {
                 .collect()
         };
         let art = mask.image.clone();
+        let previous = self.last_sprite.replace(art.clone());
+        if intensity == 0. {
+            self.previous_sprite = None;
+        } else if let Some(previous) = previous
+            && !Arc::ptr_eq(&art, &previous)
+        {
+            self.previous_sprite = Some((previous, Instant::now()));
+        }
+        let mut blend = 1.;
+        let mut outgoing = None;
+        if let Some((previous, started)) = &self.previous_sprite {
+            blend = pose_blend(started.elapsed());
+            if blend < 1. {
+                outgoing = Some(previous.clone());
+            } else {
+                self.previous_sprite = None;
+            }
+        }
         if let Some(x11) = &mut self.x11 {
             let overlays = bubble
                 .iter()
@@ -868,29 +937,47 @@ impl Render for DesktopPet {
             }
         }
 
+        self.schedule_frame(
+            window,
+            cx,
+            quiet && !platform_pending,
+            intensity > 0. || platform_pending || self.press.is_some(),
+        );
+        let sprite = |image: Arc<gpui::RenderImage>, opacity: f32| {
+            placed((0., 0., WIDTH, HEIGHT)).opacity(opacity).child(
+                gpui::canvas(
+                    |_, _, _| (),
+                    move |bounds, (), window, _| {
+                        // Flexbox aligns to whole pixels. The canvas leaves the
+                        // sprite's origin and scale fractional for GPU sampling.
+                        let base = Bounds::new(
+                            bounds.origin + point(px(x), px(y)),
+                            size(px(pig), px(pig)),
+                        );
+                        let mut sprite = ObjectFit::Contain.get_bounds(base, image.size(0));
+                        let dw = sprite.size.width * (scale_x - 1.);
+                        let dh = sprite.size.height * (scale_y - 1.);
+                        sprite.origin.x -= dw * 0.5;
+                        sprite.origin.y -= dh * 0.85;
+                        sprite.size.width += dw;
+                        sprite.size.height += dh;
+                        let _ = window.paint_image_subpixel(sprite, image);
+                    },
+                )
+                .size_full(),
+            )
+        };
+        let opacity = if dead { 0.74 } else { 1. };
         div()
             .size_full()
             .relative()
             .when(boxed && self.x11.is_none(), |root| {
                 root.child(placed((x, y, pig, pig)).child(box_shadow(pig)))
             })
-            .child(
-                gpui::canvas(
-                    |_, _, _| (),
-                    move |bounds, (), window, _| {
-                        // Layout rounds element origins. Paint the sprite at its animated position.
-                        let sprite = Bounds::new(
-                            bounds.origin + point(px(x), px(y)),
-                            size(px(pig), px(pig)),
-                        );
-                        let sprite = ObjectFit::Contain.get_bounds(sprite, art.size(0));
-                        let _ = window.paint_image_subpixel(sprite, art);
-                    },
-                )
-                .absolute()
-                .inset(px(0.))
-                .opacity(if dead { 0.74 } else { 1. }),
-            )
+            .when_some(outgoing, |root, image| {
+                root.child(sprite(image, (1. - blend) * opacity))
+            })
+            .child(sprite(art, blend * opacity))
             .on_mouse_up_out(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {

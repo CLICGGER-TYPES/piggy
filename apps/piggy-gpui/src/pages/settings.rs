@@ -94,7 +94,7 @@ impl PiggyPanel {
             );
         }
         let mut anim_control = segmented_control();
-        for intensity in [50u8, 100, 150] {
+        for intensity in [0u8, 50, 100, 150] {
             anim_control = anim_control.child(
                 segment_button(
                     gpui::SharedString::from(format!("anim-{intensity}")),

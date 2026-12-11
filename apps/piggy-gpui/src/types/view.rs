@@ -530,7 +530,7 @@ impl PanelView {
                 .get("animIntensity")
                 .and_then(Value::as_u64)
                 .unwrap_or(100)
-                .clamp(50, 150) as u8,
+                .min(150) as u8,
             emoji_style: pig
                 .get("emojiStyle")
                 .and_then(Value::as_str)

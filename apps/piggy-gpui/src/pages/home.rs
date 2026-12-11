@@ -133,7 +133,7 @@ impl PiggyPanel {
                             return;
                         };
                         let dx = f32::from(event.position.x) - start;
-                        let threshold = 40.0 * (f32::from(this.view.anim_intensity) / 100.0);
+                        let threshold = 40.;
                         if dx.abs() > threshold {
                             this.home_drag_start = None;
                             this.home_drag_moved = true;
