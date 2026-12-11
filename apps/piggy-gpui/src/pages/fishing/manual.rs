@@ -156,15 +156,28 @@ impl PiggyPanel {
                             .flex()
                             .items_center()
                             .justify_between()
+                            .gap(px(6.))
                             .child(
                                 div()
-                                    .text_size(px(11.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(theme::TEXT))
-                                    .child(format!(
-                                        "🎣 {} · {mode_label} · 剩 {left}s · 逃脱 {escape:.0}%",
-                                        fish.label
-                                    )),
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(2.))
+                                    .child(
+                                        div()
+                                            .text_size(px(11.))
+                                            .font_weight(FontWeight::BOLD)
+                                            .text_color(rgb(theme::TEXT))
+                                            .truncate()
+                                            .child(format!("🎣 {} · {mode_label}", fish.label)),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(9.5))
+                                            .text_color(rgb(theme::TEXT_2))
+                                            .child(format!("剩 {left}s · 逃脱 {escape:.0}%")),
+                                    ),
                             )
                             .child(mini_button("fish-pull", action_label, true).on_click(
                                 cx.listener(|this, _, window, cx| {
