@@ -80,7 +80,7 @@ pub fn labelled_bar(
                 .child(emoji_label(label, 11.))
                 .child(
                     div()
-                        .font_weight(FontWeight::BOLD)
+                        .font_weight(FontWeight(800.))
                         .text_color(rgb(theme::TEXT))
                         .child(value),
                 ),

@@ -60,7 +60,7 @@ pub fn app_header(
                         .min_w_0()
                         .truncate()
                         .text_size(px(12.))
-                        .font_weight(FontWeight::BOLD)
+                        .font_weight(FontWeight(800.))
                         .text_color(rgb(theme::TEXT))
                         .child(title),
                 ),
