@@ -73,6 +73,7 @@ impl<T: Read + Write> Peer<T> {
         serde_json::from_str(&line).unwrap()
     }
 
+    #[allow(dead_code)]
     pub fn assert_closed(&mut self) {
         let mut line = String::new();
         assert_eq!(self.stream.read_line(&mut line).unwrap(), 0, "{line}");
