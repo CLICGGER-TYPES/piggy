@@ -14,6 +14,7 @@ mod desktop_pet;
 mod desktop_placement;
 mod desktop_visuals;
 mod desktop_x11;
+mod dev;
 mod notify;
 mod pages;
 mod runtime_3d;
@@ -73,7 +74,7 @@ pub(crate) use types::*;
 const HOME_PAGE_SIZE: usize = 9;
 /// Home content is three 72px rows plus title, dots, and version.
 const HOME_HEIGHT: f32 = 336.0;
-const BOX_HEIGHT: f32 = 172.0;
+const BOX_HEIGHT: f32 = 192.0;
 const NAMING_HEIGHT: f32 = 222.0;
 /// Old panel minimum height.
 const APP_HEIGHT: f32 = 120.0;

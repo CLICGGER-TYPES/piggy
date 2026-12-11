@@ -108,6 +108,7 @@ impl PiggyPanel {
         let (quiet_start_min, quiet_end_min) = notify::quiet_bounds(&view.notify_quiet);
         Self {
             route,
+            dev: crate::dev::DevMode::default(),
             home_page: 0,
             home_drag_start: None,
             home_drag_moved: false,
@@ -258,7 +259,7 @@ impl PiggyPanel {
                 (if self.view.hatched {
                     HOME_HEIGHT
                 } else {
-                    BOX_HEIGHT
+                    BOX_HEIGHT + if self.dev.enabled { 28. } else { 0. }
                 }) + if self.notice.is_some() {
                     self.notice_height()
                 } else {
@@ -458,6 +459,9 @@ impl PiggyPanel {
                 } else {
                     0.
                 }
+            }
+            Route::App(AppKey::Dev) => {
+                dev::HEIGHT + self.notice.as_ref().map_or(0., |_| self.notice_height())
             }
             Route::App(AppKey::Shop) => {
                 self.shop_height()

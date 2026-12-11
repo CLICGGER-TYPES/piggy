@@ -227,7 +227,11 @@ impl PiggyPanel {
         if self.update_status.is_none() {
             self.start_update_check(cx);
         }
-        let update_status = self.update_status.clone().unwrap_or_default();
+        let update_status = if self.dev.fake_update && !self.dev.update_read {
+            "🔴 发现新版 v9.9.9（调试）".to_string()
+        } else {
+            self.update_status.clone().unwrap_or_default()
+        };
         let check_update = mini_button("check-update", "重新检查", true).on_click(cx.listener(
             |this, _, _, cx| {
                 this.start_update_check(cx);

@@ -170,6 +170,11 @@ pub(crate) fn pet_panel_open(cx: &App) -> bool {
             .is_some_and(|panel| cx.windows().contains(&panel.into()))
 }
 
+pub(crate) fn has_desktop_pet(cx: &App) -> bool {
+    cx.try_global::<Desktop>()
+        .is_some_and(|desktop| !desktop.panel_only)
+}
+
 pub(crate) fn toggle_panel(cx: &mut App) {
     if pet_panel_open(cx) {
         hide_panel(cx);

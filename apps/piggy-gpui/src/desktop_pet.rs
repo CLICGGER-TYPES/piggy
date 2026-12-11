@@ -39,6 +39,8 @@ pub(crate) struct DesktopPet {
     _observe: Subscription,
     started: Instant,
     last_feedback: Option<Instant>,
+    last_dev_walk: Option<Instant>,
+    cached_preview: Option<&'static str>,
     last_sprite: Option<Arc<gpui::RenderImage>>,
     previous_sprite: Option<(Arc<gpui::RenderImage>, Instant)>,
     next_quiet_frame: Option<Instant>,
@@ -196,11 +198,13 @@ pub(crate) fn open(model: &Entity<PiggyPanel>, cx: &mut App) -> gpui::Result<()>
             cx.new(|cx| {
                 let started = Instant::now();
                 let observe = cx.observe(&model, |pet: &mut DesktopPet, model, cx| {
-                    pet.prepare_art(&model.read(cx).view);
+                    let model = model.read(cx);
+                    pet.prepare_art(&model.view, model.dev.art);
                     cx.notify();
                 });
                 let mut pet = DesktopPet::new(model.clone(), observe, started, saved, window);
-                pet.prepare_art(&model.read(cx).view);
+                let state = model.read(cx);
+                pet.prepare_art(&state.view, state.dev.art);
                 pet
             })
         },
@@ -228,6 +232,8 @@ impl DesktopPet {
             _observe: observe,
             started,
             last_feedback: None,
+            last_dev_walk: None,
+            cached_preview: None,
             last_sprite: None,
             previous_sprite: None,
             next_quiet_frame: None,
@@ -277,7 +283,8 @@ impl DesktopPet {
             self.x11_origin = Some(x11.move_to(x, y, WIDTH, HEIGHT));
             self.x11 = Some(x11);
             let model = self.model.clone();
-            self.prepare_art(&model.read(cx).view);
+            let state = model.read(cx);
+            self.prepare_art(&state.view, state.dev.art);
         }
         // The X11 input shape can move out from beneath an in-flight drag.
         if self.press.as_ref().is_some_and(|press| press.moved)
@@ -334,7 +341,7 @@ impl DesktopPet {
         });
     }
 
-    fn prepare_art(&mut self, view: &PanelView) {
+    fn prepare_art(&mut self, view: &PanelView, preview: Option<&'static str>) {
         let size = sprite_size(view);
         let extent = self
             .x11
@@ -362,6 +369,7 @@ impl DesktopPet {
                 self.promote_started = Some(Instant::now());
             }
             self.art_cache.clear();
+            self.cached_preview = None;
             self.last_input = None;
             self.cached_custom = false;
             match &source {
@@ -384,6 +392,17 @@ impl DesktopPet {
         }
         if !view.hatched {
             self.box_art.resize_mask(extent);
+        }
+        if self.cached_preview != preview {
+            if let Some(old) = self.cached_preview
+                && !self.art_keys.iter().any(|key| key == old)
+            {
+                self.art_cache.remove(old);
+            }
+            if let Some(preview) = preview {
+                self.cache_art(preview.into(), extent);
+            }
+            self.cached_preview = preview;
         }
         for mask in self.art_cache.values_mut().flatten() {
             mask.resize_mask(extent);
@@ -895,8 +914,27 @@ impl Render for DesktopPet {
             && snap.is_none()
             && intensity > 0.;
         let own_time = home_idle && !desktop::pet_panel_open(cx);
-        let walk = self.walk(now, own_time && view.desktop_walk && !quiet, pig);
-        let idle = self.life.idle(now, own_time && walk.is_none());
+        let forced_motion = model
+            .dev
+            .motion
+            .map(|(clip, start)| (clip, start, start.elapsed()));
+        let forced_walk = forced_motion
+            .filter(|(clip, _, age)| *clip == Clip::Walk && *age < Duration::from_secs(6));
+        if let Some((_, start, _)) = forced_walk
+            && self.last_dev_walk != Some(start)
+        {
+            self.last_dev_walk = Some(start);
+            self.life.walk_at(now);
+        }
+        let walk = self.walk(
+            now,
+            forced_walk.is_some() || (own_time && view.desktop_walk && !quiet),
+            pig,
+        );
+        let forced_idle = forced_motion
+            .filter(|(clip, _, age)| *clip != Clip::Walk && *age < clip.idle_duration())
+            .map(|(clip, _, age)| (clip, age));
+        let idle = forced_idle.or_else(|| self.life.idle(now, own_time && walk.is_none()));
         let sleeping = resting || idle.is_some_and(|(clip, _)| clip == Clip::Nap);
         let blink = self
             .life
@@ -935,6 +973,7 @@ impl Render for DesktopPet {
             };
         let royal = skin_art::look(view).1 == "king";
         let animation = match effect {
+            _ if forced_idle.is_some() => forced_idle,
             Some((sound::Effect::Poke(count), age)) => {
                 Some((Clip::Poke, if count == 1 { age / 2 } else { age }))
             }
@@ -1007,7 +1046,9 @@ impl Render for DesktopPet {
         }
         let x = stable_x + transform.x;
         let y = stable_y + transform.y;
-        let mask = if boxed {
+        let mask = if let Some(preview) = self.cached_preview {
+            &self.art_cache[preview][0]
+        } else if boxed {
             &self.box_art
         } else {
             let key = if dead {

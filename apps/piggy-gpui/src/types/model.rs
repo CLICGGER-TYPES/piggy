@@ -155,6 +155,16 @@ pub(crate) enum PendingChange {
         text: String,
     },
     TimeScale(u8),
+    Extension {
+        key: &'static str,
+        on: bool,
+        view: PanelView,
+    },
+    DevLifecycle {
+        view: PanelView,
+        reset_resident: bool,
+        offline: Option<OfflineReport>,
+    },
     OfflineFeed(bool),
     Sound(bool),
     PanelScale(u8),
@@ -559,6 +569,7 @@ pub(crate) enum AppKey {
     Stats,
     Online,
     Settings,
+    Dev,
 }
 
 impl AppKey {
@@ -598,6 +609,7 @@ impl AppKey {
             Self::Stats => "stats",
             Self::Online => "online",
             Self::Settings => "settings",
+            Self::Dev => "dev",
         }
     }
 
@@ -618,6 +630,7 @@ impl AppKey {
             Self::Stats => "统计",
             Self::Online => "联机",
             Self::Settings => "设置",
+            Self::Dev => "调试",
         }
     }
 
@@ -638,6 +651,7 @@ impl AppKey {
             Self::Stats => "📊",
             Self::Online => "🌐",
             Self::Settings => "⚙️",
+            Self::Dev => "🔧",
         }
     }
 
@@ -655,6 +669,7 @@ impl AppKey {
             Self::Stats => TileColor::Blue,
             Self::Online => TileColor::Green,
             Self::Settings => TileColor::Peach,
+            Self::Dev => TileColor::Teal,
         }
     }
 }

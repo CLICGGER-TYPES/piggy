@@ -67,6 +67,7 @@ impl Render for PiggyPanel {
             Route::App(AppKey::Stats) => self.render_stats(cx).into_any_element(),
             Route::App(AppKey::Online) => self.render_online(window, cx).into_any_element(),
             Route::App(AppKey::Settings) => self.render_settings(cx).into_any_element(),
+            Route::App(AppKey::Dev) => self.render_dev(cx).into_any_element(),
         };
         panel_shell_width(self.panel_width())
             .relative()
@@ -204,8 +205,7 @@ impl PiggyPanel {
                 self.fish_selected.clear();
             }
             Route::App(AppKey::Fishing) => {
-                self.fishing_phase = FishingPhase::Idle;
-                self.fishing_fight_generation = self.fishing_fight_generation.wrapping_add(1);
+                self.leave_fishing();
                 self.route = Route::Home;
             }
             Route::App(_) => self.route = Route::Home,

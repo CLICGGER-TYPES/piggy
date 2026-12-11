@@ -72,6 +72,19 @@ impl PiggyPanel {
                         .into_any_element()
                 })
                 .into_any_element(),
+            FishingPhase::Waiting(_) => div()
+                .flex()
+                .justify_between()
+                .items_center()
+                .py(px(7.))
+                .font_weight(FontWeight::BOLD)
+                .child(icon_label("🎣", "已抛竿 · 等鱼咬钩", 12.))
+                .when(self.dev.enabled, |row| {
+                    row.child(mini_button("fish-dev", "🔧 调试", false).on_click(
+                        cx.listener(|this, _, window, cx| this.open_dev_activities(window, cx)),
+                    ))
+                })
+                .into_any_element(),
             FishingPhase::Bite(fish) => div()
                 .flex()
                 .items_center()

@@ -33,8 +33,7 @@ impl PiggyPanel {
         }
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
-            this.fishing_phase = FishingPhase::Idle;
-            this.fishing_fight_generation = this.fishing_fight_generation.wrapping_add(1);
+            this.leave_fishing();
             this.route = Route::Home;
             this.resize_panel(window, cx);
             cx.notify();

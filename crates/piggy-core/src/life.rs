@@ -839,6 +839,12 @@ pub fn adopt(save: &mut NativeSave, now_ms: i64) -> Result<(), LifeError> {
     if !old.get("dead").and_then(Value::as_bool).unwrap_or(false) {
         return Err(LifeError::Empty);
     }
+    adopt_new_resident(save, now_ms)
+}
+
+/// Start a new resident while retaining the owner's collections and memories.
+pub fn adopt_new_resident(save: &mut NativeSave, now_ms: i64) -> Result<(), LifeError> {
+    let old = pig(save)?;
     let traits = old
         .get("traits")
         .cloned()
@@ -846,6 +852,10 @@ pub fn adopt(save: &mut NativeSave, now_ms: i64) -> Result<(), LifeError> {
     let lessons = old.get("lessons").cloned().unwrap_or_else(|| json!({}));
     let interests = old.get("interests").cloned().unwrap_or_else(|| json!({}));
     let memories = old.get("memories").cloned().unwrap_or_else(|| json!([]));
+    let pet_hand_enabled = old
+        .get("petHandEnabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
     let owner = save.owner.as_object_mut().expect("owner");
     let dex = owner.get("dex").cloned().unwrap_or_else(|| json!({}));
     let souvenirs = owner.get("souvenirs").cloned().unwrap_or_else(|| json!([]));
@@ -869,6 +879,7 @@ pub fn adopt(save: &mut NativeSave, now_ms: i64) -> Result<(), LifeError> {
         "happiness": 70,
         "cleanliness": 90,
         "health": 5,
+        "petHandEnabled": pet_hand_enabled,
         "traits": traits,
         "lessons": lessons,
         "interests": interests,

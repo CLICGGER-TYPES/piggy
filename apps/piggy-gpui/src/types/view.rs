@@ -99,6 +99,25 @@ pub(crate) struct PanelView {
 }
 
 impl PanelView {
+    pub(crate) fn body_weight(save: &NativeSave, xp: i64, weight_g: i32) -> (&str, bool) {
+        let body = &save.pig["bodyWeight"];
+        let valid = |class: &&str| matches!(*class, "normal" | "round" | "fat");
+        let locked = body["lockedClass"].as_str().filter(valid);
+        let class = locked
+            .or_else(|| body["class"].as_str().filter(valid))
+            .unwrap_or_else(|| {
+                let ratio = f64::from(weight_g) / f64::from(piggy_core::growth::ideal_weight_g(xp));
+                if ratio >= 1.6 {
+                    "fat"
+                } else if ratio >= 1.3 {
+                    "round"
+                } else {
+                    "normal"
+                }
+            });
+        (class, locked.is_some())
+    }
+
     /// Read the native save once at startup; fall back to demo data when the
     /// file is absent or unreadable. M1 never writes to the save.
     pub(crate) fn from_native(save: &NativeSave) -> Self {
@@ -421,39 +440,15 @@ impl PanelView {
         let cake_taken = piggy_core::life::cake_taken(save, &day_key);
 
         let xp = number(pig, "xp");
-        let max_xp = piggy_core::growth::xp_for_level(piggy_core::growth::MAX_LEVEL);
-        let ideal_weight_g =
-            (1360.0 + (xp.clamp(0, max_xp) as f64) * (90.0 * 4.8 / 22.0 / 100.0)).round() as i32;
+        let ideal_weight_g = piggy_core::growth::ideal_weight_g(xp);
         let raw_weight_g = number(pig, "weightG").clamp(0, i64::from(i32::MAX)) as i32;
         let weight_g = if raw_weight_g > 0 {
             raw_weight_g
         } else {
             ideal_weight_g
         };
-        let locked_body = pig
-            .get("bodyWeight")
-            .and_then(|body| body.get("lockedClass"))
-            .and_then(Value::as_str)
-            .filter(|class| matches!(*class, "normal" | "round" | "fat"));
-        let body_locked = locked_body.is_some();
-        let body_class = locked_body
-            .or_else(|| {
-                pig.get("bodyWeight")
-                    .and_then(|body| body.get("class"))
-                    .and_then(Value::as_str)
-                    .filter(|class| matches!(*class, "normal" | "round" | "fat"))
-            })
-            .unwrap_or_else(|| {
-                let ratio = f64::from(weight_g) / f64::from(ideal_weight_g.max(1));
-                if ratio >= 1.6 {
-                    "fat"
-                } else if ratio >= 1.3 {
-                    "round"
-                } else {
-                    "normal"
-                }
-            })
-            .to_string();
+        let (body_class, body_locked) = Self::body_weight(save, xp, weight_g);
+        let body_class = body_class.to_string();
 
         Self {
             name: pig
@@ -756,6 +751,7 @@ pub(crate) struct FishingPreview {
 #[derive(Clone)]
 pub(crate) enum FishingPhase {
     Idle,
+    Waiting(FishingPreview),
     Bite(FishingPreview),
     Fight {
         fish: FishingPreview,
@@ -772,6 +768,7 @@ pub(crate) enum FishingPhase {
 
 pub(crate) struct PiggyPanel {
     pub(crate) route: Route,
+    pub(crate) dev: crate::dev::DevMode,
     pub(crate) home_page: usize,
     pub(crate) home_drag_start: Option<f32>,
     pub(crate) home_drag_moved: bool,

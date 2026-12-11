@@ -118,7 +118,7 @@ impl PiggyPanel {
     }
 
     pub(crate) fn home_pages(&self) -> usize {
-        AppKey::ALL.len().div_ceil(HOME_PAGE_SIZE)
+        self.home_apps().count().div_ceil(HOME_PAGE_SIZE)
     }
 
     pub(crate) fn offline_change_from_candidate(&self, candidate: &NativeSave) -> PendingChange {

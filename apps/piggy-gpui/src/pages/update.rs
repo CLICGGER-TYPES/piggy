@@ -5,6 +5,9 @@ use gpui::prelude::*;
 impl PiggyPanel {
     pub(crate) fn start_update_check(&mut self, cx: &mut Context<Self>) {
         self.update_status = Some("检查中…".to_string());
+        if !self.dev.fake_update {
+            self.dev.update_read = false;
+        }
         self.update_manifest = None;
         self.update_error = None;
         let (tx, rx) = std::sync::mpsc::channel();

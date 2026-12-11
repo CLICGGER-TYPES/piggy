@@ -6,6 +6,11 @@
 pub const MAX_LEVEL: u32 = 60;
 pub const GROWTH_CURVE_K: i64 = 122;
 
+pub fn ideal_weight_g(xp: i64) -> i32 {
+    let xp = xp.clamp(0, xp_for_level(MAX_LEVEL)) as f64;
+    (1360. + xp * (90. * 4.8 / 22. / 100.)).round() as i32
+}
+
 /// Cumulative growth needed to reach `level`. Level 1 starts at zero.
 pub fn xp_for_level(level: u32) -> i64 {
     if level <= 1 {

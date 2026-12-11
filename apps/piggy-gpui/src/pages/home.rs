@@ -12,12 +12,11 @@ impl PiggyPanel {
         }
         let mut grid = tile_grid();
         let page = self.home_page.min(self.home_pages().saturating_sub(1));
-        for app in AppKey::ALL
-            .iter()
+        for app in self
+            .home_apps()
             .skip(page * HOME_PAGE_SIZE)
             .take(HOME_PAGE_SIZE)
         {
-            let app = *app;
             grid = grid.child(
                 piggy_ui::components::tile_with_pulsing_badge(
                     app.key(),
@@ -166,20 +165,30 @@ impl PiggyPanel {
                     .child(grid),
             )
             .child(dots)
-            .child(
-                div()
-                    .mt(px(8.))
-                    .text_center()
-                    .text_size(px(9.5))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::TEXT_2))
-                    .child(format!("v{}", piggy_core::VERSION)),
-            )
+            .child(self.version_row(cx))
             .into_any_element()
     }
 }
 
 impl PiggyPanel {
+    pub(crate) fn home_apps(&self) -> impl Iterator<Item = AppKey> + '_ {
+        AppKey::ALL
+            .into_iter()
+            .filter(|app| {
+                let key = match app {
+                    AppKey::Pomodoro => "pomodoro",
+                    AppKey::Fishing => "fishing",
+                    _ => return true,
+                };
+                self.view
+                    .ext_catalog
+                    .iter()
+                    .find(|ext| ext.key == key)
+                    .is_none_or(|ext| ext.installed && ext.enabled)
+            })
+            .chain(self.dev.enabled.then_some(AppKey::Dev))
+    }
+
     pub(crate) fn home_tile_badge(&self, app: AppKey) -> Option<&'static str> {
         if app == AppKey::Status {
             if self.view.dead {
@@ -195,8 +204,8 @@ impl PiggyPanel {
             } else {
                 None
             }
-        } else if app == AppKey::Settings && self.update_manifest.is_some() {
-            Some("!")
+        } else if app == AppKey::Settings && self.update_badge() {
+            Some(if self.dev.fake_update { "🔴" } else { "!" })
         } else {
             None
         }
@@ -217,6 +226,24 @@ impl PiggyPanel {
         if self.home_page_step(delta) {
             cx.notify();
         }
+    }
+
+    fn version_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let version = format!("v{}", piggy_core::VERSION);
+        div()
+            .id("home-version")
+            .w_full()
+            .flex_none()
+            .mt(px(4.))
+            .text_center()
+            .text_size(px(10.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(theme::TEXT_2))
+            .child(
+                self.dev_version_hint()
+                    .map_or_else(|| version.clone(), |hint| format!("{version} · {hint}")),
+            )
+            .on_click(cx.listener(|this, _, window, cx| this.tap_dev_version(window, cx)))
     }
 
     fn render_box_home(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -268,6 +295,14 @@ impl PiggyPanel {
                 mini_button("box-poke", self.box_prompt(), false)
                     .on_click(cx.listener(|this, _, window, cx| this.poke_from_panel(window, cx))),
             )
+            .when(self.dev.enabled, |home| {
+                home.child(
+                    mini_button("box-dev", "🔧 调试", false).on_click(
+                        cx.listener(|this, _, window, cx| this.tap_dev_version(window, cx)),
+                    ),
+                )
+            })
+            .child(self.version_row(cx))
             .into_any_element()
     }
 }

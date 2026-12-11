@@ -26,6 +26,24 @@ impl PiggyPanel {
             PendingChange::SceneScale(scale) => self.view.scene_scale = scale,
             PendingChange::FishBagCap(cap) => self.view.fish_bag_cap = cap,
             PendingChange::View(view) => self.view = view,
+            PendingChange::Extension { key, on, view } => {
+                self.view = view;
+                self.sync_disabled_extension(key, on);
+            }
+            PendingChange::DevLifecycle {
+                view,
+                reset_resident,
+                offline,
+            } => {
+                self.view = view;
+                if reset_resident {
+                    self.reset_dev_resident_views();
+                }
+                if let Some(offline) = offline {
+                    self.offline_report = Some(offline);
+                    self.reload_pomodoro_clock();
+                }
+            }
             PendingChange::WindowPosition { x, y } => {
                 self.view.window_x = x;
                 self.view.window_y = y;
@@ -275,13 +293,10 @@ impl PiggyPanel {
                 self.view.achievements = piggy_core::achievements::view(saved);
                 self.view.needed_cure = piggy_core::life::current_illness(saved)
                     .map(|illness| illness.cure_key.to_string());
-                self.view.body_class = saved
-                    .pig
-                    .get("bodyWeight")
-                    .and_then(|body| body.get("class"))
-                    .and_then(Value::as_str)
-                    .unwrap_or("normal")
-                    .to_string();
+                let (class, locked) =
+                    PanelView::body_weight(saved, self.view.xp, self.view.weight_g);
+                self.view.body_class = class.to_string();
+                self.view.body_locked = locked;
                 self.view.worn = saved
                     .pig
                     .get("worn")
@@ -335,9 +350,16 @@ impl PiggyPanel {
         match self.write_candidate(&pending.candidate) {
             Ok(_) => {
                 let was_hatched = self.view.hatched;
+                let dev_lifecycle = matches!(&pending.change, PendingChange::DevLifecycle { .. });
                 self.save = Some(pending.candidate);
                 self.apply_change(pending.change);
                 self.update_early_life_route(was_hatched);
+                if dev_lifecycle {
+                    if self.dev.enabled {
+                        self.route = Route::App(AppKey::Dev);
+                    }
+                    self.ensure_pomodoro_state(cx);
+                }
                 self.notice = Some("重试成功，已保存".to_string());
                 if self.view.activity.is_some() {
                     self.start_travel_timer(cx);
