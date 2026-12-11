@@ -57,10 +57,7 @@ impl PiggyPanel {
                 })),
             );
         }
-        let mut content = panel_content().child(app_header("📊", "统计", None, on_back));
-        if let Some(message) = self.notice.clone() {
-            content = content.child(self.notice_block(message, cx));
-        }
+        let content = panel_content().child(app_header("📊", "统计", None, on_back));
         content
             .child(key_value_row("🪙 当前金币", format!("{} 🪙", coin.coins)))
             .child(range_control)

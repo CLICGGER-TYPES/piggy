@@ -502,10 +502,7 @@ impl PiggyPanel {
             .child(clean_backups)
             .child(export_diagnostics);
 
-        let mut content = panel_content().child(app_header("⚙️", "设置", None, on_back));
-        if let Some(message) = self.notice.clone() {
-            content = content.child(self.notice_block(message, cx));
-        }
+        let content = panel_content().child(app_header("⚙️", "设置", None, on_back));
         content
             .child(setting_body_block(
                 "音量",

@@ -17,9 +17,6 @@ impl PiggyPanel {
             Some(format!("{installed} / {} 已安装", catalog.len()).into()),
             on_back,
         ));
-        if let Some(message) = self.notice.clone() {
-            content = content.child(self.notice_block(message, cx));
-        }
         content = content.child(
             div()
                 .mb(px(6.))

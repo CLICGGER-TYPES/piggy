@@ -238,7 +238,7 @@ impl PiggyPanel {
                     .child(avatar_choices),
             );
 
-        let mut content = panel_content().child(app_header(
+        let content = panel_content().child(app_header(
             "🎨",
             "换肤",
             Some(
@@ -251,9 +251,6 @@ impl PiggyPanel {
             ),
             on_back,
         ));
-        if let Some(message) = self.notice.clone() {
-            content = content.child(self.notice_block(message, cx));
-        }
         content
             .child(avatar_block)
             .child(
@@ -378,10 +375,7 @@ impl PiggyPanel {
                     .child(format!("• {rule}")),
             );
         }
-        let mut content = panel_content();
-        if let Some(message) = self.notice.clone() {
-            content = content.child(self.notice_block(message, cx));
-        }
+        let content = panel_content();
         content
             .child(app_header("📐", "制作皮肤", Some("11 张图".into()), on_back))
             .child(

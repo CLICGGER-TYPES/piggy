@@ -217,6 +217,7 @@ pub fn tile_with_pulsing_badge(
 
 pub fn tile_grid() -> Div {
     div()
+        .flex_none()
         .grid()
         .grid_cols(3)
         .gap_x(px(8.))

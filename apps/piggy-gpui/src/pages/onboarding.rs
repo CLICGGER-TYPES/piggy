@@ -96,7 +96,7 @@ impl PiggyPanel {
             self.onboarding_input = Some(input);
         }
         let input = self.onboarding_input.clone().expect("naming field");
-        let mut content = panel_content()
+        let content = panel_content()
             .items_center()
             .justify_center()
             .gap(px(9.))
@@ -142,9 +142,6 @@ impl PiggyPanel {
                             })),
                     ),
             );
-        if let Some(message) = self.notice.clone() {
-            content = content.child(self.notice_block(message, cx));
-        }
         content
     }
 

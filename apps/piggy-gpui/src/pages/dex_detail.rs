@@ -13,10 +13,7 @@ impl PiggyPanel {
             window.resize(size(px(this.panel_width()), px(this.height_for())));
             cx.notify();
         });
-        let mut content = panel_content();
-        if let Some(message) = self.notice.clone() {
-            content = content.child(self.notice_block(message, cx));
-        }
+        let content = panel_content();
 
         let section = detail.section;
         let acquired = self.dex_acquired(section, &detail.key);

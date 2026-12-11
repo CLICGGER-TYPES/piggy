@@ -13,6 +13,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 const WIDTH: f32 = 174.0;
+const DAILY_WIDTH: f32 = 69.;
+const DAILY_HEIGHT: f32 = 26.;
 const HEIGHT: f32 = 160.0;
 const PIG_SIZE: f32 = 72.0;
 const BOX_SIZE: f32 = 64.0;
@@ -1025,11 +1027,14 @@ impl Render for DesktopPet {
         };
         let daily = daily.map(|reward| {
             let daily_x = if stable_center < WIDTH * 0.5 {
-                WIDTH - 53.
+                WIDTH - DAILY_WIDTH - 3.
             } else {
-                2.
+                3.
             };
-            (reward, (daily_x, (stable_y + 8.).max(4.), 51., 19.))
+            (
+                reward,
+                (daily_x, (stable_y - 10.).max(4.), DAILY_WIDTH, DAILY_HEIGHT),
+            )
         });
         let prop = progress.filter(|_| !royal).map(|progress| {
             let motion = match progress.pose {
@@ -1410,12 +1415,18 @@ impl Render for DesktopPet {
                 }
             }))
             .when_some(daily, |root, (reward, bounds)| {
+                let (icon, label) = reward.badge();
                 let y = Clip::Hint.sample(now.mul_f32(2. / 3.), intensity).y;
                 root.child(
                     pill((bounds.0, bounds.1 + y, bounds.2, bounds.3))
                         .id("desktop-daily")
                         .cursor_pointer()
-                        .text_size(px(10.))
+                        .border_2()
+                        .bg(rgb(theme::BG_INPUT))
+                        .shadow(vec![theme::soft_shadow()])
+                        .gap(px(4.))
+                        .text_size(px(11.))
+                        .line_height(px(14.))
                         .font_weight(FontWeight::BOLD)
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -1425,7 +1436,8 @@ impl Render for DesktopPet {
                                 cx.notify();
                             });
                         }))
-                        .child(emoji_label(reward.label().into(), 10.)),
+                        .child(emoji_span(icon, 13.))
+                        .child(label),
                 )
             })
             .children(sparks.into_iter().map(|(glyph, rect, opacity)| {

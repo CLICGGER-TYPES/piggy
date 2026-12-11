@@ -36,6 +36,7 @@ pub fn notice(
     let body: SharedString = body.into();
 
     let mut banner = div()
+        .flex_none()
         .mb(px(9.))
         .px(px(10.))
         .py(px(8.))

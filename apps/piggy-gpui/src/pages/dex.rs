@@ -17,10 +17,7 @@ impl PiggyPanel {
             cx.notify();
         });
 
-        let mut content = panel_content();
-        if let Some(message) = self.notice.clone() {
-            content = content.child(self.notice_block(message, cx));
-        }
+        let content = panel_content();
 
         if self.dex_detail.is_some() {
             return self.render_dex_detail(cx);

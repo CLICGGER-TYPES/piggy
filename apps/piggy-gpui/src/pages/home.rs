@@ -108,10 +108,7 @@ impl PiggyPanel {
             );
         }
 
-        let mut content = panel_content();
-        if let Some(message) = self.notice.clone() {
-            content = content.child(self.notice_block(message, cx));
-        }
+        let content = panel_content();
         content
             .child(
                 div()
@@ -250,9 +247,6 @@ impl PiggyPanel {
         panel_content()
             .items_center()
             .gap(px(4.))
-            .when_some(self.notice.clone(), |content, message| {
-                content.child(notice(NoticeKind::Info, None::<String>, message))
-            })
             .child(div().h(px(21.)).when_some(reply, |line, reply| {
                 line.px(px(8.))
                     .rounded_full()

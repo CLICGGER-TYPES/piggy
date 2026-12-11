@@ -83,6 +83,9 @@ impl Render for PiggyPanel {
             .when_some(desktop::panel_font(cx), |shell, font| {
                 shell.font_family(font)
             })
+            .when_some(self.notice.clone(), |shell, message| {
+                shell.child(self.notice_block(message, cx))
+            })
             .child(enter(
                 ("panel-route", self.panel_transition.0),
                 self.panel_transition.1,

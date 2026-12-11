@@ -569,10 +569,7 @@ impl PiggyPanel {
                 .child(foot),
         );
 
-        let mut content = panel_content().child(app_header("🪪", "居民卡", None, on_back));
-        if let Some(message) = self.notice.clone() {
-            content = content.child(self.notice_block(message, cx));
-        }
+        let content = panel_content().child(app_header("🪪", "居民卡", None, on_back));
         content.child(
             div()
                 .relative()

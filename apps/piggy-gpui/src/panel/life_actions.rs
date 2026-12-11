@@ -9,11 +9,11 @@ pub(crate) enum DailyReward {
 }
 
 impl DailyReward {
-    pub(crate) fn label(self) -> &'static str {
+    pub(crate) fn badge(self) -> (&'static str, &'static str) {
         match self {
-            Self::SignIn => "📅 签到",
-            Self::Gift => "🎁 礼包",
-            Self::Cake => "🎂 蛋糕",
+            Self::SignIn => ("📅", "签到"),
+            Self::Gift => ("🎁", "礼包"),
+            Self::Cake => ("🎂", "生日"),
         }
     }
 

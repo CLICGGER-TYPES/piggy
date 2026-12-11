@@ -23,9 +23,6 @@ impl PiggyPanel {
         };
         let mut content =
             panel_content().child(app_header(shelf.emoji(), shelf.label(), subtitle, on_back));
-        if let Some(message) = self.notice.clone() {
-            content = content.child(self.notice_block(message, cx));
-        }
         if shelf == BagShelf::Overview {
             let mut grid = tile_grid();
             for candidate in BagShelf::ALL {

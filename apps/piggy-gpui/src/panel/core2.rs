@@ -365,7 +365,12 @@ impl PiggyPanel {
     }
 
     pub(crate) fn notice_block(&mut self, message: String, cx: &mut Context<Self>) -> AnyElement {
-        let mut banner = notice(NoticeKind::Info, None::<String>, message);
+        let mut banner = notice(NoticeKind::Info, None::<String>, message)
+            .mx(px(theme::CONTENT_PAD_X))
+            .mt(px(8.))
+            .mb(px(0.))
+            .bg(rgb(theme::BG_INPUT))
+            .shadow(vec![theme::soft_shadow()]);
         if self.retry_save.is_some() {
             banner = banner.child(div().flex().justify_end().mt(px(4.)).child(
                 mini_button("retry-save", "重试保存", true).on_click(

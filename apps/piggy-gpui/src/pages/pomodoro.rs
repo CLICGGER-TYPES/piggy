@@ -31,9 +31,6 @@ impl PiggyPanel {
 
         let mut hero = div().flex().flex_col().items_center().gap(px(6.));
         let mut content = panel_content();
-        if let Some(message) = self.notice.clone() {
-            content = content.child(self.notice_block(message, cx));
-        }
 
         let mut options = div().grid().grid_cols(2).gap(px(8.)).w_full().mt(px(8.));
         for minutes in [15u32, 25, 45, 60] {

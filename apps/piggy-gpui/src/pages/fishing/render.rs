@@ -616,10 +616,7 @@ impl PiggyPanel {
             .as_ref()
             .map(piggy_core::fishing::automation::view)
             .unwrap_or_default();
-        let mut content = panel_content();
-        if let Some(message) = self.notice.clone() {
-            content = content.child(self.notice_block(message, cx));
-        }
+        let content = panel_content();
         content
             .child(app_header(
                 "🎣",

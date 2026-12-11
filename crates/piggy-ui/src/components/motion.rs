@@ -72,18 +72,13 @@ pub fn toast(id: u64, banner: Div, strength: f32) -> AnyElement {
         return banner.into_any_element();
     }
     banner
-        .overflow_hidden()
         .with_animation(
             ("panel-toast", id),
             Animation::new(TOAST_DURATION),
             |banner, phase| {
                 let fullness =
                     ease_out((phase / 0.07).min(1.)).min(ease_out(((1. - phase) / 0.14).min(1.)));
-                banner
-                    .opacity(fullness)
-                    .max_h(px(72. * fullness))
-                    .mb(px(9. * fullness))
-                    .py(px(8. * fullness))
+                banner.opacity(fullness)
             },
         )
         .into_any_element()

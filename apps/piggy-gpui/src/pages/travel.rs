@@ -317,15 +317,12 @@ impl PiggyPanel {
                 );
             }
         }
-        let mut content = panel_content().child(app_header(
+        let content = panel_content().child(app_header(
             "🧳",
             "旅行",
             Some(format!("{} 地点", TRIPS.len()).into()),
             on_back,
         ));
-        if let Some(message) = self.notice.clone() {
-            content = content.child(self.notice_block(message, cx));
-        }
         content
             .child(
                 div()

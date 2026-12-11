@@ -25,9 +25,6 @@ impl PiggyPanel {
         let (icon, label) =
             category.map_or(("💼", "打工"), |(_, icon, label, _)| (*icon, *label));
         let mut content = panel_content().child(app_header(icon, label, None, on_back));
-        if let Some(message) = self.notice.clone() {
-            content = content.child(self.notice_block(message, cx));
-        }
         content = content.child(self.switch_banner(cx));
         if let Some(activity) = &self.view.work_activity {
             let label = JOBS

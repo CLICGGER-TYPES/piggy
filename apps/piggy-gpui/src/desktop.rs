@@ -1,4 +1,4 @@
-use crate::desktop_placement::{Rect, ScreenAnchor};
+use crate::desktop_placement::{PanelEdge, Rect, ScreenAnchor};
 use crate::*;
 use std::ffi::OsString;
 
@@ -80,6 +80,7 @@ struct Desktop {
     open_pending: bool,
     panel_x11: Option<desktop_x11::PetX11>,
     last_x11_layout: Option<Rect>,
+    panel_x11_edge: Option<PanelEdge>,
     last_requested_size: Option<gpui::Size<gpui::Pixels>>,
     panel_input_size: Option<gpui::Size<gpui::Pixels>>,
     trace_attachment: bool,
@@ -106,6 +107,7 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
         open_pending: false,
         panel_x11: None,
         last_x11_layout: None,
+        panel_x11_edge: None,
         last_requested_size: None,
         panel_input_size: None,
         trace_attachment: std::env::var_os("PIGGY_TRACE_ATTACHMENT").is_some(),
@@ -181,6 +183,7 @@ fn hide_panel(cx: &mut App) {
     desktop.open_pending = false;
     desktop.panel_x11 = None;
     desktop.last_x11_layout = None;
+    desktop.panel_x11_edge = None;
     desktop.last_requested_size = None;
     desktop.panel_input_size = None;
     let Some(panel) = desktop.panel else { return };
@@ -315,6 +318,7 @@ pub(crate) fn show_panel(cx: &mut App) {
             desktop.panel = Some(panel);
             desktop.panel_x11 = None;
             desktop.last_x11_layout = None;
+            desktop.panel_x11_edge = None;
             desktop.last_requested_size = None;
             desktop.panel_input_size = None;
             if !panel_only {
@@ -405,10 +409,12 @@ fn layout_x11_panel(cx: &mut App) {
         let Some(x11) = desktop.panel_x11.as_mut() else {
             return;
         };
-        let layout = anchor.panel(
+        let (layout, edge) = anchor.panel(
             x11.pixels(f32::from(requested.width)),
             x11.pixels(f32::from(requested.height)),
+            desktop.panel_x11_edge,
         );
+        desktop.panel_x11_edge = Some(edge);
         let width = layout.width as f32 / scale;
         let height = layout.height as f32 / scale;
         if desktop.last_x11_layout != Some(layout) {

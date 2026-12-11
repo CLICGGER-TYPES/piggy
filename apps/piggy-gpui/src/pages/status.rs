@@ -15,9 +15,6 @@ impl PiggyPanel {
         });
 
         let mut content = panel_content().child(app_header("📋", "状态", None, on_back));
-        if let Some(message) = self.notice.clone() {
-            content = content.child(self.notice_block(message, cx));
-        }
 
         if !self.view.hatched {
             content = content.child(

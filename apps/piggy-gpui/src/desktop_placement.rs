@@ -27,8 +27,19 @@ pub(crate) struct ScreenAnchor {
     pub gap: i32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PanelEdge {
+    Above,
+    Below,
+}
+
 impl ScreenAnchor {
-    pub(crate) fn panel(self, width: i32, height: i32) -> Rect {
+    pub(crate) fn panel(
+        self,
+        width: i32,
+        height: i32,
+        edge: Option<PanelEdge>,
+    ) -> (Rect, PanelEdge) {
         let Self {
             pet,
             work_area,
@@ -37,36 +48,38 @@ impl ScreenAnchor {
         let width = width.clamp(1, work_area.width.max(1));
         let height = height.max(1);
         let x = (pet.x + (pet.width - width) / 2).clamp(work_area.x, work_area.right() - width);
-        let above = (pet.y - gap - work_area.y).max(0);
-        let below = (work_area.bottom() - pet.bottom() - gap).max(0);
-        let left = pet.x - gap - work_area.x;
-        let right = work_area.right() - pet.right() - gap;
+        let above_end = (pet.y - gap).clamp(work_area.y, work_area.bottom());
+        let below_start = (pet.bottom() + gap).clamp(work_area.y, work_area.bottom());
+        let above = above_end - work_area.y;
+        let below = work_area.bottom() - below_start;
 
-        let (x, y, height) = if height <= above {
-            (x, pet.y - gap - height, height)
-        } else if height <= below {
-            (x, pet.bottom() + gap, height)
-        } else if right.max(left) >= width && height <= work_area.height {
-            let x = if right >= left {
-                pet.right() + gap
-            } else {
-                pet.x - gap - width
-            };
-            let y =
-                (pet.y + (pet.height - height) / 2).clamp(work_area.y, work_area.bottom() - height);
-            (x, y, height)
-        } else if above >= below {
-            let height = height.min(above.max(1));
-            (x, work_area.y, height)
-        } else {
-            (x, pet.bottom() + gap, height.min(below))
+        // Keep enough room for the header and one usable row. Taller pages
+        // can scroll in the remaining space without moving across the pet.
+        let min_usable = height.min(120);
+        let chosen = match edge {
+            Some(PanelEdge::Above) if above >= min_usable => PanelEdge::Above,
+            Some(PanelEdge::Below) if below >= min_usable => PanelEdge::Below,
+            _ if height <= above => PanelEdge::Above,
+            _ if height <= below => PanelEdge::Below,
+            _ if above >= below => PanelEdge::Above,
+            _ => PanelEdge::Below,
         };
-        Rect {
-            x,
-            y,
-            width,
-            height,
-        }
+        let (y, height) = match chosen {
+            PanelEdge::Above => {
+                let height = height.min(above.max(1));
+                ((above_end - height).max(work_area.y), height)
+            }
+            PanelEdge::Below => (below_start, height.min(below.max(1))),
+        };
+        (
+            Rect {
+                x,
+                y,
+                width,
+                height,
+            },
+            chosen,
+        )
     }
 }
 
@@ -98,32 +111,51 @@ mod tests {
     fn follows_the_pet_and_keeps_the_gap_as_pages_resize() {
         let first = anchor(600, 540);
         for height in [416, 485] {
-            let layout = first.panel(292, height);
+            let layout = first.panel(292, height, None).0;
             assert_eq!(layout.bottom() + 10, first.pet.y);
             assert_eq!(layout.height, height);
         }
-        let moved = anchor(670, 580).panel(292, 416);
-        let original = first.panel(292, 416);
+        let moved = anchor(670, 580).panel(292, 416, None).0;
+        let original = first.panel(292, 416, None).0;
         assert_eq!((moved.x - original.x, moved.y - original.y), (70, 40));
     }
 
     #[test]
     fn flips_below_at_the_top_and_stays_inside_horizontal_edges() {
         let top_left = anchor(14, 52);
-        let layout = top_left.panel(292, 416);
+        let layout = top_left.panel(292, 416, None).0;
         assert_eq!((layout.x, layout.y), (0, top_left.pet.bottom() + 10));
         let top_right = anchor(1300, 52);
-        assert_eq!(top_right.panel(292, 416).right(), AREA.right());
+        assert_eq!(top_right.panel(292, 416, None).0.right(), AREA.right());
     }
 
     #[test]
-    fn moves_a_tall_page_to_the_available_side_before_reducing_height() {
-        for pet in [anchor(20, 330), anchor(1280, 330)] {
-            let layout = pet.panel(292, 700);
-            assert!(layout.right() + 10 == pet.pet.x || layout.x == pet.pet.right() + 10);
-            assert!(layout.y >= AREA.y && layout.bottom() <= AREA.bottom());
-            assert_eq!(layout.height, 700);
+    fn keeps_the_opening_edge_through_home_status_and_feeding() {
+        for (y, expected) in [
+            (50, PanelEdge::Below),
+            (410, PanelEdge::Above),
+            (680, PanelEdge::Above),
+        ] {
+            let pet = anchor(600, y);
+            let mut edge = None;
+            for height in [336, 482, 240, 482, 520] {
+                let (layout, next) = pet.panel(292, height, edge);
+                assert_eq!(next, expected);
+                match next {
+                    PanelEdge::Above => assert_eq!(layout.bottom() + 10, pet.pet.y),
+                    PanelEdge::Below => assert_eq!(layout.y, pet.pet.bottom() + 10),
+                }
+                assert!(layout.y >= AREA.y && layout.bottom() <= AREA.bottom());
+                edge = Some(next);
+            }
         }
+    }
+
+    #[test]
+    fn switches_edge_when_a_drag_removes_usable_space() {
+        let top = anchor(600, 60);
+        let (_, edge) = top.panel(292, 485, Some(PanelEdge::Above));
+        assert_eq!(edge, PanelEdge::Below);
     }
 
     #[test]
@@ -131,7 +163,7 @@ mod tests {
         let mut pet = anchor(130, 200);
         pet.work_area.width = 380;
         pet.work_area.height = 510;
-        let layout = pet.panel(292, 700);
+        let layout = pet.panel(292, 700, None).0;
         assert_eq!(layout.y, pet.pet.bottom() + 10);
         assert_eq!(layout.bottom(), pet.work_area.bottom());
         assert!(layout.right() <= pet.work_area.right());

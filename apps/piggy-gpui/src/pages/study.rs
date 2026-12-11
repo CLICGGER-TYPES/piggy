@@ -38,9 +38,6 @@ impl PiggyPanel {
             )
         });
         let mut content = panel_content().child(app_header(icon, title, info, on_back));
-        if let Some(message) = self.notice.clone() {
-            content = content.child(self.notice_block(message, cx));
-        }
         content = content.child(self.switch_banner(cx));
         if let Some(activity) = &self.view.study_activity {
             let label = SUBJECTS
