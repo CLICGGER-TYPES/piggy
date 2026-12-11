@@ -1028,7 +1028,7 @@ impl Render for DesktopPet {
         } else {
             SPRITE_PIVOT
         };
-        let hand = snap.map(|pose| {
+        let hand = snap.filter(|_| view.pet_hand_enabled).map(|pose| {
             let frames = self.hand_frames.get_or_insert_with(load_hand_frames);
             let (rect, pivot) = hand_geometry(pose, (left, top, right, bottom));
             let frame = &mut frames[pose.frame];

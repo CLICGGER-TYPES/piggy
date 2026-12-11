@@ -494,6 +494,23 @@ fn work_gates_check_level_lessons_and_satiety() {
 }
 
 #[test]
+fn work_details_include_each_met_and_missing_gate() {
+    let job = JOBS.iter().find(|job| job.key == "chef").unwrap();
+    let rows = work_requirements(job, job.level, &serde_json::json!({}), &Value::Null);
+    assert!(rows[0].met);
+    assert_eq!(rows[0].label, "需 Lv.12");
+    assert_eq!(
+        rows.len(),
+        1 + job.lessons.len() + usize::from(job.certificate.is_some())
+    );
+    assert!(
+        rows[1..]
+            .iter()
+            .all(|row| !row.met && !row.progress.is_empty())
+    );
+}
+
+#[test]
 fn work_start_records_the_shift_without_paying_early() {
     let activity = WorkActivity::start(&JOBS[0], 1_000, 4);
     let mut panel = PiggyPanel::new();

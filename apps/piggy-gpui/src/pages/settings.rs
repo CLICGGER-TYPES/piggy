@@ -139,6 +139,16 @@ impl PiggyPanel {
                 );
             }),
         );
+        let pet_hand = switch("setting-pet-hand", self.view.pet_hand_enabled).on_click(
+            cx.listener(|this, _, window, cx| {
+                this.apply_setting(
+                    "petHandEnabled",
+                    Value::Bool(!this.view.pet_hand_enabled),
+                    window,
+                    cx,
+                );
+            }),
+        );
         let fullscreen = switch("setting-fullscreen", self.view.fullscreen).on_click(cx.listener(
             |this, _, window, cx| {
                 this.apply_setting("fullscreen", Value::Bool(!this.view.fullscreen), window, cx);
@@ -539,6 +549,11 @@ impl PiggyPanel {
                 desktop_walk,
             ))
             .child(setting_switch_block("全屏", "切换窗口全屏", fullscreen))
+            .child(setting_switch_block(
+                "摸摸小手",
+                "按住小猪时显示摸摸的手",
+                pet_hand,
+            ))
             .child(setting_body_block(
                 "存档包",
                 "导出/导入完整存档 ZIP；导入失败不覆盖当前存档",

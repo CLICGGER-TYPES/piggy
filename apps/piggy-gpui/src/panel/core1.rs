@@ -392,7 +392,18 @@ impl PiggyPanel {
                         .filter(|job| job.trait_key == key)
                         .count()
                         .div_ceil(3);
-                    59. + 75. * rows as f32 + if self.work_pick.is_some() { 120. } else { 0. }
+                    let detail = self
+                        .work_pick
+                        .and_then(piggy_core::jobs::job_by_key)
+                        .map_or(0., |job| {
+                            let requirements = 1
+                                + job.lessons.len()
+                                + usize::from(job.every.is_some())
+                                + usize::from(job.any_of.is_some())
+                                + usize::from(job.certificate.is_some());
+                            104. + requirements as f32 * 18.
+                        });
+                    59. + 75. * rows as f32 + detail
                 }) + if self.view.work_activity.is_some() {
                     30.
                 } else {

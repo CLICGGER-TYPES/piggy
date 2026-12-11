@@ -1,6 +1,8 @@
 use crate::*;
 use gpui::prelude::*;
 
+pub(crate) const STAT_STRIP_HEIGHT: f32 = 96.;
+
 impl PiggyPanel {
     pub(crate) fn render_bag(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let shelf = self.bag_shelf;
@@ -140,6 +142,10 @@ impl PiggyPanel {
         }
         if shelf == BagShelf::Souvenir {
             return self.render_bag_souvenirs(content, cx);
+        }
+
+        if shelf.shows_stats() {
+            content = content.child(bag_stat_strip(&self.view));
         }
 
         let mut grid = tile_grid();
@@ -496,4 +502,52 @@ impl PiggyPanel {
             .child(detail)
             .into_any_element()
     }
+}
+
+fn bag_stat_strip(view: &PanelView) -> Div {
+    let ratio = f32::from(view.health) * 100. / f32::from(view.max_health.max(1));
+    let mut grid = div().grid().grid_cols(2).gap_x(px(12.));
+    for (label, value, percent, color) in [
+        (
+            "🍚 饱食",
+            format!("{}%", view.satiety),
+            f32::from(view.satiety),
+            MeterColor::Warning,
+        ),
+        (
+            "❤️ 心情",
+            format!("{}%", view.happiness),
+            f32::from(view.happiness),
+            MeterColor::Mood,
+        ),
+        (
+            "🫧 清洁",
+            format!("{}%", view.cleanliness),
+            f32::from(view.cleanliness),
+            MeterColor::Clean,
+        ),
+        (
+            "💚 健康",
+            format!("{}/{}", view.health, view.max_health),
+            ratio,
+            MeterColor::Health,
+        ),
+    ] {
+        grid = grid.child(labelled_bar(label, value, percent, color));
+    }
+    div()
+        .flex_none()
+        .h(px(STAT_STRIP_HEIGHT - 6.))
+        .mb(px(6.))
+        .px(px(8.))
+        .pt(px(4.))
+        .rounded(px(12.))
+        .border_1()
+        .border_color(rgb(theme::BORDER_LIGHT))
+        .bg(rgb(theme::BG_CONTENT))
+        .child(grid)
+        .child(emoji_label(
+            format!("⚖️ 体重 {:.1} kg", f64::from(view.weight_g) / 1000.).into(),
+            11.,
+        ))
 }

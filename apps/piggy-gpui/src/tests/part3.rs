@@ -707,7 +707,7 @@ fn empty_purchasable_bag_shelves_map_to_shop_and_reserve_button_height() {
     assert_eq!(BagShelf::Bath.shop_shelf(), Some(ShopShelf::Bath));
     assert_eq!(BagShelf::Toy.shop_shelf(), Some(ShopShelf::Toy));
     assert_eq!(BagShelf::Medicine.shop_shelf(), Some(ShopShelf::Medicine));
-    assert_eq!(BagShelf::Revive.shop_shelf(), Some(ShopShelf::Revive));
+    assert_eq!(BagShelf::Revive.shop_shelf(), Some(ShopShelf::Medicine));
     assert_eq!(BagShelf::Dress.shop_shelf(), Some(ShopShelf::Dress));
     assert_eq!(BagShelf::Bait.shop_shelf(), Some(ShopShelf::Bait));
     assert_eq!(BagShelf::Overview.shop_shelf(), None);
@@ -717,8 +717,40 @@ fn empty_purchasable_bag_shelves_map_to_shop_and_reserve_button_height() {
     let mut panel = PiggyPanel::new();
     panel.view.inventory.clear();
     panel.bag_shelf = BagShelf::Food;
-    assert_eq!(panel.bag_height(), 142.);
+    assert_eq!(panel.bag_height(), 142. + pages::bag::STAT_STRIP_HEIGHT);
     panel.bag_shelf = BagShelf::Souvenir;
     panel.view.souvenir_list = Value::Array(Vec::new());
     assert_eq!(panel.bag_height(), APP_HEIGHT);
+}
+
+#[test]
+fn care_bag_shelves_show_stats_and_shop_groups_revive_with_medicine() {
+    assert_eq!(
+        BagShelf::ALL
+            .into_iter()
+            .filter(|shelf| shelf.shows_stats())
+            .collect::<Vec<_>>(),
+        [
+            BagShelf::Food,
+            BagShelf::Bath,
+            BagShelf::Toy,
+            BagShelf::Medicine
+        ],
+    );
+    assert_eq!(
+        ShopShelf::ALL.map(ShopShelf::label),
+        ["食物", "洗浴", "玩具", "鱼饵", "药品", "晋升"]
+    );
+    assert!(ShopShelf::Medicine.contains(ItemKind::Revive));
+    assert!(ShopShelf::Promotion.contains(ItemKind::Promotion));
+}
+
+#[test]
+fn pet_hand_defaults_on_and_reads_a_persisted_preference() {
+    let mut save = NativeSave::empty();
+    assert!(PanelView::from_native(&save).pet_hand_enabled);
+    save.pig["petHandEnabled"] = Value::Bool(false);
+    let bytes = serde_json::to_vec(&save).unwrap();
+    let restored = serde_json::from_slice(&bytes).unwrap();
+    assert!(!PanelView::from_native(&restored).pet_hand_enabled);
 }

@@ -136,9 +136,11 @@ impl PiggyPanel {
                 "还差这些"
             }
         );
-        let condition = self.work_requirement(job).map_or_else(
-            || format!("✓ {}", job.requirements),
-            |_| format!("需要 {}", job.requirements),
+        let requirements = work_requirements(
+            job,
+            piggy_core::growth::level_for(self.view.xp),
+            &self.view.lessons,
+            &self.view.interests,
         );
         let mut detail = div()
             .flex_none()
@@ -159,40 +161,51 @@ impl PiggyPanel {
                     .text_color(rgb(theme::TEXT))
                     .child(icon_label(job.emoji, title, 11.)),
             )
-            .child(
-                div()
-                    .text_color(rgb(if ready { 0x417746 } else { theme::TEXT_2 }))
-                    .child(condition),
-            )
+            .children(requirements.into_iter().map(|row| {
+                let (message, color) = if row.met {
+                    (format!("✓ {}", row.label), 0x417746)
+                } else {
+                    (format!("✗ {}（{}）", row.label, row.progress), 0x9b4738)
+                };
+                div().text_color(rgb(color)).child(message)
+            }))
             .child(format!(
                 "{} 分钟 · {} 🪙 · 🍚 饱食 {} · 🫧 清洁 {}",
                 job.minutes, job.coins, job.satiety, job.cleanliness
             ));
-        if let Some(reason) = blocked {
-            return detail.child(
-                div()
-                    .text_center()
-                    .py(px(5.))
-                    .text_color(rgb(theme::TEXT_2))
-                    .child(reason),
-            );
+        if let Some(reason) = blocked.filter(|_| self.work_requirement(job).is_none()) {
+            detail = detail.child(div().text_color(rgb(0x9b4738)).child(reason));
         }
-        detail = detail.child(button("work-start", "💼", "出发").h(px(30.)).on_click(
-            cx.listener(move |this, _, window, cx| this.apply_work_job(job, false, window, cx)),
-        ));
-        if job.minutes > 10 {
-            detail = detail.child(
-                div()
-                    .id("work-short")
-                    .text_center()
-                    .text_color(rgb(theme::TEXT_2))
-                    .cursor_pointer()
-                    .hover(|style| style.text_color(rgb(theme::TEXT)))
-                    .child("短班 · 10 分钟")
+        for (id, icon, label, short) in [
+            ("work-start", "💼", "出发", false),
+            ("work-short", "⏱️", "短班 · 10 分钟", true),
+        ] {
+            if short && job.minutes <= 10 {
+                continue;
+            }
+            let action = if ready {
+                button(id, icon, label)
+                    .h(px(28.))
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.apply_work_job(job, true, window, cx)
-                    })),
-            );
+                        this.apply_work_job(job, short, window, cx)
+                    }))
+                    .into_any_element()
+            } else {
+                div()
+                    .h(px(28.))
+                    .rounded(px(14.))
+                    .border_1()
+                    .border_color(rgb(theme::BORDER_LIGHT))
+                    .bg(rgb(theme::BG))
+                    .text_color(rgb(theme::TEXT_2))
+                    .opacity(0.65)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(icon_label(icon, label, 11.))
+                    .into_any_element()
+            };
+            detail = detail.child(action);
         }
         detail
     }

@@ -90,12 +90,18 @@ impl PiggyPanel {
                 })
                 .count()
         };
+        let stat_height = if shelf.shows_stats() {
+            pages::bag::STAT_STRIP_HEIGHT
+        } else {
+            0.
+        };
         if items == 0 {
-            return if shelf.shop_shelf().is_some() {
-                142.
-            } else {
-                APP_HEIGHT
-            };
+            return stat_height
+                + if shelf.shop_shelf().is_some() {
+                    142.
+                } else {
+                    APP_HEIGHT
+                };
         }
         let cure_height = if self
             .view
@@ -108,7 +114,7 @@ impl PiggyPanel {
         } else {
             0.
         };
-        63. + items.div_ceil(3) as f32 * 75. + cure_height
+        63. + items.div_ceil(3) as f32 * 75. + cure_height + stat_height
     }
 
     pub(crate) fn home_pages(&self) -> usize {

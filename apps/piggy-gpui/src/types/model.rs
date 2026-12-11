@@ -21,7 +21,7 @@ impl BagShelf {
             Self::Bath => Some(ShopShelf::Bath),
             Self::Toy => Some(ShopShelf::Toy),
             Self::Medicine => Some(ShopShelf::Medicine),
-            Self::Revive => Some(ShopShelf::Revive),
+            Self::Revive => Some(ShopShelf::Medicine),
             Self::Dress => Some(ShopShelf::Dress),
             Self::Bait => Some(ShopShelf::Bait),
             Self::Overview | Self::Diary | Self::Souvenir => None,
@@ -60,6 +60,10 @@ impl BagShelf {
             other => piggy_core::items::shelf_of(other),
         };
         self.kind() == Some(shelf)
+    }
+
+    pub(crate) fn shows_stats(self) -> bool {
+        matches!(self, Self::Food | Self::Bath | Self::Toy | Self::Medicine)
     }
 
     pub(crate) fn label(self) -> &'static str {
@@ -372,7 +376,6 @@ pub(crate) enum ShopShelf {
     Medicine,
     Dress,
     Promotion,
-    Revive,
 }
 
 impl ShopShelf {
@@ -380,17 +383,13 @@ impl ShopShelf {
         Self::Food,
         Self::Bath,
         Self::Toy,
-        Self::Dress,
+        Self::Bait,
         Self::Medicine,
-        Self::Revive,
+        Self::Promotion,
     ];
 
     pub(crate) fn contains(self, kind: ItemKind) -> bool {
-        if kind == ItemKind::Revive {
-            self == Self::Revive
-        } else {
-            piggy_core::items::shelf_of(kind) == self.kind()
-        }
+        piggy_core::items::shelf_of(kind) == self.kind()
     }
 
     pub(crate) fn kind(self) -> ItemKind {
@@ -402,7 +401,6 @@ impl ShopShelf {
             Self::Medicine => ItemKind::Medicine,
             Self::Dress => ItemKind::Dress,
             Self::Promotion => ItemKind::Promotion,
-            Self::Revive => ItemKind::Revive,
         }
     }
 
@@ -415,7 +413,6 @@ impl ShopShelf {
             Self::Medicine => "药品",
             Self::Dress => "装扮",
             Self::Promotion => "晋升",
-            Self::Revive => "复活",
         }
     }
 
@@ -428,7 +425,6 @@ impl ShopShelf {
             Self::Medicine => "💊",
             Self::Dress => "👕",
             Self::Promotion => "👑",
-            Self::Revive => "✨",
         }
     }
 
@@ -440,7 +436,7 @@ impl ShopShelf {
             Self::Bait => TileColor::Blue,
             Self::Medicine => TileColor::Green,
             Self::Dress => TileColor::Pink,
-            Self::Promotion | Self::Revive => TileColor::Purple,
+            Self::Promotion => TileColor::Purple,
         }
     }
 }

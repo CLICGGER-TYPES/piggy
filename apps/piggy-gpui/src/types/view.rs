@@ -90,6 +90,7 @@ pub(crate) struct PanelView {
     pub(crate) emoji_style: String,
     pub(crate) click_outside: bool,
     pub(crate) desktop_walk: bool,
+    pub(crate) pet_hand_enabled: bool,
     pub(crate) fullscreen: bool,
     pub(crate) proxy: String,
     pub(crate) cloud_save: bool,
@@ -576,6 +577,10 @@ impl PanelView {
                 .get("desktopWalk")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
+            pet_hand_enabled: pig
+                .get("petHandEnabled")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
             fullscreen: pig
                 .get("fullscreen")
                 .and_then(Value::as_bool)
@@ -721,6 +726,7 @@ impl PanelView {
             emoji_style: "color".to_string(),
             click_outside: false,
             desktop_walk: false,
+            pet_hand_enabled: true,
             fullscreen: false,
             proxy: String::new(),
             cloud_save: false,

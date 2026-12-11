@@ -64,20 +64,14 @@ impl PiggyPanel {
                         })),
                 );
             }
-            let mut extras = div().flex().justify_center().gap(px(9.)).mt(px(3.));
-            for (shelf, label) in [
-                (ShopShelf::Bait, "🪱 鱼饵"),
-                (ShopShelf::Promotion, "👑 晋升"),
-            ] {
-                extras = extras.child(mini_button(shelf.label(), label, false).on_click(
-                    cx.listener(move |this, _, window, cx| {
-                        this.shop_shelf = Some(shelf);
-                        this.notice = None;
-                        this.resize_panel(window, cx);
-                        cx.notify();
-                    }),
-                ));
-            }
+            let wardrobe = mini_button("shop-dress", "👕 装扮", false).on_click(cx.listener(
+                |this, _, window, cx| {
+                    this.shop_shelf = Some(ShopShelf::Dress);
+                    this.notice = None;
+                    this.resize_panel(window, cx);
+                    cx.notify();
+                },
+            ));
             return content
                 .child(app_header(
                     "🛒",
@@ -86,7 +80,7 @@ impl PiggyPanel {
                     on_back,
                 ))
                 .child(grid)
-                .child(extras)
+                .child(div().flex().justify_center().mt(px(3.)).child(wardrobe))
                 .into_any_element();
         };
 
