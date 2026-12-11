@@ -287,11 +287,6 @@ impl PiggyPanel {
                     } else {
                         14. + 15. * self.view.memories.len().min(3) as f32
                     }
-                    + if self.card_edit.is_some() || self.owner_edit.is_some() {
-                        37.
-                    } else {
-                        0.
-                    }
                     + self.status_hints().len() as f32 * 18.
                     + if self.offline_status_text().is_some() {
                         20.
@@ -441,7 +436,8 @@ impl PiggyPanel {
             Route::App(AppKey::Dex) => {
                 let base = match (&self.dex_detail, self.dex_section) {
                     (Some(_), Some(DexSection::Achievements)) => 392.,
-                    (Some(_), _) => 360.,
+                    (Some(_), Some(DexSection::Skins)) => 368.,
+                    (Some(_), _) => 340.,
                     (_, Some(DexSection::Forms)) => 174.,
                     (_, Some(_)) => theme::PANEL_HEIGHT,
                     (_, None) => 276.,

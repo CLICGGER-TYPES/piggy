@@ -171,90 +171,68 @@ impl PiggyPanel {
             })));
         }
 
-        let signin = if self.view.daily.can_sign_in {
-            div().child(
-                div()
-                    .id("daily-sign-in")
-                    .px(px(5.))
-                    .rounded_full()
-                    .text_color(rgb(0x087e73))
-                    .cursor_pointer()
-                    .hover(|style| style.bg(rgb(theme::PRIMARY_SOFT)))
-                    .child("去签到")
-                    .on_click(cx.listener(|this, _, window, cx| this.apply_sign_in(window, cx))),
-            )
-        } else {
-            div().child(format!(
-                "第 {}/{} 天",
-                self.view.sign_in_day, self.view.sign_in_cycle
-            ))
-        };
-        let level = div()
-            .flex()
-            .items_center()
-            .gap(px(3.))
-            .child(format!("Lv.{}", progress.level))
-            .child(emoji_span(emoji, 11.))
-            .child(if progress.maxed {
-                format!("{title} · 满级")
+        let signin_base = format!(
+            "第 {}/{} 天{}",
+            self.view.sign_in_day,
+            self.view.sign_in_cycle,
+            if self.view.daily.unclaimed > 0 {
+                format!(" · 🎁 {}", self.view.daily.unclaimed)
             } else {
-                format!("{title} · 还差 {} 成长", progress.to_next)
-            });
-        let age = if self.view.age_days == 0 {
-            "今天刚到家".to_string()
-        } else {
-            format!("已经陪伴 {} 天", self.view.age_days)
-        };
-
-        let mut profile_actions = div().grid().grid_cols(3).gap(px(7.)).mt(px(10.)).pb(px(4.));
-        profile_actions =
-            profile_actions
+                String::new()
+            }
+        );
+        let signin = if self.view.daily.can_sign_in {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .child(emoji_label(signin_base.into(), 11.))
                 .child(
-                    mini_button("status-owner", "✏️ 称呼", true)
-                        .h(px(32.))
-                        .rounded(px(16.))
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.card_edit = None;
-                            this.start_owner_edit(window, cx);
-                        })),
+                    div()
+                        .id("daily-sign-in")
+                        .px(px(5.))
+                        .rounded_full()
+                        .text_color(rgb(0x087e73))
+                        .cursor_pointer()
+                        .hover(|style| style.bg(rgb(theme::PRIMARY_SOFT)))
+                        .child("去签到")
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.apply_sign_in(window, cx)),
+                        ),
                 )
-                .child(
-                    mini_button("status-name", "✏️ 名字", true)
-                        .h(px(32.))
-                        .rounded(px(16.))
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.owner_edit = None;
-                            this.start_card_edit(CardField::Name, window, cx);
-                        })),
-                )
-                .child(
-                    mini_button(
-                        "status-quiet",
-                        if self.view.quiet {
-                            "🔕 免打扰"
-                        } else {
-                            "🔔 免打扰"
-                        },
-                        true,
-                    )
-                    .h(px(32.))
-                    .rounded(px(16.))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.apply_quiet(!this.view.quiet, window, cx)
-                    })),
-                );
-        let editor = if self.owner_edit.is_some() {
-            Some(div().mt(px(8.)).child(self.owner_editor(cx)))
-        } else if self.card_edit.is_some() {
-            Some(self.render_card_editor(None, cx))
         } else {
-            None
+            div().child(emoji_label(signin_base.into(), 11.))
         };
+        let body_label = match self.view.body_class.as_str() {
+            "fat" => "胖胖",
+            "round" => "圆润",
+            _ => "正常",
+        };
+        let weight_text = format!(
+            "{:.1} kg · {}{}",
+            f64::from(self.view.weight_g) / 1000.,
+            body_label,
+            if self.view.body_locked {
+                " · 已锁定"
+            } else {
+                ""
+            }
+        );
 
         let extra_rewards =
             self.view.daily.unclaimed > 0 || (self.view.birthday_today && !self.view.cake_taken);
         let memories = self.view.memories.iter().rev().take(3);
         content
+            .child(labelled_bar(
+                format!("⭐ Lv.{} {emoji}{title}", progress.level),
+                if progress.maxed {
+                    "满级".to_string()
+                } else {
+                    format!("还差 {} 成长", progress.to_next)
+                },
+                f32::from(progress.percent),
+                MeterColor::Warning,
+            ))
             .child(labelled_bar(
                 "🍚 饱食",
                 format!("{}%", self.view.satiety),
@@ -293,14 +271,8 @@ impl PiggyPanel {
                     .child(icon_label("✨", format!("魅力 {}", self.view.charm), 10.5))
                     .child(icon_label("💪", format!("武力 {}", self.view.strong), 10.5)),
             )
-            .child(status_row(
-                "⚖️",
-                format!("体重 {:.1} kg", f64::from(self.view.weight_g) / 1000.),
-                icon_label("🪙", self.view.coins.to_string(), 11.),
-            ))
+            .child(status_row("⚖️", "体重", div().child(weight_text)))
             .child(status_row("📅", "签到", signin))
-            .child(status_row("⭐", "等级", level))
-            .child(status_row("🏠", "陪伴", div().child(age)))
             .when(extra_rewards, |content| {
                 content.child(self.daily_rewards(cx))
             })
@@ -321,8 +293,6 @@ impl PiggyPanel {
                 )
             })
             .child(actions)
-            .child(profile_actions)
-            .when_some(editor, |content, edit| content.child(edit))
             .when(!self.view.memories.is_empty(), |content| {
                 content.child(
                     div()

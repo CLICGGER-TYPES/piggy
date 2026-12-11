@@ -368,7 +368,30 @@ impl PiggyPanel {
         content
             .child(header_extra)
             .child(if count == 0 {
-                empty_state("这个货架是空的。").into_any_element()
+                let mut empty = div()
+                    .flex()
+                    .flex_col()
+                    .flex_none()
+                    .gap(px(8.))
+                    .child(empty_state("这个货架是空的。"));
+                if let Some(target_shelf) = shelf.shop_shelf() {
+                    empty = empty.child(
+                        button("bag-empty-shop", "🛒", "去商店买一点")
+                            .w_full()
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.route = Route::App(AppKey::Shop);
+                                this.shop_shelf = Some(target_shelf);
+                                this.shop_ext = None;
+                                this.shop_pick = None;
+                                this.bag_back = Route::Home;
+                                this.bag_confirm = None;
+                                this.notice = None;
+                                this.resize_panel(window, cx);
+                                cx.notify();
+                            })),
+                    );
+                }
+                empty.into_any_element()
             } else {
                 grid.into_any_element()
             })

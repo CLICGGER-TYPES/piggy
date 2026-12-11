@@ -78,7 +78,7 @@ const NAMING_HEIGHT: f32 = 222.0;
 /// Old panel minimum height.
 const APP_HEIGHT: f32 = 120.0;
 /// Status page content height before optional notices and memories.
-const STATUS_HEIGHT: f32 = 444.0;
+const STATUS_HEIGHT: f32 = 392.0;
 const NOTICE_HEIGHT: f32 = 39.0;
 /// Resident card height (header, 5 fields, footer).
 const CARD_HEIGHT: f32 = 408.0;

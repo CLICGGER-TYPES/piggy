@@ -618,6 +618,7 @@ impl PiggyPanel {
                 .overflow_hidden()
                 .child(themed_card_dots(dot))
                 .child(piggy_ui::components::holographic_shine(
+                    "resident-shine",
                     f32::from(self.view.anim_intensity) / 100.,
                 ))
                 .child(

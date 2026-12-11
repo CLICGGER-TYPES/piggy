@@ -15,6 +15,19 @@ pub(crate) enum BagShelf {
 }
 
 impl BagShelf {
+    pub(crate) fn shop_shelf(self) -> Option<ShopShelf> {
+        match self {
+            Self::Food => Some(ShopShelf::Food),
+            Self::Bath => Some(ShopShelf::Bath),
+            Self::Toy => Some(ShopShelf::Toy),
+            Self::Medicine => Some(ShopShelf::Medicine),
+            Self::Revive => Some(ShopShelf::Revive),
+            Self::Dress => Some(ShopShelf::Dress),
+            Self::Bait => Some(ShopShelf::Bait),
+            Self::Overview | Self::Diary | Self::Souvenir => None,
+        }
+    }
+
     pub(crate) const ALL: [Self; 9] = [
         Self::Food,
         Self::Bath,

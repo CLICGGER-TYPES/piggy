@@ -81,6 +81,7 @@ pub(crate) struct PanelView {
     pub(crate) achievements: Vec<piggy_core::achievements::AchievementView>,
     pub(crate) needed_cure: Option<String>,
     pub(crate) body_class: String,
+    pub(crate) body_locked: bool,
     pub(crate) worn: Vec<String>,
     pub(crate) ext_catalog: Vec<piggy_core::extensions::ExtStatus>,
     pub(crate) ext_shelves: Vec<piggy_core::extensions::ExtShelfView>,
@@ -418,6 +419,41 @@ impl PanelView {
         let birthday_today = birthday == Some(today);
         let cake_taken = piggy_core::life::cake_taken(save, &day_key);
 
+        let xp = number(pig, "xp");
+        let max_xp = piggy_core::growth::xp_for_level(piggy_core::growth::MAX_LEVEL);
+        let ideal_weight_g =
+            (1360.0 + (xp.clamp(0, max_xp) as f64) * (90.0 * 4.8 / 22.0 / 100.0)).round() as i32;
+        let raw_weight_g = number(pig, "weightG").clamp(0, i64::from(i32::MAX)) as i32;
+        let weight_g = if raw_weight_g > 0 {
+            raw_weight_g
+        } else {
+            ideal_weight_g
+        };
+        let locked_body = pig
+            .get("bodyWeight")
+            .and_then(|body| body.get("lockedClass"))
+            .and_then(Value::as_str)
+            .filter(|class| matches!(*class, "normal" | "round" | "fat"));
+        let body_locked = locked_body.is_some();
+        let body_class = locked_body
+            .or_else(|| {
+                pig.get("bodyWeight")
+                    .and_then(|body| body.get("class"))
+                    .and_then(Value::as_str)
+                    .filter(|class| matches!(*class, "normal" | "round" | "fat"))
+            })
+            .unwrap_or_else(|| {
+                let ratio = f64::from(weight_g) / f64::from(ideal_weight_g.max(1));
+                if ratio >= 1.6 {
+                    "fat"
+                } else if ratio >= 1.3 {
+                    "round"
+                } else {
+                    "normal"
+                }
+            })
+            .to_string();
+
         Self {
             name: pig
                 .get("name")
@@ -426,7 +462,7 @@ impl PanelView {
                 .unwrap_or("猪猪")
                 .to_string(),
             coins: number(owner, "coins"),
-            xp: number(pig, "xp"),
+            xp,
             satiety: clamp_u8(number(pig, "satiety")),
             happiness: clamp_u8(number(pig, "happiness")),
             cleanliness: clamp_u8(number(pig, "cleanliness")),
@@ -435,7 +471,7 @@ impl PanelView {
             intel: trait_value("intel"),
             charm: trait_value("charm"),
             strong: trait_value("strong"),
-            weight_g: number(pig, "weightG").clamp(0, i64::from(i32::MAX)) as i32,
+            weight_g,
             sign_in_day: (sign_in_index % 7 + 1) as u8,
             sign_in_cycle: 7,
             personality,
@@ -502,12 +538,8 @@ impl PanelView {
             achievements: piggy_core::achievements::view(save),
             needed_cure: piggy_core::life::current_illness(save)
                 .map(|illness| illness.cure_key.to_string()),
-            body_class: pig
-                .get("bodyWeight")
-                .and_then(|body| body.get("class"))
-                .and_then(Value::as_str)
-                .unwrap_or("normal")
-                .to_string(),
+            body_class,
+            body_locked,
             worn: pig
                 .get("worn")
                 .and_then(Value::as_array)
@@ -680,6 +712,7 @@ impl PanelView {
             achievements: piggy_core::achievements::view(&NativeSave::empty()),
             needed_cure: None,
             body_class: "normal".to_string(),
+            body_locked: false,
             worn: Vec::new(),
             ext_catalog: Vec::new(),
             ext_shelves: Vec::new(),

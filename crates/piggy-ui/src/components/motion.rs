@@ -84,7 +84,7 @@ pub fn toast(id: u64, banner: Div, strength: f32) -> AnyElement {
         .into_any_element()
 }
 
-pub fn holographic_shine(strength: f32) -> AnyElement {
+pub fn holographic_shine(id: impl Into<ElementId>, strength: f32) -> AnyElement {
     let shine = div().absolute().inset(px(0.)).overflow_hidden();
     if strength == 0. {
         return shine.into_any_element();
@@ -95,17 +95,24 @@ pub fn holographic_shine(strength: f32) -> AnyElement {
                 .absolute()
                 .top_0()
                 .bottom_0()
-                .w(relative(0.6))
-                .bg(linear_gradient(
-                    112.,
-                    linear_color_stop(rgba(0xe9d3ff00), 0.05),
-                    linear_color_stop(rgba(0xfffcff72), 0.96),
-                ))
+                .w(relative(0.66))
+                .flex()
+                .flex_row()
+                .child(div().w_1_2().h_full().bg(linear_gradient(
+                    90.,
+                    linear_color_stop(rgba(0xffd8f000), 0.0),
+                    linear_color_stop(rgba(0xfff4ff52), 1.0),
+                )))
+                .child(div().w_1_2().h_full().bg(linear_gradient(
+                    90.,
+                    linear_color_stop(rgba(0xfff4ff52), 0.0),
+                    linear_color_stop(rgba(0xd4f0ff00), 1.0),
+                )))
                 .with_animation(
-                    "resident-shine",
+                    id,
                     Animation::new(Duration::from_millis(2400)).repeat(),
                     move |band, t| {
-                        band.left(relative(-0.6 + 1.66 * t))
+                        band.left(relative(-0.66 + 2.32 * t))
                             .opacity(strength.min(1.))
                     },
                 ),

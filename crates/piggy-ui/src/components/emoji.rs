@@ -24,21 +24,93 @@ pub fn icon_label(icon: impl Into<SharedString>, label: impl Into<SharedString>,
         .child(div().min_w_0().child(label.into()))
 }
 
-/// Split an optional leading emoji out of a button or meter label.
+fn is_emoji_base(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{1f000}'..='\u{1faff}' | '✨' | '⭐' | '⏰' | '⚽' | '⛵' | '⛺' | '⏳' | '⌛'
+    )
+}
+
+/// Split embedded emoji clusters out of a label so every emoji renders in the
+/// color emoji font rather than falling back to a monochrome outline glyph.
 pub fn emoji_label(label: SharedString, size: f32) -> Div {
-    let (icon, rest) = label.split_once(' ').unwrap_or((&label, ""));
-    let is_emoji = icon.contains('\u{fe0f}')
-        || icon
-            .chars()
-            .next()
-            .is_some_and(|ch| matches!(ch, '\u{1f000}'..='\u{1faff}' | '✨' | '⭐'));
-    if is_emoji {
-        if rest.is_empty() {
-            emoji_span(icon.to_owned(), size)
+    let mut parts: Vec<(bool, String)> = Vec::new();
+    let chars: Vec<char> = label.chars().collect();
+    let mut i = 0;
+    let mut text = String::new();
+    while i < chars.len() {
+        let ch = chars[i];
+        let next_is_vs16 = chars.get(i + 1) == Some(&'\u{fe0f}');
+        if is_emoji_base(ch) || next_is_vs16 {
+            if !text.is_empty() {
+                parts.push((false, std::mem::take(&mut text)));
+            }
+            let mut glyph = String::new();
+            glyph.push(ch);
+            i += 1;
+            while i < chars.len() {
+                match chars[i] {
+                    '\u{fe0f}' | '\u{1f3fb}'..='\u{1f3ff}' => {
+                        glyph.push(chars[i]);
+                        i += 1;
+                    }
+                    '\u{200d}' if i + 1 < chars.len() => {
+                        glyph.push(chars[i]);
+                        glyph.push(chars[i + 1]);
+                        i += 2;
+                    }
+                    _ => break,
+                }
+            }
+            parts.push((true, glyph));
         } else {
-            icon_label(icon.to_owned(), rest.to_owned(), size)
+            text.push(ch);
+            i += 1;
         }
-    } else {
-        div().child(label)
     }
+    if !text.is_empty() {
+        parts.push((false, text));
+    }
+
+    if !parts.iter().any(|(is_emoji, _)| *is_emoji) {
+        return div().child(label);
+    }
+    if parts.len() == 1 {
+        return emoji_span(parts.pop().unwrap().1, size);
+    }
+    if parts.len() == 2 && parts[0].0 && !parts[1].0 && parts[1].1.starts_with(' ') {
+        return icon_label(
+            parts[0].1.clone(),
+            parts[1].1.trim_start_matches(' ').to_owned(),
+            size,
+        );
+    }
+
+    let mut row = div().flex().min_w_0().items_center();
+    for (idx, (is_emoji, segment)) in parts.into_iter().enumerate() {
+        if is_emoji {
+            let mut span = emoji_span(segment, size);
+            if idx > 0 {
+                span = span.ml(px(2.));
+            }
+            row = row.child(span);
+        } else {
+            let trimmed_leading = segment.starts_with(' ');
+            let trimmed = if idx > 0 && trimmed_leading {
+                segment.trim_start_matches(' ').to_owned()
+            } else {
+                segment
+            };
+            if !trimmed.is_empty() {
+                let mut cell = div().min_w_0().child(trimmed);
+                if idx > 0 && trimmed_leading {
+                    cell = cell.ml(px(4.));
+                } else if idx > 0 {
+                    cell = cell.ml(px(2.));
+                }
+                row = row.child(cell);
+            }
+        }
+    }
+    row
 }

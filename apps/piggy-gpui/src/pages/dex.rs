@@ -517,7 +517,10 @@ fn look_card(
                 .overflow_hidden()
                 .bg(rgb(if entry.unlocked { 0xfff9f3 } else { 0xe5e4e0 }))
                 .when(entry.unlocked, |face| {
-                    face.child(piggy_ui::components::holographic_shine(strength))
+                    face.child(piggy_ui::components::holographic_shine(
+                        ("dex-card-shine", index),
+                        strength,
+                    ))
                 })
                 .child(
                     div()

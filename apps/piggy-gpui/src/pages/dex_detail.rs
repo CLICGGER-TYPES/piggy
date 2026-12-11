@@ -47,11 +47,16 @@ impl PiggyPanel {
             .h(px(125.))
             .rounded(px(12.))
             .overflow_hidden()
-            .bg(rgb(if entry.unlocked { 0xfff9f3 } else { 0xe4e3e0 }))
+            .bg(if entry.unlocked {
+                gpui::rgba(0xffffffa6)
+            } else {
+                gpui::rgba(0xe4e3e0ff)
+            })
             .border_1()
             .border_color(gpui::rgba(0xffffffb8))
             .when(entry.unlocked && flash, |face| {
                 face.child(piggy_ui::components::holographic_shine(
+                    "dex-detail-shine",
                     f32::from(self.view.anim_intensity) / 100.,
                 ))
             })
@@ -89,7 +94,8 @@ impl PiggyPanel {
             .child(art)
             .child(
                 div()
-                    .text_center()
+                    .flex()
+                    .justify_center()
                     .text_size(px(14.))
                     .font_weight(FontWeight(800.))
                     .child(emoji_label(title.into(), 14.)),
@@ -112,9 +118,14 @@ impl PiggyPanel {
                 .child(detail_note(&entry.note, &entry.description))
                 .child(
                     div()
+                        .pt(px(7.))
+                        .border_t_1()
+                        .border_dashed()
+                        .border_color(gpui::rgba(0x57452a4c))
                         .text_center()
                         .text_size(px(10.))
-                        .text_color(rgb(theme::TEXT_BODY))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(theme::TEXT_2))
                         .child(format!(
                             "{}获得 {} 次{size}",
                             date.map(|date| format!("{date} · ")).unwrap_or_default(),

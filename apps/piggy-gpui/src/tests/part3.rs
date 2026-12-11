@@ -700,3 +700,25 @@ fn b4_settings_round_trip_through_view() {
     assert_eq!(view.cloud_dir, "/tmp/piggy-cloud");
     assert_eq!(view.cloud_last_sync, 123);
 }
+
+#[test]
+fn empty_purchasable_bag_shelves_map_to_shop_and_reserve_button_height() {
+    assert_eq!(BagShelf::Food.shop_shelf(), Some(ShopShelf::Food));
+    assert_eq!(BagShelf::Bath.shop_shelf(), Some(ShopShelf::Bath));
+    assert_eq!(BagShelf::Toy.shop_shelf(), Some(ShopShelf::Toy));
+    assert_eq!(BagShelf::Medicine.shop_shelf(), Some(ShopShelf::Medicine));
+    assert_eq!(BagShelf::Revive.shop_shelf(), Some(ShopShelf::Revive));
+    assert_eq!(BagShelf::Dress.shop_shelf(), Some(ShopShelf::Dress));
+    assert_eq!(BagShelf::Bait.shop_shelf(), Some(ShopShelf::Bait));
+    assert_eq!(BagShelf::Overview.shop_shelf(), None);
+    assert_eq!(BagShelf::Diary.shop_shelf(), None);
+    assert_eq!(BagShelf::Souvenir.shop_shelf(), None);
+
+    let mut panel = PiggyPanel::new();
+    panel.view.inventory.clear();
+    panel.bag_shelf = BagShelf::Food;
+    assert_eq!(panel.bag_height(), 142.);
+    panel.bag_shelf = BagShelf::Souvenir;
+    panel.view.souvenir_list = Value::Array(Vec::new());
+    assert_eq!(panel.bag_height(), APP_HEIGHT);
+}

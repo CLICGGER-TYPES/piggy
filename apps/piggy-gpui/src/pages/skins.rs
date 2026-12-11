@@ -170,7 +170,7 @@ impl PiggyPanel {
                                         if description.is_empty() {
                                             source
                                         } else {
-                                            format!("{description} · {source}")
+                                            description
                                         }
                                     } else {
                                         format!("完成{}工作后解锁", label.trim_end_matches('猪'))
@@ -195,29 +195,53 @@ impl PiggyPanel {
             on_back,
         ));
         content
-            .child(
-                div().flex().flex_none().flex_col().gap(px(4.)).mb(px(10.))
-                    .p(px(9.)).rounded(px(12.)).border_2()
-                    .border_color(rgb(theme::BORDER_LIGHT)).bg(rgb(theme::BG_CONTENT))
-                    .child(div().font_weight(FontWeight::BOLD).child("给猪猪换件新衣服"))
-                    .child(div().text_size(px(10.5)).text_color(rgb(theme::TEXT_2))
-                        .child("厨师与宇航员完成对应工作后解锁；其他皮肤可直接使用。形态会优先显示。")),
+            .when(
+                matches!(self.view.body_class.as_str(), "round" | "fat"),
+                |content| {
+                    content.child(
+                        div()
+                            .flex_none()
+                            .mb(px(6.))
+                            .text_color(rgb(theme::TEXT_2))
+                            .child("穿皮肤会变普通体型；胖胖体型只有默认皮肤有"),
+                    )
+                },
             )
-            .when(matches!(self.view.body_class.as_str(), "round" | "fat"), |content| {
-                content.child(div().flex_none().mb(px(6.)).text_color(rgb(theme::TEXT_2))
-                    .child("穿皮肤会变普通体型；胖胖体型只有默认皮肤有"))
-            })
             .child(list)
             .child(
-                div().flex().flex_none().items_center().gap(px(8.)).mt(px(10.))
-                    .p(px(9.)).rounded(px(12.)).border_2()
-                    .border_color(rgb(theme::BORDER_LIGHT)).bg(rgb(theme::BG_CONTENT))
-                    .child(div().flex().flex_col().flex_1().gap(px(3.))
-                        .child(div().font_weight(FontWeight::BOLD).child(emoji_label("📦 导入自己的皮肤".into(), 11.)))
-                        .child(div().text_size(px(10.)).text_color(rgb(theme::TEXT_2))
-                            .child("选择 ZIP，导入成功后会自动使用。")))
-                    .child(mini_button("skin-import", "选择 ZIP", true)
-                        .on_click(cx.listener(|this, _, _, cx| this.pick_skin_zip(cx)))),
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(px(8.))
+                    .mt(px(10.))
+                    .p(px(9.))
+                    .rounded(px(12.))
+                    .border_2()
+                    .border_color(rgb(theme::BORDER_LIGHT))
+                    .bg(rgb(theme::BG_CONTENT))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .gap(px(3.))
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::BOLD)
+                                    .child(emoji_label("📦 导入自己的皮肤".into(), 11.)),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(theme::TEXT_2))
+                                    .child("选择 ZIP，导入成功后会自动使用。"),
+                            ),
+                    )
+                    .child(
+                        mini_button("skin-import", "选择 ZIP", true)
+                            .on_click(cx.listener(|this, _, _, cx| this.pick_skin_zip(cx))),
+                    ),
             )
             .into_any_element()
     }

@@ -91,7 +91,11 @@ impl PiggyPanel {
                 .count()
         };
         if items == 0 {
-            return APP_HEIGHT;
+            return if shelf.shop_shelf().is_some() {
+                142.
+            } else {
+                APP_HEIGHT
+            };
         }
         let cure_height = if self
             .view

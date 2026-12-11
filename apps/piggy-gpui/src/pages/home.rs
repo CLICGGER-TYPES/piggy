@@ -107,11 +107,20 @@ impl PiggyPanel {
             );
         }
 
+        let sex = if self
+            .save
+            .as_ref()
+            .is_some_and(|save| piggy_core::life::resident_sex(save) == "male")
+        {
+            "♂"
+        } else {
+            "♀"
+        };
         panel_content()
             .child(
                 section_title(
                     format!(
-                        "{} Lv.{}",
+                        "{} {sex} Lv.{}",
                         self.view.name,
                         level_progress(self.view.xp).level
                     ),
