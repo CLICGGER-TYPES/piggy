@@ -60,6 +60,39 @@ struct Press {
     pointer: Option<(i32, i32)>,
     origin: Option<(i32, i32)>,
     moved: bool,
+    last: Point<Pixels>,
+    stroke_started: Instant,
+    stroke_distance: f32,
+    last_pat: Option<Instant>,
+}
+
+impl Press {
+    fn motion(&mut self, position: Point<Pixels>, now: Instant) -> bool {
+        let net = |from: Point<Pixels>| {
+            f32::from(position.x - from.x).hypot(f32::from(position.y - from.y))
+        };
+        self.moved |= net(self.local) >= 4.;
+        if self.moved {
+            return false;
+        }
+        if now.duration_since(self.stroke_started) > Duration::from_millis(1200) {
+            self.stroke_distance = 0.;
+            self.stroke_started = now;
+        }
+        self.stroke_distance += net(self.last);
+        self.last = position;
+        if self.stroke_distance < 320.
+            || self
+                .last_pat
+                .is_some_and(|last| now.duration_since(last) < Duration::from_millis(800))
+        {
+            return false;
+        }
+        self.stroke_distance = 0.;
+        self.stroke_started = now;
+        self.last_pat = Some(now);
+        true
+    }
 }
 
 struct SkinMask {
@@ -255,20 +288,37 @@ impl DesktopPet {
         });
     }
 
-    fn begin_drag(&mut self, position: Point<Pixels>) {
+    fn begin_drag(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        self.fly_until = None;
+        self.model.update(cx, |state, _| state.touch_desktop_pet());
         self.press = Some(Press {
             local: position,
             pointer: self.x11.as_ref().and_then(|x11| x11.pointer()),
             origin: self.x11.as_ref().and_then(|x11| x11.origin()),
             moved: false,
+            last: position,
+            stroke_started: Instant::now(),
+            stroke_distance: 0.,
+            last_pat: None,
         });
+        cx.notify();
     }
 
-    fn drag(&mut self, event: &gpui::MouseMoveEvent, window: &Window) {
+    fn drag(&mut self, event: &gpui::MouseMoveEvent, window: &Window, cx: &mut Context<Self>) {
         let Some(press) = self.press.as_mut() else {
             return;
         };
         if event.pressed_button != Some(MouseButton::Left) {
+            return;
+        }
+        let was_moved = press.moved;
+        if press.motion(event.position, Instant::now()) {
+            self.model.update(cx, |state, cx| {
+                state.desktop_care();
+                cx.notify();
+            });
+        }
+        if !press.moved {
             return;
         }
         if let Some(x11) = &self.x11
@@ -276,22 +326,15 @@ impl DesktopPet {
                 (press.pointer, press.origin, x11.pointer())
         {
             let (dx, dy) = (current.0 - pointer.0, current.1 - pointer.1);
-            if press.moved || dx.abs().max(dy.abs()) >= x11.pixels(5.) {
-                press.moved = true;
-                self.x11_origin = Some(x11.move_to(x + dx, y + dy, WIDTH, HEIGHT));
-            }
-        } else if !press.moved
-            && (event.position.x - press.local.x)
-                .abs()
-                .max((event.position.y - press.local.y).abs())
-                >= px(5.)
-        {
+            self.x11_origin = Some(x11.move_to(x + dx, y + dy, WIDTH, HEIGHT));
+        } else if !was_moved {
             window.start_window_move();
             self.fly_until = Some(Instant::now() + Duration::from_millis(900));
             // Wayland owns the pointer grab for the rest of the move and
             // may consume the release instead of sending it to the pet.
             self.press = None;
         }
+        cx.notify();
     }
 
     fn finish_drag(&mut self, cx: &mut Context<Self>) -> bool {
@@ -309,7 +352,21 @@ impl DesktopPet {
         if press.moved {
             self.fly_until = Some(Instant::now() + Duration::from_millis(600));
         }
-        !press.moved
+        !press.moved && press.last_pat.is_none()
+    }
+
+    fn release(&mut self, cx: &mut Context<Self>) {
+        if self.finish_drag(cx) {
+            self.model.update(cx, |state, cx| {
+                if state.view.hatched {
+                    state.desktop_care();
+                } else {
+                    state.poke_box();
+                }
+                cx.notify();
+            });
+        }
+        cx.notify();
     }
 
     fn walk(&mut self, elapsed: Duration, enabled: bool) -> bool {
@@ -837,39 +894,21 @@ impl Render for DesktopPet {
             .on_mouse_up_out(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
-                    this.finish_drag(cx);
+                    this.release(cx);
                 }),
             )
-            .on_mouse_move(cx.listener(|this, event, window, _| this.drag(event, window)))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| this.release(cx)),
+            )
+            .on_mouse_move(cx.listener(|this, event, window, cx| this.drag(event, window, cx)))
             .child(
                 placed((x, y, pig, pig))
                     .cursor_pointer()
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(|this, event: &gpui::MouseDownEvent, _, _| {
-                            this.begin_drag(event.position);
-                        }),
-                    )
-                    .on_mouse_up(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            if this.finish_drag(cx) {
-                                let action = this.model.update(cx, |state, cx| {
-                                    let action: Option<fn(&mut App)> = if !state.view.hatched {
-                                        state
-                                            .poke_box()
-                                            .then_some(desktop::show_panel as fn(&mut App))
-                                    } else {
-                                        state.desktop_care(false);
-                                        None
-                                    };
-                                    cx.notify();
-                                    action
-                                });
-                                if let Some(action) = action {
-                                    cx.defer(action);
-                                }
-                            }
+                        cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
+                            this.begin_drag(event.position, cx);
                         }),
                     )
                     .on_mouse_up(MouseButton::Right, |_, _, cx| {
@@ -955,7 +994,20 @@ impl PiggyPanel {
             .map(|reply| reply.line.as_str())
     }
 
-    pub(crate) fn desktop_care(&mut self, feed: bool) {
+    fn touch_desktop_pet(&mut self) {
+        if !self.view.hatched || self.view.dead {
+            return;
+        }
+        let Some(mut candidate) = self.save.clone() else {
+            return;
+        };
+        candidate.pig["lastActiveAt"] = Value::from(now_ms());
+        if self.write_candidate(&candidate).is_ok() {
+            self.save = Some(candidate);
+        }
+    }
+
+    fn desktop_care(&mut self) {
         let now = now_ms();
         if !action_allowed(self.desktop_action_at, now, panel_action_cooldown_ms()) {
             return;
@@ -964,23 +1016,7 @@ impl PiggyPanel {
         if self.view.dead || !self.view.hatched || self.view.needs_name() {
             return;
         }
-        if feed {
-            let food = self
-                .view
-                .inventory
-                .iter()
-                .find(|(key, count)| {
-                    *count > 0 && item_by_key(key).is_some_and(|item| item.kind == ItemKind::Food)
-                })
-                .map(|(key, _)| key.clone());
-            if let Some(food) = food {
-                self.use_bag_item(&food);
-            } else {
-                self.pet_line(PetMotionState::Speak, "背包里没有食物了。".into());
-            }
-        } else {
-            self.pet_from_scene();
-        }
+        self.pet_from_scene();
         if self.retry_save.is_some() {
             self.pet_line(
                 PetMotionState::Speak,
@@ -1061,6 +1097,32 @@ impl PiggyPanel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stroke_accumulates_without_starting_a_drag_then_drag_uses_net_distance() {
+        let t = Instant::now();
+        let start = point(px(10.), px(12.));
+        let mut press = Press {
+            local: start,
+            pointer: None,
+            origin: None,
+            moved: false,
+            last: start,
+            stroke_started: t,
+            stroke_distance: 0.,
+            last_pat: None,
+        };
+        let mut pats = 0;
+        for i in 0..100 {
+            let x = if i % 2 == 0 { 13.5 } else { 6.5 };
+            pats +=
+                usize::from(press.motion(point(px(x), px(12.)), t + Duration::from_millis(i * 5)));
+        }
+        assert_eq!(pats, 1);
+        assert!(!press.moved);
+        assert!(!press.motion(point(px(13.), px(15.)), t + Duration::from_millis(501)));
+        assert!(press.moved);
+    }
 
     #[test]
     fn desktop_pet_position_is_independent_and_old_saves_can_omit_it() {

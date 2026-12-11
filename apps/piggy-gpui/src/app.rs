@@ -1,6 +1,6 @@
 use crate::*;
-use gpui::Render;
 use gpui::prelude::*;
+use gpui::{MouseButton, Render};
 
 impl Render for PiggyPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -67,6 +67,16 @@ impl Render for PiggyPanel {
         };
         panel_shell_width(self.panel_width())
             .relative()
+            .on_mouse_up(
+                MouseButton::Right,
+                cx.listener(|this, _, window, cx| {
+                    if this.back_one_level() {
+                        this.stop_bag_hold(cx);
+                        window.resize(size(px(this.panel_width()), px(this.height_for())));
+                        cx.notify();
+                    }
+                }),
+            )
             .when_some(desktop::panel_font(cx), |shell, font| {
                 shell.font_family(font)
             })
@@ -75,6 +85,42 @@ impl Render for PiggyPanel {
 }
 
 impl PiggyPanel {
+    pub(crate) fn back_one_level(&mut self) -> bool {
+        match self.route {
+            Route::Home | Route::Onboarding => return false,
+            Route::Interests if self.switch_ask.take().is_some() => {}
+            Route::Interests => self.route = Route::App(AppKey::Study),
+            Route::App(AppKey::Bag) if self.bag_confirm.take().is_some() => {
+                self.bag_confirm_qty = 1;
+            }
+            Route::App(AppKey::Bag) if self.bag_souvenir.take().is_some() => {}
+            Route::App(AppKey::Bag) if self.bag_back != Route::Home => {
+                self.route = std::mem::replace(&mut self.bag_back, Route::Home);
+                self.bag_shelf = BagShelf::Overview;
+            }
+            Route::App(AppKey::Bag) if self.bag_shelf != BagShelf::Overview => {
+                self.bag_shelf = BagShelf::Overview;
+            }
+            Route::App(AppKey::Shop) if self.shop_pick.take().is_some() => {}
+            Route::App(AppKey::Shop) if self.shop_ext.take().is_some() => {}
+            Route::App(AppKey::Shop) if self.shop_shelf.take().is_some() => {}
+            Route::App(AppKey::Study | AppKey::Work | AppKey::Fishing)
+                if self.switch_ask.take().is_some() => {}
+            Route::App(AppKey::Study) if self.study_stage.take().is_some() => {}
+            Route::App(AppKey::Work) if self.work_pick.take().is_some() => {}
+            Route::App(AppKey::Work) if self.work_trait.take().is_some() => {}
+            Route::App(AppKey::Dex) if self.dex_detail.take().is_some() => {}
+            Route::App(AppKey::Dex) if self.dex_section.take().is_some() => {}
+            Route::App(AppKey::Skins) if std::mem::take(&mut self.skin_guide) => {}
+            Route::App(AppKey::Card) if std::mem::take(&mut self.personality_picker) => {}
+            Route::App(AppKey::Fishing) if self.fish_sell_confirm.take().is_some() => {}
+            Route::App(AppKey::Fishing) if self.selected_fish.take().is_some() => {}
+            Route::App(_) => self.route = Route::Home,
+        }
+        self.notice = None;
+        true
+    }
+
     pub(crate) fn start_services(&mut self, cx: &mut Context<Self>) {
         self.settle_offline_once(cx);
         self.maintain_care(cx);

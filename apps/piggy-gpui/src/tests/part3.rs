@@ -3,6 +3,53 @@ use crate::update_helpers::*;
 use crate::*;
 
 #[test]
+fn panel_back_closes_bag_pick_before_following_its_source() {
+    let mut panel = PiggyPanel::new();
+    panel.home_page = 1;
+    panel.route = Route::App(AppKey::Bag);
+    panel.bag_back = Route::App(AppKey::Status);
+    panel.bag_shelf = BagShelf::Food;
+    panel.bag_confirm = Some("apple".into());
+    assert!(panel.back_one_level());
+    assert!(panel.bag_confirm.is_none());
+    assert_eq!(panel.route, Route::App(AppKey::Bag));
+    assert_eq!(panel.bag_shelf, BagShelf::Food);
+    assert!(panel.back_one_level());
+    assert_eq!(panel.route, Route::App(AppKey::Status));
+    assert!(panel.back_one_level());
+    assert_eq!(panel.route, Route::Home);
+    assert_eq!(panel.home_page, 1);
+    assert!(!panel.back_one_level());
+}
+
+#[test]
+fn panel_back_returns_through_shop_and_work_layers() {
+    let mut panel = PiggyPanel::new();
+    panel.route = Route::App(AppKey::Shop);
+    panel.shop_shelf = Some(ShopShelf::Food);
+    panel.shop_pick = Some(ShopPick {
+        key: "apple".into(),
+        quantity: 2,
+    });
+    assert!(panel.back_one_level());
+    assert!(panel.shop_pick.is_none());
+    assert!(panel.shop_shelf.is_some());
+    assert!(panel.back_one_level());
+    assert!(panel.shop_shelf.is_none());
+    assert_eq!(panel.route, Route::App(AppKey::Shop));
+
+    panel.route = Route::App(AppKey::Work);
+    panel.work_trait = Some("strength");
+    panel.work_pick = Some("delivery");
+    assert!(panel.back_one_level());
+    assert_eq!(panel.work_trait, Some("strength"));
+    assert!(panel.work_pick.is_none());
+    assert!(panel.back_one_level());
+    assert!(panel.work_trait.is_none());
+    assert_eq!(panel.route, Route::App(AppKey::Work));
+}
+
+#[test]
 fn fishing_confirm_adds_height() {
     let mut panel = PiggyPanel::new();
     panel.route = Route::App(AppKey::Fishing);

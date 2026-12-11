@@ -12,8 +12,8 @@ use gpui::{
     Entity, EntityInputHandler, FocusHandle, Focusable, GlobalElementId, InspectorElementId,
     IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad,
     Pixels, Point, Render, ShapedLine, SharedString, Style, TextRun, UTF16Selection,
-    UnderlineStyle, Window, actions, div, fill, hsla, point, prelude::*, px, relative, rgb, rgba,
-    size,
+    UnderlineStyle, Window, actions, anchored, deferred, div, fill, hsla, point, prelude::*, px,
+    relative, rgb, rgba, size,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -48,6 +48,7 @@ pub struct TextField {
     last_bounds: Option<Bounds<Pixels>>,
     is_selecting: bool,
     max_chars: Option<usize>,
+    menu_at: Option<Point<Pixels>>,
 }
 
 impl TextField {
@@ -70,6 +71,7 @@ impl TextField {
             last_bounds: None,
             is_selecting: false,
             max_chars,
+            menu_at: None,
         }
     }
 
@@ -627,9 +629,72 @@ impl Render for TextField {
             .on_action(cx.listener(Self::copy))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
+            .on_mouse_up(
+                MouseButton::Right,
+                cx.listener(|this, event: &MouseUpEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.focus_handle.focus(window);
+                    this.menu_at = Some(event.position);
+                    cx.notify();
+                }),
+            )
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .child(TextElement { input: cx.entity() })
+            .when_some(self.menu_at, |field, origin| {
+                let menu = div()
+                    .id("text-edit-menu")
+                    .w(px(98.))
+                    .p(px(3.))
+                    .rounded(px(8.))
+                    .bg(rgb(theme::BG_INPUT))
+                    .border_1()
+                    .border_color(rgb(theme::BORDER_LIGHT))
+                    .occlude()
+                    .on_mouse_up(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+                    .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                        this.menu_at = None;
+                        cx.notify();
+                    }));
+                let has_selection = !self.selected_range.is_empty();
+                let menu = [
+                    ("剪切", has_selection),
+                    ("复制", has_selection),
+                    ("粘贴", true),
+                    ("全选", !self.content.is_empty()),
+                ]
+                .into_iter()
+                .enumerate()
+                .fold(menu, |menu, (index, (label, enabled))| {
+                    menu.child(
+                        div()
+                            .id(("text-edit", index))
+                            .px(px(7.))
+                            .py(px(3.))
+                            .rounded(px(4.))
+                            .child(label)
+                            .when(!enabled, |row| row.opacity(0.45))
+                            .when(enabled, |row| {
+                                row.cursor_pointer()
+                                    .hover(|style| style.bg(rgb(theme::PRIMARY_SOFT)))
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        cx.stop_propagation();
+                                        this.menu_at = None;
+                                        match index {
+                                            0 => this.cut(&Cut, window, cx),
+                                            1 => this.copy(&Copy, window, cx),
+                                            2 => this.paste(&Paste, window, cx),
+                                            _ => this.select_all(&SelectAll, window, cx),
+                                        }
+                                        cx.notify();
+                                    }))
+                            }),
+                    )
+                });
+                field.child(deferred(
+                    anchored().position(origin).snap_to_window().child(menu),
+                ))
+            })
     }
 }
 

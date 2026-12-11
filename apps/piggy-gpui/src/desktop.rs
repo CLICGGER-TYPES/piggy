@@ -162,9 +162,10 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
 
 pub(crate) fn toggle_panel(cx: &mut App) {
     let desktop = cx.global::<Desktop>();
-    if desktop
-        .panel
-        .is_some_and(|panel| cx.windows().contains(&panel.into()))
+    if desktop.open_pending
+        || desktop
+            .panel
+            .is_some_and(|panel| cx.windows().contains(&panel.into()))
     {
         hide_panel(cx);
     } else {
