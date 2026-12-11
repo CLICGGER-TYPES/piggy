@@ -160,6 +160,18 @@ pub(super) fn fish_bytes(key: &str) -> Option<&'static [u8]> {
     ]
 }
 
+pub(super) fn fishing_scene_bytes(key: &str) -> Option<&'static [u8]> {
+    Some(match key {
+        "river" => include_bytes!("../../assets/fishing/scene-river-deck.png"),
+        "lake" => include_bytes!("../../assets/fishing/scene-pond.png"),
+        "sea" => include_bytes!("../../assets/fishing/scene-reef.png"),
+        "night" => include_bytes!("../../assets/fishing/scene-night.png"),
+        "deck-pig" => include_bytes!("../../assets/fishing/deck-pig.png"),
+        "fight-tug" => include_bytes!("../../assets/fishing/fight-tug.png"),
+        _ => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

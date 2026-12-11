@@ -330,6 +330,10 @@ impl PiggyPanel {
                     })),
                 ),
             )
+            .when(
+                matches!(self.fishing_phase, FishingPhase::Idle),
+                |content| content.child(self.fishing_hero()),
+            )
             .child(bait_chips)
             .child(bait_buy)
             .child(manual)
@@ -448,6 +452,76 @@ impl PiggyPanel {
             .child(spots)
             .child(div().mt(px(8.)).child(section_title("鱼竿", None)))
             .child(rods)
+    }
+
+    fn fishing_hero(&self) -> Div {
+        let spot = SPOTS
+            .iter()
+            .find(|spot| spot.key == self.view.fishing_spot)
+            .unwrap_or(&SPOTS[0]);
+        let kinds = FISH
+            .iter()
+            .filter(|fish| {
+                fish.source
+                    == match spot.key {
+                        "river" => "河流",
+                        "lake" => "湖泊",
+                        "sea" => "海边",
+                        _ => "夜钓",
+                    }
+            })
+            .count();
+        div()
+            .relative()
+            .flex_none()
+            .h(px(190.))
+            .mb(px(9.))
+            .rounded(px(18.))
+            .overflow_hidden()
+            .border_2()
+            .border_color(rgb(theme::BORDER_LIGHT))
+            .bg(rgb(0xc9e8df))
+            .child(
+                gpui::img(format!("piggy-fishing/{}", spot.key))
+                    .size_full()
+                    .object_fit(gpui::ObjectFit::Cover),
+            )
+            .when(spot.key == "river", |hero| {
+                hero.child(
+                    gpui::img("piggy-fishing/deck-pig")
+                        .absolute()
+                        .bottom(px(7.))
+                        .right(px(15.))
+                        .size(px(82.))
+                        .object_fit(gpui::ObjectFit::Contain),
+                )
+            })
+            .child(
+                div()
+                    .absolute()
+                    .top(px(8.))
+                    .left(px(8.))
+                    .rounded_full()
+                    .px(px(8.))
+                    .py(px(4.))
+                    .bg(gpui::rgba(0xfffbe7ed))
+                    .font_weight(FontWeight::BOLD)
+                    .child(icon_label("📍", spot.label, 11.)),
+            )
+            .when(kinds > 0, |hero| {
+                hero.child(
+                    div()
+                        .absolute()
+                        .bottom(px(8.))
+                        .left(px(8.))
+                        .px(px(8.))
+                        .py(px(3.))
+                        .rounded_full()
+                        .bg(gpui::rgba(0xfffbe7e8))
+                        .text_size(px(10.))
+                        .child(format!("{kinds} 种鱼")),
+                )
+            })
     }
 
     pub(crate) fn open_fishing_basket(

@@ -98,12 +98,14 @@ impl PiggyPanel {
         }
         let mut grid = div().flex_none().grid().grid_cols(3).gap(px(8.)).pt(px(4.));
         let entries = self.collection_entries(section);
+        let card_width = (self.panel_width() - 2. * theme::CONTENT_PAD_X - 4. - 16.) / 3.;
         for (index, entry) in entries.into_iter().enumerate() {
             let body = if matches!(section, DexSection::Forms | DexSection::Skins) {
                 look_card(
                     section,
                     &entry,
                     index,
+                    card_width,
                     f32::from(self.view.anim_intensity) / 100.,
                 )
             } else {
@@ -483,13 +485,20 @@ pub(super) fn foil(index: usize, acquired: bool) -> Background {
     )
 }
 
-fn look_card(section: DexSection, entry: &CollectionEntry, index: usize, strength: f32) -> Div {
+fn look_card(
+    section: DexSection,
+    entry: &CollectionEntry,
+    index: usize,
+    card_width: f32,
+    strength: f32,
+) -> Div {
+    let art_size = card_width * 0.72;
     div()
         .flex()
         .flex_col()
         .items_center()
         .min_w_0()
-        .h(px(103.))
+        .h(px(card_width * 1.25))
         .p(px(4.))
         .rounded(px(14.))
         .bg(foil(index, entry.unlocked))
@@ -516,8 +525,8 @@ fn look_card(section: DexSection, entry: &CollectionEntry, index: usize, strengt
                         .flex()
                         .items_center()
                         .justify_center()
-                        .size(px(59.))
-                        .child(collection_art(section, entry, 58.))
+                        .size(px(art_size))
+                        .child(collection_art(section, entry, art_size))
                         .when(!entry.unlocked, |art| {
                             art.child(
                                 div()

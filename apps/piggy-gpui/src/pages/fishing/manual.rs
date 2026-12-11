@@ -187,6 +187,19 @@ impl PiggyPanel {
                     )
                     .child(
                         div()
+                            .flex_none()
+                            .h(px(74.))
+                            .rounded(px(12.))
+                            .overflow_hidden()
+                            .bg(rgb(0xe0efe8))
+                            .child(
+                                gpui::img("piggy-fishing/fight-tug")
+                                    .size_full()
+                                    .object_fit(gpui::ObjectFit::Contain),
+                            ),
+                    )
+                    .child(
+                        div()
                             .id("fish-fight-surface")
                             .cursor_pointer()
                             .on_click(

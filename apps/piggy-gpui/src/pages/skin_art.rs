@@ -44,6 +44,8 @@ impl gpui::AssetSource for SkinAssets {
             super::collection_art::badge_bytes(key)
         } else if let Some(key) = path.strip_prefix("piggy-fish/") {
             super::collection_art::fish_bytes(key)
+        } else if let Some(key) = path.strip_prefix("piggy-fishing/") {
+            super::collection_art::fishing_scene_bytes(key)
         } else {
             None
         };
