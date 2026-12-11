@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 pub mod desktop;
+pub mod pet_snap;
 
 /// Fractional translation and stretch for the breathing cycle. The vertical
 /// stretch is anchored at the feet by the renderer.

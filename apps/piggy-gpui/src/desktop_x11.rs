@@ -15,6 +15,7 @@ pub(crate) struct PetX11 {
     scale_factor: f32,
     needs_bounding_shape: bool,
     last_shape: Vec<Rectangle>,
+    last_input: Vec<Rectangle>,
     work_area: Rect,
     panel_shape_size: Option<(i32, i32)>,
 }
@@ -81,6 +82,7 @@ impl PetX11 {
             scale_factor,
             needs_bounding_shape: !has_compositor || software_vulkan,
             last_shape: Vec::new(),
+            last_input: Vec::new(),
             work_area,
             panel_shape_size: None,
         };
@@ -205,115 +207,136 @@ impl PetX11 {
 
     pub(crate) fn shape(
         &mut self,
-        rows: &[Rectangle],
-        origin: (f32, f32),
-        edge: f32,
-        motion: Transform,
+        pig: ShapeSprite<'_>,
+        (input_x, input_y): (f32, f32),
+        daily: Option<crate::desktop_visuals::Rect>,
         overlays: impl IntoIterator<Item = crate::desktop_visuals::Rect>,
+        hand: Option<ShapeSprite<'_>>,
     ) {
-        let (x, y) = (origin.0 * self.scale_factor, origin.1 * self.scale_factor);
-        let edge = edge * self.scale_factor;
-        let (sin, cos) = motion.degrees.to_radians().sin_cos();
-        let translated = rows.iter().map(|row| {
-            if motion.sx == 1. && motion.sy == 1. && motion.degrees == 0. {
-                return Rectangle {
-                    x: row.x + x.round() as i16,
-                    y: row.y + y.round() as i16,
-                    ..*row
-                };
-            }
-            let pivot = (edge * 0.5, edge * 0.85);
-            let project = |px, py| {
-                let dx = (px - pivot.0) * motion.sx;
-                let dy = (py - pivot.1) * motion.sy;
-                (
-                    x + pivot.0 + cos * dx - sin * dy,
-                    y + pivot.1 + sin * dx + cos * dy,
-                )
-            };
-            let (left, top) = (f32::from(row.x), f32::from(row.y));
-            let (right, bottom) = (left + f32::from(row.width), top + f32::from(row.height));
-            let origin = project(left, top);
-            let (left, top, right, bottom) = [
-                project(right, top),
-                project(left, bottom),
-                project(right, bottom),
-            ]
-            .into_iter()
-            .fold(
-                (origin.0, origin.1, origin.0, origin.1),
-                |(left, top, right, bottom), (px, py)| {
-                    (left.min(px), top.min(py), right.max(px), bottom.max(py))
-                },
-            );
-            Rectangle {
-                x: left.floor() as i16,
-                y: top.floor() as i16,
-                width: (right.ceil() - left.floor()) as u16,
-                height: (bottom.ceil() - top.floor()) as u16,
-            }
-        });
+        let (input_x, input_y) = (self.pixels(input_x) as i16, self.pixels(input_y) as i16);
         let geometry = |r: &Rectangle| (r.x, r.y, r.width, r.height);
-        if !self.needs_bounding_shape
-            && translated
-                .clone()
-                .map(|row| geometry(&row))
-                .eq(self.last_shape.iter().map(geometry))
+        let scale = self.scale_factor;
+        let pixels = |value: f32| (value * scale).round() as i32;
+        let overlay_rows = |(x, y, width, height): crate::desktop_visuals::Rect| {
+            let (width, height) = (pixels(width), pixels(height));
+            let (x, y) = (pixels(x) as i16, pixels(y) as i16);
+            let radius = pixels(15.).min(height / 2).min(width / 2);
+            rounded_rows(width, height, radius)
+                .into_iter()
+                .map(move |row| Rectangle {
+                    x: row.x + x,
+                    y: row.y + y,
+                    ..row
+                })
+        };
+        let input = pig
+            .rows
+            .iter()
+            .map(|row| Rectangle {
+                x: row.x + input_x,
+                y: row.y + input_y,
+                ..*row
+            })
+            .chain(daily.into_iter().flat_map(overlay_rows));
+        let mut dirty = false;
+        if !input
+            .clone()
+            .map(|r| geometry(&r))
+            .eq(self.last_input.iter().map(geometry))
         {
-            return;
-        }
-        let pig: Vec<_> = translated.collect();
-        let mut visible = pig.clone();
-        if self.needs_bounding_shape {
-            for (x, y, width, height) in overlays {
-                let (width, height) = (self.pixels(width), self.pixels(height));
-                let (x, y) = (self.pixels(x) as i16, self.pixels(y) as i16);
-                let radius = self.pixels(15.).min(height / 2).min(width / 2);
-                visible.extend(rounded_rows(width, height, radius).into_iter().map(|row| {
-                    Rectangle {
-                        x: row.x + x,
-                        y: row.y + y,
-                        ..row
-                    }
-                }));
-            }
-        }
-        if self.needs_bounding_shape
-            && visible
-                .iter()
-                .map(geometry)
-                .eq(self.last_shape.iter().map(geometry))
-        {
-            return;
-        }
-        let _ = shape::rectangles(
-            &self.connection,
-            shape::SO::SET,
-            shape::SK::INPUT,
-            ClipOrdering::UNSORTED,
-            self.id,
-            0,
-            0,
-            &pig,
-        );
-        if self.needs_bounding_shape {
+            self.last_input = input.collect();
             let _ = shape::rectangles(
                 &self.connection,
                 shape::SO::SET,
-                shape::SK::BOUNDING,
+                shape::SK::INPUT,
                 ClipOrdering::UNSORTED,
                 self.id,
                 0,
                 0,
-                &visible,
+                &self.last_input,
             );
+            dirty = true;
         }
-        let _ = self.connection.flush();
-        self.last_shape = visible;
+        if self.needs_bounding_shape {
+            let mut visible = pig.project(self.scale_factor);
+            visible.extend(overlays.into_iter().flat_map(overlay_rows));
+            if let Some(hand) = hand {
+                visible.extend(hand.project(self.scale_factor));
+            }
+            if !visible
+                .iter()
+                .map(geometry)
+                .eq(self.last_shape.iter().map(geometry))
+            {
+                self.last_shape = visible;
+                let _ = shape::rectangles(
+                    &self.connection,
+                    shape::SO::SET,
+                    shape::SK::BOUNDING,
+                    ClipOrdering::UNSORTED,
+                    self.id,
+                    0,
+                    0,
+                    &self.last_shape,
+                );
+                dirty = true;
+            }
+        }
+        if dirty {
+            let _ = self.connection.flush();
+        }
     }
 
     pub(crate) fn pixels(&self, value: f32) -> i32 {
         (value * self.scale_factor).round() as i32
+    }
+}
+
+pub(crate) struct ShapeSprite<'a> {
+    pub rows: &'a [Rectangle],
+    pub rect: crate::desktop_visuals::Rect,
+    pub pivot: (f32, f32),
+    pub motion: Transform,
+}
+
+impl ShapeSprite<'_> {
+    fn project(self, scale: f32) -> Vec<Rectangle> {
+        let (x, y, width, height) = self.rect;
+        let (x, y) = (x * scale, y * scale);
+        let motion = self.motion;
+        let (sin, cos) = motion.degrees.to_radians().sin_cos();
+        let pivot = (width * self.pivot.0 * scale, height * self.pivot.1 * scale);
+        self.rows
+            .iter()
+            .map(|row| {
+                let project = |px, py| {
+                    let dx = (px - pivot.0) * motion.sx;
+                    let dy = (py - pivot.1) * motion.sy;
+                    (
+                        x + pivot.0 + cos * dx - sin * dy,
+                        y + pivot.1 + sin * dx + cos * dy,
+                    )
+                };
+                let (left, top) = (f32::from(row.x), f32::from(row.y));
+                let (right, bottom) = (left + f32::from(row.width), top + f32::from(row.height));
+                let (x, y) = project(left, top);
+                let (left, top, right, bottom) = [
+                    project(right, top),
+                    project(left, bottom),
+                    project(right, bottom),
+                ]
+                .into_iter()
+                .fold((x, y, x, y), |(left, top, right, bottom), (x, y)| {
+                    (left.min(x), top.min(y), right.max(x), bottom.max(y))
+                });
+                Rectangle {
+                    x: left.floor() as i16,
+                    y: top.floor() as i16,
+                    width: (right.ceil() - left.floor()) as u16,
+                    height: (bottom.ceil() - top.floor()) as u16,
+                }
+            })
+            .collect()
     }
 }
 

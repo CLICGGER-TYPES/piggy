@@ -7,6 +7,7 @@ use piggy_core::dialogue::event_line;
 use piggy_core::motion::desktop::{
     DesktopLife, DesktopMotion as Clip, Transform, hold_transform, release_transform,
 };
+use piggy_core::motion::pet_snap::{PetSnap, SnapPose};
 use piggy_core::motion::{PetMotion, PetMotionState, breathing, pose_blend};
 use piggy_core::voice::VoiceEvent;
 use std::collections::HashMap;
@@ -17,6 +18,7 @@ const DAILY_WIDTH: f32 = 69.;
 const DAILY_HEIGHT: f32 = 26.;
 const HEIGHT: f32 = 160.0;
 const PIG_SIZE: f32 = 72.0;
+const SPRITE_PIVOT: (f32, f32) = (0.5, 0.85);
 const BOX_SIZE: f32 = 64.0;
 const BASELINE: f32 = 137.0;
 const INPUT_MARGIN: f32 = 4.0;
@@ -51,6 +53,8 @@ pub(crate) struct DesktopPet {
     art_keys: [String; Pose::ALL.len()],
     emojis: HashMap<&'static str, Option<Arc<gpui::RenderImage>>>,
     press: Option<Press>,
+    snap: PetSnap,
+    hand_frames: Option<[SkinMask; 5]>,
     x11: Option<desktop_x11::PetX11>,
     x11_origin: Option<(i32, i32)>,
     wayland: bool,
@@ -238,6 +242,8 @@ impl DesktopPet {
             art_keys: Default::default(),
             emojis: HashMap::new(),
             press: None,
+            snap: PetSnap::default(),
+            hand_frames: None,
             x11: None,
             x11_origin: None,
             wayland: platform::PlatformKind::detect() == platform::PlatformKind::Wayland,
@@ -402,6 +408,7 @@ impl DesktopPet {
     ) {
         self.fly_until = None;
         self.landing = None;
+        self.snap.press(self.started.elapsed());
         self.model.update(cx, |state, _| state.touch_desktop_pet());
         self.press = Some(Press {
             local: position,
@@ -437,6 +444,7 @@ impl DesktopPet {
         if !press.moved {
             return;
         }
+        self.snap.cancel();
         if let Some(x11) = &self.x11
             && let (Some(pointer), Some((x, y)), Some(current)) =
                 (press.pointer, press.origin, x11.pointer())
@@ -477,6 +485,9 @@ impl DesktopPet {
     }
 
     fn release(&mut self, cx: &mut Context<Self>) {
+        if self.press.is_some() {
+            self.snap.release(self.started.elapsed());
+        }
         if let Some(contact) = self.finish_drag(cx) {
             self.model.update(cx, |state, cx| {
                 if state.view.hatched {
@@ -555,13 +566,14 @@ fn paint_sprite(
     bounds: Bounds<Pixels>,
     image: Arc<gpui::RenderImage>,
     transform: Transform,
+    origin: (f32, f32),
 ) {
-    let pivot = bounds.origin + point(bounds.size.width * 0.5, bounds.size.height * 0.85);
+    let pivot = bounds.origin + point(bounds.size.width * origin.0, bounds.size.height * origin.1);
     let mut sprite = ObjectFit::Contain.get_bounds(bounds, image.size(0));
     let dw = sprite.size.width * (transform.sx - 1.);
     let dh = sprite.size.height * (transform.sy - 1.);
-    sprite.origin.x -= dw * 0.5;
-    sprite.origin.y -= dh * 0.85;
+    sprite.origin.x -= dw * origin.0;
+    sprite.origin.y -= dh * origin.1;
     sprite.size.width += dw;
     sprite.size.height += dh;
     if transform.degrees == 0. {
@@ -574,6 +586,34 @@ fn paint_sprite(
             gpui::Radians(transform.degrees.to_radians()),
         );
     }
+}
+
+fn load_hand_frames() -> [SkinMask; 5] {
+    let sheet = image::load_from_memory(include_bytes!("../assets/animations/pet-hand/hand.webp"))
+        .expect("bundled pet hand decodes");
+    std::array::from_fn(|index| {
+        let frame = sheet.crop_imm(index as u32 * 256, 0, 256, 256);
+        SkinMask::from_image(frame, 0)
+    })
+}
+
+fn render_image(mut rgba: image::RgbaImage) -> Arc<gpui::RenderImage> {
+    for pixel in rgba.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    Arc::new(gpui::RenderImage::new(vec![image::Frame::new(rgba)]))
+}
+
+fn hand_geometry(
+    pose: SnapPose,
+    (left, top, right, bottom): (f32, f32, f32, f32),
+) -> (Rect, (f32, f32)) {
+    let ratio = (bottom - top) / 78.90625;
+    let edge = 514. * (105. / 500.) * ratio;
+    let pivot = (18. / 514., pose.wrist / 514.);
+    let x = (left + right) / 2. - 59. * ratio - pivot.0 * edge;
+    let y = bottom + (pose.hand_y - 109.453125) * ratio - pivot.1 * edge;
+    ((x, y, edge, edge), pivot)
 }
 
 fn placed((x, y, width, height): Rect) -> Div {
@@ -743,11 +783,7 @@ impl SkinMask {
     }
 
     fn from_image(source: image::DynamicImage, extent: u32) -> Self {
-        let mut bgra = source.to_rgba8();
-        for pixel in bgra.chunks_exact_mut(4) {
-            pixel.swap(0, 2);
-        }
-        let image = Arc::new(gpui::RenderImage::new(vec![image::Frame::new(bgra)]));
+        let image = render_image(source.to_rgba8());
         let mut mask = Self {
             source,
             image,
@@ -831,6 +867,22 @@ impl Render for DesktopPet {
             .desktop_celebration
             .map(|start| (sound::Effect::LevelUp, start.elapsed()));
         let pig = sprite_size(view);
+        let feedback_allows_snap =
+            effect.is_none() || effect.is_some_and(|(effect, _)| effect == sound::Effect::Pet);
+        if boxed
+            || dead
+            || sick
+            || resting
+            || quiet
+            || view.needs_name()
+            || progress.is_some()
+            || !feedback_allows_snap
+            || celebration.is_some_and(|(_, age)| age < Duration::from_millis(950))
+        {
+            self.snap.cancel();
+        }
+        let snap = self.snap.sample(now, intensity);
+        let direct_pat = feedback.is_some_and(|feedback| feedback.contact.is_some());
         let home_idle = !boxed
             && !dead
             && !view.needs_name()
@@ -839,6 +891,7 @@ impl Render for DesktopPet {
             && progress.is_none()
             && feedback.is_none()
             && self.press.is_none()
+            && snap.is_none()
             && intensity > 0.;
         let own_time = home_idle && !desktop::pet_panel_open(cx);
         let walk = self.walk(now, own_time && view.desktop_walk && !quiet, pig);
@@ -856,6 +909,7 @@ impl Render for DesktopPet {
         let flying =
             self.press.as_ref().is_some_and(|press| press.moved) || self.fly_until.is_some();
         let pose = match (frame.state, effect) {
+            _ if snap.is_some() || direct_pat => Pose::Idle,
             _ if flying && matches!(view.form.as_str(), "devil" | "pig-devil") => Pose::Fly,
             (PetMotionState::Play, Some((sound::Effect::Pet, _))) => Pose::Pet,
             (PetMotionState::Play, Some((sound::Effect::Hatch, _))) => Pose::Idle,
@@ -884,7 +938,7 @@ impl Render for DesktopPet {
             Some((sound::Effect::Poke(count), age)) => {
                 Some((Clip::Poke, if count == 1 { age / 2 } else { age }))
             }
-            Some((sound::Effect::Pet, age)) => Some((Clip::Pet, age)),
+            Some((sound::Effect::Pet, age)) if !direct_pat => Some((Clip::Pet, age)),
             Some((sound::Effect::Feed, age)) => Some((Clip::Feed, age)),
             Some((sound::Effect::Play, age)) => Some((Clip::Play, age)),
             Some((sound::Effect::Bathe, age)) => Some((Clip::Bathe, age)),
@@ -928,7 +982,9 @@ impl Render for DesktopPet {
             },
             |(clip, age)| clip.sample(age, intensity),
         );
-        if let Some(press) = &self.press {
+        if let Some(snap) = snap {
+            transform = snap.body;
+        } else if let Some(press) = &self.press {
             let lifted = press.moved
                 && (f32::from(press.last.x - press.local.x)
                     .hypot(f32::from(press.last.y - press.local.y))
@@ -967,6 +1023,20 @@ impl Render for DesktopPet {
         let right = x + mask.right * unit;
         let bottom = y + mask.bottom * unit;
         let center = (left + right) / 2.;
+        let origin = if snap.is_some() {
+            ((center - x) / pig, (bottom - y) / pig)
+        } else {
+            SPRITE_PIVOT
+        };
+        let hand = snap.map(|pose| {
+            let frames = self.hand_frames.get_or_insert_with(load_hand_frames);
+            let (rect, pivot) = hand_geometry(pose, (left, top, right, bottom));
+            let frame = &mut frames[pose.frame];
+            if let Some(x11) = &self.x11 {
+                frame.resize_mask(x11.pixels(rect.2).max(1) as u32);
+            }
+            (frame, rect, pivot, pose.degrees)
+        });
         let stable_center = stable_x + pig / 2.;
         let hint = boxed.then(|| {
             let width = if model.box_pokes == 0 { 68. } else { 78. };
@@ -1193,7 +1263,27 @@ impl Render for DesktopPet {
                 .chain(daily.iter().map(|(_, rect)| *rect))
                 .chain(ornaments.iter().map(|(_, rect, _)| *rect))
                 .chain(sparks.iter().map(|(_, rect, _)| *rect));
-            x11.shape(&mask.rows, (x, y), pig, transform, overlays);
+            x11.shape(
+                desktop_x11::ShapeSprite {
+                    rows: &mask.rows,
+                    rect: (x, y, pig, pig),
+                    pivot: origin,
+                    motion: transform,
+                },
+                (stable_x, stable_y),
+                daily.map(|(_, rect)| rect),
+                overlays,
+                hand.as_ref()
+                    .map(|(frame, rect, pivot, degrees)| desktop_x11::ShapeSprite {
+                        rows: &frame.rows,
+                        rect: *rect,
+                        pivot: *pivot,
+                        motion: Transform {
+                            degrees: *degrees,
+                            ..Transform::default()
+                        },
+                    }),
+            );
         } else if self.wayland {
             // The margin covers breathing while the resting box controls invalidation.
             let input = [
@@ -1250,6 +1340,8 @@ impl Render for DesktopPet {
             }
         }
 
+        let hand =
+            hand.map(|(frame, rect, pivot, angle)| (frame.image.clone(), rect, pivot, angle));
         let ornaments: Vec<_> = ornaments
             .into_iter()
             .map(|(glyph, rect, motion)| {
@@ -1274,7 +1366,7 @@ impl Render for DesktopPet {
                             bounds.origin + point(px(x), px(y)),
                             size(px(pig), px(pig)),
                         );
-                        paint_sprite(window, base, image, transform);
+                        paint_sprite(window, base, image, transform, origin);
                     },
                 )
                 .size_full(),
@@ -1326,6 +1418,32 @@ impl Render for DesktopPet {
                     .justify_center()
                     .child(emoji_span(glyph, rect.2 * 0.88))
             }))
+            .when_some(hand, |root, (image, rect, pivot, angle)| {
+                root.child(
+                    placed((0., 0., WIDTH, HEIGHT)).child(
+                        gpui::canvas(
+                            |_, _, _| (),
+                            move |bounds, (), window, _| {
+                                let art = Bounds::new(
+                                    bounds.origin + point(px(rect.0), px(rect.1)),
+                                    size(px(rect.2), px(rect.3)),
+                                );
+                                let _ = window.paint_image_rotated(
+                                    art,
+                                    image,
+                                    art.origin
+                                        + point(
+                                            art.size.width * pivot.0,
+                                            art.size.height * pivot.1,
+                                        ),
+                                    gpui::Radians(angle.to_radians()),
+                                );
+                            },
+                        )
+                        .size_full(),
+                    ),
+                )
+            })
             .when_some(hint, |root, (line, bounds)| {
                 root.child(
                     pill((
@@ -1406,7 +1524,7 @@ impl Render for DesktopPet {
                         gpui::canvas(
                             |_, _, _| (),
                             move |bounds, (), window, _| {
-                                paint_sprite(window, bounds, image.clone(), motion);
+                                paint_sprite(window, bounds, image.clone(), motion, SPRITE_PIVOT);
                             },
                         )
                         .size_full(),
