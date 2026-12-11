@@ -85,7 +85,6 @@ const NOTICE_HEIGHT: f32 = 39.0;
 /// Resident card height (header, 5 fields, footer).
 const CARD_HEIGHT: f32 = 373.0;
 /// Bag base height for one row of items (header, chips, grid row).
-const BAG_BASE_HEIGHT: f32 = 168.0;
 const STATS_HEIGHT: f32 = 700.0;
 /// Pomodoro page height (hero, options, stats).
 const POMODORO_HEIGHT: f32 = 420.0;
@@ -102,7 +101,6 @@ const FISH_UNDO_MS: i64 = 30_000;
 const EXTENSIONS_HEIGHT: f32 = 600.0;
 /// Online page: two entry paths, room roster and reconnect/fatal cards.
 const ONLINE_HEIGHT: f32 = 620.0;
-const BAG_ROW_HEIGHT: f32 = 81.0;
 const BAG_CONFIRM_HEIGHT: f32 = 124.0;
 
 pub(crate) static PROCESS_START: OnceLock<Instant> = OnceLock::new();

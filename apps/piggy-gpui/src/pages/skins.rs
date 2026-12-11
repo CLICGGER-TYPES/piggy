@@ -108,7 +108,7 @@ impl PiggyPanel {
                     .items_center()
                     .justify_center()
                     .gap(px(1.))
-                    .child(emoji_span(emoji, 20.))
+                    .child(emoji_span(emoji.clone(), 20.))
                     .into_any_element()
             };
             list = list.child(

@@ -26,10 +26,28 @@ pub(crate) struct SkinAssets;
 
 impl gpui::AssetSource for SkinAssets {
     fn load(&self, path: &str) -> gpui::Result<Option<std::borrow::Cow<'static, [u8]>>> {
-        Ok(path
-            .strip_prefix("piggy-skin/")
-            .and_then(asset_bytes)
-            .map(std::borrow::Cow::Borrowed))
+        if let Some(path) = path.strip_prefix("silhouette/") {
+            let Some(bytes) = self.load(path)? else {
+                return Ok(None);
+            };
+            let mut art = image::load_from_memory(&bytes)?.into_rgba8();
+            for pixel in art.pixels_mut() {
+                pixel.0[..3].fill(0);
+            }
+            let mut png = std::io::Cursor::new(Vec::new());
+            art.write_to(&mut png, image::ImageFormat::Png)?;
+            return Ok(Some(std::borrow::Cow::Owned(png.into_inner())));
+        }
+        let data = if let Some(key) = path.strip_prefix("piggy-skin/") {
+            asset_bytes(key)
+        } else if let Some(key) = path.strip_prefix("piggy-badge/") {
+            super::collection_art::badge_bytes(key)
+        } else if let Some(key) = path.strip_prefix("piggy-fish/") {
+            super::collection_art::fish_bytes(key)
+        } else {
+            None
+        };
+        Ok(data.map(std::borrow::Cow::Borrowed))
     }
 
     fn list(&self, _: &str) -> gpui::Result<Vec<gpui::SharedString>> {
@@ -102,6 +120,7 @@ pub(crate) fn asset_bytes(key: &str) -> Option<&'static [u8]> {
     if let Some((pack, pose)) = key.split_once('/') {
         match pack {
             "fat" => return form!("fat", pose),
+            "round" => return form!("round", pose),
             "devil" if pose == "fly" => {
                 return Some(include_bytes!("../../assets/pigs/forms/pig-devil/fly.png"));
             }
@@ -160,7 +179,7 @@ pub(crate) fn pet_art(skin: &str, form: &str, pose: Pose) -> String {
         return skin.to_owned();
     }
     let form = form.strip_prefix("pig-").unwrap_or(form);
-    let special = matches!(form, "fat" | "devil" | "king");
+    let special = matches!(form, "round" | "fat" | "devil" | "king");
     let (pack, pose) = match (special, pose) {
         (true, Pose::Pet) => (form, "pet"),
         (false, Pose::Pet) => ("piglet", "shy-pet"),

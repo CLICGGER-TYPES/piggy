@@ -19,3 +19,7 @@ ARCHIVEUI01-PI-01 snapshot of dsh-piggy. The original PNGs are preserved under
 `base/piglet/` (eight frames) and `forms/pig-fat/`, `forms/pig-devil/`,
 `forms/pig-king/` (31 frames). The desktop also uses two original GPUI
 illustrations under `scene/`, the paper box and the floating soul.
+
+The legacy parity pass also embeds the full `forms/pig-round/` pose set, all
+34 `badges/badge-pig-*.png` images, and all 100 `../fishing/fish/` images.
+These are unmodified project art from the same read-only archive.

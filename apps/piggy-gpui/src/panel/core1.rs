@@ -134,6 +134,7 @@ impl PiggyPanel {
             shop_pick: None,
             dex_section: None,
             dex_detail: None,
+            dex_browser: Default::default(),
             work_trait: None,
             work_pick: None,
             study_stage: None,
@@ -439,29 +440,12 @@ impl PiggyPanel {
                     }
             }
             Route::App(AppKey::Dex) => {
-                let base = if self.dex_detail.is_some() {
-                    360.
-                } else if let Some(section) = self.dex_section {
-                    let count = self.dex_entries_len(section);
-                    let rows = count.div_ceil(3);
-                    if rows == 0 {
-                        APP_HEIGHT
-                    } else {
-                        (BAG_BASE_HEIGHT
-                            + (rows.saturating_sub(1) as f32) * BAG_ROW_HEIGHT
-                            + if section == DexSection::Achievements {
-                                180.
-                            } else {
-                                0.
-                            })
-                        .min(if section == DexSection::Achievements {
-                            780.
-                        } else {
-                            520.
-                        })
-                    }
-                } else {
-                    300.
+                let base = match (&self.dex_detail, self.dex_section) {
+                    (Some(_), Some(DexSection::Achievements)) => 392.,
+                    (Some(_), _) => 360.,
+                    (_, Some(DexSection::Forms)) => 174.,
+                    (_, Some(_)) => theme::PANEL_HEIGHT,
+                    (_, None) => 256.,
                 };
                 base + if self.notice.is_some() {
                     self.notice_height()

@@ -1,7 +1,10 @@
 pub(crate) mod avatar;
 pub(crate) mod bag;
 pub(crate) mod card;
+mod collection_art;
 pub(crate) mod dex;
+pub(crate) use dex::DexBrowser;
+mod achievements;
 pub(crate) mod dex_detail;
 pub(crate) mod extensions;
 pub(crate) mod fishing;

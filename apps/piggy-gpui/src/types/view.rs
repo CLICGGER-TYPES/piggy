@@ -759,6 +759,7 @@ pub(crate) struct PiggyPanel {
     pub(crate) shop_pick: Option<ShopPick>,
     pub(crate) dex_section: Option<DexSection>,
     pub(crate) dex_detail: Option<DexDetail>,
+    pub(crate) dex_browser: crate::pages::DexBrowser,
     pub(crate) work_trait: Option<&'static str>,
     pub(crate) work_pick: Option<&'static str>,
     pub(crate) study_stage: Option<&'static str>,

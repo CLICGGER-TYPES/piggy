@@ -1,260 +1,196 @@
 use crate::*;
 use gpui::prelude::*;
-use piggy_ui::components::card_dots;
+
+use super::dex::{CollectionEntry, collection_art, foil, item_kind_label, lock_badge};
 
 impl PiggyPanel {
-    pub(crate) fn render_dex_detail(&mut self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
-        let Some(detail) = self.dex_detail.clone() else {
-            return panel_content();
-        };
-        let on_back = cx.listener(|this, _, window, cx| {
-            this.notice = None;
-            this.dex_detail = None;
-            window.resize(size(px(this.panel_width()), px(this.height_for())));
-            cx.notify();
-        });
-        let content = panel_content();
-
+    pub(super) fn render_dex_detail(
+        &self,
+        content: gpui::Stateful<Div>,
+        detail: &DexDetail,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<Div> {
         let section = detail.section;
-        let acquired = self.dex_acquired(section, &detail.key);
-        let (label, emoji, description, source, rarity) = match section {
-            DexSection::Achievements => {
-                let view = self
-                    .view
-                    .achievements
-                    .iter()
-                    .find(|entry| entry.def.key == detail.key);
-                match view {
-                    Some(entry) => (
-                        entry.def.label.to_string(),
-                        entry.def.emoji.to_string(),
-                        entry.def.description.to_string(),
-                        format!(
-                            "{} · 进度 {}/{} {}",
-                            entry.def.group, entry.progress, entry.def.target, entry.def.unit
-                        ),
-                        String::new(),
-                    ),
-                    None => (
-                        detail.key.clone(),
-                        "🏆".to_string(),
-                        String::new(),
-                        "成就".to_string(),
-                        String::new(),
-                    ),
+        let Some(entry) = (if section == DexSection::Items {
+            item_by_key(&detail.key).map(|item| {
+                let count = self.dex_acquired(section, item.key).unwrap_or(0);
+                CollectionEntry {
+                    key: item.key.into(),
+                    name: item.label.into(),
+                    emoji: item.emoji.into(),
+                    description: format!("商店购买 · {} 金币", item.price),
+                    note: item_kind_label(item.kind).into(),
+                    unlocked: count > 0,
+                    count,
                 }
-            }
-            DexSection::Forms | DexSection::Skins | DexSection::Fish => {
-                let entry = match section {
-                    DexSection::Forms => FORMS.iter().find(|entry| entry.key == detail.key),
-                    DexSection::Skins => SKINS.iter().find(|entry| entry.key == detail.key),
-                    _ => FISH.iter().find(|entry| entry.key == detail.key),
-                };
-                let custom = if section == DexSection::Skins {
-                    self.view
-                        .custom_skins
-                        .iter()
-                        .find(|entry| entry.key == detail.key)
-                } else {
-                    None
-                };
-                entry
-                    .map(|entry| {
-                        (
-                            entry.label.to_string(),
-                            entry.emoji.to_string(),
-                            entry.description.to_string(),
-                            entry.source.to_string(),
-                            entry.rarity.to_string(),
-                        )
-                    })
-                    .or_else(|| {
-                        custom.map(|entry| {
-                            (
-                                entry.label.clone(),
-                                entry.emoji.clone(),
-                                entry.description.clone(),
-                                format!("玩家 · {}", entry.author),
-                                String::new(),
-                            )
-                        })
-                    })
-                    .unwrap_or_else(|| {
-                        (
-                            detail.key.clone(),
-                            section.emoji().to_string(),
-                            String::new(),
-                            section.label().to_string(),
-                            String::new(),
-                        )
-                    })
-            }
-            DexSection::Items => match item_by_key(&detail.key) {
-                Some(item) => {
-                    let kind = match item.kind {
-                        ItemKind::Food => "食物",
-                        ItemKind::Bath => "洗浴",
-                        ItemKind::Toy => "玩具",
-                        ItemKind::Bait => "鱼饵",
-                        ItemKind::Medicine => "药品",
-                        ItemKind::Promotion => "晋升",
-                        ItemKind::Revive => "复活",
-                        ItemKind::Dress => "家当",
-                        ItemKind::Body => "体型药",
-                    };
-                    (
-                        item.label.to_string(),
-                        item.emoji.to_string(),
-                        format!("{kind}类道具，售价 {} 金币。", item.price),
-                        kind.to_string(),
-                        String::new(),
-                    )
-                }
-                None => (
-                    detail.key.clone(),
-                    "🎒".to_string(),
-                    String::new(),
-                    "道具".to_string(),
-                    String::new(),
-                ),
-            },
-            DexSection::Souvenirs => {
-                let record = self
-                    .view
-                    .dex
-                    .get("souvenirs")
-                    .and_then(|dex| dex.get(&detail.key))
-                    .cloned()
-                    .unwrap_or(Value::Null);
-                (
-                    record
-                        .get("label")
-                        .and_then(Value::as_str)
-                        .unwrap_or(&detail.key)
-                        .to_string(),
-                    record
-                        .get("emoji")
-                        .and_then(Value::as_str)
-                        .unwrap_or("🧳")
-                        .to_string(),
-                    record
-                        .get("description")
-                        .and_then(Value::as_str)
-                        .unwrap_or("旅行带回来的纪念品。")
-                        .to_string(),
-                    "纪念品".to_string(),
-                    String::new(),
-                )
-            }
+            })
+        } else {
+            self.collection_entries(section)
+                .into_iter()
+                .find(|entry| entry.key == detail.key)
+        }) else {
+            return content.child(empty_state("这一页还没有收录内容。"));
         };
-        let unlocked = acquired.is_some();
-        let count = acquired.unwrap_or(0);
-        let title = if unlocked {
-            format!("{emoji} {label}")
+
+        let on_back = cx.listener(|this, _, window, cx| this.dex_back(window, cx));
+        let flash = matches!(section, DexSection::Forms | DexSection::Skins);
+        let title = if entry.unlocked {
+            format!("{} {}", entry.emoji, entry.name)
         } else {
             format!("🔒 未知{}", section.label())
         };
-        let description_text = if unlocked {
-            if description.is_empty() {
-                "还没有写下这段说明。".to_string()
-            } else {
-                description
-            }
-        } else {
-            "尚未解锁，继续玩就能收录。".to_string()
-        };
-
-        let info = div()
+        let art = div()
+            .relative()
+            .flex()
+            .items_center()
+            .justify_center()
+            .h(px(125.))
+            .rounded(px(12.))
+            .overflow_hidden()
+            .bg(rgb(if entry.unlocked { 0xfff9f3 } else { 0xe4e3e0 }))
+            .border_1()
+            .border_color(gpui::rgba(0xffffffb8))
+            .when(entry.unlocked && flash, |face| {
+                face.child(piggy_ui::components::holographic_shine(
+                    f32::from(self.view.anim_intensity) / 100.,
+                ))
+            })
+            .child(collection_art(section, &entry, 112.))
+            .when(!entry.unlocked, |art| {
+                art.child(
+                    div()
+                        .absolute()
+                        .inset(px(0.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(lock_badge(26.)),
+                )
+            });
+        let mut card = div()
             .flex()
             .flex_col()
-            .items_center()
-            .gap(px(7.))
+            .flex_none()
+            .gap(px(9.))
+            .p(px(11.))
+            .rounded(px(18.))
+            .border_2()
+            .border_color(rgb(if entry.unlocked {
+                theme::BORDER_LIGHT
+            } else {
+                0xb4b0a7
+            }))
+            .bg(if flash {
+                foil(0, entry.unlocked)
+            } else {
+                rgb(theme::BG_CONTENT).into()
+            })
+            .shadow(vec![theme::tile_shadow(3.)])
+            .child(art)
             .child(
                 div()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(px(96.))
-                    .rounded(px(22.))
-                    .bg(rgb(section.color().hex()))
-                    .shadow(vec![theme::tile_shadow(4.)])
-                    .opacity(if unlocked { 1. } else { 0.35 })
-                    .child(
-                        div()
-                            .text_size(px(48.))
-                            .line_height(px(52.))
-                            .child(if unlocked {
-                                emoji.clone()
-                            } else {
-                                "❔".to_string()
-                            }),
-                    ),
-            )
-            .child(
-                div()
-                    .text_size(px(15.))
-                    .font_weight(FontWeight(800.))
-                    .text_color(rgb(theme::TEXT))
-                    .child(title),
-            )
-            .child(
-                div()
-                    .flex()
-                    .gap(px(6.))
-                    .text_size(px(10.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(theme::TEXT_2))
-                    .child(if unlocked { "已收录" } else { "未解锁" })
-                    .child(format!("· {source}"))
-                    .child(if rarity.is_empty() {
-                        "".to_string()
-                    } else {
-                        format!("· {}", rarity_label(&rarity))
-                    }),
-            )
-            .child(
-                div()
-                    .mt(px(2.))
                     .text_center()
-                    .text_size(px(10.5))
-                    .line_height(px(17.))
-                    .text_color(rgb(theme::TEXT_BODY))
-                    .child(description_text),
-            )
-            .child({
-                let mut facts = div()
-                    .w_full()
-                    .mt(px(6.))
-                    .pt(px(8.))
-                    .border_t(px(1.5))
-                    .border_color(rgb(0xd4c4a8))
-                    .border_dashed()
-                    .child(key_value_row("分类", section.label()))
-                    .child(key_value_row("获得次数", format!("{count} 次")))
-                    .child(key_value_row("来源", source));
-                if !rarity.is_empty() {
-                    facts = facts.child(key_value_row("稀有度", rarity_label(&rarity)));
+                    .text_size(px(14.))
+                    .font_weight(FontWeight(800.))
+                    .child(emoji_label(title.into(), 14.)),
+            );
+        if entry.unlocked {
+            let record = self
+                .view
+                .dex
+                .get(section.key())
+                .and_then(|bucket| bucket.get(&entry.key));
+            let date = record
+                .and_then(|record| record["firstAt"].as_i64())
+                .and_then(|at| Local.timestamp_millis_opt(at).single())
+                .map(|date| format!("首次发现 {}", date.format("%Y/%m/%d")));
+            let size = record
+                .and_then(|record| record["maxSizeCm"].as_f64())
+                .map(|cm| format!(" · 最大 {cm:.1} cm"))
+                .unwrap_or_default();
+            card = card
+                .child(detail_note(&entry.note, &entry.description))
+                .child(
+                    div()
+                        .text_center()
+                        .text_size(px(10.))
+                        .text_color(rgb(theme::TEXT_BODY))
+                        .child(format!(
+                            "{}获得 {} 次{size}",
+                            date.map(|date| format!("{date} · ")).unwrap_or_default(),
+                            entry.count
+                        )),
+                );
+            if section == DexSection::Skins {
+                let current = self.view.current_skin == entry.key;
+                let key = entry.key;
+                card = card.child(div().flex().justify_center().child(if current {
+                    div()
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::BOLD)
+                        .child("使用中")
+                        .into_any_element()
+                } else {
+                    mini_button("dex-use-skin", "使用这款皮肤", true)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.apply_skin_change(&key, window, cx)
+                        }))
+                        .into_any_element()
+                }));
+            }
+        } else {
+            let hint = match (section, entry.key.as_str()) {
+                (DexSection::Forms, "king") => {
+                    "当阅历足以服众，三种本事不再偏科，金色会选择它的主人。"
                 }
-                facts
-            });
-
-        let card = div()
-            .relative()
-            .rounded(px(20.))
-            .border(px(1.5))
-            .border_color(rgb(0xd4c4a8))
-            .bg(rgb(0xf7f3df))
-            .overflow_hidden()
-            .child(card_dots())
-            .child(div().relative().flex().flex_col().p(px(14.)).child(info));
-
+                (DexSection::Forms, "devil") => {
+                    "当力量与魅力并肩长大，嬉闹声足够多时，一纸约定会来敲门。"
+                }
+                (DexSection::Skins, _) => "完成对应职业的工作，它就会出现在衣柜里。",
+                (DexSection::Fish, _) => "水面、钟声和抛竿的远近，都会悄悄改变相遇。",
+                (DexSection::Souvenirs, _) => "离开熟悉的屋檐走远一些，风会把答案带回来。",
+                _ => "有些相遇藏在货架、礼物，或一次意外收获里。",
+            };
+            card = card.child(detail_note("解锁谜面", hint));
+        }
         content
             .child(app_header(
                 section.emoji(),
                 section.label(),
-                Some(if unlocked { "已收录" } else { "未解锁" }.into()),
+                Some(
+                    if entry.unlocked {
+                        "已收录"
+                    } else {
+                        "未解锁"
+                    }
+                    .into(),
+                ),
                 on_back,
             ))
             .child(card)
     }
+}
+
+fn detail_note(title: &str, description: &str) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(3.))
+        .rounded(px(10.))
+        .px(px(10.))
+        .py(px(8.))
+        .bg(gpui::rgba(0xfffdf5ad))
+        .text_color(rgb(theme::TEXT_BODY))
+        .child(
+            div()
+                .font_weight(FontWeight::BOLD)
+                .text_size(px(10.))
+                .child(title.to_owned()),
+        )
+        .child(
+            div()
+                .text_size(px(11.))
+                .line_height(px(16.))
+                .child(description.to_owned()),
+        )
 }
