@@ -182,3 +182,321 @@ fn discovery_results_update_online_state() {
     assert_eq!(online.discovered[0].addr, "192.0.2.22");
     assert!(online.notice.as_deref().unwrap().contains("发现 1"));
 }
+
+#[test]
+fn online_route_back_keeps_a_joined_client_until_disconnected() {
+    let mut panel = PiggyPanel::new();
+    panel.route = Route::App(AppKey::Online);
+    panel.online.tls_enabled = false;
+    panel.online.access_key_seed = String::from("fixture-access");
+    panel.online.password_seed = String::from("fixture-password");
+    panel.online.max_players = 3;
+    let (addr, server) = room_fixture(serde_json::json!({
+        "op": "create",
+        "data": {"player": {"name": "甲"}, "max_players": 3, "password": "fixture-password"}
+    }));
+    panel
+        .online
+        .start(OnlineRequest::Create {
+            addr,
+            name: "甲".into(),
+        })
+        .unwrap();
+    finish_handshake(&mut panel.online);
+    assert_eq!(panel.home_tile_badge(AppKey::Online), Some("2人"));
+
+    assert!(panel.back_one_level());
+    assert_eq!(panel.route, Route::Home);
+    assert_eq!(panel.online.state(), ConnectionState::Joined);
+    let visitor = panel.online.desktop_visitors().pop().unwrap();
+    assert_eq!(visitor.player_id, "p2");
+    panel.apply_online_events(vec![interaction_event("p1")]);
+    assert!(panel.desktop_feedback.is_some());
+    assert_eq!(panel.online.reactions["p1"].0, "❤️ 被摸摸");
+
+    panel.online.disconnect();
+    assert_eq!(panel.online.state(), ConnectionState::Disconnected);
+    assert!(panel.online.client.is_none());
+    assert!(panel.online.desktop_visitors().is_empty());
+    assert!(panel.online.reactions.is_empty());
+    assert_eq!(panel.home_tile_badge(AppKey::Online), None);
+    server.join().unwrap();
+}
+
+#[test]
+fn online_visitors_follow_seat_order_and_expire_independent_overlays() {
+    use piggy_room_client::model::PigPose;
+    use std::time::{Duration, Instant};
+
+    let mut online = OnlineUiState::new("团子", "127.0.0.1:47824");
+    let mut room = room();
+    room.players[1].seat = 3;
+    room.players[1].pig = Some(PigPose {
+        name: "薄荷猪".into(),
+        skin: "mint".into(),
+        action: "out".into(),
+        x: 180,
+        y: 300,
+        at_ms: 1,
+        version: 1,
+    });
+    room.players.push(player("p3", "丙", 1, "guest"));
+    room.players.push(PlayerSnapshot {
+        connected: false,
+        ..player("p4", "丁", 2, "guest")
+    });
+
+    let now = Instant::now();
+    online.bubbles.insert("p2".into(), ("你好".into(), now));
+    online
+        .reactions
+        .insert("p2".into(), ("❤️ 被摸摸".into(), now));
+    let visitors = online.visitors_at(&room, "p1", now + Duration::from_secs(1));
+    assert_eq!(
+        visitors
+            .iter()
+            .map(|visitor| visitor.player_id.as_str())
+            .collect::<Vec<_>>(),
+        ["p3", "p2"]
+    );
+    assert_eq!(visitors[0].skin, "default");
+    assert_eq!(visitors[1].name, "薄荷猪");
+    assert_eq!(visitors[1].skin, "mint");
+    assert_eq!(visitors[1].action, "out");
+    assert_eq!(visitors[1].bubble.as_deref(), Some("你好"));
+    assert_eq!(visitors[1].reaction.as_deref(), Some("❤️ 被摸摸"));
+    assert_eq!(visitors[1].reaction_age_secs, Some(1.));
+
+    let visitors = online.visitors_at(&room, "p1", now + Duration::from_secs(3));
+    assert_eq!(visitors[1].reaction_age_secs, None);
+    assert_eq!(visitors[1].bubble.as_deref(), Some("你好"));
+    assert!(online.expire_visuals(now + Duration::from_secs(5)));
+    assert!(online.bubbles.is_empty());
+    assert!(online.reactions.is_empty());
+    assert!(!online.expire_visuals(now + Duration::from_secs(6)));
+}
+
+#[test]
+fn online_applies_chat_interaction_and_server_game_events() {
+    use piggy_room_client::model::{RoomChatEvent, RoomGameSnapshot, RoundState};
+    let mut online = OnlineUiState::new("团子", "127.0.0.1:47824");
+    for seq in 1..=21 {
+        online.apply_events(vec![ClientEvent::Chat {
+            message: RoomChatEvent {
+                room: "ABC234".into(),
+                seq,
+                from_player_id: "p2".into(),
+                from_name: "乙".into(),
+                text: (seq != 21).then(|| "你好".into()),
+                emote: (seq == 21).then(|| "👋".into()),
+                at_ms: 1,
+            },
+        }]);
+    }
+    assert_eq!(online.chat_log.len(), 20);
+    assert_eq!(online.chat_log[0].seq, 2);
+    assert_eq!(online.bubbles["p2"].0, "👋");
+
+    let game = RoomGameSnapshot {
+        round_id: 1,
+        state: RoundState::Settled,
+        submitted: vec!["p1".into(), "p2".into()],
+        choices: Some(std::collections::HashMap::new()),
+        winners: vec!["p2".into()],
+        summary: "1 位玩家获胜".into(),
+        scores: [("p2".into(), 1)].into(),
+        updated_at_ms: 1,
+    };
+    online.apply_events(vec![
+        interaction_event("p2"),
+        ClientEvent::GameUpdated {
+            game: Some(game.clone()),
+        },
+    ]);
+    assert_eq!(online.reactions["p2"].0, "❤️ 被摸摸");
+    assert_eq!(online.game.as_ref(), Some(&game));
+    assert_eq!(online.scores["p2"], 1);
+    online.apply_events(vec![ClientEvent::GameUpdated { game: None }]);
+    assert!(online.game.is_none());
+    assert_eq!(online.scores["p2"], 1);
+}
+
+#[test]
+fn desktop_pet_width_adds_one_slot_per_connected_visitor() {
+    assert_eq!(
+        (0..=3)
+            .map(crate::desktop_pet::desktop_pet_width)
+            .collect::<Vec<_>>(),
+        [174., 256., 338., 420.]
+    );
+}
+
+#[test]
+fn online_resolves_tls_options_and_invites() {
+    use piggy_room_client::model::RoomInvite;
+    let mut online = OnlineUiState::new("团子", "127.0.0.1:47824");
+    online.ca_path_seed = "/example/room-ca.pem".into();
+    let text = "piggy-room+tls://[::1]:47824/ABC234";
+    let request = OnlineRequest::Invite {
+        addr: "unused:1234".into(),
+        text: text.into(),
+        name: "甲".into(),
+    };
+    let (addr, invite) = request.destination(false).unwrap();
+    assert_eq!(addr, "tls://[::1]:47824");
+    assert_eq!(invite.unwrap().render(), text);
+    let transport = online.transport_options(&addr);
+    assert!(transport.enabled);
+    assert_eq!(
+        transport.ca_cert_path.unwrap(),
+        std::path::Path::new("/example/room-ca.pem")
+    );
+
+    let direct = OnlineRequest::Join {
+        addr: "host:47824".into(),
+        code: "ABC234".into(),
+        name: "甲".into(),
+    };
+    assert_eq!(direct.destination(true).unwrap().0, "tls://host:47824");
+    assert_eq!(direct.destination(false).unwrap().0, "host:47824");
+    let with_token = format!("{text}?token=fixture-token");
+    assert_eq!(
+        RoomInvite::parse(&with_token).unwrap().token.unwrap(),
+        "fixture-token"
+    );
+}
+
+#[test]
+fn online_plain_invite_uses_room_password_and_access_key() {
+    let mut online = OnlineUiState::new("团子", "127.0.0.1:47824");
+    online.tls_enabled = false;
+    online.access_key_seed = String::from("fixture-access");
+    online.password_seed = String::from("fixture-password");
+    let (addr, server) = room_fixture(serde_json::json!({
+        "op": "join",
+        "data": {"code": "ABC234", "player": {"name": "甲"}, "password": "fixture-password"}
+    }));
+    online
+        .start(OnlineRequest::Invite {
+            addr: String::new(),
+            text: format!("piggy-room://{addr}/ABC234"),
+            name: "甲".into(),
+        })
+        .unwrap();
+    finish_handshake(&mut online);
+    assert_eq!(
+        online
+            .client
+            .as_ref()
+            .unwrap()
+            .room_invite()
+            .unwrap()
+            .render(),
+        format!("piggy-room://{addr}/ABC234")
+    );
+    online.disconnect();
+    server.join().unwrap();
+}
+
+fn interaction_event(target: &str) -> ClientEvent {
+    use piggy_room_client::model::{InteractionKind, RoomInteractEvent};
+    ClientEvent::Interaction {
+        interaction: RoomInteractEvent {
+            room: "ABC234".into(),
+            seq: 3,
+            from_player_id: "p2".into(),
+            from_name: "乙".into(),
+            target_player_id: target.into(),
+            target_name: "甲".into(),
+            kind: InteractionKind::Pet,
+            item_id: None,
+            item_name: None,
+            at_ms: 1,
+        },
+    }
+}
+
+fn room_fixture(expected: serde_json::Value) -> (String, std::thread::JoinHandle<()>) {
+    use serde_json::{Value, json};
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::time::Duration;
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    let server =
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            let mut input = BufReader::new(stream);
+            let mut line = String::new();
+            input.read_line(&mut line).unwrap();
+            let hello: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(hello["data"]["access_key"], "fixture-access");
+            writeln!(
+                input.get_mut(),
+                "{}",
+                json!({
+                    "op": "welcome", "data": {"proto": "piggy-room/1"}
+                })
+            )
+            .unwrap();
+
+            line.clear();
+            input.read_line(&mut line).unwrap();
+            let command: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(command["op"], expected["op"]);
+            assert_eq!(command["data"], expected["data"]);
+            let mut snapshot = room();
+            snapshot.max_players = 3;
+            snapshot.has_password = true;
+            writeln!(input.get_mut(), "{}", json!({
+            "op": "ok",
+            "re": command["id"],
+            "data": {
+                "room": snapshot,
+                "you": {"player_id": "p1", "seat": 0, "role": "host", "token": "fixture-token"}
+            }
+        })).unwrap();
+            line.clear();
+            assert_eq!(input.read_line(&mut line).unwrap(), 0);
+        });
+    (addr, server)
+}
+
+fn finish_handshake(online: &mut OnlineUiState) {
+    use std::time::{Duration, Instant};
+    let end = Instant::now() + Duration::from_secs(3);
+    while online.state() != ConnectionState::Joined && Instant::now() < end {
+        let events = online.client.as_mut().unwrap().poll();
+        online.apply_events(events);
+    }
+    assert_eq!(
+        online.state(),
+        ConnectionState::Joined,
+        "{:?}",
+        online.error()
+    );
+}
+
+#[test]
+fn online_auto_supports_legacy_room_codes_and_tls_invites() {
+    let (request, name) = OnlineRequest::auto(" localhost:47824 | ABC234 | 乙 ", "团子").unwrap();
+    assert!(matches!(request, OnlineRequest::Join { ref code, .. } if code == "ABC234"));
+    assert_eq!(name, "乙");
+    let (request, _) = OnlineRequest::auto("tls://localhost:47824||甲", "团子").unwrap();
+    assert!(matches!(request, OnlineRequest::Create { .. }));
+    assert_eq!(
+        request.destination(false).unwrap().0,
+        "tls://localhost:47824"
+    );
+    let (request, _) =
+        OnlineRequest::auto("piggy-room+tls://localhost:47824/ABC234||乙", "团子").unwrap();
+    assert!(matches!(request, OnlineRequest::Invite { .. }));
+    assert_eq!(
+        request.destination(false).unwrap().0,
+        "tls://localhost:47824"
+    );
+}

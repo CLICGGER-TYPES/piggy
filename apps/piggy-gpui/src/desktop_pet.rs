@@ -17,6 +17,8 @@ const WIDTH: f32 = 174.0;
 const DAILY_WIDTH: f32 = 69.;
 const DAILY_HEIGHT: f32 = 26.;
 const HEIGHT: f32 = 160.0;
+const VISITOR_SLOT: f32 = 82.0;
+const VISITOR_SIZE: f32 = 68.0;
 const PIG_SIZE: f32 = 72.0;
 const SPRITE_PIVOT: (f32, f32) = (0.5, 0.85);
 const BOX_SIZE: f32 = 64.0;
@@ -65,7 +67,9 @@ pub(crate) struct DesktopPet {
     art_source: Option<ArtSource>,
     cached_custom: bool,
     fly_until: Option<Instant>,
-    last_input: Option<[Option<Rect>; 5]>,
+    last_input: Option<[Option<Rect>; 8]>,
+    window_width: f32,
+    visitor_art: HashMap<String, SkinMask>,
     last_attachment: Option<desktop::PetAttachment>,
     walk_offset: f32,
     walk_home: Option<(i32, i32)>,
@@ -262,6 +266,8 @@ impl DesktopPet {
             cached_custom: false,
             fly_until: None,
             last_input: None,
+            window_width: WIDTH,
+            visitor_art: HashMap::new(),
             last_attachment: None,
             walk_offset: 0.,
             walk_home: None,
@@ -291,6 +297,21 @@ impl DesktopPet {
             && self.x11.as_ref().is_some_and(|x11| x11.drag_released())
         {
             self.finish_drag(cx);
+        }
+    }
+
+    fn prepare_visitor_art(&mut self, visitors: &[DesktopVisitor], window: &Window) {
+        for visitor in visitors {
+            let key = visitor_art_key(visitor);
+            self.visitor_art.entry(key.to_owned()).or_insert_with(|| {
+                let art = match key {
+                    "box" => SkinMask::emoji(window, "📦"),
+                    "grave" => SkinMask::emoji(window, "🪦"),
+                    _ => None,
+                }
+                .unwrap_or_else(|| SkinMask::load(key));
+                SkinMask::from_image(art, VISITOR_SIZE as u32)
+            });
         }
     }
 
@@ -645,7 +666,7 @@ fn placed((x, y, width, height): Rect) -> Div {
         .h(px(height))
 }
 
-fn input_changed(previous: &[Option<Rect>; 5], next: &[Option<Rect>; 5]) -> bool {
+fn input_changed<const N: usize>(previous: &[Option<Rect>; N], next: &[Option<Rect>; N]) -> bool {
     previous
         .iter()
         .zip(next)
@@ -659,15 +680,153 @@ fn input_changed(previous: &[Option<Rect>; 5], next: &[Option<Rect>; 5]) -> bool
         })
 }
 
-fn input_bounds((x, y, width, height): Rect) -> Bounds<Pixels> {
+fn input_bounds((x, y, width, height): Rect, window_width: f32) -> Bounds<Pixels> {
     let left = (x - INPUT_MARGIN).floor().max(0.);
     let top = (y - INPUT_MARGIN).floor().max(0.);
-    let right = (x + width + INPUT_MARGIN).ceil().min(WIDTH);
+    let right = (x + width + INPUT_MARGIN).ceil().min(window_width);
     let bottom = (y + height + INPUT_MARGIN).ceil().min(HEIGHT);
     Bounds::new(
         point(px(left), px(top)),
         size(px(right - left), px(bottom - top)),
     )
+}
+
+pub(crate) fn desktop_pet_width(visitor_count: usize) -> f32 {
+    WIDTH + visitor_count.min(3) as f32 * VISITOR_SLOT
+}
+
+fn visitor_art_key(visitor: &DesktopVisitor) -> &str {
+    match visitor.action.as_str() {
+        "box" => "box",
+        "grave" => "grave",
+        _ if skin_art::bytes(&visitor.skin).is_some() => &visitor.skin,
+        _ => "default",
+    }
+}
+
+struct VisitorFrame<'a> {
+    visitor: &'a DesktopVisitor,
+    art: &'a SkinMask,
+    sprite: Rect,
+    name: Rect,
+    bubble: Rect,
+    reaction: Rect,
+    motion: Transform,
+}
+
+impl<'a> VisitorFrame<'a> {
+    fn new(
+        visitor: &'a DesktopVisitor,
+        art: &'a SkinMask,
+        index: usize,
+        now: Duration,
+        intensity: f32,
+    ) -> Self {
+        let left = WIDTH + index as f32 * VISITOR_SLOT;
+        let (y, sx, sy) = breathing(
+            now + Duration::from_millis(index as u64 * 450),
+            Duration::from_millis(2400),
+            intensity * 0.65,
+        );
+        let bounce = visitor
+            .reaction_age_secs
+            .filter(|age| *age < 0.6)
+            .map(|age| Clip::Pet.sample(Duration::from_secs_f32(age), intensity * 0.8));
+        let motion = Transform {
+            y: y + bounce.map_or(0., |bounce| bounce.y),
+            sx: sx * bounce.map_or(1., |bounce| bounce.sx),
+            sy: sy * bounce.map_or(1., |bounce| bounce.sy),
+            opacity: if visitor.action == "out" { 0.58 } else { 1. },
+            ..Default::default()
+        };
+        Self {
+            visitor,
+            art,
+            sprite: (
+                left + 7.,
+                BASELINE - VISITOR_SIZE,
+                VISITOR_SIZE,
+                VISITOR_SIZE,
+            ),
+            name: (left + 3., BASELINE + 3., 76., 16.),
+            bubble: (left + 2., 18., 78., 27.),
+            reaction: (left + 4., 48., 74., 18.),
+            motion,
+        }
+    }
+
+    fn status(&self) -> Option<&str> {
+        self.visitor
+            .reaction
+            .as_deref()
+            .or(match self.visitor.action.as_str() {
+                "out" => Some("出门"),
+                "box" => Some("待拆盒"),
+                "grave" => Some("已长眠"),
+                _ => None,
+            })
+    }
+
+    fn overlays(&self) -> impl Iterator<Item = Rect> {
+        [
+            Some(self.name),
+            self.visitor.bubble.as_ref().map(|_| self.bubble),
+            self.status().map(|_| self.reaction),
+        ]
+        .into_iter()
+        .flatten()
+    }
+
+    fn render(&self, cx: &mut Context<DesktopPet>) -> Div {
+        let player_id = self.visitor.player_id.clone();
+        let sprite = self.sprite;
+        let motion = self.motion;
+        let image = self.art.image.clone();
+        let root = div()
+            .child(
+                placed(sprite)
+                    .id(gpui::SharedString::from(format!(
+                        "desktop-visitor-{player_id}"
+                    )))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.model
+                            .update(cx, |panel, cx| panel.pet_online_visitor(&player_id, cx));
+                    }))
+                    .opacity(motion.opacity)
+                    .child(
+                        gpui::canvas(
+                            |_, _, _| (),
+                            move |bounds, (), window, _| {
+                                paint_sprite(window, bounds, image, motion, SPRITE_PIVOT)
+                            },
+                        )
+                        .size_full(),
+                    ),
+            )
+            .child(visitor_pill(self.name, &self.visitor.name, 1));
+        root.when_some(self.visitor.bubble.as_deref(), |root, line| {
+            root.child(visitor_pill(self.bubble, line, 2))
+        })
+        .when_some(self.status(), |root, line| {
+            root.child(visitor_pill(self.reaction, line, 1))
+        })
+    }
+}
+
+fn visitor_pill(rect: Rect, text: &str, lines: usize) -> Div {
+    pill(rect)
+        .px(px(4.))
+        .overflow_hidden()
+        .text_size(px(9.5))
+        .line_height(px(11.))
+        .text_center()
+        .child(
+            div()
+                .min_w_0()
+                .line_clamp(lines)
+                .child(emoji_label(text.to_owned().into(), 9.5)),
+        )
 }
 
 fn pill(bounds: Rect) -> Div {
@@ -848,6 +1007,10 @@ impl Render for DesktopPet {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.prepare_platform(window, cx);
         let now = self.started.elapsed();
+        let visitors = self.model.read(cx).online.desktop_visitors();
+        let width = desktop_pet_width(visitors.len());
+        desktop::sync_pet_width(window, &mut self.window_width, width, HEIGHT);
+        self.prepare_visitor_art(&visitors, window);
         let model = self.model.read(cx);
         let view = &model.view;
         let boxed = !view.hatched;
@@ -1302,6 +1465,19 @@ impl Render for DesktopPet {
                 self.previous_sprite = None;
             }
         }
+        let visitor_frames: Vec<_> = visitors
+            .iter()
+            .enumerate()
+            .map(|(index, visitor)| {
+                VisitorFrame::new(
+                    visitor,
+                    &self.visitor_art[visitor_art_key(visitor)],
+                    index,
+                    now,
+                    intensity,
+                )
+            })
+            .collect();
         if let Some(x11) = &mut self.x11 {
             let overlays = bubble
                 .iter()
@@ -1311,7 +1487,8 @@ impl Render for DesktopPet {
                 .chain(progress.iter().map(|(_, rect)| *rect))
                 .chain(daily.iter().map(|(_, rect)| *rect))
                 .chain(ornaments.iter().map(|(_, rect, _)| *rect))
-                .chain(sparks.iter().map(|(_, rect, _)| *rect));
+                .chain(sparks.iter().map(|(_, rect, _)| *rect))
+                .chain(visitor_frames.iter().flat_map(VisitorFrame::overlays));
             x11.shape(
                 desktop_x11::ShapeSprite {
                     rows: &mask.rows,
@@ -1332,6 +1509,14 @@ impl Render for DesktopPet {
                             ..Transform::default()
                         },
                     }),
+                visitor_frames
+                    .iter()
+                    .map(|visitor| desktop_x11::ShapeSprite {
+                        rows: &visitor.art.rows,
+                        rect: visitor.sprite,
+                        pivot: SPRITE_PIVOT,
+                        motion: visitor.motion,
+                    }),
             );
         } else if self.wayland {
             // Blinks use the resting silhouette, and transforms of either
@@ -1341,7 +1526,7 @@ impl Render for DesktopPet {
             } else {
                 mask
             };
-            let input = [
+            let mut input = [
                 Some((
                     stable_x + hit.left * unit,
                     stable_y + hit.top * unit,
@@ -1352,13 +1537,25 @@ impl Render for DesktopPet {
                 hint.map(|(_, rect)| rect),
                 progress.map(|(_, rect)| rect),
                 daily.map(|(_, rect)| rect),
+                None,
+                None,
+                None,
             ];
+            for (index, visitor) in visitor_frames.iter().enumerate() {
+                input[5 + index] = Some(visitor.sprite);
+            }
             if self
                 .last_input
                 .as_ref()
                 .is_none_or(|last| input_changed(last, &input))
             {
-                let region: Vec<_> = input.into_iter().flatten().map(input_bounds).collect();
+                let region: Vec<_> = input
+                    .into_iter()
+                    .enumerate()
+                    .filter_map(|(index, rect)| {
+                        rect.map(|rect| input_bounds(rect, if index < 5 { WIDTH } else { width }))
+                    })
+                    .collect();
                 window.set_input_region(&region);
                 self.last_input = Some(input);
             }
@@ -1397,6 +1594,10 @@ impl Render for DesktopPet {
 
         let hand =
             hand.map(|(frame, rect, pivot, angle)| (frame.image.clone(), rect, pivot, angle));
+        let visitor_elements: Vec<_> = visitor_frames
+            .iter()
+            .map(|visitor| visitor.render(cx))
+            .collect();
         let ornaments: Vec<_> = ornaments
             .into_iter()
             .map(|(glyph, rect, motion)| {
@@ -1404,10 +1605,14 @@ impl Render for DesktopPet {
                 (glyph, rect, motion, image)
             })
             .collect();
+        let visitor_reacting = intensity > 0.
+            && visitors.iter().any(|visitor| {
+                visitor.bubble.is_some() || visitor.reaction_age_secs.is_some_and(|age| age < 0.6)
+            });
         self.schedule_frame(
             window,
             cx,
-            quiet && !platform_pending,
+            quiet && !platform_pending && !visitor_reacting,
             intensity > 0. || platform_pending || self.press.is_some(),
         );
         let sprite = |image: Arc<gpui::RenderImage>, opacity: f32| {
@@ -1621,6 +1826,7 @@ impl Render for DesktopPet {
                     .opacity(opacity)
                     .child(emoji_span(glyph, 12.))
             }))
+            .children(visitor_elements)
     }
 }
 

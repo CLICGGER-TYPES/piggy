@@ -359,6 +359,15 @@ pub(crate) fn show_panel(cx: &mut App) {
     }
 }
 
+pub(crate) fn sync_pet_width(window: &mut Window, last_width: &mut f32, width: f32, height: f32) {
+    // Resize the content in place so its existing attachment stays relative
+    // to the host pig, including when using a native Wayland popup.
+    if *last_width != width {
+        *last_width = width;
+        window.resize(size(px(width), px(height)));
+    }
+}
+
 pub(crate) fn update_attachment(pet: PetAttachment, cx: &mut App) {
     let desktop = cx.global_mut::<Desktop>();
     if desktop.trace_attachment {

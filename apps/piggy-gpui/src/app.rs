@@ -239,13 +239,13 @@ impl PiggyPanel {
             })
             .detach();
         }
-        if self.view.hatched
-            && self.view.onboarding_done
-            && std::env::var("PIGGY_ROOM_AUTO").is_ok_and(|value| !value.trim().is_empty())
-        {
-            self.route = Route::App(AppKey::Online);
-            self.ensure_online_ticker(cx);
+        if let Some(request) = self.online.auto_join.take() {
+            if self.view.hatched && self.view.onboarding_done {
+                self.route = Route::App(AppKey::Online);
+            }
+            let _ = self.online.start(request);
         }
+        self.ensure_online_ticker(cx);
     }
 
     fn maintain_care(&mut self, cx: &mut Context<Self>) {

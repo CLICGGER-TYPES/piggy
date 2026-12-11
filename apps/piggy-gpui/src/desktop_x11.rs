@@ -217,13 +217,14 @@ impl PetX11 {
         self.panel_shape_size = Some((width, height));
     }
 
-    pub(crate) fn shape(
+    pub(crate) fn shape<'a>(
         &mut self,
         pig: ShapeSprite<'_>,
         (input_x, input_y): (f32, f32),
         daily: Option<crate::desktop_visuals::Rect>,
         overlays: impl IntoIterator<Item = crate::desktop_visuals::Rect>,
         hand: Option<ShapeSprite<'_>>,
+        visitors: impl Iterator<Item = ShapeSprite<'a>> + Clone,
     ) {
         let (input_x, input_y) = (self.pixels(input_x) as i16, self.pixels(input_y) as i16);
         let geometry = |r: &Rectangle| (r.x, r.y, r.width, r.height);
@@ -249,7 +250,16 @@ impl PetX11 {
                 y: row.y + input_y,
                 ..*row
             })
-            .chain(daily.into_iter().flat_map(overlay_rows));
+            .chain(daily.into_iter().flat_map(overlay_rows))
+            .chain(visitors.clone().map(|visitor| {
+                let (x, y, width, height) = visitor.rect;
+                Rectangle {
+                    x: pixels(x) as i16,
+                    y: pixels(y) as i16,
+                    width: pixels(width) as u16,
+                    height: pixels(height) as u16,
+                }
+            }));
         let mut dirty = false;
         if !input
             .clone()
@@ -275,6 +285,7 @@ impl PetX11 {
             if let Some(hand) = hand {
                 visible.extend(hand.project(self.scale_factor));
             }
+            visible.extend(visitors.flat_map(|visitor| visitor.project(self.scale_factor)));
             if !visible
                 .iter()
                 .map(geometry)

@@ -206,6 +206,27 @@ impl PiggyPanel {
             }
         } else if app == AppKey::Settings && self.update_badge() {
             Some(if self.dev.fake_update { "🔴" } else { "!" })
+        } else if app == AppKey::Online {
+            use piggy_room_client::client::ConnectionState;
+            match self.online.state() {
+                ConnectionState::Reconnecting => Some("重连"),
+                ConnectionState::Joined => {
+                    let room = self.online.client.as_ref()?.room()?;
+                    match room
+                        .players
+                        .iter()
+                        .filter(|player| player.connected)
+                        .count()
+                    {
+                        0 => None,
+                        1 => Some("1人"),
+                        2 => Some("2人"),
+                        3 => Some("3人"),
+                        _ => Some("4人"),
+                    }
+                }
+                _ => None,
+            }
         } else {
             None
         }
