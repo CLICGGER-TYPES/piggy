@@ -282,7 +282,11 @@ fn main() {
     if std::env::args().any(|arg| {
         matches!(
             arg.as_str(),
-            "--extension" | "--standalone" | "--screenshot-dir" | "--demo-visitors"
+            "--extension"
+                | "--standalone"
+                | "--bench-seconds"
+                | "--screenshot-dir"
+                | "--demo-visitors"
         )
     }) {
         piggy_core::gpu::prefer_integrated_vulkan();

@@ -303,6 +303,27 @@ impl Grid {
     pub fn open(&self, c: IVec2) -> bool {
         (0..WIDTH).contains(&c.x) && (0..DEPTH).contains(&c.y) && self.0[index(c)]
     }
+    // The pig needs a little clearance on both sides of a half-metre tile.
+    // Sweep short axis-aligned steps so diagonal input slides along obstacles
+    // and a slow frame cannot skip through a corner or a one-cell wall.
+    pub fn slide(&self, mut p: Vec3, delta: Vec3) -> Vec3 {
+        const R: f32 = 0.17;
+        let steps = (delta.length() / (CELL * 0.25)).ceil().max(1.) as usize;
+        let step = delta / steps as f32;
+        for _ in 0..steps {
+            for axis in [Vec3::X, Vec3::Z] {
+                let next = p + axis * step;
+                if [-R, R].into_iter().all(|x| {
+                    [-R, R]
+                        .into_iter()
+                        .all(|z| self.open(tile(next + vec3(x, 0., z))))
+                }) {
+                    p = next;
+                }
+            }
+        }
+        p
+    }
     pub fn nearest(&self, c: IVec2) -> Option<IVec2> {
         (0..COUNT)
             .filter(|&i| self.0[i])

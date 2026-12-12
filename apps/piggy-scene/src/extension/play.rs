@@ -128,6 +128,8 @@ pub struct Actor {
     route: VecDeque<IVec2>,
     idle: f32,
     facing: f32,
+    walking: bool,
+    wandering: bool,
     target: Option<usize>,
     reaction: Option<(String, f32)>,
     // pos remains a walkable anchor. feet follows the visible hop and seat.
@@ -137,6 +139,8 @@ pub struct Actor {
 }
 impl Actor {
     pub fn reset(&mut self, grid: &Grid) {
+        self.walking = false;
+        self.wandering = false;
         self.route.clear();
         self.target = None;
         self.pos = point(grid.nearest(tile(self.pos)).unwrap());
@@ -147,6 +151,7 @@ impl Actor {
         self.idle = 6.;
     }
     pub fn stand(&mut self) {
+        self.wandering = false;
         if self.activity.elevated().is_some() {
             self.descending = Some((self.feet, 0.));
         }
@@ -186,7 +191,7 @@ impl Game {
             let mut actor = if let Some(idx) = roster.iter().position(|a| a.id == id) {
                 roster.remove(idx)
             } else {
-                let spawn = [ivec2(8, 8), ivec2(3, 11), ivec2(12, 6), ivec2(12, 12)][i];
+                let spawn = [ivec2(8, 8), ivec2(3, 11), ivec2(9, 4), ivec2(14, 12)][i];
                 let pos = point(self.grid.nearest(spawn).unwrap());
                 Actor {
                     id: id.into(),
@@ -197,6 +202,8 @@ impl Game {
                     pos,
                     route: default(),
                     idle: 6. + i as f32 * 1.1,
+                    walking: false,
+                    wandering: false,
                     facing: if i == 1 { -1. } else { 1. },
                     target: None,
                     reaction: None,
@@ -205,10 +212,10 @@ impl Game {
                     descending: None,
                 }
             };
-            actor.name = name.clone();
-            actor.skin = skin.clone();
-            actor.action = action.into();
-            actor.chat = chat.clone();
+            actor.name.clone_from(name);
+            actor.skin.clone_from(skin);
+            action.clone_into(&mut actor.action);
+            actor.chat.clone_from(chat);
             self.actors.push(actor);
         }
     }
@@ -342,16 +349,19 @@ impl Game {
         }
         match command {
             Edit::New(kind) => {
+                if matches!(self.editor.selection, Some((Some(_), _))) {
+                    self.revision += 1;
+                }
                 self.editor.selection = Some((None, item(kind, 9, 8, 0)));
-                self.revision += 1;
             }
             Edit::Select(i) => {
                 self.editor.selection = Some((Some(i), self.items()[i]));
                 self.revision += 1;
             }
             Edit::Cancel => {
-                self.editor.selection = None;
-                self.revision += 1;
+                if matches!(self.editor.selection.take(), Some((Some(_), _))) {
+                    self.revision += 1;
+                }
             }
             Edit::Rotate => {
                 if let Some((_, t)) = &mut self.editor.selection {
@@ -399,6 +409,73 @@ pub enum Edit {
     Cancel,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ControlMode {
+    #[default]
+    Pig,
+    Camera,
+}
+
+impl Game {
+    pub fn toggle_mode(&mut self) {
+        self.mode = match self.mode {
+            ControlMode::Pig => ControlMode::Camera,
+            ControlMode::Camera => ControlMode::Pig,
+        };
+        // Stop an idle stroll, but preserve a destination chosen by a click.
+        if let Some(host) = self.actors.first_mut()
+            && host.wandering
+        {
+            host.route.clear();
+            host.wandering = false;
+            host.idle = 7.;
+        }
+    }
+
+    fn steer(&mut self, keys: &ButtonInput<KeyCode>, rig: &mut Rig, dt: f32) {
+        use KeyCode::*;
+        if keys.just_pressed(Tab) && !self.editor.active {
+            self.toggle_mode();
+        }
+        let pressed = |a, b| (keys.pressed(a) || keys.pressed(b)) as u8 as f32;
+        let input = vec2(
+            pressed(KeyD, ArrowRight) - pressed(KeyA, ArrowLeft),
+            pressed(KeyS, ArrowDown) - pressed(KeyW, ArrowUp),
+        )
+        .normalize_or_zero();
+        if let Some(host) = self.actors.first_mut() {
+            host.walking = false;
+        }
+        if input == Vec2::ZERO {
+            return;
+        }
+        let rotation = Quat::from_rotation_y(rig.current.yaw);
+        let direction = rotation * vec3(input.x, 0., input.y);
+        match self.mode {
+            ControlMode::Camera => rig.goal.focus += direction * dt * 2.78,
+            ControlMode::Pig if !self.editor.active && self.ready => {
+                self.ripple = None;
+                let host = &mut self.actors[0];
+                host.route.clear();
+                host.target = None;
+                host.stand();
+                let before = host.pos;
+                host.pos = self.grid.slide(before, direction * dt * 2.12);
+                let movement = host.pos - before;
+                host.walking = movement != Vec3::ZERO;
+                let horizontal = movement.dot(rotation * Vec3::X);
+                if horizontal.abs() > 0.0001 {
+                    host.facing = -horizontal.signum();
+                }
+                if host.descending.is_none() {
+                    host.feet = host.pos;
+                }
+            }
+            ControlMode::Pig => {}
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct View {
     yaw: f32,
@@ -411,8 +488,8 @@ impl Default for View {
         Self {
             yaw: 0.52,
             pitch: 0.558,
-            scale: 1.,
-            focus: Vec3::Y * 1.27,
+            scale: 1.07,
+            focus: Vec3::Y * 1.2,
         }
     }
 }
@@ -459,6 +536,7 @@ pub fn controls(
             game.edit(command);
         }
     }
+    game.steer(&keys, &mut rig, dt);
     let goal = &mut rig.goal;
     let delta = motion.delta;
     if mouse.pressed(MouseButton::Right) {
@@ -475,17 +553,18 @@ pub fn controls(
     goal.scale = (goal.scale - wheel.delta.y * step
         + dt * (axis(Minus, Equal) + axis(NumpadSubtract, NumpadAdd)))
     .clamp(0.56, 1.37);
-    let mut pan = vec2(
-        axis(KeyD, KeyA) + axis(ArrowRight, ArrowLeft),
-        axis(KeyS, KeyW) + axis(ArrowDown, ArrowUp),
-    ) * dt
-        * 2.78;
     if mouse.pressed(MouseButton::Middle) {
-        pan -= delta * 0.011 * goal.scale;
+        let pan = -delta * 0.011 * goal.scale;
+        goal.focus += Quat::from_rotation_y(goal.yaw) * vec3(pan.x, 0., pan.y);
     }
-    goal.focus += Quat::from_rotation_y(goal.yaw) * vec3(pan.x, 0., pan.y);
     goal.focus = goal.focus.clamp(vec3(-2.4, 1., -2.), vec3(2.4, 1.4, 2.));
-    let goal = *goal;
+    let mut goal = *goal;
+    if game.editor.active {
+        // Leave the front row of tiles above the catalog without changing
+        // the player's saved camera target.
+        goal.scale *= 1.13;
+        goal.focus.y -= 0.85;
+    }
     let cur = &mut rig.current;
     let a = 1. - (-dt * 11.).exp();
     cur.focus = cur.focus.lerp(goal.focus, a);
@@ -493,9 +572,14 @@ pub fn controls(
     cur.pitch += (goal.pitch - cur.pitch) * a;
     cur.scale += (goal.scale - cur.scale) * a;
     let rot = Quat::from_rotation_y(cur.yaw) * Quat::from_rotation_x(-cur.pitch);
-    *camera.0 = Transform::from_translation(cur.focus + rot * Vec3::Z * 18.).with_rotation(rot);
-    if let Projection::Orthographic(proj) = &mut *camera.1 {
+    camera.0.set_if_neq(
+        Transform::from_translation(cur.focus + rot * Vec3::Z * 18.).with_rotation(rot),
+    );
+    if let Projection::Orthographic(proj) = camera.1.bypass_change_detection()
+        && proj.scale != cur.scale
+    {
         proj.scale = cur.scale;
+        camera.1.set_changed();
     }
 }
 
@@ -521,6 +605,10 @@ pub fn picking(
     if !game.ready || rig.over_ui || session.captures.is_some() {
         return;
     }
+    let click = mouse.just_pressed(MouseButton::Left);
+    if !click && game.editor.selection.is_none() {
+        return;
+    }
     let Some(cursor) = window.cursor_position() else {
         return;
     };
@@ -531,7 +619,6 @@ pub fn picking(
         return;
     };
     let cell = tile(ray.get_point(distance));
-    let click = mouse.just_pressed(MouseButton::Left);
     if let Some((_, t)) = &mut game.editor.selection {
         let (w, d) = t.size();
         t.x = cell.x - w / 2;
@@ -539,9 +626,6 @@ pub fn picking(
         if click {
             game.edit(Edit::Place);
         }
-        return;
-    }
-    if !click {
         return;
     }
     let filter = |e| {
@@ -633,6 +717,7 @@ impl Game {
                 && (2..=7).contains(&path.len())
             {
                 self.actors[actor].route = path;
+                self.actors[actor].wandering = true;
                 break;
             }
         }
@@ -666,6 +751,9 @@ impl Game {
                 if to.length() <= step {
                     a.pos = point(next);
                     a.route.pop_front();
+                    if a.route.is_empty() {
+                        a.wandering = false;
+                    }
                 } else {
                     a.pos += step * to.normalize();
                 }
@@ -681,7 +769,11 @@ impl Game {
                 if now - started > 4. {
                     a.stand();
                 }
-            } else if a.activity == PigActivity::Free && autonomous && a.action != "sleep" {
+            } else if a.activity == PigActivity::Free
+                && autonomous
+                && (i > 0 || self.mode == ControlMode::Pig)
+                && a.action != "sleep"
+            {
                 a.idle -= dt;
                 if a.idle <= 0. {
                     self.wander(i, (now * 10.) as usize + i * 31);
@@ -762,8 +854,9 @@ pub fn animate(
         let a = &game.actors[id.0];
         let t = time.elapsed_secs() + id.0 as f32 * 0.4;
         let excited = a.reaction.as_ref().is_some_and(|(_, ttl)| *ttl > 2.32);
-        let walk =
-            !a.route.is_empty() || matches!(a.action.as_str(), "play" | "walk" | "pet" | "wave");
+        let walk = a.walking
+            || !a.route.is_empty()
+            || matches!(a.action.as_str(), "play" | "walk" | "pet" | "wave");
         let nap = matches!(a.activity, PigActivity::Napping { .. }) || a.action == "sleep";
         let (tilt, bounce) = if nap {
             (0.38 + (t * 1.2).sin() * 0.028, 0.)
@@ -787,17 +880,107 @@ pub fn animate(
         tr.scale = vec3(w * a.facing / breathe, h, 1.);
     }
     for (id, mut tr) in &mut shadows {
-        tr.translation = game.actors[id.0].feet + Vec3::Y * 0.051;
-        tr.rotation = Quat::from_rotation_y(rig.current.yaw) * Quat::from_rotation_x(-FRAC_PI_2);
-        tr.scale = vec3(1.46, 0.759, 1.);
+        tr.set_if_neq(Transform {
+            translation: game.actors[id.0].feet + Vec3::Y * 0.051,
+            rotation: Quat::from_rotation_y(rig.current.yaw) * Quat::from_rotation_x(-FRAC_PI_2),
+            scale: vec3(1.46, 0.759, 1.),
+        });
     }
     for mut tr in &mut rings {
         if let Some((p, t)) = game.ripple {
             tr.rotation = Quat::from_rotation_x(-FRAC_PI_2);
             tr.translation = p + Vec3::Y * 0.063;
             tr.scale = Vec3::splat(0.335 + t * 0.79);
-        } else {
+        } else if tr.translation.y != -6. {
             tr.translation = Vec3::NEG_Y * 6.;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn room() -> (Game, Rig) {
+        let mut game = Game::default();
+        game.sync(Snapshot::default());
+        (game, Rig::default())
+    }
+
+    #[test]
+    fn pig_keys_move_only_the_host_and_override_a_click() {
+        for key in [
+            KeyCode::KeyW,
+            KeyCode::KeyA,
+            KeyCode::KeyS,
+            KeyCode::KeyD,
+            KeyCode::ArrowUp,
+            KeyCode::ArrowLeft,
+            KeyCode::ArrowDown,
+            KeyCode::ArrowRight,
+        ] {
+            let (mut game, mut rig) = room();
+            let mut keys = ButtonInput::default();
+            keys.press(key);
+            let start = game.actors[0].pos;
+            let focus = rig.goal.focus;
+            game.go(ivec2(8, 10), None);
+            assert!(!game.actors[0].route.is_empty());
+            game.steer(&keys, &mut rig, 0.05);
+            let pig = &game.actors[0];
+            assert!(pig.walking && pig.route.is_empty() && pig.pos != start);
+            assert_eq!(pig.feet, pig.pos);
+            assert_eq!(rig.goal.focus, focus);
+        }
+    }
+
+    #[test]
+    fn tab_routes_keys_to_camera_and_clicks_still_walk() {
+        for key in [KeyCode::KeyA, KeyCode::ArrowRight] {
+            let (mut game, mut rig) = room();
+            let start = game.actors[0].pos;
+            let focus = rig.goal.focus;
+            let mut keys = ButtonInput::default();
+            keys.press(KeyCode::Tab);
+            keys.press(key);
+            game.steer(&keys, &mut rig, 0.05);
+            assert_eq!(game.mode, ControlMode::Camera);
+            assert_ne!(rig.goal.focus, focus);
+            assert_eq!(game.actors[0].pos, start);
+            game.go(ivec2(8, 10), None);
+            keys.clear();
+            game.steer(&keys, &mut rig, 0.05);
+            game.advance(0.05, 1., rig.current.yaw, true);
+            assert_ne!(game.actors[0].pos, start);
+            assert_eq!(game.mode, ControlMode::Camera);
+        }
+    }
+
+    #[test]
+    fn steering_leaves_seats_and_beds_without_snapping() {
+        for kind in [Kind::Sofa, Kind::Bed] {
+            let (mut game, mut rig) = room();
+            let prop = game.items().iter().position(|t| t.kind == kind).unwrap();
+            game.interact(0, prop, 0.);
+            game.advance(1., 1., 0., false);
+            let seated = game.actors[0].feet;
+            let mut keys = ButtonInput::default();
+            keys.press(KeyCode::KeyD);
+            game.steer(&keys, &mut rig, 0.05);
+            assert_eq!(game.actors[0].feet, seated);
+            assert_eq!(game.actors[0].activity, PigActivity::Free);
+            assert!(game.actors[0].bubble().is_none());
+            game.advance(HOP_TIME, 2., 0., false);
+            assert_eq!(game.actors[0].feet, game.actors[0].pos);
+        }
+    }
+
+    #[test]
+    fn direct_walk_slides_past_furniture_and_stops_at_walls() {
+        let grid = Grid::new(&[item(Kind::Bed, 6, 4, 0)]);
+        let start = point(ivec2(5, 5));
+        let next = grid.slide(start, vec3(3., 0., 0.55));
+        assert_eq!(tile(next), ivec2(5, 6));
+        assert_eq!(tile(grid.slide(next, Vec3::NEG_X * 8.)).x, 0);
     }
 }

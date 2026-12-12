@@ -4579,7 +4579,6 @@ dependencies = [
  "piggy-core",
  "serde",
  "serde_json",
- "ttf-parser",
 ]
 
 [[package]]

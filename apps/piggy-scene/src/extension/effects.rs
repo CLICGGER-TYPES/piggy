@@ -118,9 +118,7 @@ pub fn animate(
         &mut Visibility,
         &mut MeshMaterial3d<StandardMaterial>,
     )>,
-    mut library: ResMut<Library>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut images: ResMut<Assets<Image>>,
+    library: Res<Library>,
 ) {
     let now = time.elapsed_secs();
     let game = &mut *game;
@@ -197,21 +195,15 @@ pub fn animate(
                 tr.translation.y += (now * 1.5 + tr.translation.z).sin() * 0.012;
             }
             Motion::Screen => {
-                let key = Display(Pattern::Aurora, if part.prop == desk { 5 } else { 2 });
-                let handle = library.material(key, &mut materials, &mut images);
-                if material.0 != handle {
-                    material.0 = handle.clone();
-                }
-                if let Some(mut screen) = materials.get_mut(&handle) {
-                    screen.uv_transform = bevy::math::Affine2::from_scale_angle_translation(
-                        vec2(0.68, 1.),
-                        0.,
-                        vec2(0.16 + 0.158 * (now * 0.94).sin(), 0.),
-                    );
+                let frame = library.screen(part.prop == desk, now);
+                if &material.0 != frame {
+                    material.0 = frame.clone();
                 }
             }
         }
-        *pose = tr;
+        if shown {
+            pose.set_if_neq(tr);
+        }
         visibility.set_if_neq(if shown {
             Visibility::Inherited
         } else {

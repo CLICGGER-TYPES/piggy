@@ -606,31 +606,21 @@ impl Model {
         self.shade(p + Vec3::Y * 0.233, 3. * s, 2.485 * s, 104);
     }
     fn river(&mut self) {
-        self.block(
-            vec3(0., -0.39, 0.),
-            vec3(52., 0.08, 52.),
-            0.031,
-            Map(
-                0xffffff,
-                if self.aero {
-                    Pattern::Lagoon
-                } else {
-                    Pattern::River
-                },
-            ),
+        self.mat(
+            Vec3::NEG_Y * 0.39,
+            52.,
+            52.,
+            if self.aero {
+                Lagoon
+            } else {
+                Map(0xffffff, Pattern::River)
+            },
         );
-        if self.aero {
-            self.mat(vec3(0., -0.307, 0.), 48., 48., Liquid(0x28f2ff, 68));
-        }
         for i in 0..320 {
             let x = ((i * 149) % 397) as f32 * 0.052 - 10.07;
             let z = ((i * 109) % 313) as f32 * 0.058 - 9.042;
             if x.abs() > 4.16 || z.abs() > 3.72 {
-                self.orb(
-                    vec3(x, -0.28, z),
-                    vec3(0.186, 0.012, 0.044),
-                    Glow(0xc2ffff, 1),
-                );
+                self.glimmer(vec3(x, -0.28, z));
             }
         }
         for i in 0..14 {
@@ -712,11 +702,14 @@ impl Model {
                 Glow(0xff903b, 4),
             );
             self.drum(vec3(x, 2.016, -2.459), 0.184, 0.081, Brass);
-            if self.aero {
-                self.colored_light(vec3(x, 1.617, -2.459), 6800., 0x5bdfff);
-            } else {
-                self.light(vec3(x, 1.617, -2.459), 6800.);
-            }
+        }
+        // Each adjacent pair of lanterns shares one pool of light.
+        for x in [-3.184, -0.830] {
+            self.colored_light(
+                vec3(x, 1.617, -2.459),
+                11600.,
+                if self.aero { 0x5bdfff } else { 0xffab58 },
+            );
         }
         for i in 0..7 {
             let x = 0.475 + i as f32 * 0.567;

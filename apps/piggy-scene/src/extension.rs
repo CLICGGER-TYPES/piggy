@@ -1,5 +1,6 @@
 //! The 3D window owns room layouts only. Player state comes from GPUI's
 //! private socket, or a local fixture in standalone mode.
+mod bench;
 mod effects;
 mod environment;
 mod furniture;
@@ -12,7 +13,6 @@ mod surface;
 
 use bevy::{
     camera::ScalingMode,
-    post_process::bloom::Bloom,
     prelude::*,
     render::view::screenshot::{Screenshot, save_to_disk},
 };
@@ -51,6 +51,7 @@ struct Game {
     style: Style,
     layouts: Layouts,
     editor: Editor,
+    mode: play::ControlMode,
     grid: Grid,
     revision: u64,
     effects: HashMap<usize, effects::PropState>,
@@ -70,6 +71,7 @@ impl Default for Game {
             style: default(),
             layouts: default(),
             editor: default(),
+            mode: default(),
             grid: Grid::new(preset(SceneId::Loft, Style::Aero)),
             revision: 0,
             effects: default(),
@@ -235,6 +237,7 @@ pub(crate) fn run() -> io::Result<()> {
     let args: Vec<_> = std::env::args_os().collect();
     let extension = args.iter().any(|s| s == "--extension");
     let mut app = App::new();
+    bench::configure(&mut app, &args)?;
     let mut game = Game::default();
     let mut session = Session {
         demo: args.iter().any(|s| s == "--demo-visitors"),
@@ -287,7 +290,9 @@ pub(crate) fn run() -> io::Result<()> {
                     primary_window: Some(Window {
                         title: "小猪的 3D 小屋".into(),
                         name: Some("piggy-3d".into()),
-                        resolution: resolution.into(),
+                        // Budget the initial render in physical pixels even on fractional-DPI desktops.
+                        resolution: bevy::window::WindowResolution::new(resolution.0, resolution.1)
+                            .with_scale_factor_override(1.),
                         ..default()
                     }),
                     ..default()
@@ -296,6 +301,7 @@ pub(crate) fn run() -> io::Result<()> {
                 .disable::<super::GilrsPlugin>()
                 .disable::<super::AnimationPlugin>(),
         )
+        .insert_resource(bevy::light::DirectionalLightShadowMap { size: 1024 })
         .insert_resource(session)
         .insert_resource(game)
         .init_resource::<model::Library>()
@@ -333,16 +339,14 @@ fn lighting(
     mut camera: Single<(
         &mut bevy::core_pipeline::tonemapping::Tonemapping,
         &mut bevy::render::view::ColorGrading,
-        &mut bevy::light::EnvironmentMapLight,
-        &mut Bloom,
     )>,
-    mut last: Local<Option<(Style, Mood)>>,
+    mut last: Local<Option<Style>>,
 ) {
     use bevy::core_pipeline::tonemapping::Tonemapping;
-    if *last == Some((game.style, game.mood)) {
+    if *last == Some(game.style) {
         return;
     }
-    *last = Some((game.style, game.mood));
+    *last = Some(game.style);
     let aero = game.style == Style::Aero;
     *camera.0 = if aero {
         Tonemapping::TonyMcMapface
@@ -351,31 +355,17 @@ fn lighting(
     };
     camera.1.global.exposure = if aero { 0.39 } else { 0. };
     camera.1.global.post_saturation = if aero { 1.27 } else { 1. };
-    camera.2.intensity = if aero {
-        match game.mood {
-            Mood::Day => 428.,
-            Mood::Sunset => 265.,
-            Mood::Night => 104.,
-        }
-    } else {
-        0.
-    };
-    camera.3.intensity = if aero { 0.086 } else { 0.105 };
 }
-fn camera(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
-    use surface::rgb;
+fn camera(mut commands: Commands) {
     commands.spawn((
         Camera3d::default(),
-        Msaa::Sample4,
+        Msaa::Off,
+        bevy::camera::Hdr,
+        bevy::core_pipeline::prepass::DepthPrepass,
+        bevy::light::ShadowFilteringMethod::Hardware2x2,
         bevy::render::view::ColorGrading::default(),
-        bevy::light::EnvironmentMapLight::hemispherical_gradient(
-            &mut images,
-            rgb(0xe0faff),
-            rgb(0x97ceef),
-            rgb(0x354b73),
-        ),
         bevy::core_pipeline::tonemapping::Tonemapping::TonyMcMapface,
-        bevy::pbr::ScreenSpaceTransmission::default(),
+        bevy::render::view::DebandDither::Disabled,
         Projection::from(OrthographicProjection {
             scaling_mode: ScalingMode::AutoMin {
                 min_width: 12.,
@@ -383,10 +373,6 @@ fn camera(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
             },
             ..OrthographicProjection::default_3d()
         }),
-        Bloom {
-            intensity: 0.075,
-            ..Bloom::NATURAL
-        },
         Transform::from_xyz(8., 10., 14.).looking_at(Vec3::Y, Vec3::Y),
     ));
 }
@@ -429,8 +415,12 @@ fn capture(
                 game.mood = Mood::Day;
                 game.switch(SceneId::Garden);
             }
-            3 => game.switch(SceneId::Riverside),
+            3 => {
+                game.switch(SceneId::Riverside);
+                game.mode = play::ControlMode::Camera;
+            }
             4 => {
+                game.mode = play::ControlMode::Pig;
                 game.switch(SceneId::Loft);
                 let sofa = game
                     .items()
@@ -440,9 +430,10 @@ fn capture(
                 game.go(IVec2::ZERO, Some(sofa));
             }
             5 => {
+                game.switch(SceneId::Loft);
                 game.edit(play::Edit::Toggle);
                 game.edit(play::Edit::New(Kind::Aquarium));
-                game.editor.selection = Some((None, item(Kind::Aquarium, 8, 10, 0)));
+                game.editor.selection = Some((None, item(Kind::Aquarium, 5, 3, 0)));
             }
             6 => {
                 let mut s = game.snapshot.clone();
