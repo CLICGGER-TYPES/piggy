@@ -171,7 +171,7 @@ fn reposition_popup(state: &mut WaylandWindowState) {
     let Some(popup) = &mut state.popup else {
         return;
     };
-    if popup.role.version() < 3 || !state.acknowledged_first_configure {
+    if !popup.role.is_alive() || popup.role.version() < 3 || !state.acknowledged_first_configure {
         return;
     }
     let positioner = popup_positioner(&state.globals, popup.anchor, popup.requested_size, popup.below_parent);
@@ -220,7 +220,21 @@ impl WaylandWindowState {
                 },
                 transparent: true,
             };
-            BladeRenderer::new(gpu_context, &raw_window, config)?
+            BladeRenderer::new(gpu_context, &raw_window, config).inspect_err(|_| {
+                // A failed renderer has no WaylandWindow to run Drop.
+                globals.dismiss_popups(&surface.id());
+                if let Some(decoration) = &decoration {
+                    decoration.destroy();
+                }
+                if let Some(toplevel) = &toplevel {
+                    toplevel.destroy();
+                }
+                if let Some(viewport) = &viewport {
+                    viewport.destroy();
+                }
+                xdg_surface.destroy();
+                surface.destroy();
+            })?
         };
 
         Ok(Self {
@@ -301,6 +315,7 @@ impl Drop for WaylandWindow {
     fn drop(&mut self) {
         let mut state = self.0.state.borrow_mut();
         let surface_id = state.surface.id();
+        let dismissed = state.globals.dismiss_popups(&surface_id);
         let client = state.client.clone();
 
         state.renderer.destroy();
@@ -313,9 +328,6 @@ impl Drop for WaylandWindow {
         if let Some(toplevel) = &state.toplevel {
             toplevel.destroy();
         }
-        if let Some(popup) = &state.popup {
-            popup.role.destroy();
-        }
         if let Some(viewport) = &state.viewport {
             viewport.destroy();
         }
@@ -327,6 +339,13 @@ impl Drop for WaylandWindow {
             .globals
             .executor
             .spawn(async move {
+                // Closing GPUI windows can re-enter the client. All role
+                // requests have already been issued in protocol order.
+                for id in dismissed {
+                    if id != surface_id {
+                        client.close_dismissed(&id);
+                    }
+                }
                 state_ptr.close();
                 client.drop_window(&surface_id)
             })
@@ -354,12 +373,16 @@ impl WaylandWindow {
         parent: Option<XdgToplevel>,
         popup_parent: Option<WaylandWindowStatePtr>,
     ) -> anyhow::Result<(Self, ObjectId)> {
+        let anchored = match (params.anchored_popup, popup_parent) {
+            (Some(options), Some(parent)) => Some((options, parent)),
+            (Some(_), None) => anyhow::bail!("popup parent is closed"),
+            (None, _) => None,
+        };
         let surface = globals.compositor.create_surface(&globals.qh, ());
         let xdg_surface = globals
             .wm_base
             .get_xdg_surface(&surface, &globals.qh, surface.id());
-        let (toplevel, popup) = if let Some(options) = params.anchored_popup {
-            let parent = popup_parent.ok_or_else(|| anyhow::anyhow!("popup parent is closed"))?;
+        let (toplevel, popup) = if let Some((options, parent)) = anchored {
             let positioner = popup_positioner(&globals, options.anchor, params.bounds.size, false);
             let role = xdg_surface.get_popup(
                 Some(&parent.state.borrow().xdg_surface),
@@ -368,6 +391,10 @@ impl WaylandWindow {
                 surface.id(),
             );
             positioner.destroy();
+            globals
+                .popups
+                .borrow_mut()
+                .push(surface.id(), parent.surface().id(), role.clone());
             (
                 None,
                 Some(Popup {
@@ -445,6 +472,11 @@ impl WaylandWindowStatePtr {
 
     pub fn toplevel(&self) -> Option<XdgToplevel> {
         self.state.borrow().toplevel.clone()
+    }
+
+    pub fn is_live(&self) -> bool {
+        let state = self.state.borrow();
+        state.surface.is_alive() && state.popup.as_ref().is_none_or(|popup| popup.role.is_alive())
     }
 
     pub fn popup_parent(&self) -> Option<AnyWindowHandle> {
@@ -1209,13 +1241,15 @@ impl PlatformWindow for WaylandWindow {
     }
 
     fn draw(&self, scene: &Scene) {
-        let mut state = self.borrow_mut();
-        state.renderer.draw(scene);
+        if self.0.is_live() {
+            self.borrow_mut().renderer.draw(scene);
+        }
     }
 
     fn completed_frame(&self) {
-        let state = self.borrow();
-        state.surface.commit();
+        if self.0.is_live() {
+            self.borrow().surface.commit();
+        }
     }
 
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {

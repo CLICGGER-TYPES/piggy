@@ -111,6 +111,8 @@ pub struct Globals {
     pub primary_selection_manager:
         Option<zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1>,
     pub wm_base: xdg_wm_base::XdgWmBase,
+    // Shared separately so window drop also works inside a client callback.
+    pub(super) popups: Rc<RefCell<super::popup_stack::PopupStack<ObjectId, xdg_popup::XdgPopup>>>,
     pub shm: wl_shm::WlShm,
     pub seat: wl_seat::WlSeat,
     pub viewporter: Option<wp_viewporter::WpViewporter>,
@@ -123,6 +125,18 @@ pub struct Globals {
 }
 
 impl Globals {
+    pub(super) fn dismiss_popups(&self, surface_id: &ObjectId) -> Vec<ObjectId> {
+        self.popups
+            .borrow_mut()
+            .dismiss(surface_id)
+            .into_iter()
+            .map(|(id, role)| {
+                role.destroy();
+                id
+            })
+            .collect()
+    }
+
     fn new(
         globals: GlobalList,
         executor: ForegroundExecutor,
@@ -151,6 +165,7 @@ impl Globals {
             shm: globals.bind(&qh, 1..=1, ()).unwrap(),
             seat,
             wm_base: globals.bind(&qh, 2..=5, ()).unwrap(),
+            popups: Default::default(),
             viewporter: globals.bind(&qh, 1..=1, ()).ok(),
             fractional_scale_manager: globals.bind(&qh, 1..=1, ()).ok(),
             decoration_manager: globals.bind(&qh, 1..=1, ()).ok(),
@@ -372,10 +387,20 @@ impl WaylandClientStatePtr {
         }
     }
 
+    pub fn close_dismissed(&self, surface_id: &ObjectId) {
+        let Some(client) = self.0.upgrade() else { return };
+        let window = client.borrow().windows.get(surface_id).cloned();
+        if let Some(window) = window {
+            window.close();
+        }
+    }
+
     pub fn drop_window(&self, surface_id: &ObjectId) {
-        let mut client = self.get_client();
+        let Some(client) = self.0.upgrade() else { return };
         let mut state = client.borrow_mut();
-        let closed_window = state.windows.remove(surface_id).unwrap();
+        let Some(closed_window) = state.windows.remove(surface_id) else {
+            return;
+        };
         if let Some(window) = state.mouse_focused_window.take()
             && !window.ptr_eq(&closed_window)
         {
@@ -398,6 +423,9 @@ pub struct WaylandClient(Rc<RefCell<WaylandClientState>>);
 impl Drop for WaylandClient {
     fn drop(&mut self) {
         let mut state = self.0.borrow_mut();
+        for id in state.windows.keys() {
+            state.globals.dismiss_popups(id);
+        }
         state.windows.clear();
 
         if let Some(wl_pointer) = &state.wl_pointer {
@@ -705,7 +733,7 @@ impl LinuxClient for WaylandClient {
             state
                 .windows
                 .values()
-                .find(|window| window.handle() == options.parent)
+                .find(|window| window.handle() == options.parent && window.is_live())
                 .cloned()
         });
         let popup_has_focus = popup_parent.as_ref().is_some_and(|parent| {
@@ -907,7 +935,7 @@ impl WaylandClientState {
         let parent = self.keyboard_focused_window.as_ref()?;
         self.windows
             .values()
-            .find(|window| window.popup_parent() == Some(parent.handle()))
+            .find(|window| window.is_live() && window.popup_parent() == Some(parent.handle()))
             .or(Some(parent))
             .cloned()
     }
@@ -1013,7 +1041,11 @@ fn get_window(
     mut state: &mut RefMut<WaylandClientState>,
     surface_id: &ObjectId,
 ) -> Option<WaylandWindowStatePtr> {
-    state.windows.get(surface_id).cloned()
+    state
+        .windows
+        .get(surface_id)
+        .filter(|window| window.is_live())
+        .cloned()
 }
 
 impl Dispatch<wl_surface::WlSurface, ()> for WaylandClientStatePtr {

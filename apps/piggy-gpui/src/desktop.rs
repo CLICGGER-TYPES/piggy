@@ -78,6 +78,7 @@ struct Desktop {
     panel_font: Option<&'static str>,
     attachment: Option<PetAttachment>,
     open_pending: bool,
+    opening: bool,
     panel_x11: Option<desktop_x11::PetX11>,
     last_x11_layout: Option<Rect>,
     panel_x11_edge: Option<PanelEdge>,
@@ -105,6 +106,7 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
         panel_font: None,
         attachment: None,
         open_pending: false,
+        opening: false,
         panel_x11: None,
         last_x11_layout: None,
         panel_x11_edge: None,
@@ -130,8 +132,23 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
     })
     .detach();
     cx.on_window_closed(|cx| {
-        if cx.windows().is_empty() {
+        let windows = cx.windows();
+        if windows.is_empty() {
             cx.quit();
+        } else if let Some(panel) = cx.global::<Desktop>().panel
+            && !windows.contains(&panel.into())
+        {
+            // GPUI runs close observers before dropping the platform window.
+            // Keep the slot occupied until its xdg_popup has been destroyed.
+            cx.defer(move |cx| {
+                let desktop = cx.global_mut::<Desktop>();
+                if desktop.panel == Some(panel) {
+                    desktop.panel = None;
+                    if desktop.open_pending {
+                        show_panel(cx);
+                    }
+                }
+            });
         }
     })
     .detach();
@@ -232,24 +249,27 @@ pub(crate) fn panel_font(cx: &App) -> Option<&'static str> {
 
 pub(crate) fn show_panel(cx: &mut App) {
     let desktop = cx.global::<Desktop>();
-    if !desktop.panel_allowed {
+    if !desktop.panel_allowed || desktop.opening {
         return;
     }
     let panel_only = desktop.panel_only;
     let attachment = desktop.attachment;
     let model = desktop.model.clone();
-    if let Some(panel) = desktop.panel
-        && panel
-            .update(cx, |model, window, cx| {
-                model.resize_panel(window, cx);
-                if panel_only {
-                    model.platform.window.show(window);
-                } else if platform::PlatformKind::detect() == platform::PlatformKind::X11 {
-                    window.activate_window();
-                }
-            })
-            .is_ok()
-    {
+    if let Some(panel) = desktop.panel {
+        // update also fails while the window is being updated. Never use
+        // that as a signal to create a second attached window.
+        if !cx.windows().contains(&panel.into()) {
+            cx.global_mut::<Desktop>().open_pending = true;
+            return;
+        }
+        let _ = panel.update(cx, |model, window, cx| {
+            model.resize_panel(window, cx);
+            if panel_only {
+                model.platform.window.show(window);
+            } else if platform::PlatformKind::detect() == platform::PlatformKind::X11 {
+                window.activate_window();
+            }
+        });
         return;
     }
     if !panel_only && attachment.is_none() {
@@ -286,6 +306,7 @@ pub(crate) fn show_panel(cx: &mut App) {
     } else {
         None
     };
+    cx.global_mut::<Desktop>().opening = true;
     let result = cx.open_window(
         WindowOptions {
             anchored_popup,
@@ -314,6 +335,7 @@ pub(crate) fn show_panel(cx: &mut App) {
             model
         },
     );
+    cx.global_mut::<Desktop>().opening = false;
     match result {
         Ok(panel) => {
             let desktop = cx.global_mut::<Desktop>();
@@ -373,14 +395,17 @@ pub(crate) fn update_attachment(pet: PetAttachment, cx: &mut App) {
     if desktop.trace_attachment {
         eprintln!("PIGGY_ATTACHMENT {:?}", pet.anchor);
     }
-    desktop.attachment = Some(pet);
-    if desktop.open_pending {
-        desktop.open_pending = false;
+    let first_attachment = desktop.attachment.replace(pet).is_none();
+    if first_attachment && desktop.open_pending {
         cx.spawn(async move |cx| {
             // The parent must have committed its initial buffer before the
             // compositor can map a popup opened by --open-panel.
             Timer::after(Duration::from_millis(80)).await;
-            let _ = cx.update(show_panel);
+            let _ = cx.update(|cx| {
+                if cx.global::<Desktop>().open_pending {
+                    show_panel(cx);
+                }
+            });
         })
         .detach();
         return;
