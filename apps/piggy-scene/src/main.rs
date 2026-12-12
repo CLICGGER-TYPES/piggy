@@ -284,6 +284,7 @@ fn main() {
             arg.as_str(),
             "--extension"
                 | "--standalone"
+                | "--bench"
                 | "--bench-seconds"
                 | "--screenshot-dir"
                 | "--demo-visitors"

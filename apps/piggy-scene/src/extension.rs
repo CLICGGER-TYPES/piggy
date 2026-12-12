@@ -1,10 +1,12 @@
 //! The 3D window owns room layouts only. Player state comes from GPUI's
 //! private socket, or a local fixture in standalone mode.
 mod bench;
+mod chat;
 mod effects;
 mod environment;
 mod furniture;
 mod hud;
+mod juice;
 mod layout;
 mod model;
 mod play;
@@ -54,6 +56,7 @@ struct Game {
     snapshot: Snapshot,
     scene: SceneId,
     mood: Mood,
+    breeze: bool,
     style: Style,
     layouts: Layouts,
     editor: Editor,
@@ -74,6 +77,7 @@ impl Default for Game {
             snapshot: default(),
             scene: default(),
             mood: default(),
+            breeze: true,
             style: default(),
             layouts: default(),
             editor: default(),
@@ -289,7 +293,13 @@ pub(crate) fn run() -> io::Result<()> {
     } else {
         (1152, 756)
     };
+    let scripted = session.captures.is_some()
+        || args
+            .iter()
+            .any(|a| a == "--bench" || a == "--bench-seconds");
     let exit = app
+        .insert_resource(frame_policy(scripted))
+        .init_resource::<hud::Hud>()
         .add_plugins(
             DefaultPlugins
                 .set(RenderPlugin {
@@ -305,8 +315,9 @@ pub(crate) fn run() -> io::Result<()> {
                 })
                 .set(WindowPlugin {
                     primary_window: Some(Window {
-                        title: "小猪的 3D 小屋".into(),
+                        title: "Piggy 3D".into(),
                         name: Some("piggy-3d".into()),
+                        window_level: bevy::window::WindowLevel::Normal,
                         // Start at native DPI. The selected adapter sets the budget before rendering.
                         resolution: bevy::window::WindowResolution::new(resolution.0, resolution.1),
                         ..default()
@@ -325,6 +336,7 @@ pub(crate) fn run() -> io::Result<()> {
         .add_systems(
             Update,
             (
+                chat::input,
                 hud::buttons,
                 play::controls,
                 lighting,
@@ -337,6 +349,8 @@ pub(crate) fn run() -> io::Result<()> {
                 play::cast,
                 play::animate,
                 hud::render,
+                hud::update_chat,
+                juice::animate,
             )
                 .chain(),
         )
@@ -346,6 +360,19 @@ pub(crate) fn run() -> io::Result<()> {
         Err(io::Error::other("3D world exited with an error"))
     } else {
         Ok(())
+    }
+}
+
+fn frame_policy(scripted: bool) -> bevy::winit::WinitSettings {
+    use bevy::winit::{UpdateMode, WinitSettings};
+    use std::time::Duration;
+    if scripted {
+        WinitSettings::continuous()
+    } else {
+        WinitSettings {
+            focused_mode: UpdateMode::Continuous,
+            unfocused_mode: UpdateMode::reactive_low_power(Duration::from_millis(250)),
+        }
     }
 }
 
@@ -555,6 +582,18 @@ fn capture(
 mod tests {
     use super::*;
     use wgpu_types::DeviceType;
+
+    #[test]
+    fn background_only_throttles_interactive_windows() {
+        use bevy::winit::UpdateMode;
+        let play = frame_policy(false);
+        assert_eq!(play.focused_mode, UpdateMode::Continuous);
+        assert_eq!(
+            play.unfocused_mode,
+            UpdateMode::reactive_low_power(std::time::Duration::from_millis(250))
+        );
+        assert_eq!(frame_policy(true).unfocused_mode, UpdateMode::Continuous);
+    }
 
     #[test]
     fn integrated_and_fallback_adapters_share_the_light_budget() {

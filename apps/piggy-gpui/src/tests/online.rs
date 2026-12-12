@@ -211,6 +211,29 @@ fn online_route_back_keeps_a_joined_client_until_disconnected() {
     assert_eq!(visitor.player_id, "p2");
     let snapshot = piggy_core::extension_ipc::Snapshot::from(&panel);
     assert!(snapshot.has_visitors);
+    assert!(snapshot.room_connected);
+    assert_eq!(snapshot.room_code.as_deref(), Some("ABC234"));
+    panel.apply_online_events(
+        (1..=14)
+            .map(|seq| ClientEvent::Chat {
+                message: piggy_room_client::model::RoomChatEvent {
+                    room: "ABC234".into(),
+                    seq,
+                    from_player_id: if seq == 14 { "p1" } else { "p2" }.into(),
+                    from_name: if seq == 14 { "甲" } else { "乙" }.into(),
+                    text: Some(format!("消息 {seq}")),
+                    emote: None,
+                    at_ms: 1,
+                },
+            })
+            .collect(),
+    );
+    let live = piggy_core::extension_ipc::Snapshot::from(&panel);
+    assert_eq!(live.room_chat.len(), 12);
+    assert_eq!(live.room_chat[0].id, 3);
+    assert!(!live.room_chat[10].is_self && live.room_chat[11].is_self);
+    assert_eq!(live.visitors[0].bubble.as_deref(), Some("消息 13"));
+    assert_eq!(live.bubble.as_deref(), Some("消息 14"));
     assert_eq!(snapshot.visitors[0].player_id, visitor.player_id);
     panel
         .online
@@ -470,6 +493,18 @@ fn room_fixture(expected: serde_json::Value) -> (String, std::thread::JoinHandle
                 "you": {"player_id": "p1", "seat": 0, "role": "host", "token": "fixture-token"}
             }
         })).unwrap();
+            if let Some(actions) = expected["actions"].as_array() {
+                for action in actions {
+                    line.clear();
+                    input.read_line(&mut line).unwrap();
+                    let request: Value = serde_json::from_str(&line).unwrap();
+                    assert_eq!(request["op"], action["op"]);
+                    assert_eq!(request["data"]["code"], "ABC234");
+                    for (key, value) in action["data"].as_object().unwrap() {
+                        assert_eq!(&request["data"][key], value);
+                    }
+                }
+            }
             line.clear();
             assert_eq!(input.read_line(&mut line).unwrap(), 0);
         });
@@ -509,4 +544,78 @@ fn online_auto_supports_legacy_room_codes_and_tls_invites() {
         request.destination(false).unwrap().0,
         "tls://localhost:47824"
     );
+}
+
+#[test]
+fn offline_scene_chat_is_bounded_local_and_cannot_send_interactions() {
+    use piggy_core::extension_ipc::{CHAT_HISTORY, CHAT_LIMIT, Message, Snapshot};
+    let mut panel = PiggyPanel::new();
+    for id in 0..=CHAT_HISTORY {
+        panel.handle_room_command(Message::SendRoomChat {
+            text: format!(" 你好 {id} "),
+        });
+    }
+    for text in ["  ".into(), "界".repeat(CHAT_LIMIT + 1), "abc\ndef".into()] {
+        panel.handle_room_command(Message::SendRoomChat { text });
+    }
+    panel.handle_room_command(Message::SendRoomInteract {
+        target_player_id: "p2".into(),
+        action: "wave".into(),
+    });
+    let snap = Snapshot::from(&panel);
+    assert!(!snap.room_connected && snap.room_code.is_none() && snap.room_commands);
+    assert_eq!(snap.room_chat.len(), CHAT_HISTORY);
+    assert_eq!(snap.room_chat[0].id, 2);
+    assert!(snap.room_chat.iter().all(|line| line.is_self));
+    assert_eq!(snap.bubble.as_deref(), Some("你好 12"));
+    assert!(panel.online.reactions.is_empty() && panel.online.chat_log.is_empty());
+}
+
+#[test]
+fn scene_dispatches_valid_chat_and_interactions_through_the_joined_client() {
+    use piggy_core::extension_ipc::Message;
+    let mut panel = PiggyPanel::new();
+    panel.online.tls_enabled = false;
+    panel.online.access_key_seed = "fixture-access".into();
+    panel.online.password_seed.clear();
+    panel.online.max_players = 3;
+    let (addr, server) = room_fixture(serde_json::json!({
+        "op":"create", "data":{"player":{"name":"甲"},"max_players":3},
+        "actions":[
+            {"op":"chat","data":{"text":"你好"}},
+            {"op":"interact","data":{"kind":"wave","target_player_id":"p2"}},
+            {"op":"interact","data":{"kind":"pet","target_player_id":"p2"}},
+            {"op":"interact","data":{"kind":"cheer","target_player_id":"p2"}}
+        ]
+    }));
+    panel
+        .online
+        .start(OnlineRequest::Create {
+            addr,
+            name: "甲".into(),
+        })
+        .unwrap();
+    finish_handshake(&mut panel.online);
+    panel.handle_room_command(Message::SendRoomChat {
+        text: " 你好 ".into(),
+    });
+    for (target, action) in [
+        ("p1", "wave"),
+        ("p2", "fake"),
+        ("gone", "pet"),
+        ("p2", "wave"),
+        ("p2", "pet"),
+        ("p2", "cheer"),
+    ] {
+        panel.handle_room_command(Message::SendRoomInteract {
+            target_player_id: target.into(),
+            action: action.into(),
+        });
+    }
+    assert!(
+        panel.online.chat_log.is_empty(),
+        "the server echo owns the log entry"
+    );
+    panel.online.disconnect();
+    server.join().unwrap();
 }

@@ -340,6 +340,9 @@ impl DesktopPet {
             let state = model.read(cx);
             self.prepare_art(&state.view, state.dev.art);
         }
+        if let Some(x11) = &mut self.x11 {
+            x11.sync_level(self.model.read(cx).view.always_on_top);
+        }
         // The X11 input shape can move out from beneath an in-flight drag.
         if self.press.as_ref().is_some_and(|press| press.moved)
             && self.x11.as_ref().is_some_and(|x11| x11.drag_released())
@@ -1488,23 +1491,28 @@ impl Render for DesktopPet {
                 ),
             )
         });
-        let line = feedback.map(|reaction| reaction.line.clone()).or_else(|| {
-            if boxed || quiet || view.needs_name() {
-                return None;
-            }
-            if dead {
-                return Some("小猪化作了小小的灵魂".into());
-            }
-            if progress.is_none() && (now < Duration::from_secs(5) || sick) {
-                let mood = mood_for(
-                    view.satiety,
-                    view.happiness,
-                    if sick { 1 } else { view.health },
-                );
-                return Some(line_for(mood, 0).into());
-            }
-            None
-        });
+        let line = model
+            .online
+            .host_bubble()
+            .map(str::to_owned)
+            .or_else(|| feedback.map(|reaction| reaction.line.clone()))
+            .or_else(|| {
+                if boxed || quiet || view.needs_name() {
+                    return None;
+                }
+                if dead {
+                    return Some("小猪化作了小小的灵魂".into());
+                }
+                if progress.is_none() && (now < Duration::from_secs(5) || sick) {
+                    let mood = mood_for(
+                        view.satiety,
+                        view.happiness,
+                        if sick { 1 } else { view.health },
+                    );
+                    return Some(line_for(mood, 0).into());
+                }
+                None
+            });
         if self.bubble_text != line {
             self.bubble_text.clone_from(&line);
             self.bubble_started = instant;

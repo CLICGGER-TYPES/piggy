@@ -89,6 +89,7 @@ pub(crate) struct PanelView {
     pub(crate) anim_intensity: u8,
     pub(crate) emoji_style: String,
     pub(crate) click_outside: bool,
+    pub(crate) always_on_top: bool,
     pub(crate) desktop_walk: bool,
     pub(crate) pet_hand_enabled: bool,
     pub(crate) fullscreen: bool,
@@ -571,6 +572,7 @@ impl PanelView {
                 .get("clickOutsideCollapse")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
+            always_on_top: save.always_on_top,
             desktop_walk: pig
                 .get("desktopWalk")
                 .and_then(Value::as_bool)
@@ -723,6 +725,7 @@ impl PanelView {
             anim_intensity: 100,
             emoji_style: "color".to_string(),
             click_outside: false,
+            always_on_top: true,
             desktop_walk: false,
             pet_hand_enabled: true,
             fullscreen: false,

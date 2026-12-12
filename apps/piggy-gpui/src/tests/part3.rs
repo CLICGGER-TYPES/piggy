@@ -697,6 +697,9 @@ fn b4_settings_round_trip_through_view() {
     assert_eq!(view.emoji_style, "text");
     assert!(view.click_outside);
     assert!(view.desktop_walk);
+    assert!(view.always_on_top);
+    save.always_on_top = false;
+    assert!(!PanelView::from_native(&save).always_on_top);
     assert!(view.fullscreen);
     assert_eq!(view.proxy, "http://127.0.0.1:7890");
     assert!(view.cloud_save);

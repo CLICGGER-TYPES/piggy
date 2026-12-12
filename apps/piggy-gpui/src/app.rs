@@ -49,6 +49,7 @@ impl Render for PiggyPanel {
         }
         self.maintain_toast(window, cx);
         self.update_panel_transition();
+        desktop::sync_panel_level(self.view.always_on_top, cx);
         desktop::shape_panel_input(window, cx);
         self.maintain_care(cx);
         desktop::sync_panel_size(window, self, cx);

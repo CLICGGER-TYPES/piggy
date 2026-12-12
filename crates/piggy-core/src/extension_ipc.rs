@@ -3,6 +3,17 @@
 use serde::{Deserialize, Serialize};
 
 pub const VERSION: u16 = 1;
+pub const CHAT_HISTORY: usize = 12;
+pub const CHAT_LIMIT: usize = 80;
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct RoomChatEntry {
+    pub id: u64,
+    pub sender_id: String,
+    pub sender_name: String,
+    pub text: String,
+    pub is_self: bool,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct VisitorSnapshot {
@@ -24,6 +35,15 @@ pub struct Snapshot {
     #[serde(default)]
     pub has_visitors: bool,
     #[serde(default)]
+    pub room_connected: bool,
+    #[serde(default)]
+    pub room_code: Option<String>,
+    #[serde(default)]
+    pub room_chat: Vec<RoomChatEntry>,
+    // Version 1 hosts pre-dating chat reject unknown outgoing messages.
+    #[serde(default)]
+    pub room_commands: bool,
+    #[serde(default)]
     pub save_dir: Option<String>,
     #[serde(default)]
     pub bubble: Option<String>,
@@ -32,8 +52,17 @@ pub struct Snapshot {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Message {
-    Hello { version: u16 },
+    Hello {
+        version: u16,
+    },
     Snapshot(Snapshot),
+    SendRoomChat {
+        text: String,
+    },
+    SendRoomInteract {
+        target_player_id: String,
+        action: String,
+    },
     Heartbeat,
     Shutdown,
 }
@@ -54,6 +83,19 @@ mod unix {
     pub enum Role {
         Host,
         Extension,
+    }
+
+    impl Role {
+        fn can_send(self, message: &Message) -> bool {
+            matches!(
+                (self, message),
+                (Self::Host, Message::Snapshot(_) | Message::Shutdown)
+                    | (
+                        Self::Extension,
+                        Message::SendRoomChat { .. } | Message::SendRoomInteract { .. }
+                    )
+            )
+        }
     }
 
     pub struct Peer {
@@ -87,10 +129,7 @@ mod unix {
         }
 
         pub fn send(&mut self, message: &Message) -> io::Result<()> {
-            if !self.connected
-                || !matches!(self.role, Role::Host)
-                || !matches!(message, Message::Snapshot(_) | Message::Shutdown)
-            {
+            if !self.connected || !self.role.can_send(message) {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     "invalid outgoing IPC message",
@@ -145,8 +184,11 @@ mod unix {
                     return Err(invalid("unsupported IPC version"));
                 }
                 (true, _, Message::Heartbeat) => {}
-                (true, Role::Extension, message @ (Message::Snapshot(_) | Message::Shutdown)) => {
-                    messages.push(message);
+                (true, Role::Extension, message) if Role::Host.can_send(&message) => {
+                    messages.push(message)
+                }
+                (true, Role::Host, message) if Role::Extension.can_send(&message) => {
+                    messages.push(message)
                 }
                 _ => return Err(invalid("unexpected IPC message")),
             }
@@ -234,6 +276,24 @@ mod unix {
                     && snapshot.visitors.is_empty()
                     && snapshot.save_dir.is_none()
             );
+            assert!(
+                !snapshot.room_connected
+                    && snapshot.room_code.is_none()
+                    && snapshot.room_chat.is_empty()
+                    && !snapshot.room_commands
+            );
+            snapshot.room_commands = true;
+            snapshot.room_connected = true;
+            snapshot.room_code = Some("ABC234".into());
+            snapshot.room_chat = (0..CHAT_HISTORY)
+                .map(|id| RoomChatEntry {
+                    id: id as u64,
+                    sender_name: "薄荷".repeat(8),
+                    sender_id: "p2".into(),
+                    text: "🐷".repeat(CHAT_LIMIT),
+                    is_self: id % 2 == 0,
+                })
+                .collect();
             snapshot.has_visitors = true;
             snapshot.visitors = (1..=3)
                 .map(|id| VisitorSnapshot {
@@ -255,6 +315,47 @@ mod unix {
             host.send(&message).unwrap();
             host.poll(now).unwrap();
             assert_eq!(extension.poll(now).unwrap(), [message]);
+        }
+
+        #[test]
+        fn room_commands_require_handshake_and_travel_only_to_host() {
+            let (a, b) = UnixStream::pair().unwrap();
+            let now = Instant::now();
+            let mut host = Peer::new(a, Role::Host, now).unwrap();
+            let mut scene = Peer::new(b, Role::Extension, now).unwrap();
+            let chat = Message::SendRoomChat {
+                text: "你好\n世界".into(),
+            };
+            let wave = Message::SendRoomInteract {
+                target_player_id: "p2".into(),
+                action: "wave".into(),
+            };
+            assert!(scene.send(&chat).is_err());
+            scene.poll(now).unwrap();
+            host.poll(now).unwrap();
+            scene.poll(now).unwrap();
+            assert!(host.send(&wave).is_err());
+            assert!(host.send(&chat).is_err());
+            assert!(scene.send(&Message::Shutdown).is_err());
+            assert!(scene.send(&Message::Snapshot(Snapshot::default())).is_err());
+            assert!(
+                scene
+                    .send(&Message::SendRoomChat {
+                        text: "长".repeat(MAX_FRAME)
+                    })
+                    .is_err()
+            );
+            scene.send(&chat).unwrap();
+            scene.send(&wave).unwrap();
+            scene.poll(now).unwrap();
+            assert_eq!(host.poll(now).unwrap(), [chat, wave]);
+            // A malformed peer cannot bypass the receive-side role check.
+            scene.queue(&Message::Shutdown).unwrap();
+            scene.poll(now).unwrap();
+            assert_eq!(
+                host.poll(now).unwrap_err().kind(),
+                io::ErrorKind::InvalidData
+            );
         }
 
         #[test]

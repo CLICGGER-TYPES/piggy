@@ -61,7 +61,7 @@ impl Launch {
         }))
     }
 
-    fn show_pet(&self) -> bool {
+    pub(crate) fn show_pet(&self) -> bool {
         self.mode != Mode::Panel
     }
 
@@ -485,10 +485,11 @@ fn layout_x11_panel(cx: &mut App) {
     if let (Some(panel), Some(anchor)) =
         (desktop.panel, desktop.attachment.and_then(|pet| pet.screen))
     {
-        let Ok((scale, requested)) = panel.update(cx, |state, window, _| {
+        let Ok((scale, requested, above)) = panel.update(cx, |state, window, _| {
             (
                 window.scale_factor(),
                 size(px(state.panel_width()), px(state.height_for())),
+                state.view.always_on_top,
             )
         }) else {
             return;
@@ -496,13 +497,11 @@ fn layout_x11_panel(cx: &mut App) {
         let desktop = cx.global_mut::<Desktop>();
         if desktop.panel_x11.is_none() {
             desktop.panel_x11 = desktop_x11::PetX11::find("piggy-panel", scale);
-            if let Some(x11) = &desktop.panel_x11 {
-                x11.keep_above();
-            }
         }
         let Some(x11) = desktop.panel_x11.as_mut() else {
             return;
         };
+        x11.sync_level(above);
         let (layout, edge) = anchor.panel(
             x11.pixels(f32::from(requested.width)),
             x11.pixels(f32::from(requested.height)),
@@ -531,6 +530,12 @@ impl PiggyPanel {
         } else {
             window.resize(desired);
         }
+    }
+}
+
+pub(crate) fn sync_panel_level(above: bool, cx: &mut App) {
+    if let Some(panel) = &mut cx.global_mut::<Desktop>().panel_x11 {
+        panel.sync_level(above);
     }
 }
 

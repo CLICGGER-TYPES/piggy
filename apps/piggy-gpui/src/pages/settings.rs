@@ -14,7 +14,7 @@ impl SettingsSection {
     fn summary(self) -> &'static str {
         match self {
             Self::SoundMotion => "音效和音量、动画强度、摸摸小手与图标风格",
-            Self::Appearance => "面板、气泡和小猪大小，窗口位置、散步与昵称显示",
+            Self::Appearance => "窗口置顶、大小与位置，散步与昵称显示",
             Self::Notifications => "免打扰时段、提醒间隔，饥饿、心情和番茄钟提醒",
             Self::SaveSync => "导入或导出存档包，设置本地云存档和同步目录",
             Self::SystemNet => "开机自启、代理、鱼篓容量、时间倍率、离线照顾与扩展",
@@ -160,6 +160,22 @@ impl PiggyPanel {
     }
 
     fn appearance_settings(&mut self, content: PanelFrame, cx: &mut Context<Self>) -> PanelFrame {
+        let pin = switch("setting-always-on-top", self.view.always_on_top).on_click(cx.listener(
+            |this, _, window, cx| {
+                this.apply_setting(
+                    "always_on_top",
+                    Value::Bool(!this.view.always_on_top),
+                    window,
+                    cx,
+                );
+            },
+        ));
+        let pin_note = match platform::PlatformKind::detect() {
+            platform::PlatformKind::X11 => "让桌宠和随身面板保持在其他窗口上方，立即生效",
+            platform::PlatformKind::Wayland => {
+                "Wayland 由系统管理置顶。GNOME 可按 Alt+Space 选「总在最前」，或以 X11 启动自动生效。"
+            }
+        };
         let mut panel_control = segmented_control();
         for scale in [90u8, 100, 110] {
             panel_control = panel_control.child(
@@ -246,6 +262,7 @@ impl PiggyPanel {
         );
 
         content
+            .child(setting_switch_block("📌 窗口置顶", pin_note, pin))
             .child(setting_body_block(
                 "面板尺寸",
                 "宽度即时生效",

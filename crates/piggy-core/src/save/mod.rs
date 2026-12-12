@@ -56,8 +56,14 @@ pub struct NativeSave {
     pub owner: Value,
     pub pig: Value,
     pub extensions: Value,
+    #[serde(default = "default_always_on_top")]
+    pub always_on_top: bool,
     #[serde(default)]
     pub legacy_opaque: Value,
+}
+
+fn default_always_on_top() -> bool {
+    true
 }
 
 impl NativeSave {
@@ -69,6 +75,7 @@ impl NativeSave {
             provenance: Provenance::default(),
             owner: Value::Object(Default::default()),
             pig: Value::Object(Default::default()),
+            always_on_top: default_always_on_top(),
             extensions: Value::Object(Default::default()),
             legacy_opaque: Value::Object(Default::default()),
         }
@@ -823,6 +830,21 @@ mod tests {
             save.provenance
                 .migration_chain
                 .contains(&"v15->native-v1".to_string())
+        );
+    }
+
+    #[test]
+    fn pin_defaults_on_for_old_saves_and_preserves_explicit_off() {
+        let mut old = serde_json::to_value(NativeSave::empty()).unwrap();
+        old.as_object_mut().unwrap().remove("always_on_top");
+        let mut save: NativeSave = serde_json::from_value(old).unwrap();
+        assert!(save.always_on_top);
+        save.always_on_top = false;
+        let bytes = serde_json::to_vec(&save).unwrap();
+        assert!(
+            !serde_json::from_slice::<NativeSave>(&bytes)
+                .unwrap()
+                .always_on_top
         );
     }
 

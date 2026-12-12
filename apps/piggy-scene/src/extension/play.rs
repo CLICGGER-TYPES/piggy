@@ -159,15 +159,17 @@ impl Actor {
         self.reaction = None;
         self.idle = 7.;
     }
-    fn say(&mut self, line: impl Into<String>) {
+    pub fn stop_steering(&mut self) {
+        self.walking = false;
+    }
+    pub fn say(&mut self, line: impl Into<String>) {
         self.reaction = Some((line.into(), 3.5));
         self.idle = 7.;
     }
     pub fn bubble(&self) -> Option<&str> {
-        self.reaction
-            .as_ref()
-            .map(|(line, _)| line.as_str())
-            .or(self.chat.as_deref())
+        self.chat
+            .as_deref()
+            .or_else(|| self.reaction.as_ref().map(|(line, _)| line.as_str()))
     }
 }
 
@@ -191,7 +193,7 @@ impl Game {
             let mut actor = if let Some(idx) = roster.iter().position(|a| a.id == id) {
                 roster.remove(idx)
             } else {
-                let spawn = [ivec2(8, 8), ivec2(3, 11), ivec2(9, 4), ivec2(14, 12)][i];
+                let spawn = [ivec2(8, 8), ivec2(10, 4), ivec2(5, 4), ivec2(10, 12)][i];
                 let pos = point(self.grid.nearest(spawn).unwrap());
                 Actor {
                     id: id.into(),
@@ -507,6 +509,8 @@ impl Rig {
 
 #[allow(clippy::too_many_arguments)]
 pub fn controls(
+    window: Single<&Window, With<PrimaryWindow>>,
+    hud: Res<hud::Hud>,
     mut rig: ResMut<Rig>,
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -518,47 +522,54 @@ pub fn controls(
 ) {
     use KeyCode::*;
     let dt = time.delta_secs();
-    let press = |a| if keys.pressed(a) { 1. } else { 0. };
-    let axis = |a, b| press(a) - press(b);
-    if game.editor.active {
-        if keys.just_pressed(KeyR) {
-            game.edit(Edit::Rotate);
+    if window.focused && !hud.chat.open && !hud.block_controls {
+        let press = |a| if keys.pressed(a) { 1. } else { 0. };
+        let axis = |a, b| press(a) - press(b);
+        if game.editor.active {
+            if keys.just_pressed(KeyR) {
+                game.edit(Edit::Rotate);
+            }
+            if keys.just_pressed(Delete) || keys.just_pressed(Backspace) {
+                game.edit(Edit::Stash);
+            }
+            if keys.just_pressed(Escape) {
+                let command = if game.editor.selection.is_some() {
+                    Edit::Cancel
+                } else {
+                    Edit::Toggle
+                };
+                game.edit(command);
+            }
         }
-        if keys.just_pressed(Delete) || keys.just_pressed(Backspace) {
-            game.edit(Edit::Stash);
+        game.steer(&keys, &mut rig, dt);
+        let delta = if rig.over_ui {
+            Vec2::ZERO
+        } else {
+            motion.delta
+        };
+        let scroll = if rig.over_ui { 0. } else { wheel.delta.y };
+        let goal = &mut rig.goal;
+        if mouse.pressed(MouseButton::Right) {
+            goal.yaw -= delta.x * 0.005;
+            goal.pitch += delta.y * 0.004;
         }
-        if keys.just_pressed(Escape) {
-            let command = if game.editor.selection.is_some() {
-                Edit::Cancel
-            } else {
-                Edit::Toggle
-            };
-            game.edit(command);
+        goal.yaw = (goal.yaw + axis(KeyE, KeyQ) * dt).clamp(0.09, 1.38);
+        goal.pitch = goal.pitch.clamp(0.335, 0.786);
+        let step = if wheel.unit == MouseScrollUnit::Line {
+            0.079
+        } else {
+            0.0018
+        };
+        goal.scale = (goal.scale - scroll * step
+            + dt * (axis(Minus, Equal) + axis(NumpadSubtract, NumpadAdd)))
+        .clamp(0.56, 1.37);
+        if mouse.pressed(MouseButton::Middle) {
+            let pan = -delta * 0.011 * goal.scale;
+            goal.focus += Quat::from_rotation_y(goal.yaw) * vec3(pan.x, 0., pan.y);
         }
+        goal.focus = goal.focus.clamp(vec3(-2.4, 1., -2.), vec3(2.4, 1.4, 2.));
     }
-    game.steer(&keys, &mut rig, dt);
-    let goal = &mut rig.goal;
-    let delta = motion.delta;
-    if mouse.pressed(MouseButton::Right) {
-        goal.yaw -= delta.x * 0.005;
-        goal.pitch += delta.y * 0.004;
-    }
-    goal.yaw = (goal.yaw + axis(KeyE, KeyQ) * dt).clamp(0.09, 1.38);
-    goal.pitch = goal.pitch.clamp(0.335, 0.786);
-    let step = if wheel.unit == MouseScrollUnit::Line {
-        0.079
-    } else {
-        0.0018
-    };
-    goal.scale = (goal.scale - wheel.delta.y * step
-        + dt * (axis(Minus, Equal) + axis(NumpadSubtract, NumpadAdd)))
-    .clamp(0.56, 1.37);
-    if mouse.pressed(MouseButton::Middle) {
-        let pan = -delta * 0.011 * goal.scale;
-        goal.focus += Quat::from_rotation_y(goal.yaw) * vec3(pan.x, 0., pan.y);
-    }
-    goal.focus = goal.focus.clamp(vec3(-2.4, 1., -2.), vec3(2.4, 1.4, 2.));
-    let mut goal = *goal;
+    let mut goal = rig.goal;
     if game.editor.active {
         // Leave the front row of tiles above the catalog without changing
         // the player's saved camera target.
@@ -601,8 +612,10 @@ pub fn picking(
     mut raycast: MeshRayCast,
     props: Query<&Prop>,
     cards: Query<&Card>,
+    link: Option<ResMut<Connection>>,
+    keys: Res<ButtonInput<KeyCode>>,
 ) {
-    if !game.ready || rig.over_ui || session.captures.is_some() {
+    if !window.focused || !game.ready || rig.over_ui || session.captures.is_some() {
         return;
     }
     let click = mouse.just_pressed(MouseButton::Left);
@@ -644,11 +657,34 @@ pub fn picking(
         .map(|(e, _)| *e);
     if let Some(friend) = hit.and_then(|e| cards.get(e).ok()) {
         let name = game.actors[friend.0].name.clone();
+        let (action, icon, line) =
+            if keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight) {
+                ("pet", "❤", "摸了摸")
+            } else if keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight) {
+                ("cheer", "✨", "鼓励了")
+            } else {
+                ("wave", "👋", "招呼了")
+            };
+        if game.snapshot.room_commands
+            && game.snapshot.room_connected
+            && let Some(mut connection) = link
+            && connection
+                .0
+                .send(&Message::SendRoomInteract {
+                    target_player_id: game.actors[friend.0].id.clone(),
+                    action: action.into(),
+                })
+                .is_err()
+        {
+            game.hint("互动发送失败，请稍后重试");
+            return;
+        }
+        game.actors[friend.0].say(format!("{icon} {name}！"));
         let host = &mut game.actors[0];
         host.stand();
         host.route.clear();
         host.target = None;
-        host.say(format!("👋 和 {name} 打了个招呼！"));
+        host.say(format!("{icon} {line}{name}！"));
         return;
     }
     let index = hit
@@ -679,6 +715,14 @@ pub fn walk(time: Res<Time>, session: Res<Session>, mut game: ResMut<Game>, rig:
         *age += dt;
         if *age > 0.82 {
             game.ripple = None;
+        }
+    }
+    for actor in &mut game.actors {
+        if let Some((_, ttl)) = &mut actor.reaction {
+            *ttl -= dt;
+            if *ttl <= 0. {
+                actor.reaction = None;
+            }
         }
     }
     if game.editor.active {
@@ -727,12 +771,6 @@ impl Game {
     fn advance(&mut self, dt: f32, now: f32, yaw: f32, autonomous: bool) {
         for i in 0..self.actors.len() {
             let a = &mut self.actors[i];
-            if let Some((_, ttl)) = &mut a.reaction {
-                *ttl -= dt;
-                if *ttl <= 0. {
-                    a.reaction = None;
-                }
-            }
             if let Some((from, elapsed)) = &mut a.descending {
                 *elapsed += dt;
                 a.feet = hop(*from, a.pos, *elapsed);
@@ -982,5 +1020,102 @@ mod tests {
         let next = grid.slide(start, vec3(3., 0., 0.55));
         assert_eq!(tile(next), ivec2(5, 6));
         assert_eq!(tile(grid.slide(next, Vec3::NEG_X * 8.)).x, 0);
+    }
+
+    fn input_app(focused: bool) -> App {
+        let mut app = App::new();
+        let (game, rig) = room();
+        app.insert_resource(game)
+            .insert_resource(rig)
+            .init_resource::<Time>()
+            .init_resource::<UiScale>()
+            .init_resource::<hud::Hud>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<AccumulatedMouseMotion>()
+            .init_resource::<AccumulatedMouseScroll>()
+            .add_message::<bevy::window::WindowEvent>()
+            .add_systems(Update, (chat::input, hud::buttons, controls).chain());
+        app.world_mut().spawn((
+            PrimaryWindow,
+            Window {
+                focused,
+                ..default()
+            },
+        ));
+        app.world_mut().spawn(Camera3d::default());
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(std::time::Duration::from_millis(20));
+        app
+    }
+
+    fn simulate_controls(app: &mut App) {
+        let world = app.world_mut();
+        let mut keys = world.resource_mut::<ButtonInput<KeyCode>>();
+        for k in [KeyCode::KeyW, KeyCode::KeyE, KeyCode::KeyR, KeyCode::Tab] {
+            keys.press(k);
+        }
+        let mut mouse = world.resource_mut::<ButtonInput<MouseButton>>();
+        for b in [MouseButton::Left, MouseButton::Right, MouseButton::Middle] {
+            mouse.press(b);
+        }
+        world.resource_mut::<AccumulatedMouseMotion>().delta = vec2(32., 16.);
+        world.resource_mut::<AccumulatedMouseScroll>().delta.y = 1.;
+    }
+
+    #[test]
+    fn unfocused_clears_pressed_drag_preview_and_ime_without_losing_draft() {
+        let mut app = input_app(false);
+        simulate_controls(&mut app);
+        let world = app.world_mut();
+        let mut hud = world.resource_mut::<hud::Hud>();
+        hud.pressed = Some(hud::Action::Mode);
+        hud.hovered = hud.pressed;
+        hud.chat.set_open(true);
+        hud.chat.draft = "保留".into();
+        hud.chat.preedit = "bu".into();
+        world.resource_mut::<Rig>().over_ui = true;
+        let mut game = world.resource_mut::<Game>();
+        game.edit(Edit::Toggle);
+        game.edit(Edit::Select(1));
+        let rev = game.revision;
+        app.update();
+        let world = app.world();
+        let hud = world.resource::<hud::Hud>();
+        assert!(hud.pressed.is_none() && hud.hovered.is_none() && !hud.chat.open);
+        assert!(hud.chat.preedit.is_empty());
+        assert_eq!(hud.chat.draft, "保留");
+        assert!(!world.resource::<Rig>().over_ui);
+        assert!(
+            !world
+                .resource::<ButtonInput<MouseButton>>()
+                .pressed(MouseButton::Right)
+        );
+        let game = world.resource::<Game>();
+        assert!(game.editor.active && game.editor.selection.is_none());
+        assert_eq!(game.revision, rev + 1);
+    }
+
+    #[test]
+    fn background_and_typing_suppress_motion_and_tab_but_focused_controls_work() {
+        for (focused, typing) in [(false, false), (true, true), (true, false)] {
+            let mut app = input_app(focused);
+            app.world_mut()
+                .resource_mut::<hud::Hud>()
+                .chat
+                .set_open(typing);
+            simulate_controls(&mut app);
+            let origin = app.world().resource::<Game>().actors[0].pos;
+            app.update();
+            let rig = app.world().resource::<Rig>();
+            let game = app.world().resource::<Game>();
+            let active = focused && !typing;
+            assert_eq!(game.mode == ControlMode::Camera, active);
+            assert_eq!(rig.goal.scale != View::default().scale, active);
+            assert_eq!(rig.goal.yaw != View::default().yaw, active);
+            assert_eq!(rig.goal.focus != View::default().focus, active);
+            assert_eq!(game.actors[0].pos, origin);
+        }
     }
 }

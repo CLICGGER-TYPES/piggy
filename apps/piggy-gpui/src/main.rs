@@ -120,6 +120,19 @@ fn main() {
         // for an installed-update exec and its watchdog.
         unsafe { std::env::set_var("PIGGY_SAVE_DIR", path) };
     }
+    // Mutter can downscale XWayland clients at fractional DPI. Keep native
+    // Wayland by default, and only opt the desktop pet into X11 on request.
+    if launch.show_pet()
+        && std::env::var("PIGGY_BACKEND").as_deref() == Ok("x11")
+        && std::env::var_os("DISPLAY").is_some_and(|s| !s.is_empty())
+        && let Some(display) = std::env::var_os("WAYLAND_DISPLAY")
+    {
+        // SAFETY: no worker threads have been started yet.
+        unsafe {
+            std::env::set_var("PIGGY_3D_WAYLAND_DISPLAY", display);
+            std::env::remove_var("WAYLAND_DISPLAY");
+        }
+    }
     piggy_core::gpu::prefer_integrated_vulkan();
     let _ = PROCESS_START.set(Instant::now());
     if std::env::var("PIGGY_UPDATE_WATCHDOG").as_deref() == Ok("1") {

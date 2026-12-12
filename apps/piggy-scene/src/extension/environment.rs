@@ -10,11 +10,13 @@ use bevy::prelude::*;
 use std::f32::consts::FRAC_PI_2;
 
 impl Model {
-    pub fn environment(&mut self, id: SceneId, mood: Mood) {
+    pub fn environment(&mut self, id: SceneId, mood: Mood, breeze: bool) {
         if self.aero {
             let mark = self.mark();
             self.panel(Vec3::ZERO, 32., 13.6, Flat(Pattern::Horizon(mood)));
             self.animate_since(mark, Motion::Backdrop);
+        }
+        if breeze {
             self.bubbles(Source::Sky, Vec3::NEG_Y * 0.69, 29);
         }
         if id != SceneId::Riverside {

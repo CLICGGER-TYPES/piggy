@@ -482,6 +482,7 @@ pub enum InteractionKind {
     Feed,
     Gift,
     Wave,
+    Cheer,
 }
 
 #[derive(Deserialize)]

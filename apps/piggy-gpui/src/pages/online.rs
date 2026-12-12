@@ -127,7 +127,9 @@ impl PiggyPanel {
             InteractionKind::Pet => (PetMotionState::Play, sound::Effect::Pet),
             InteractionKind::Feed => (PetMotionState::Eat, sound::Effect::Feed),
             InteractionKind::Gift => (PetMotionState::Play, sound::Effect::LevelUp),
-            InteractionKind::Wave => (PetMotionState::Play, sound::Effect::Play),
+            InteractionKind::Cheer | InteractionKind::Wave => {
+                (PetMotionState::Play, sound::Effect::Play)
+            }
         };
         let line = format!(
             "{}{}！",
@@ -224,10 +226,55 @@ impl PiggyPanel {
         true
     }
 
+    fn send_online_text(&mut self, text: &str) -> bool {
+        !text.is_empty() && self.online_command(|client| client.send_chat(Some(text), None))
+    }
+
+    pub(crate) fn handle_room_command(&mut self, message: piggy_core::extension_ipc::Message) {
+        use piggy_core::extension_ipc::{CHAT_LIMIT, Message};
+        match message {
+            Message::SendRoomChat { text } => {
+                let text = text.trim();
+                if text.is_empty()
+                    || text.chars().count() > CHAT_LIMIT
+                    || text.chars().any(char::is_control)
+                {
+                    return;
+                }
+                if self.online.joined_session().is_some() {
+                    // The server echoes our message with its sequence number.
+                    // Only the shared event handler inserts it in the log.
+                    self.send_online_text(text);
+                } else {
+                    self.online.speak_locally(&self.view.name, text.to_owned());
+                }
+            }
+            Message::SendRoomInteract {
+                target_player_id,
+                action,
+            } => {
+                let kind = match action.as_str() {
+                    "wave" => InteractionKind::Wave,
+                    "pet" => InteractionKind::Pet,
+                    "cheer" => InteractionKind::Cheer,
+                    _ => return,
+                };
+                if self
+                    .online
+                    .desktop_visitors()
+                    .iter()
+                    .any(|v| v.player_id == target_player_id)
+                {
+                    self.send_online_interaction(&target_player_id, kind);
+                }
+            }
+            _ => {}
+        }
+    }
+
     fn submit_online_chat(&mut self, cx: &mut Context<Self>) {
         let text = online_text(&self.online.chat_input, cx);
-        if !text.is_empty()
-            && self.online_command(|client| client.send_chat(Some(&text), None))
+        if self.send_online_text(&text)
             && let Some(input) = &self.online.chat_input
         {
             input.update(cx, |field, cx| field.set_content("", cx));

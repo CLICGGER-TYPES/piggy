@@ -158,6 +158,7 @@ pub(crate) fn online_reaction(kind: InteractionKind) -> (&'static str, &'static 
         InteractionKind::Pet => ("pet", "❤️ 被摸摸", "摸了摸你"),
         InteractionKind::Feed => ("feed", "🍎 被投喂", "给你投喂了点心"),
         InteractionKind::Gift => ("gift", "🎁 收到礼物", "送了你一份礼物"),
+        InteractionKind::Cheer => ("cheer", "✨ 加油", "为你加油"),
         InteractionKind::Wave => ("wave", "👋 挥手", "向你挥了挥手"),
     }
 }
@@ -188,6 +189,8 @@ pub(crate) struct OnlineUiState {
     pub(crate) show_join: bool,
     pub(crate) show_security_opts: bool,
     pub(crate) chat_log: VecDeque<RoomChatEvent>,
+    local_chat: VecDeque<piggy_core::extension_ipc::RoomChatEntry>,
+    local_spoke: Option<Instant>,
     pub(crate) selected_target: Option<String>,
     pub(crate) bubbles: HashMap<String, (String, Instant)>,
     pub(crate) reactions: HashMap<String, (String, Instant)>,
@@ -267,6 +270,8 @@ impl OnlineUiState {
             show_join: false,
             show_security_opts: false,
             chat_log: VecDeque::new(),
+            local_chat: VecDeque::new(),
+            local_spoke: None,
             selected_target: None,
             bubbles: HashMap::new(),
             reactions: HashMap::new(),
@@ -575,6 +580,55 @@ impl OnlineUiState {
         let (line, started) = self.reactions.get(id)?;
         let age = now.duration_since(*started);
         (age < REACTION_TIME).then_some((line.as_str(), age.as_secs_f32()))
+    }
+
+    pub(crate) fn joined_session(&self) -> Option<piggy_room_client::model::SessionInfo> {
+        self.client
+            .as_ref()
+            .filter(|c| c.is_joined())?
+            .session_info()
+    }
+
+    pub(crate) fn speak_locally(&mut self, name: &str, text: String) {
+        use piggy_core::extension_ipc::{CHAT_HISTORY, RoomChatEntry};
+        let id = self.local_chat.back().map_or(1, |m| m.id + 1);
+        if self.local_chat.len() >= CHAT_HISTORY {
+            self.local_chat.pop_front();
+        }
+        self.local_chat.push_back(RoomChatEntry {
+            id,
+            sender_id: "local".into(),
+            sender_name: name.chars().take(80).collect(),
+            text,
+            is_self: true,
+        });
+        self.local_spoke = Some(Instant::now());
+    }
+
+    pub(crate) fn host_bubble(&self) -> Option<&str> {
+        if let Some(me) = self.joined_session() {
+            return self.bubble(&me.player_id, Instant::now());
+        }
+        self.local_spoke.filter(|t| t.elapsed() < BUBBLE_TIME)?;
+        Some(&self.local_chat.back()?.text)
+    }
+
+    pub(crate) fn recent_chat(&self) -> Vec<piggy_core::extension_ipc::RoomChatEntry> {
+        use piggy_core::extension_ipc::{CHAT_HISTORY, RoomChatEntry};
+        let Some(me) = self.joined_session() else {
+            return self.local_chat.iter().cloned().collect();
+        };
+        self.chat_log
+            .iter()
+            .skip(self.chat_log.len().saturating_sub(CHAT_HISTORY))
+            .map(|m| RoomChatEntry {
+                id: m.seq,
+                sender_id: m.from_player_id.clone(),
+                sender_name: m.from_name.clone(),
+                text: chat_line(m),
+                is_self: m.from_player_id == me.player_id,
+            })
+            .collect()
     }
 
     pub(crate) fn desktop_visitors(&self) -> Vec<DesktopVisitor> {

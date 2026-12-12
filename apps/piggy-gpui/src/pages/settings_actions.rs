@@ -364,7 +364,9 @@ impl PiggyPanel {
             cx.notify();
             return;
         };
-        if let Some(pig) = candidate.pig.as_object_mut() {
+        if key == "always_on_top" {
+            candidate.always_on_top = value.as_bool().unwrap_or(candidate.always_on_top);
+        } else if let Some(pig) = candidate.pig.as_object_mut() {
             pig.insert(key.to_string(), value.clone());
         }
         if key == "proxy" {

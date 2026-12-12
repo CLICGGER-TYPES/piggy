@@ -232,6 +232,7 @@ fn protected_room_broadcasts_chat_interactions_and_two_and_three_player_games() 
         ),
         ("gift", InteractionKind::Gift, Some("rose"), Some("玫瑰")),
         ("wave", InteractionKind::Wave, None, None),
+        ("cheer", InteractionKind::Cheer, None, None),
     ] {
         host.send_interact(&target_id, wire_kind, item_id, item_name)
             .unwrap();

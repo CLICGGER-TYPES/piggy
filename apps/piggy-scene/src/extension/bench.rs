@@ -12,7 +12,14 @@ struct Benchmark {
 }
 
 pub(super) fn configure(app: &mut App, args: &[std::ffi::OsString]) -> io::Result<()> {
-    let Some(i) = args.iter().position(|s| s == "--bench-seconds") else {
+    let seconds = if let Some(i) = args.iter().position(|s| s == "--bench-seconds") {
+        args.get(i + 1)
+            .and_then(|s| s.to_str()?.parse::<u32>().ok())
+            .filter(|s| (1..=3600).contains(s))
+            .ok_or_else(|| io::Error::other("expected --bench-seconds 1..3600"))?
+    } else if args.iter().any(|s| s == "--bench") {
+        10
+    } else {
         return Ok(());
     };
     if args
@@ -23,11 +30,6 @@ pub(super) fn configure(app: &mut App, args: &[std::ffi::OsString]) -> io::Resul
             "benchmark requires standalone mode without screenshots",
         ));
     }
-    let seconds = args
-        .get(i + 1)
-        .and_then(|s| s.to_str()?.parse::<u32>().ok())
-        .filter(|s| (1..=3600).contains(s))
-        .ok_or_else(|| io::Error::other("expected --bench-seconds 1..3600"))?;
     app.insert_resource(Benchmark {
         duration: Duration::from_secs(seconds as u64),
         start: None,

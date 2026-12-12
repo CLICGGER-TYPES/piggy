@@ -33,5 +33,6 @@ camera heart apple sofa check-circle lock refresh trash
 undo fish globe soap bed coffee-cup desk bookshelf
 lamp plant-pot blanket umbrella flower park lantern chevron-right
 arrow-left-right sleepy music bubble-tea sparkles laptop sailboat tree
-cactus cloud cake orange fishing party gift heart
+cactus cloud cake orange fishing smile gift heart
+chat party
 ```

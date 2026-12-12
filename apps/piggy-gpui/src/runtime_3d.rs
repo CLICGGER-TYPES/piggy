@@ -1,5 +1,5 @@
 use crate::*;
-use piggy_core::extension_ipc::{Snapshot, VisitorSnapshot};
+use piggy_core::extension_ipc::{Message, Snapshot, VisitorSnapshot};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Stage {
@@ -40,11 +40,12 @@ impl Runtime3d {
     }
 
     #[cfg(unix)]
-    fn tick(&mut self, snapshot: Snapshot) {
+    fn tick(&mut self, snapshot: Snapshot) -> Vec<Message> {
+        let mut commands = Vec::new();
         let Some(process) = self.process.as_mut() else {
-            return;
+            return commands;
         };
-        match process.poll(snapshot) {
+        match process.poll(snapshot, &mut commands) {
             Ok(stage) => {
                 self.stage = stage;
                 if stage == Stage::Closed {
@@ -57,6 +58,7 @@ impl Runtime3d {
                 self.process = None;
             }
         }
+        commands
     }
 }
 
@@ -77,8 +79,12 @@ impl PiggyPanel {
                             .update(cx, |state, cx| {
                                 let previous = state.runtime_3d.stage;
                                 let snapshot = Snapshot::from(&*state);
-                                state.runtime_3d.tick(snapshot);
-                                if previous != state.runtime_3d.stage {
+                                let commands = state.runtime_3d.tick(snapshot);
+                                let changed = !commands.is_empty();
+                                for message in commands {
+                                    state.handle_room_command(message);
+                                }
+                                if changed || previous != state.runtime_3d.stage {
                                     cx.notify();
                                 }
                                 state.runtime_3d.process.is_some()
@@ -115,21 +121,17 @@ impl From<&PiggyPanel> for Snapshot {
                 bubble: v.bubble.or(v.reaction),
             })
             .collect();
-        let bubble = panel
-            .online
-            .client
-            .as_ref()
-            .and_then(|client| {
-                panel
-                    .online
-                    .bubble(&client.session_info()?.player_id, Instant::now())
-            })
-            .map(str::to_owned);
+        let session = panel.online.joined_session();
+        let bubble = panel.online.host_bubble().map(str::to_owned);
         Self {
             name: view.name.chars().take(80).collect(),
             skin: view.current_skin.chars().take(80).collect(),
             happiness: view.happiness,
             satiety: view.satiety,
+            room_commands: true,
+            room_connected: session.is_some(),
+            room_code: session.map(|me| me.room_code),
+            room_chat: panel.online.recent_chat(),
             has_visitors: !visitors.is_empty(),
             visitors,
             save_dir: save_root().and_then(|p| p.into_os_string().into_string().ok()),
@@ -202,6 +204,9 @@ mod child {
             let peer = Peer::new(host, Role::Host, Instant::now())?;
             let mut command = Command::new(executable);
             piggy_core::gpu::configure_3d_child_env(&mut command);
+            if let Some(display) = std::env::var_os("PIGGY_3D_WAYLAND_DISPLAY") {
+                command.env("WAYLAND_DISPLAY", display);
+            }
             let process = command
                 .arg("--extension")
                 .env_remove("PIGGY_SAVE_DIR")
@@ -220,7 +225,11 @@ mod child {
             self.stopping = Some((Instant::now(), false));
         }
 
-        pub(super) fn poll(&mut self, snapshot: Snapshot) -> io::Result<Stage> {
+        pub(super) fn poll(
+            &mut self,
+            snapshot: Snapshot,
+            commands: &mut Vec<Message>,
+        ) -> io::Result<Stage> {
             if let Some(status) = self.child.try_wait()? {
                 return if status.success() || self.stopping.is_some() {
                     Ok(Stage::Closed)
@@ -240,7 +249,7 @@ mod child {
                 return Ok(Stage::Closed);
             }
             match self.peer.poll(now) {
-                Ok(_) => {}
+                Ok(messages) => commands.extend(messages),
                 // The window can close between try_wait() and reading EOF.
                 // Let it finish teardown before reading the final status.
                 Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => {

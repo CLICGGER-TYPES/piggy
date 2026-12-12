@@ -63,6 +63,16 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 CI 对每次提交强制跑 fmt、clippy、test、build。
 
+## 3D 小屋与桌宠置顶
+
+在桌宠面板里进入「扩展 → 3D 小屋」。左上角的场景名可展开世界菜单，选择场景、风格、时段和天气。点击空白处或按 Esc 收起。
+
+- 按 Tab 在控猪和镜头间切换。WASD 移动，右键环绕，中键平移，滚轮缩放。装修时按 R 旋转，Esc 取消摆放。
+- 按 T 或回车打开聊天，回车发送，Esc 收起并保留草稿。单人消息只留在本次桌宠会话。先在「联机」加入房间，就能在小屋里与朋友聊天。
+- 点击来客挥手，按住 Shift 点击摸摸，按住 Ctrl 点击加油。加油需要支持 `cheer` 的房间服务。来客在场时会暂停装修。
+
+「设置 → 外观窗口 → 📌 窗口置顶」在 X11 和 XWayland 下即时生效。原生 Wayland 的置顶由合成器管理，GNOME 可按 Alt+Space 选择「总在最前」。有 XWayland 时可用 `PIGGY_BACKEND=x11 piggy` 启动桌宠，3D 小屋仍沿用 Wayland。分数缩放下建议保留默认的原生 Wayland 后端。
+
 ## 文档
 
 | 文档 | 内容 |

@@ -1,6 +1,7 @@
 //! The island HUD has one palette for both worlds. Header, dock and labels
 //! are retained independently. Only an actual content change replaces a tree.
 use super::{
+    juice::{Cue, UiJuice},
     play::{ControlMode, Edit, Rig},
     surface::rgb,
     *,
@@ -11,21 +12,21 @@ use bevy::{
     window::PrimaryWindow,
 };
 
-const CREAM: u32 = 0xfaf7f0;
+const CREAM: u32 = 0xfffbf2;
 const PAPER: u32 = 0xfffdf8;
-const SAND: u32 = 0xe5d2b7;
-const INK: u32 = 0x5a4632;
+const SAND: u32 = 0xe4d8c1;
+const INK: u32 = 0x4e3b2b;
 const MUTED: u32 = 0x8c7762;
-const TEAL: u32 = 0x1ab5a3;
+const TEAL: u32 = 0x18a89a;
 const MINT: u32 = 0xe6f9f6;
-const PEACH: u32 = 0xff8b7b;
+const PEACH: u32 = 0xff7e6b;
 const GOLD: u32 = 0xf5c451;
 const DISABLED: u32 = 0xf0ece2;
 
 // These are lookup keys shared with scene definitions and dialogue, never
 // platform glyphs. The atlas contains eight 72px naive-icons per row.
 const ICONS: &str =
-    "🏡🌿🏖💧☀🌇🌙🐷📷💗🍎🛋✅🔒↻🗑↺🐠🌐🫧🛏☕🖥📚💡🪴🧶⛱🌷🪑🏮›⇄💤🎵🍹✨💻🌊🌱🌵☁🍰🍊🎣👋🎁❤";
+    "🏡🌿🏖💧☀🌇🌙🐷📷💗🍎🛋✅🔒↻🗑↺🐠🌐🫧🛏☕🖥📚💡🪴🧶⛱🌷🪑🏮›⇄💤🎵🍹✨💻🌊🌱🌵☁🍰🍊🎣👋🎁❤💬🎉";
 
 #[derive(Resource)]
 pub struct Type {
@@ -61,83 +62,184 @@ pub fn setup(mut c: Commands, mut fonts: ResMut<Assets<Font>>, mut images: ResMu
     });
 }
 
+#[derive(Resource, Default)]
+pub struct Hud {
+    pub menu: bool,
+    pub block_controls: bool,
+    pub chat: chat::Chat,
+    pub(super) hovered: Option<Action>,
+    pub(super) pressed: Option<Action>,
+}
+
+impl Hud {
+    pub fn blur(&mut self) {
+        self.menu = false;
+        self.chat.set_open(false);
+        self.hovered = None;
+        self.pressed = None;
+    }
+}
+
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub enum Action {
-    Scene,
-    Mood,
-    Style,
+    Menu,
+    Scene(SceneId),
+    Mood(Mood),
+    Style(Style),
+    Breeze(bool),
+    Chat,
+    Input,
+    Send,
+    Phrase(&'static str),
+    ChatPanel,
     Mode,
     Stand,
     Home,
     Build(Edit),
     Panel,
 }
+
 #[derive(Component)]
 pub struct Button {
-    action: Action,
+    pub action: Action,
     base: u32,
-    lift: f32,
 }
+
+impl Button {
+    pub fn raised(&self) -> bool {
+        self.base == TEAL
+    }
+
+    pub fn colors(&self, selected: bool, hot: bool, down: bool) -> (Color, Color, Color) {
+        let base = if selected { TEAL } else { self.base };
+        let fill = match (base, down, hot) {
+            (TEAL, true, _) => 0x118e82,
+            (TEAL, _, true) => 0x1abaaa,
+            (_, true, _) => 0xf5dfb4,
+            (_, _, true) => 0xfff1d5,
+            _ => base,
+        };
+        let edge = match base {
+            MINT => TEAL,
+            TEAL => 0x108f82,
+            DISABLED => 0xd8c3a5,
+            _ => SAND,
+        };
+        let ink = match base {
+            TEAL => PAPER,
+            DISABLED => MUTED,
+            _ => INK,
+        };
+        (rgb(fill), rgb(edge), rgb(ink))
+    }
+}
+
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub enum Root {
     Header,
     Dock,
     Labels,
+    Chat,
+    Menu,
+    Catalog,
 }
 #[derive(Component)]
 pub struct Label(usize);
 #[derive(Component)]
 pub struct Marker(usize, usize);
+#[derive(Component)]
+pub struct Draft;
+#[derive(Component)]
+pub struct History;
 
 impl Action {
-    fn apply(self, game: &mut Game, rig: &mut Rig) {
+    pub fn selected(self, game: &Game) -> bool {
         match self {
-            Self::Scene => {
-                game.switch(match game.scene {
-                    SceneId::Loft => SceneId::Garden,
-                    SceneId::Garden => SceneId::Riverside,
-                    SceneId::Riverside => SceneId::Loft,
-                });
-                rig.reset();
+            Self::Scene(scene) => game.scene == scene,
+            Self::Style(style) => game.style == style,
+            Self::Mood(mood) => game.mood == mood,
+            Self::Breeze(on) => game.breeze == on,
+            Self::Build(Edit::New(kind)) => {
+                game.editor.selection.is_some_and(|(_, t)| t.kind == kind)
             }
-            Self::Mood => {
-                game.mood = match game.mood {
-                    Mood::Day => Mood::Sunset,
-                    Mood::Sunset => Mood::Night,
-                    Mood::Night => Mood::Day,
-                };
-                game.revision += 1;
+            _ => false,
+        }
+    }
+
+    fn in_chat(self) -> bool {
+        matches!(
+            self,
+            Self::Input | Self::Send | Self::Phrase(_) | Self::ChatPanel
+        )
+    }
+
+    fn in_menu(self) -> bool {
+        matches!(
+            self,
+            Self::Scene(_) | Self::Style(_) | Self::Mood(_) | Self::Breeze(_)
+        )
+    }
+
+    fn apply(self, game: &mut Game, rig: &mut Rig, hud: &mut Hud, link: Option<&mut Connection>) {
+        match self {
+            Self::Menu => {
+                hud.menu = !hud.menu;
+                hud.chat.set_open(false);
             }
-            Self::Style => game.set_style(match game.style {
-                Style::Aero => Style::Warm,
-                Style::Warm => Style::Aero,
-            }),
+            Self::Scene(scene) => {
+                if scene != game.scene {
+                    game.switch(scene);
+                    rig.reset();
+                }
+            }
+            Self::Mood(mood) => {
+                if mood != game.mood {
+                    game.mood = mood;
+                    game.revision += 1;
+                }
+            }
+            Self::Style(style) => game.set_style(style),
+            Self::Breeze(breeze) => {
+                if game.breeze != breeze {
+                    game.breeze = breeze;
+                    game.revision += 1;
+                }
+            }
+            Self::Chat => {
+                hud.menu = false;
+                hud.chat.set_open(!hud.chat.open);
+            }
+            Self::Send => {
+                if hud.chat.preedit.is_empty() && chat::send(&hud.chat.draft, game, link) {
+                    hud.chat.draft.clear();
+                }
+            }
+            Self::Phrase(text) => {
+                chat::send(text, game, link);
+            }
             Self::Mode => game.toggle_mode(),
-            Self::Stand => game.actors[0].stand(),
+            Self::Stand => {
+                if let Some(a) = game.actors.first_mut() {
+                    a.stand();
+                }
+            }
             Self::Home => rig.reset(),
             Self::Build(edit) => game.edit(edit),
-            Self::Panel => {}
+            Self::Panel | Self::ChatPanel | Self::Input => {}
         }
     }
 }
 
 #[allow(clippy::too_many_arguments)]
 pub fn buttons(
-    window: Single<&Window, With<PrimaryWindow>>,
+    mut window: Single<&mut Window, With<PrimaryWindow>>,
     mut scale: ResMut<UiScale>,
     mut rig: ResMut<Rig>,
     mouse: Res<ButtonInput<MouseButton>>,
-    time: Res<Time>,
     mut game: ResMut<Game>,
-    mut pressed: Local<Option<Action>>,
-    mut query: Query<(
-        &mut Button,
-        &ComputedNode,
-        &UiGlobalTransform,
-        &mut UiTransform,
-        &mut BackgroundColor,
-        &mut BoxShadow,
-    )>,
+    mut hud: ResMut<Hud>,
+    query: Query<(&Button, &ComputedNode, &UiGlobalTransform, &UiJuice)>,
+    mut link: Option<ResMut<Connection>>,
 ) {
     let factor = (window.width() / 1300.)
         .min(window.height() / 790.)
@@ -145,55 +247,64 @@ pub fn buttons(
     if scale.0 != factor {
         scale.0 = factor;
     }
-    let cursor = window.physical_cursor_position();
+    if !window.focused {
+        rig.over_ui = false;
+        hud.hovered = None;
+        hud.pressed = None;
+        return;
+    }
     let mut target = None;
     let mut over = false;
-    for (mut button, node, global, mut transform, mut color, mut shadow) in &mut query {
-        let hit = cursor.is_some_and(|p| node.contains_point(*global, p));
-        over |= hit;
-        if button.action == Action::Panel || button.base == DISABLED {
+    let mut inside_chat = false;
+    for (button, node, global, juice) in &query {
+        let action = button.action;
+        if (action.in_chat() && !hud.chat.open) || !juice.interactive(&hud, &game) {
             continue;
         }
-        if hit {
-            target = Some(button.action);
+        if action == Action::Input {
+            let point = (global.to_scale_angle_translation().2 + vec2(0., node.size().y * 0.45))
+                / window.scale_factor();
+            if window.ime_position != point {
+                window.ime_position = point;
+            }
         }
-        let down = hit && mouse.pressed(MouseButton::Left);
-        let primary = button.base == TEAL;
-        let tint = match (primary, down, hit) {
-            (true, true, _) => 0x11a89b,
-            (true, _, true) => 0x32c8b5,
-            (_, true, _) => 0xf5dfb4,
-            (_, _, true) => 0xfff1c8,
-            _ => button.base,
-        };
-        color.set_if_neq(BackgroundColor(rgb(tint)));
-        let lift =
-            (button.lift + (if hit { 1. } else { -1. }) * time.delta_secs() / 0.15).clamp(0., 1.);
-        if lift != button.lift {
-            button.lift = lift;
+        if !window
+            .physical_cursor_position()
+            .is_some_and(|p| node.contains_point(*global, p))
+        {
+            continue;
         }
-        let y = if down {
-            2.
-        } else {
-            -2. * lift * lift * (3. - 2. * lift)
-        };
-        transform.set_if_neq(UiTransform::from_xy(px(0), px(y)));
-        if primary && shadow.0[0].y_offset != px(4. - y) {
-            shadow.0[0].y_offset = px(4. - y);
+        over = true;
+        inside_chat |= action.in_chat();
+        if !matches!(action, Action::Panel | Action::ChatPanel) && button.base != DISABLED {
+            target = Some(action);
         }
     }
     rig.over_ui = over;
+    hud.hovered = target;
     if mouse.just_pressed(MouseButton::Left) {
-        *pressed = target;
+        if !over && hud.menu {
+            hud.menu = false;
+            rig.over_ui = true; // The dismissing click must not also place a prop.
+        }
+        if hud.chat.open && !inside_chat && target != Some(Action::Chat) {
+            hud.chat.set_open(false);
+        }
+        hud.pressed = target;
     }
     if mouse.just_released(MouseButton::Left)
-        && let Some(action) = pressed.take()
-        && Some(action) == target
+        && let Some(action) = hud.pressed.take()
+        && target == Some(action)
     {
-        action.apply(&mut game, &mut rig);
+        if !action.in_menu() && action != Action::Menu {
+            hud.menu = false;
+        }
+        action.apply(&mut game, &mut rig, &mut hud, link.as_deref_mut());
+    }
+    if window.ime_enabled != hud.chat.open {
+        window.ime_enabled = hud.chat.open;
     }
 }
-
 fn shade() -> BoxShadow {
     BoxShadow::new(rgb(0x3d3428).with_alpha(0.16), px(0), px(3), px(0), px(6))
 }
@@ -257,8 +368,8 @@ impl Painter<'_, '_, '_> {
                 Button {
                     action: Action::Panel,
                     base,
-                    lift: 0.,
                 },
+                UiJuice::still(),
                 shade(),
             ))
             .id()
@@ -297,15 +408,16 @@ impl Painter<'_, '_, '_> {
             TextColor(rgb(color)),
         ));
     }
-    fn button(&mut self, parent: Entity, action: Action, base: u32, icon: &str, label: &str) {
+    fn button(
+        &mut self,
+        parent: Entity,
+        action: Action,
+        base: u32,
+        icon: &str,
+        label: &str,
+    ) -> Entity {
         let catalog = matches!(action, Action::Build(Edit::New(_)));
-        let primary = base == TEAL;
-        let border = match base {
-            MINT => TEAL,
-            TEAL => 0x11a89b,
-            DISABLED => 0xd8c3a5,
-            _ => SAND,
-        };
+        let small = action.in_menu() || action.in_chat();
         let node = if catalog {
             Node {
                 width: px(76),
@@ -317,15 +429,14 @@ impl Painter<'_, '_, '_> {
             }
         } else {
             Node {
-                height: px(50),
-                padding: UiRect::horizontal(px(16)),
+                height: px(if small { 42 } else { 50 }),
+                padding: UiRect::horizontal(px(if small { 11 } else { 16 })),
+                column_gap: px(if small { 5 } else { 7 }),
                 ..row()
             }
         };
-        let shadow = if primary {
+        let shadow = if base == TEAL {
             BoxShadow::new(rgb(0x0b8e82), px(0), px(4), px(0), px(0))
-        } else if catalog {
-            BoxShadow::default()
         } else {
             shade()
         };
@@ -334,35 +445,48 @@ impl Painter<'_, '_, '_> {
             .spawn((
                 ChildOf(parent),
                 Node {
-                    border: UiRect::all(px(if catalog && base == MINT { 3 } else { 2 })),
+                    border: UiRect::all(px(2)),
+                    flex_shrink: 0.,
                     ..node
                 },
-                Button {
-                    action,
-                    base,
-                    lift: 0.,
-                },
+                Button { action, base },
+                UiJuice::still(),
                 BackgroundColor(rgb(base)),
-                BorderColor::all(rgb(border)),
+                BorderColor::all(rgb(SAND)),
                 shadow,
             ))
             .id();
-        self.icon(e, icon, if catalog { 37. } else { 28. });
+        self.icon(
+            e,
+            icon,
+            if catalog {
+                37.
+            } else if small {
+                23.
+            } else {
+                28.
+            },
+        );
         self.text(
             e,
             label,
-            if catalog { 15. } else { 18. },
-            if primary {
-                PAPER
-            } else if base == DISABLED {
-                MUTED
+            if catalog {
+                15.
+            } else if small {
+                16.
             } else {
-                INK
+                18.
             },
+            INK,
         );
         match action {
-            Action::Scene | Action::Mood => self.icon(e, "›", 18.),
-            Action::Style => self.icon(e, "⇄", 21.),
+            Action::Menu => {
+                let chevron = self
+                    .c
+                    .spawn((ChildOf(e), row(), UiJuice::new(Cue::Chevron, false)))
+                    .id();
+                self.icon(chevron, "›", 19.);
+            }
             Action::Mode => {
                 let key = self
                     .c
@@ -374,20 +498,23 @@ impl Painter<'_, '_, '_> {
                             ..row()
                         },
                         BackgroundColor(rgb(GOLD)),
+                        UiJuice::still(),
                     ))
                     .id();
                 self.text(key, "Tab", 15., INK);
             }
             _ => {}
         }
+        e
     }
-    fn head(&mut self, game: &Game) {
+
+    fn head(&mut self, game: &Game, changed: bool) {
         let scene = game.scene.definition();
         let left = self.strip(Root::Header, AlignSelf::Start, 0.);
-        self.button(
+        let trigger = self.button(
             left,
-            Action::Scene,
-            PAPER,
+            Action::Menu,
+            CREAM,
             scene.icon,
             if game.style == Style::Aero {
                 scene.aero_title
@@ -395,27 +522,129 @@ impl Painter<'_, '_, '_> {
                 scene.title
             },
         );
-        let center = self.strip(Root::Header, AlignSelf::Center, 0.);
-        let (icon, label) = match game.style {
-            Style::Aero => ("💧", "Aero 场景"),
-            Style::Warm => ("🌿", "暖木场景"),
-        };
-        self.button(center, Action::Style, PAPER, icon, label);
-        let right = self.strip(Root::Header, AlignSelf::End, 0.);
-        let (icon, label) = match game.mood {
-            Mood::Day => ("☀", "白天"),
-            Mood::Sunset => ("🌇", "黄昏"),
-            Mood::Night => ("🌙", "夜晚"),
-        };
-        self.button(right, Action::Mood, PAPER, icon, label);
+        self.c.entity(trigger).insert(UiJuice::changed(changed));
     }
-    fn footer(&mut self, game: &Game) {
+
+    fn drawer(&mut self, root: Root, top: Option<i32>, bottom: Option<i32>, width: i32) -> Entity {
+        let container = self
+            .c
+            .spawn((
+                root,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(24),
+                    top: top.map_or(Val::Auto, px),
+                    bottom: bottom.map_or(Val::Auto, px),
+                    ..default()
+                },
+                GlobalZIndex(8),
+            ))
+            .id();
+        self.panel(
+            container,
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Stretch,
+                width: px(width),
+                row_gap: px(10),
+                padding: UiRect::all(px(18)),
+                border_radius: BorderRadius::all(px(26)),
+                ..default()
+            },
+            CREAM,
+        )
+    }
+
+    fn menu(&mut self) {
+        let menu = self.drawer(Root::Menu, Some(87), None, 438);
+        self.c.entity(menu).insert(UiJuice::new(Cue::Menu, false));
+        let mut index = 0;
+        for (title, choices) in [
+            (
+                "场景",
+                SCENES
+                    .iter()
+                    .map(|s| (Action::Scene(s.id), s.icon, s.aero_title))
+                    .collect::<Vec<_>>(),
+            ),
+            (
+                "风格",
+                vec![
+                    (Action::Style(Style::Aero), "💧", "Aero 玻璃"),
+                    (Action::Style(Style::Warm), "🌿", "暖木动森"),
+                ],
+            ),
+            (
+                "时段与天气",
+                vec![
+                    (Action::Mood(Mood::Day), "☀", "白天"),
+                    (Action::Mood(Mood::Sunset), "🌇", "黄昏"),
+                    (Action::Mood(Mood::Night), "🌙", "夜晚"),
+                ],
+            ),
+            (
+                "",
+                vec![
+                    (Action::Breeze(false), "☁", "晴朗"),
+                    (Action::Breeze(true), "🫧", "微风气泡"),
+                ],
+            ),
+        ] {
+            if !title.is_empty() {
+                self.text(menu, title, 16., INK);
+            }
+            let line = self
+                .c
+                .spawn((
+                    ChildOf(menu),
+                    Node {
+                        justify_content: JustifyContent::Start,
+                        column_gap: px(8),
+                        ..row()
+                    },
+                ))
+                .id();
+            for (action, icon, label) in choices {
+                let e = self.button(line, action, PAPER, icon, label);
+                self.c
+                    .entity(e)
+                    .insert(UiJuice::new(Cue::Choice(index), false));
+                index += 1;
+            }
+        }
+    }
+
+    fn catalog(&mut self) {
+        let drawer = self.strip(Root::Catalog, AlignSelf::Center, 18.);
+        let catalog = self.panel(
+            drawer,
+            Node {
+                column_gap: px(6),
+                border_radius: BorderRadius::all(px(24)),
+                padding: UiRect::all(px(10)),
+                ..row()
+            },
+            CREAM,
+        );
+        self.c
+            .entity(catalog)
+            .insert(UiJuice::new(Cue::Catalog, false));
+        for (i, kind) in CATALOG.into_iter().enumerate() {
+            let (label, icon, _, _) = kind.info();
+            let card = self.button(catalog, Action::Build(Edit::New(kind)), PAPER, icon, label);
+            self.c
+                .entity(card)
+                .insert(UiJuice::new(Cue::Card(i), false));
+        }
+    }
+
+    fn footer(&mut self, game: &Game, dock: &Dock, old: Option<&Dock>) {
         let building = game.editor.active;
         let bottom = if building { 130. } else { 24. };
         let right = self.strip(Root::Dock, AlignSelf::End, bottom);
-        self.button(right, Action::Home, PAPER, "📷", "重置");
+        self.button(right, Action::Home, CREAM, "📷", "重置");
         let (icon, label, fill) = if game.editor.locked {
-            ("🔒", "锁定", DISABLED)
+            ("🔒", "来客锁定", DISABLED)
         } else if building {
             ("✅", "完成", TEAL)
         } else {
@@ -423,32 +652,35 @@ impl Painter<'_, '_, '_> {
         };
         self.button(right, Action::Build(Edit::Toggle), fill, icon, label);
         let left = self.strip(Root::Dock, AlignSelf::Start, bottom);
-        if building {
-            self.button(left, Action::Build(Edit::Rotate), PAPER, "↻", "旋转");
-            self.button(left, Action::Build(Edit::Stash), PAPER, "🗑", "收起");
-            self.button(left, Action::Build(Edit::Reset), PAPER, "↺", "重置布局");
-            let drawer = self.strip(Root::Dock, AlignSelf::Center, 18.);
-            let catalog = self.panel(
-                drawer,
+        let chat = self.button(
+            left,
+            Action::Chat,
+            CREAM,
+            "💬",
+            &dock
+                .people
+                .map_or_else(|| "聊天".into(), |n| format!("聊天 · {n}人")),
+        );
+        self.c.entity(chat).insert(UiJuice::changed(
+            old.is_some_and(|o| o.people != dock.people || o.unread != dock.unread),
+        ));
+        if dock.unread {
+            self.c.spawn((
+                ChildOf(chat),
                 Node {
-                    column_gap: px(6),
-                    border_radius: BorderRadius::all(px(24)),
-                    padding: UiRect::all(px(10)),
-                    ..row()
+                    width: px(11),
+                    height: px(11),
+                    border_radius: BorderRadius::MAX,
+                    ..default()
                 },
-                CREAM,
-            );
-            for kind in CATALOG {
-                let (label, icon, _, _) = kind.info();
-                let selected = game.editor.selection.is_some_and(|(_, t)| t.kind == kind);
-                self.button(
-                    catalog,
-                    Action::Build(Edit::New(kind)),
-                    if selected { MINT } else { PAPER },
-                    icon,
-                    label,
-                );
-            }
+                BackgroundColor(rgb(PEACH)),
+                UiJuice::still(),
+            ));
+        }
+        if building {
+            self.button(left, Action::Build(Edit::Rotate), CREAM, "↻", "旋转");
+            self.button(left, Action::Build(Edit::Stash), CREAM, "🗑", "收起");
+            self.button(left, Action::Build(Edit::Reset), CREAM, "↺", "重置布局");
         } else {
             let stats = self.panel(
                 left,
@@ -457,10 +689,13 @@ impl Painter<'_, '_, '_> {
                     padding: UiRect::horizontal(px(15)),
                     ..row()
                 },
-                PAPER,
+                CREAM,
             );
+            self.c
+                .entity(stats)
+                .insert(UiJuice::changed(old.is_some_and(|o| o.stats != dock.stats)));
             self.icon(stats, "💗", 25.);
-            self.text(stats, &format!("{}%", game.snapshot.happiness), 19., INK);
+            self.text(stats, &format!("{}%", dock.stats.0), 19., INK);
             self.c.spawn((
                 ChildOf(stats),
                 Node {
@@ -472,57 +707,173 @@ impl Painter<'_, '_, '_> {
                 BackgroundColor(rgb(SAND)),
             ));
             self.icon(stats, "🍎", 25.);
-            self.text(stats, &format!("{}%", game.snapshot.satiety), 19., INK);
+            self.text(stats, &format!("{}%", dock.stats.1), 19., INK);
             let (icon, label) = match game.mode {
                 ControlMode::Pig => ("🐷", "控猪"),
                 ControlMode::Camera => ("📷", "镜头"),
             };
-            self.button(left, Action::Mode, MINT, icon, label);
+            let mode = self.button(left, Action::Mode, MINT, icon, label);
+            self.c
+                .entity(mode)
+                .insert(UiJuice::changed(old.is_some_and(|o| o.mode != dock.mode)));
         }
-        if let Some((icon, label)) = game.actors.first().and_then(|a| a.activity.secondary()) {
+        if let Some((icon, label)) = dock.secondary {
             let center = self.strip(Root::Dock, AlignSelf::Center, bottom);
             self.button(center, Action::Stand, PAPER, icon, label);
-            return;
         }
-        let hint = if let Some((msg, _)) = &game.message {
-            msg.as_str()
-        } else if game.editor.locked {
-            LOCK
-        } else if building {
-            if game.editor.selection.is_some() {
-                "左键放置    R 旋转    Esc 取消"
-            } else {
-                "选择新家具，或点选房间内的家具移动"
-            }
+        if let Some((msg, _)) = &game.message {
+            let center = self.strip(Root::Dock, AlignSelf::Center, bottom + 62.);
+            let chip = self.panel(
+                center,
+                Node {
+                    height: px(40),
+                    padding: UiRect::horizontal(px(16)),
+                    ..row()
+                },
+                CREAM,
+            );
+            self.text(chip, msg, 15., INK);
+        }
+    }
+
+    fn chat(&mut self, game: &Game, open: bool) {
+        let panel = self.drawer(
+            Root::Chat,
+            None,
+            Some(if game.editor.active { 194 } else { 88 }),
+            426,
+        );
+        self.c.entity(panel).insert((
+            UiJuice::new(Cue::Chat, open),
+            Button {
+                action: Action::ChatPanel,
+                base: CREAM,
+            },
+        ));
+        let s = &game.snapshot;
+        let header = if s.room_connected {
+            format!(
+                "联机房间 · {} · {}人",
+                s.room_code.as_deref().unwrap_or("—"),
+                s.visitors.len() + 1
+            )
         } else {
-            match game.mode {
-                ControlMode::Pig => "WASD 走动   ·   点击互动   ·   右键环绕   ·   滚轮缩放",
-                ControlMode::Camera => "WASD 平移   ·   点击移动小猪   ·   右键环绕   ·   滚轮缩放",
-            }
+            "单人小屋".to_owned()
         };
-        let center = self.strip(Root::Dock, AlignSelf::Center, bottom + 5.);
-        let chip = self.panel(
-            center,
-            Node {
-                height: px(40),
-                padding: UiRect::horizontal(px(16)),
-                ..row()
-            },
-            CREAM,
-        );
-        if hint == LOCK {
-            self.icon(chip, "🔒", 23.);
+        let title = self
+            .c
+            .spawn((
+                ChildOf(panel),
+                Node {
+                    justify_content: JustifyContent::Start,
+                    ..row()
+                },
+            ))
+            .id();
+        self.icon(title, if s.room_connected { "🌐" } else { "🏡" }, 26.);
+        self.text(title, &header, 18., INK);
+        let history = self
+            .c
+            .spawn((
+                ChildOf(panel),
+                History,
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    min_height: px(60),
+                    max_height: px(258),
+                    overflow: Overflow::scroll_y(),
+                    row_gap: px(6),
+                    padding: UiRect::all(px(4)),
+                    ..default()
+                },
+                ScrollPosition(Vec2::new(0., 10000.)),
+            ))
+            .id();
+        if s.room_chat.is_empty() {
+            self.text(history, "还没有消息，和小猪打个招呼吧！", 16., MUTED);
         }
-        self.text(
-            chip,
-            hint,
-            15.,
-            if game.message.is_some() || game.editor.locked {
-                INK
+        for entry in &s.room_chat {
+            let mine = entry.is_self;
+            let line = self
+                .c
+                .spawn((
+                    ChildOf(history),
+                    Node {
+                        max_width: px(336),
+                        flex_shrink: 0.,
+                        align_self: if mine {
+                            AlignSelf::End
+                        } else {
+                            AlignSelf::Start
+                        },
+                        padding: UiRect::axes(px(12), px(6)),
+                        border_radius: BorderRadius::all(px(16)),
+                        border: UiRect::all(px(1)),
+                        ..default()
+                    },
+                    BackgroundColor(rgb(if mine { MINT } else { PAPER })),
+                    BorderColor::all(rgb(if mine { 0xb5e6dd } else { SAND })),
+                ))
+                .id();
+            let name = if mine {
+                "我".into()
             } else {
-                MUTED
+                abbreviate(&entry.sender_name, 10)
+            };
+            self.text(line, &format!("{name}  ·  {}", entry.text), 16., INK);
+        }
+        let phrases = self
+            .c
+            .spawn((
+                ChildOf(panel),
+                Node {
+                    justify_content: JustifyContent::SpaceBetween,
+                    ..row()
+                },
+            ))
+            .id();
+        for (icon, text) in [("👋", "嗨！"), ("❤", "贴贴"), ("✨", "好看"), ("🎉", "耶")]
+        {
+            self.button(phrases, Action::Phrase(text), PAPER, icon, text);
+        }
+        let input = self.c.spawn((ChildOf(panel), row())).id();
+        let field = self
+            .c
+            .spawn((
+                ChildOf(input),
+                Node {
+                    height: px(44),
+                    flex_grow: 1.,
+                    flex_basis: px(0),
+                    padding: UiRect::horizontal(px(12)),
+                    border: UiRect::all(px(2)),
+                    justify_content: JustifyContent::Start,
+                    overflow: Overflow::clip(),
+                    ..row()
+                },
+                BackgroundColor(rgb(PAPER)),
+                BorderColor::all(rgb(TEAL)),
+                shade(),
+                Button {
+                    action: Action::Input,
+                    base: MINT,
+                },
+                UiJuice::still(),
+            ))
+            .id();
+        self.c.spawn((
+            ChildOf(field),
+            Draft,
+            Text::new(""),
+            TextFont {
+                font: self.assets.font.clone(),
+                font_size: FontSize::Px(16.),
+                ..default()
             },
-        );
+            TextLayout::no_wrap(),
+            TextColor(rgb(INK)),
+        ));
+        self.button(input, Action::Send, TEAL, "", "发送");
     }
     fn markers(&mut self, actor: usize, icons: &str) {
         for (i, ch) in icons.chars().enumerate() {
@@ -653,32 +1004,55 @@ struct Dock {
     secondary: Option<(&'static str, &'static str)>,
     active: bool,
     locked: bool,
-    kind: Option<Kind>,
+    people: Option<usize>,
+    unread: bool,
     stats: (u8, u8),
 }
 
 #[derive(Default)]
 pub struct Cache {
-    header: Option<(Style, SceneId, Mood)>,
+    header: Option<(Style, SceneId)>,
+    chat: Option<ChatCache>,
     dock: Option<Dock>,
     message: Option<String>,
     labels: Vec<(String, Option<String>, Option<&'static str>)>,
+}
+
+#[derive(PartialEq, Eq)]
+struct ChatCache {
+    code: Option<String>,
+    latest: Option<u64>,
+    people: Option<usize>,
+    building: bool,
 }
 
 pub fn render(
     mut c: Commands,
     game: Res<Game>,
     assets: Res<Type>,
+    hud: Res<Hud>,
     roots: Query<(Entity, &Root)>,
     mut cache: Local<Cache>,
 ) {
-    let header = (game.style, game.scene, game.mood);
+    let header = (game.style, game.scene);
+    let people = game
+        .snapshot
+        .room_connected
+        .then_some(game.snapshot.visitors.len() + 1);
+    let chat = ChatCache {
+        code: game.snapshot.room_code.clone(),
+        latest: game.snapshot.room_chat.last().map(|m| m.id),
+        people,
+        building: game.editor.active,
+    };
+    let chat_changed = cache.chat.as_ref() != Some(&chat);
     let dock = Dock {
         mode: game.mode,
         secondary: game.actors.first().and_then(|a| a.activity.secondary()),
         active: game.editor.active,
         locked: game.editor.locked,
-        kind: game.editor.selection.map(|(_, t)| t.kind),
+        people,
+        unread: hud.chat.unread,
         stats: (game.snapshot.happiness, game.snapshot.satiety),
     };
     let message = game.message.as_ref().map(|(s, _)| s.as_str());
@@ -692,7 +1066,7 @@ pub fn render(
             .actors
             .iter()
             .map(|a| (a.name.as_str(), a.bubble(), a.activity.marker())));
-    if !head_changed && !dock_changed && !labels_changed {
+    if !chat_changed && !head_changed && !dock_changed && !labels_changed {
         return;
     }
     for (entity, root) in &roots {
@@ -700,6 +1074,8 @@ pub fn render(
             Root::Header => head_changed,
             Root::Dock => dock_changed,
             Root::Labels => labels_changed,
+            Root::Chat => chat_changed,
+            Root::Menu | Root::Catalog => false,
         } {
             c.entity(entity).despawn();
         }
@@ -708,12 +1084,20 @@ pub fn render(
         c: &mut c,
         assets: &assets,
     };
+    if cache.header.is_none() {
+        paint.menu();
+        paint.catalog();
+    }
+    if chat_changed {
+        paint.chat(&game, hud.chat.open);
+        cache.chat = Some(chat);
+    }
     if head_changed {
-        paint.head(&game);
+        paint.head(&game, cache.header.is_some());
         cache.header = Some(header);
     }
     if dock_changed {
-        paint.footer(&game);
+        paint.footer(&game, &dock, cache.dock.as_ref());
         cache.dock = Some(dock);
         cache.message = message.map(str::to_owned);
     }
@@ -729,6 +1113,50 @@ pub fn render(
                 a.bubble().map(str::to_owned),
                 a.activity.marker(),
             ));
+        }
+    }
+}
+
+pub fn update_chat(
+    window: Single<&Window, With<PrimaryWindow>>,
+    hud: Res<Hud>,
+    wheel: Res<bevy::input::mouse::AccumulatedMouseScroll>,
+    mut drafts: Query<&mut Text, With<Draft>>,
+    mut logs: Query<(&ComputedNode, &UiGlobalTransform, &mut ScrollPosition), With<History>>,
+    mut last: Local<String>,
+) {
+    if !window.focused || !hud.chat.open {
+        return;
+    }
+    let line = hud.chat.display();
+    for mut draft in &mut drafts {
+        if **draft != line {
+            **draft = line.clone();
+        }
+    }
+    for (node, transform, mut scroll) in &mut logs {
+        let max = (node.content_size().y - node.size().y).max(0.) * node.inverse_scale_factor();
+        if node.size().y == 0. {
+            continue;
+        }
+        let mut y = scroll.y.min(max);
+        if window
+            .physical_cursor_position()
+            .is_some_and(|p| node.contains_point(*transform, p))
+        {
+            let factor = if wheel.unit == bevy::input::mouse::MouseScrollUnit::Line {
+                36.
+            } else {
+                1.
+            };
+            y = (y - wheel.delta.y * factor).clamp(0., max);
+        }
+        if *last != line {
+            y = max;
+            last.clone_from(&line);
+        }
+        if scroll.y != y {
+            scroll.y = y;
         }
     }
 }
@@ -764,5 +1192,40 @@ pub fn project(
                 );
             transform.set_if_neq(UiTransform::from_xy(px(pos.x.round()), px(pos.y.round())));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn menu_is_exclusive_and_selects_values_without_cycling_or_resetting_them() {
+        let mut game = Game::default();
+        game.sync(Snapshot::default());
+        let mut hud = Hud::default();
+        let mut rig = Rig::default();
+        Action::Chat.apply(&mut game, &mut rig, &mut hud, None);
+        assert!(hud.chat.open);
+        Action::Menu.apply(&mut game, &mut rig, &mut hud, None);
+        assert!(hud.menu && !hud.chat.open);
+        for choice in [
+            Action::Scene(SceneId::Riverside),
+            Action::Style(Style::Warm),
+            Action::Mood(Mood::Sunset),
+            Action::Breeze(false),
+        ] {
+            choice.apply(&mut game, &mut rig, &mut hud, None);
+            let revision = game.revision;
+            choice.apply(&mut game, &mut rig, &mut hud, None);
+            assert!(choice.selected(&game));
+            assert_eq!(revision, game.revision);
+        }
+        Action::Menu.apply(&mut game, &mut rig, &mut hud, None);
+        assert!(!hud.menu);
+        assert_eq!(
+            (game.scene, game.style, game.mood, game.breeze),
+            (SceneId::Riverside, Style::Warm, Mood::Sunset, false)
+        );
     }
 }

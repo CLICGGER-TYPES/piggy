@@ -18,6 +18,7 @@ pub(crate) struct PetX11 {
     last_input: Vec<Rectangle>,
     work_area: Rect,
     panel_shape_size: Option<(i32, i32)>,
+    above: Option<bool>,
 }
 
 impl PetX11 {
@@ -85,19 +86,24 @@ impl PetX11 {
             last_input: Vec::new(),
             work_area,
             panel_shape_size: None,
+            above: None,
         };
-        if class_name == "piggy-pet" {
-            window.keep_above();
-        }
         Some(window)
     }
 
-    pub(crate) fn keep_above(&self) {
+    pub(crate) fn sync_level(&mut self, on: bool) {
+        if self.above.replace(on) != Some(on) {
+            self.set_keep_above(on);
+        }
+    }
+
+    pub(crate) fn set_keep_above(&self, on: bool) {
         if let (Some(state), Some(above)) = (
             atom(&self.connection, b"_NET_WM_STATE"),
             atom(&self.connection, b"_NET_WM_STATE_ABOVE"),
         ) {
-            let event = ClientMessageEvent::new(32, self.id, state, [1, above, 0, 1, 0]);
+            let event =
+                ClientMessageEvent::new(32, self.id, state, [u32::from(on), above, 0, 1, 0]);
             let _ = self.connection.send_event(
                 false,
                 self.root,

@@ -573,7 +573,7 @@ pub fn rebuild(
         .build(),
     ));
     let mut model = Model::new(game.style);
-    model.environment(game.scene, game.mood);
+    model.environment(game.scene, game.mood, game.breeze);
     if game.editor.active {
         for k in 0..=WIDTH {
             model.block(
