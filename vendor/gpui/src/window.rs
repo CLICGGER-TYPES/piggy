@@ -36,7 +36,6 @@ use std::{
     any::{Any, TypeId},
     borrow::Cow,
     cell::{Cell, RefCell},
-    cmp,
     fmt::{Debug, Display},
     hash::{Hash, Hasher},
     marker::PhantomData,
@@ -650,6 +649,7 @@ pub(crate) struct TooltipBounds {
 pub(crate) struct TooltipRequest {
     id: TooltipId,
     tooltip: AnyTooltip,
+    anchor: Option<Bounds<Pixels>>,
 }
 
 pub(crate) struct DeferredDraw {
@@ -2119,36 +2119,46 @@ impl Window {
             let mouse_position = tooltip_request.tooltip.mouse_position;
             let tooltip_size = element.layout_as_root(AvailableSpace::min_size(), self, cx);
 
-            let mut tooltip_bounds =
-                Bounds::new(mouse_position + point(px(1.), px(1.)), tooltip_size);
-            let window_bounds = Bounds {
-                origin: Point::default(),
-                size: self.viewport_size(),
+            // Keep non-interactive previews clear of the source element.
+            // Text and interactive tooltips stay adjacent to the pointer.
+            let viewport = self.viewport_size();
+            let place = |after: Pixels, before: Pixels, extent: Pixels, limit: Pixels| {
+                let spare = (limit - extent).max(Pixels::ZERO);
+                let inset = if tooltip_request.anchor.is_some() {
+                    px(6.).min(spare / 2.)
+                } else {
+                    Pixels::ZERO
+                };
+                let origin = if after <= spare - inset || before < inset {
+                    after
+                } else {
+                    before
+                };
+                origin.clamp(inset, spare - inset)
             };
-
-            if tooltip_bounds.right() > window_bounds.right() {
-                let new_x = mouse_position.x - tooltip_bounds.size.width - px(1.);
-                if new_x >= Pixels::ZERO {
-                    tooltip_bounds.origin.x = new_x;
-                } else {
-                    tooltip_bounds.origin.x = cmp::max(
-                        Pixels::ZERO,
-                        tooltip_bounds.origin.x - tooltip_bounds.right() - window_bounds.right(),
-                    );
+            let mut after = mouse_position + point(px(1.), px(1.));
+            let mut before =
+                mouse_position - point(tooltip_size.width + px(1.), tooltip_size.height + px(1.));
+            if let Some(anchor) = tooltip_request.anchor {
+                after.x = anchor.center().x - tooltip_size.width / 2.;
+                before.x = after.x;
+                after.y = anchor.bottom() + px(5.);
+                before.y = anchor.top() - tooltip_size.height - px(5.);
+                // If neither side fits, pick the roomier one.
+                if before.y < px(6.)
+                    && after.y + tooltip_size.height > viewport.height - px(6.)
+                    && anchor.center().y > viewport.height / 2.
+                {
+                    after.y = before.y;
                 }
             }
-
-            if tooltip_bounds.bottom() > window_bounds.bottom() {
-                let new_y = mouse_position.y - tooltip_bounds.size.height - px(1.);
-                if new_y >= Pixels::ZERO {
-                    tooltip_bounds.origin.y = new_y;
-                } else {
-                    tooltip_bounds.origin.y = cmp::max(
-                        Pixels::ZERO,
-                        tooltip_bounds.origin.y - tooltip_bounds.bottom() - window_bounds.bottom(),
-                    );
-                }
-            }
+            let tooltip_bounds = Bounds::new(
+                point(
+                    place(after.x, before.x, tooltip_size.width, viewport.width),
+                    place(after.y, before.y, tooltip_size.height, viewport.height),
+                ),
+                tooltip_size,
+            );
 
             // It's possible for an element to have an active tooltip while not being painted (e.g.
             // via the `visible_on_hover` method). Since mouse listeners are not active in this
@@ -2389,11 +2399,19 @@ impl Window {
     /// Sets a tooltip to be rendered for the upcoming frame. This method should only be called
     /// during the paint phase of element drawing.
     pub fn set_tooltip(&mut self, tooltip: AnyTooltip) -> TooltipId {
+        self.set_anchored_tooltip(tooltip, None)
+    }
+
+    pub(crate) fn set_anchored_tooltip(
+        &mut self,
+        tooltip: AnyTooltip,
+        anchor: Option<Bounds<Pixels>>,
+    ) -> TooltipId {
         self.invalidator.debug_assert_prepaint();
         let id = TooltipId(post_inc(&mut self.next_tooltip_id.0));
         self.next_frame
             .tooltip_requests
-            .push(Some(TooltipRequest { id, tooltip }));
+            .push(Some(TooltipRequest { id, tooltip, anchor }));
         id
     }
 

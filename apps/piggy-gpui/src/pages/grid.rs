@@ -8,7 +8,8 @@ pub(crate) enum Grid {
     Home,
     Bag(BagShelf),
     Shop(Option<ShopShelf>),
-    Extension(&'static str),
+    Extensions,
+    ExtensionShelf(&'static str),
     Study(Option<&'static str>),
     Interests,
     Work(Option<&'static str>),
@@ -91,6 +92,7 @@ impl PiggyPanel {
                     self.stop_bag_hold(cx);
                 }
                 Grid::Shop(_) => self.shop_pick = None,
+                Grid::Extensions => self.clear_extension_selection(),
                 Grid::Work(_) => self.work_pick = None,
                 _ => {}
             }
@@ -110,44 +112,15 @@ impl PiggyPanel {
         if tiles.0.is_empty() {
             return div();
         }
-        let rows = (tiles.0.len() - active * HOME_PAGE_SIZE)
-            .min(HOME_PAGE_SIZE)
-            .div_ceil(3);
-        let menu = matches!(
-            key,
-            Grid::Home
-                | Grid::Dex(None)
-                | Grid::Settings
-                | Grid::Study(None)
-                | Grid::Shop(None)
-                | Grid::Bag(BagShelf::Overview)
-                | Grid::Work(None)
+        // tile_grid always reserves three tracks with 4/2 px top/bottom
+        // padding. Sparse pages fill the same slots as a full page.
+        let grid = tile_grid().min_h(px(NINE_GRID_HEIGHT - 65.)).children(
+            tiles
+                .0
+                .into_iter()
+                .skip(active * HOME_PAGE_SIZE)
+                .take(HOME_PAGE_SIZE),
         );
-        let grid = tile_grid()
-            .when(!menu, |grid| grid.grid_rows(rows as u16).min_h(px(0.)))
-            .when(menu, |grid| {
-                let height = if key == Grid::Home {
-                    242.
-                } else {
-                    NINE_GRID_HEIGHT - 65.
-                };
-                let (top, bottom) = match rows {
-                    1 => (80., 80.),
-                    2 => (24., 20.),
-                    _ => (4., 2.),
-                };
-                grid.grid_rows(rows as u16)
-                    .pt(px(top))
-                    .pb(px(bottom))
-                    .min_h(px(height - top - bottom))
-            })
-            .children(
-                tiles
-                    .0
-                    .into_iter()
-                    .skip(active * HOME_PAGE_SIZE)
-                    .take(HOME_PAGE_SIZE),
-            );
         if pages == 1 {
             return grid;
         }

@@ -93,8 +93,23 @@ impl Render for PiggyPanel {
                 self.notice
                     .clone()
                     .filter(|_| matches!(self.route, Route::Home | Route::Onboarding)),
-                |shell, message| shell.child(self.notice_block(message, cx)),
+                |shell, message| {
+                    shell.child(div().flex_none().child(self.notice_block(message, cx)))
+                },
             )
+            .when(self.route == Route::Home && self.view.hatched, |shell| {
+                // The home grid has no PanelFrame header. Give a wrapping
+                // offline report its actual height above the three rows.
+                let measure = self.panel_measure(cx);
+                let has_notice = self.notice.is_some();
+                shell.on_children_prepainted(move |children, _, cx| {
+                    let banner = children
+                        .first()
+                        .filter(|_| has_notice)
+                        .map_or(0., |bounds| f32::from(bounds.size.height));
+                    measure(HOME_HEIGHT + banner, cx);
+                })
+            })
             .child(enter(
                 ("panel-route", self.panel_transition.0),
                 self.panel_transition.1,
@@ -242,11 +257,11 @@ impl PiggyPanel {
         )
     }
 
-    pub(crate) fn panel_frame(&self, cx: &mut Context<Self>) -> PanelFrame {
+    fn panel_measure(&self, cx: &Context<Self>) -> impl Fn(f32, &mut App) + 'static {
         let panel = cx.weak_entity();
         let generation = self.panel_transition.0;
         let measured = self.measured_height;
-        PanelFrame::new(&self.panel_scroll, move |height, cx| {
+        move |height, cx| {
             let height = height.ceil().min(theme::PANEL_HEIGHT);
             if measured != Some(height) {
                 let panel = panel.clone();
@@ -261,10 +276,14 @@ impl PiggyPanel {
                     });
                 });
             }
-        })
-        .when_some(self.notice.clone(), |frame, message| {
-            frame.notice(self.notice_block(message, cx))
-        })
+        }
+    }
+
+    pub(crate) fn panel_frame(&self, cx: &mut Context<Self>) -> PanelFrame {
+        PanelFrame::new(&self.panel_scroll, self.panel_measure(cx))
+            .when_some(self.notice.clone(), |frame, message| {
+                frame.notice(self.notice_block(message, cx))
+            })
     }
 
     pub(crate) fn reset_scroll(&mut self) {

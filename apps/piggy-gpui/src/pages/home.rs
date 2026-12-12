@@ -2,6 +2,30 @@ use crate::*;
 use gpui::prelude::*;
 use gpui::{Animation, AnimationExt};
 
+impl AppKey {
+    fn preview(self) -> super::hover::Preview {
+        let summary = match self {
+            Self::Status => "看看小猪的状态、成长和正在做的事",
+            Self::Card => "编辑头像、名字、生日和个性签名",
+            Self::Dex => "查看收集进度、藏品和成就",
+            Self::Skins => "换上已解锁的皮肤，或导入玩家皮肤",
+            Self::Study => "选择学段和课程，培养兴趣、取得证书",
+            Self::Work => "按武力、魅力或智力挑选班次赚金币",
+            Self::Shop => "选购食物、玩具、药品和其他用品",
+            Self::Travel => "选择目的地，让小猪带回纪念品",
+            Self::Bag => "使用物品，翻看日记、纪念品和鱼篓",
+            Self::Pomodoro => "让小猪陪你专注，完成后领取奖励",
+            Self::Fishing => "挑选钓具和钓点，抛竿钓鱼",
+            Self::Extensions => "打开 3D 小屋，安装、升级或管理扩展",
+            Self::Stats => "查看小猪的成长记录",
+            Self::Online => "创建或加入房间，和朋友聊天、互动",
+            Self::Settings => "调整声音、外观、通知、存档和系统设置",
+            Self::Dev => "查看开发者工具和调试操作",
+        };
+        super::hover::Preview::summary(self.emoji(), self.label(), summary)
+    }
+}
+
 impl PiggyPanel {
     pub(crate) fn render_home(&mut self, cx: &mut Context<Self>) -> AnyElement {
         if !self.view.hatched {
@@ -23,6 +47,7 @@ impl PiggyPanel {
                     self.home_hovered == Some(app),
                 )
                 .id(gpui::SharedString::from(format!("home-tile-{}", app.key())))
+                .tooltip(app.preview().tooltip())
                 .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                     let previous = this.home_hovered;
                     if *hovered {
@@ -43,7 +68,7 @@ impl PiggyPanel {
                         AppKey::Settings => this.settings_section = None,
                         AppKey::Card => this.close_card_editors(),
                         AppKey::Extensions => {
-                            this.ext_remove = None;
+                            this.clear_extension_selection();
                             this.extensions_from_settings = false;
                         }
                         AppKey::Bag => {
@@ -78,6 +103,9 @@ impl PiggyPanel {
         grid = grid.child(
             app_tile("quit", "👋", "退出", TileColor::Peach, TileStyle::default())
                 .id("home-quit")
+                .tooltip(
+                    super::hover::Preview::summary("👋", "退出", "关闭面板和桌面小猪").tooltip(),
+                )
                 .on_click(cx.listener(|_, _, _, cx| cx.quit())),
         );
         panel_content()

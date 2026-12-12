@@ -32,6 +32,46 @@ pub(crate) struct CollectionEntry {
     pub(super) count: i64,
 }
 
+impl CollectionEntry {
+    pub(super) fn preview(&self, section: DexSection, current: bool) -> super::hover::Preview {
+        if section == DexSection::Skins {
+            let status = if current {
+                "已解锁 · 使用中".into()
+            } else if self.unlocked {
+                "已解锁".into()
+            } else {
+                format!(
+                    "未解锁 · 完成{}工作后解锁",
+                    self.name.trim_end_matches('猪')
+                )
+            };
+            return super::hover::Preview::new(
+                format!("{} {}", self.emoji, self.name),
+                vec![
+                    self.description.clone(),
+                    format!("来源 · {}", self.note),
+                    status,
+                ],
+            );
+        }
+        if self.unlocked {
+            super::hover::Preview::new(
+                format!("{} {}", self.emoji, self.name),
+                vec![
+                    self.description.clone(),
+                    format!("{} · 已收集 ×{}", self.note, self.count),
+                ],
+            )
+        } else {
+            super::hover::Preview::summary(
+                "🔒",
+                section.label(),
+                format!("{} · 尚未发现", self.note),
+            )
+        }
+    }
+}
+
 impl PiggyPanel {
     pub(crate) fn render_dex(&mut self, cx: &mut Context<Self>) -> PanelFrame {
         let Some(section) = self.dex_section else {
@@ -59,6 +99,14 @@ impl PiggyPanel {
                             "dex-section-{}",
                             candidate.key()
                         )))
+                        .tooltip(
+                            super::hover::Preview::summary(
+                                candidate.emoji(),
+                                candidate.label(),
+                                format!("已收集 {got}/{total} · 点选查看图鉴"),
+                            )
+                            .tooltip(),
+                        )
                         .on_click(cx.listener(
                             move |this, _, window, cx| {
                                 this.dex_section = Some(candidate);
@@ -117,6 +165,7 @@ impl PiggyPanel {
                     section.key(),
                     entry.key
                 )))
+                .tooltip(entry.preview(section, in_use).tooltip())
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.open_dex_entry(section, &entry.key, window, cx)
                 })),
@@ -145,6 +194,10 @@ impl PiggyPanel {
             .children(labels.iter().enumerate().map(|(index, &label)| {
                 catalogue_chip(index, label, index == active).on_click(cx.listener(
                     move |this, _, _, cx| {
+                        if key == Grid::Extensions {
+                            this.clear_extension_selection();
+                            this.notice = None;
+                        }
                         this.dex_browser.filters.insert(key, index);
                         this.pager.reset(key);
                         this.reset_scroll();
@@ -354,6 +407,17 @@ impl PiggyPanel {
                     "catalogue-item-{}",
                     item.key
                 )))
+                .tooltip(
+                    super::hover::Preview::summary(
+                        if unlocked { item.emoji } else { "❔" },
+                        label,
+                        match acquired {
+                            Some(n) => format!("{kind} · 已收集 ×{n}"),
+                            None => format!("{kind} · 尚未发现"),
+                        },
+                    )
+                    .tooltip(),
+                )
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.open_dex_entry(DexSection::Items, item.key, window, cx)
                 })),

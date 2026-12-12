@@ -81,6 +81,11 @@ impl PiggyPanel {
             }
         } else {
             for (key, icon, label, color) in JOB_TRAITS {
+                let score = match key {
+                    "strong" => self.view.strong,
+                    "charm" => self.view.charm,
+                    _ => self.view.intel,
+                };
                 let count = JOBS
                     .iter()
                     .filter(|job| job.trait_key == key && self.work_blocker(job).is_none())
@@ -97,6 +102,14 @@ impl PiggyPanel {
                         },
                     )
                     .id(gpui::SharedString::from(format!("work-trait-{}", key)))
+                    .tooltip(
+                        super::hover::Preview::summary(
+                            icon,
+                            label,
+                            format!("当前{label} {score} · 可接 {count} 个班次"),
+                        )
+                        .tooltip(),
+                    )
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.work_trait = Some(key);
                         this.work_pick = None;

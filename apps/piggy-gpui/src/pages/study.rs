@@ -119,6 +119,7 @@ impl PiggyPanel {
                 grid = grid.child(course);
             }
         } else {
+            let mut previous = 0;
             for stage in SCHOOL_STAGES {
                 let locked = SUBJECTS.iter().all(|subject| {
                     standing_for(lesson_count(subject.key), stage) == Standing::Ahead
@@ -131,16 +132,36 @@ impl PiggyPanel {
                     .iter()
                     .filter(|s| standing_for(lesson_count(s.key), stage) == Standing::Done)
                     .count();
+                let completed: u64 = SUBJECTS
+                    .iter()
+                    .map(|s| {
+                        let taken = lesson_count(s.key).min(stage.up_to.unwrap_or(u32::MAX));
+                        u64::from(taken.saturating_sub(previous))
+                    })
+                    .sum();
+                let next = if done == SUBJECTS.len() {
+                    "本学段已毕业，可以进入下一学段".to_owned()
+                } else if let Some(subject) = SUBJECTS
+                    .iter()
+                    .find(|s| standing_for(lesson_count(s.key), stage) == Standing::Current)
+                {
+                    format!("可继续{}等课程，点选查看", subject.label)
+                } else {
+                    format!("尚未解锁 · 单科累计学满 {previous} 节后进入")
+                };
+                previous = stage.up_to.unwrap_or(previous);
                 let preview = super::hover::Preview::new(
                     format!("{emoji} {} · 学段", stage.label),
                     vec![
-                        format!("{} 分钟 · 学费 {} 金币", stage.minutes, stage.tuition),
-                        format!("每节 +{} · 已毕业 {done}/{} 门", stage.gain, SUBJECTS.len()),
-                        if locked {
-                            "还没到这一学段，可以查看课程".into()
-                        } else {
-                            String::new()
-                        },
+                        format!(
+                            "{} 分钟 · 学费 {} 金币 · 每节 +{}",
+                            stage.minutes, stage.tuition, stage.gain
+                        ),
+                        format!(
+                            "本学段已上 {completed} 节 · 毕业 {done}/{} 门",
+                            SUBJECTS.len()
+                        ),
+                        next,
                     ],
                 );
                 grid = grid.child(

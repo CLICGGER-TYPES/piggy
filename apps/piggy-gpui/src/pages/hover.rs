@@ -14,6 +14,10 @@ impl Preview {
         Self { title, lines }
     }
 
+    pub(super) fn summary(icon: &str, label: &str, summary: impl Into<String>) -> Self {
+        Self::new(format!("{icon} {label}"), vec![summary.into()])
+    }
+
     pub(super) fn tooltip(self) -> impl Fn(&mut Window, &mut App) -> gpui::AnyView {
         move |_, cx| cx.new(|_| self.clone()).into()
     }
@@ -34,10 +38,11 @@ impl gpui::Render for Preview {
             .bg(rgb(theme::BG))
             .shadow(vec![theme::soft_shadow()])
             .text_color(rgb(theme::TEXT_BODY))
-            .text_size(px(10.5))
-            .line_height(px(15.))
+            .text_size(px(11.))
+            .line_height(px(16.))
             .child(
                 div()
+                    .text_color(rgb(theme::TEXT))
                     .font_weight(FontWeight::BOLD)
                     .text_size(px(12.))
                     .child(emoji_label(self.title.clone().into(), 13.)),
@@ -46,8 +51,43 @@ impl gpui::Render for Preview {
                 self.lines
                     .iter()
                     .filter(|line| !line.is_empty())
-                    .map(|line| div().child(line.clone())),
+                    .map(|line| div().w_full().child(line.clone())),
             )
+    }
+}
+
+impl ShopShelf {
+    fn summary(self) -> &'static str {
+        match self {
+            Self::Food => "给小猪补充饱食度",
+            Self::Bath => "帮小猪洗澡，提升清洁度",
+            Self::Toy => "陪小猪玩，提升心情",
+            Self::Bait => "钓鱼时使用，提高稀有鱼的出现机会",
+            Self::Medicine => "对症用药或调节体重",
+            Self::Promotion => "查看晋升所需的道具",
+        }
+    }
+
+    pub(super) fn preview(self, view: &PanelView, owned: Option<i64>) -> Preview {
+        let count = match owned {
+            None => format!("在售 {} 种", self.items().count()),
+            Some(n) => format!("已持有 {n} 件"),
+        };
+        let mut lines = vec![format!("{count} · {}", self.summary())];
+        if let Some(item) = view.needed_cure.as_deref().and_then(item_by_key)
+            && self.contains(item.kind)
+        {
+            let n = view.owned_count(item.key);
+            lines.push(if owned.is_some() && n == 0 {
+                format!("需要{}，去商店补充吧", item.label)
+            } else {
+                format!("当前需要{} · 持有 ×{n}", item.label)
+            });
+        }
+        if owned.is_some() && self == Self::Toy {
+            lines.push("免费玩具可以反复使用".into());
+        }
+        Preview::new(format!("{} {}", self.emoji(), self.label()), lines)
     }
 }
 
@@ -157,6 +197,46 @@ impl PanelView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn medicine_shelves_show_the_prescription_and_where_to_find_it() {
+        let mut view = PiggyPanel::new().view;
+        let key = piggy_core::life::ILLNESS_CHAINS[0].stages[0].cure_key;
+        view.needed_cure = Some(key.into());
+        view.inventory.clear();
+        let shelf = ShopShelf::Medicine;
+        let label = item_by_key(key).unwrap().label;
+        assert!(shelf.preview(&view, None).lines[1].contains(label));
+        assert!(shelf.preview(&view, Some(0)).lines[1].contains("去商店"));
+        view.inventory.push((key.into(), 3));
+        assert!(shelf.preview(&view, Some(3)).lines[1].contains("×3"));
+        assert_eq!(ShopShelf::Food.preview(&view, None).lines.len(), 1);
+    }
+
+    #[test]
+    fn extension_preview_tracks_installation_version_and_balance() {
+        use super::super::extensions::extension_preview;
+        use crate::runtime_3d::Stage;
+        use piggy_core::extensions::{install, statuses};
+
+        let mut save = NativeSave::empty();
+        let bank = |save: &NativeSave| {
+            statuses(save)
+                .into_iter()
+                .find(|entry| entry.key == "piggybank")
+                .unwrap()
+        };
+        let offer = bank(&save);
+        let preview = extension_preview(&offer, Stage::Closed);
+        assert_eq!(preview.lines[0], offer.description);
+        assert!(preview.lines[1].contains(offer.latest));
+        assert!(preview.lines[1].contains("未安装"));
+        install(&mut save, offer.key).unwrap();
+        let installed = bank(&save);
+        let preview = extension_preview(&installed, Stage::Closed);
+        assert!(preview.lines[1].contains("已启用"));
+        assert!(preview.lines[2].contains("100 存钱币"));
+    }
+
     #[test]
     fn preview_caps_gains_and_identifies_the_prescribed_cure() {
         let mut view = PiggyPanel::new().view;

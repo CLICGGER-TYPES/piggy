@@ -775,6 +775,7 @@ pub(crate) struct PiggyPanel {
     pub(crate) home_page: usize,
     pub(crate) pager: Pager,
     pub(crate) device: pages::skins::DevicePreferences,
+    pub(crate) ext_selected: Option<&'static str>,
     pub(crate) ext_remove: Option<&'static str>,
     pub(crate) extensions_from_settings: bool,
     pub(crate) home_hovered: Option<AppKey>,

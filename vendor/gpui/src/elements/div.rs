@@ -1660,8 +1660,9 @@ impl Interactivity {
                         self.active = Some(clicked_state.element);
                     }
                     if let Some(active_tooltip) = element_state.active_tooltip.as_ref() {
-                        if self.tooltip_builder.is_some() {
-                            self.tooltip_id = set_tooltip_on_window(active_tooltip, window);
+                        if let Some(builder) = &self.tooltip_builder {
+                            let anchor = (!builder.hoverable).then_some(bounds);
+                            self.tooltip_id = set_tooltip_on_window(active_tooltip, anchor, window);
                         } else {
                             // If there is no longer a tooltip builder, remove the active tooltip.
                             element_state.active_tooltip.take();
@@ -2636,6 +2637,7 @@ pub(crate) fn clear_active_tooltip_if_not_hoverable(
 
 pub(crate) fn set_tooltip_on_window(
     active_tooltip: &Rc<RefCell<Option<ActiveTooltip>>>,
+    anchor: Option<Bounds<Pixels>>,
     window: &mut Window,
 ) -> Option<TooltipId> {
     let tooltip = match active_tooltip.borrow().as_ref() {
@@ -2644,7 +2646,7 @@ pub(crate) fn set_tooltip_on_window(
         Some(ActiveTooltip::Visible { tooltip, .. }) => tooltip.clone(),
         Some(ActiveTooltip::WaitingForHide { tooltip, .. }) => tooltip.clone(),
     };
-    Some(window.set_tooltip(tooltip))
+    Some(window.set_anchored_tooltip(tooltip, anchor))
 }
 
 pub(crate) fn register_tooltip_mouse_handlers(

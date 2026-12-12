@@ -35,6 +35,7 @@ impl PiggyPanel {
                         "bag-shelf-{}",
                         candidate.label()
                     )))
+                    .tooltip(self.bag_preview(candidate).tooltip())
                     .on_click(cx.listener(move |this, _, window, cx| {
                         if candidate == BagShelf::Fish {
                             this.open_fishing_basket(Route::App(AppKey::Bag), window, cx);
@@ -353,6 +354,11 @@ impl PiggyPanel {
                 .and_then(Value::as_str)
                 .unwrap_or("纪念品")
                 .to_string();
+            let preview = super::hover::Preview::summary(
+                &emoji,
+                &label,
+                entry["story"].as_str().unwrap_or("点选查看旅行纪念品"),
+            );
             grid = grid.child(
                 app_tile(
                     "souvenir",
@@ -367,6 +373,7 @@ impl PiggyPanel {
                     },
                 )
                 .id(gpui::SharedString::from(format!("bag-souvenir-{index}")))
+                .tooltip(preview.tooltip())
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.bag_souvenir = (this.bag_souvenir != Some(index)).then_some(index);
                     this.notice = None;
@@ -515,6 +522,21 @@ impl PiggyPanel {
         }
     }
 
+    fn bag_preview(&self, shelf: BagShelf) -> super::hover::Preview {
+        let count = self.bag_shelf_count(shelf);
+        if let Some(shop) = shelf.shop_shelf() {
+            return shop.preview(&self.view, Some(count));
+        }
+        let copy = match shelf {
+            BagShelf::Diary => format!("{count} 篇 · 翻看日记和每天的照料记录"),
+            BagShelf::Souvenir => format!("{count} 件 · 查看旅行故事或卖出纪念品"),
+            BagShelf::Fish => format!("{count} 条 · 可以喂给小猪或卖掉换金币"),
+            BagShelf::Wallet => format!("{count} 种扩展货币 · 查看各自的余额"),
+            _ => unreachable!("only non-item categories"),
+        };
+        super::hover::Preview::summary(shelf.emoji(), shelf.label(), copy)
+    }
+
     fn bag_category_style(&self, shelf: BagShelf) -> TileStyle {
         let count = self.bag_shelf_count(shelf);
         let needed = shelf
@@ -607,6 +629,14 @@ impl PiggyPanel {
                     },
                 )
                 .id(("bag-diary", index))
+                .tooltip(
+                    super::hover::Preview::summary(
+                        "📔",
+                        &entry.day,
+                        format!("照料记录 {} 条 · 点选翻开这一页", entry.notes.len()),
+                    )
+                    .tooltip(),
+                )
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.bag_diary_index = (!selected).then_some(index);
                     this.resize_panel(window, cx);

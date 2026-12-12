@@ -18,6 +18,10 @@ pub(crate) fn set_extension_state(save: &mut NativeSave, key: &str, on: bool) {
     }
 }
 
+fn extension_label(key: &str) -> &str {
+    piggy_core::extensions::extension_by_key(key).map_or(key, |ext| ext.label)
+}
+
 impl PiggyPanel {
     fn commit_ext(&mut self, candidate: NativeSave, message: String, cx: &mut Context<Self>) {
         let view = PanelView::from_native(&candidate);
@@ -37,7 +41,11 @@ impl PiggyPanel {
             return;
         };
         match piggy_core::extensions::install(&mut save, key) {
-            Ok(version) => self.commit_ext(save, format!("已安装 {key} {version}"), cx),
+            Ok(version) => self.commit_ext(
+                save,
+                format!("已安装「{}」v{version}", extension_label(key)),
+                cx,
+            ),
             Err(error) => {
                 self.notice = Some(error);
                 cx.notify();
@@ -50,7 +58,11 @@ impl PiggyPanel {
             return;
         };
         match piggy_core::extensions::upgrade(&mut save, key) {
-            Ok(version) => self.commit_ext(save, format!("已升级 {key} 到 {version}"), cx),
+            Ok(version) => self.commit_ext(
+                save,
+                format!("「{}」已升级到 v{version}", extension_label(key)),
+                cx,
+            ),
             Err(error) => {
                 self.notice = Some(error);
                 cx.notify();
@@ -63,7 +75,7 @@ impl PiggyPanel {
             return;
         };
         match piggy_core::extensions::remove(&mut save, key) {
-            Ok(()) => self.commit_ext(save, format!("已移除 {key}"), cx),
+            Ok(()) => self.commit_ext(save, format!("已卸载「{}」", extension_label(key)), cx),
             Err(error) => {
                 self.notice = Some(error);
                 cx.notify();
@@ -79,7 +91,11 @@ impl PiggyPanel {
         let view = PanelView::from_native(&save);
         self.notice = Some(
             match self.save_change(save, PendingChange::Extension { key, on, view }) {
-                Ok(_) => format!("已{} {key}", if on { "启用" } else { "停用" }),
+                Ok(_) => format!(
+                    "已{}「{}」",
+                    if on { "启用" } else { "停用" },
+                    extension_label(key)
+                ),
                 Err(error) => format!("扩展保存失败，可点重试：{error}"),
             },
         );

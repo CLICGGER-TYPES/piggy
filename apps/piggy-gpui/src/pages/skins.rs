@@ -28,6 +28,7 @@ impl PiggyPanel {
             let current = self.view.current_skin == entry.key;
             let tile = super::dex::collection_tile(DexSection::Skins, &entry, current)
                 .id(gpui::SharedString::from(format!("skin-use-{}", entry.key)))
+                .tooltip(entry.preview(DexSection::Skins, current).tooltip())
                 .on_click(cx.listener(move |this, _, window, cx| {
                     if entry.unlocked {
                         this.apply_skin_change(&entry.key, window, cx);

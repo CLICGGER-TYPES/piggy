@@ -112,7 +112,7 @@ impl PiggyPanel {
                     .when(shelf.items.is_empty(), |c| {
                         c.child(empty_state("这个货架还空着。"))
                     })
-                    .child(self.paged_tiles(Grid::Extension(extension), grid, cx))
+                    .child(self.paged_tiles(Grid::ExtensionShelf(extension), grid, cx))
                     .into_any_element();
             }
             self.shop_ext = None;
@@ -140,6 +140,7 @@ impl PiggyPanel {
                         "shop-shelf-{}",
                         candidate.label()
                     )))
+                    .tooltip(candidate.preview(&self.view, None).tooltip())
                     .on_click(cx.listener(move |this, _, window, cx| {
                         if candidate.needs_cure(&this.view, false) {
                             this.open_shop_shelf(candidate);
@@ -168,6 +169,19 @@ impl PiggyPanel {
                         },
                     )
                     .id(gpui::SharedString::from(format!("shop-ext-{key}")))
+                    .tooltip(
+                        Preview::summary(
+                            shelf.emoji,
+                            shelf.label,
+                            format!(
+                                "在售 {} 种 · 余额 {} {}",
+                                shelf.items.len(),
+                                shelf.balance,
+                                shelf.currency_label
+                            ),
+                        )
+                        .tooltip(),
+                    )
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.shop_ext = Some(key.into());
                         this.resize_panel(window, cx);

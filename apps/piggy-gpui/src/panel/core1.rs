@@ -113,6 +113,7 @@ impl PiggyPanel {
             home_page: 0,
             pager: Pager::default(),
             device: pages::skins::DevicePreferences::load(),
+            ext_selected: None,
             ext_remove: None,
             extensions_from_settings: false,
             home_hovered: None,
@@ -281,7 +282,9 @@ impl PiggyPanel {
             Route::Home => BOX_HEIGHT + if self.dev.enabled { 28. } else { 0. },
             Route::App(AppKey::Status) => STATUS_HEIGHT,
             Route::App(AppKey::Card) => CARD_HEIGHT + self.crown_extra_height(),
-            Route::App(AppKey::Extensions) => EXTENSIONS_HEIGHT,
+            Route::App(AppKey::Extensions) => {
+                NINE_GRID_HEIGHT + 32. + if self.ext_selected.is_some() { 52. } else { 0. }
+            }
             Route::App(AppKey::Fishing) if self.fishing_basket_back.is_none() => FISHING_HEIGHT,
             Route::App(AppKey::Fishing) => {
                 NINE_GRID_HEIGHT

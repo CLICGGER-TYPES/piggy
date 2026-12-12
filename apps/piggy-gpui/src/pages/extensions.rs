@@ -1,158 +1,244 @@
+use super::hover::Preview;
+use crate::runtime_3d::Stage;
 use crate::*;
 use gpui::prelude::*;
+use piggy_core::extensions::{ExtStatus, extension_by_key};
+
+const HOUSE: &str = "scene-3d";
+
+fn house_status(stage: Stage) -> (&'static str, &'static str) {
+    match stage {
+        Stage::Closed => ("关", "打开"),
+        Stage::Starting => ("启动中", "取消"),
+        Stage::Open => ("已开", "关闭"),
+        Stage::Stopping => ("关闭中", "关闭中"),
+        Stage::Failed => ("失败", "重试"),
+    }
+}
+
+pub(super) fn extension_preview(entry: &ExtStatus, stage: Stage) -> Preview {
+    let title = format!("{} {}", entry.emoji, entry.label);
+    let mut lines = vec![entry.description.to_owned()];
+    let hint = if entry.key == HOUSE {
+        let (status, action) = house_status(stage);
+        lines.push(format!("内置 · v{} · {status}", entry.version));
+        if stage == Stage::Stopping {
+            "正在关闭小屋".into()
+        } else {
+            format!("点选后可{action}小屋")
+        }
+    } else if entry.installed {
+        let status = if entry.enabled {
+            "已启用"
+        } else {
+            "已停用"
+        };
+        let mut version = format!("v{} · {status}", entry.version);
+        if entry.update_available {
+            version.push_str(&format!(" · 可升级至 v{}", entry.latest));
+        }
+        lines.push(version);
+        if let Some(shelf) = extension_by_key(entry.key).and_then(|info| info.shelf) {
+            lines.push(format!("余额 {} {}", entry.balance, shelf.currency_label));
+        } else if entry.balance != 0 {
+            lines.push(format!("余额 {}", entry.balance));
+        }
+        "点选后管理扩展".into()
+    } else {
+        lines.push(format!("v{} · 未安装", entry.latest));
+        "点选后可从本地安装".into()
+    };
+    lines.push(hint);
+    Preview::new(title, lines)
+}
 
 impl PiggyPanel {
-    pub(crate) fn render_extensions(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let on_back = cx.listener(Self::back_click);
-        let mut catalog = self.view.ext_catalog.clone();
-        let installed = catalog.iter().filter(|entry| entry.installed).count();
-        let mut content = self.panel_frame(cx).header(app_header(
-            "🧩",
-            "扩展",
-            Some(format!("{installed} / {} 已安装", catalog.len()).into()),
-            on_back,
-        ));
-        content = content.child(
-            div()
-                .mb(px(6.))
-                .text_size(px(9.5))
-                .line_height(px(14.))
-                .text_color(rgb(theme::TEXT_2))
-                .child("本地目录安装，不访问外网。"),
-        );
-        content = content.child(section_title("本地扩展", None).flex_none());
-        use crate::runtime_3d::Stage;
-        let (detail, action, enabled) = match self.runtime_3d.stage() {
-            Stage::Closed => ("看看小猪的立体小屋。", "打开", true),
-            Stage::Starting => ("小猪正在布置小屋…", "取消", true),
-            Stage::Open => ("小屋已打开，随时可以关窗。", "关闭", true),
-            Stage::Stopping => ("小屋正在关灯…", "关闭中", false),
-            Stage::Failed => ("小屋没能打开或意外关了。", "重试", true),
+    pub(crate) fn clear_extension_selection(&mut self) {
+        self.ext_selected = None;
+        self.ext_remove = None;
+    }
+
+    pub(crate) fn render_extensions(&mut self, cx: &mut Context<Self>) -> PanelFrame {
+        let stage = self.runtime_3d.stage();
+        // The house ships with the app. It participates in Installed, but
+        // its process controls never touch the save's extension registry.
+        let house = ExtStatus {
+            key: HOUSE,
+            label: "3D 小屋",
+            emoji: "🏡",
+            description: "在小屋里看看小猪，外观、心情和饱食度会实时同步。",
+            version: piggy_core::VERSION.into(),
+            latest: piggy_core::VERSION,
+            installed: true,
+            enabled: stage == Stage::Open,
+            builtin: true,
+            update_available: false,
+            balance: 0,
         };
-        content = content.child(extension_card(
-            "🏡",
-            "3D 小屋",
-            detail.to_string(),
-            matches!(self.runtime_3d.stage(), Stage::Open),
-            true,
-            if enabled {
-                mini_button("scene-3d", action, true)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.toggle_3d(cx);
-                    }))
-                    .into_any_element()
-            } else {
-                div()
-                    .text_size(px(10.))
-                    .text_color(rgb(theme::TEXT_2))
-                    .child(action)
-                    .into_any_element()
-            },
-        ));
-        catalog.sort_by_key(|entry| !entry.installed);
-        for (index, entry) in catalog.into_iter().enumerate() {
-            if index == installed {
-                content = content.child(section_title("可安装扩展", None).flex_none());
-            }
+        let catalog = std::iter::once(&house).chain(&self.view.ext_catalog);
+        let installed = catalog.clone().filter(|entry| entry.installed).count();
+        let total = self.view.ext_catalog.len() + 1;
+        let filter = self.catalogue_filter(Grid::Extensions);
+        let mut content = self
+            .panel_frame(cx)
+            .header(app_header(
+                "🧩",
+                "扩展",
+                Some(format!("{installed} / {total} 已安装").into()),
+                cx.listener(Self::back_click),
+            ))
+            .child(self.catalogue_filters(Grid::Extensions, &["全部", "已安装", "可安装"], cx));
+        let mut grid = Tiles::default();
+        let mut selection = None;
+        for entry in catalog.filter(|entry| filter == 0 || entry.installed == (filter == 1)) {
             let key = entry.key;
-            let mut controls = div().flex().flex_none().flex_col().items_end().gap(px(3.));
-            if entry.installed {
-                controls = controls.child(
-                    switch(
-                        gpui::SharedString::from(format!("ext-toggle-{key}")),
-                        entry.enabled,
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.apply_ext_toggle(key, !entry.enabled, cx);
-                    })),
+            let selected = self.ext_selected == Some(key);
+            if selected {
+                selection = Some(entry);
+            }
+            let color = match key {
+                HOUSE => TileColor::Green,
+                "pomodoro" => TileColor::Red,
+                "fishing" => TileColor::Blue,
+                "piggybank" => TileColor::Pink,
+                "farm" => TileColor::Yellow,
+                _ => TileColor::Purple,
+            };
+            let mut style = TileStyle {
+                selected,
+                dim: !entry.installed,
+                ..Default::default()
+            };
+            if entry.update_available {
+                style.badge = Some("升级");
+            } else if entry.enabled {
+                style.progress_badge = Some(if key == HOUSE { "已开" } else { "开" }.into());
+            } else {
+                style.quantity = Some(
+                    if key == HOUSE {
+                        house_status(stage).0
+                    } else if entry.installed {
+                        "关"
+                    } else {
+                        "未装"
+                    }
+                    .into(),
                 );
-                if entry.update_available {
-                    controls = controls.child(
-                        mini_button(
-                            gpui::SharedString::from(format!("ext-upgrade-{key}")),
-                            format!("升级 {}", entry.latest),
-                            true,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.apply_ext_upgrade(key, cx);
-                        })),
-                    );
-                }
-                controls = controls.child(
-                    mini_button(
-                        gpui::SharedString::from(format!("ext-remove-{key}")),
-                        "卸载",
-                        false,
-                    )
+            }
+            grid = grid.child(
+                app_tile(key, entry.emoji, entry.label, color, style)
+                    .id(gpui::SharedString::from(format!("ext-tile-{key}")))
+                    .tooltip(extension_preview(entry, stage).tooltip())
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.ext_remove = Some(key);
+                        this.ext_remove = None;
+                        this.ext_selected = (!selected).then_some(key);
+                        this.notice = None;
                         cx.notify();
                     })),
-                );
-            } else {
-                controls = controls.child(
-                    mini_button(
-                        gpui::SharedString::from(format!("ext-install-{key}")),
-                        format!("安装 {}", entry.latest),
-                        true,
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.apply_ext_install(key, cx);
-                    })),
-                );
-            }
-            if self.ext_remove == Some(key) {
-                content = content.child(
-                    div()
-                        .flex_none()
-                        .p(px(8.))
-                        .mb(px(6.))
-                        .rounded(px(10.))
-                        .bg(rgb(0xffe7d8))
-                        .child(format!("删除会清空「{}」的扩展数据，确定吗？", entry.label))
-                        .child(
-                            div()
-                                .mt(px(5.))
-                                .flex()
-                                .gap(px(6.))
-                                .child(mini_button("remove-extension", "删除", true).on_click(
-                                    cx.listener(move |this, _, _, cx| {
-                                        this.ext_remove = None;
-                                        this.apply_ext_remove(key, cx);
-                                    }),
-                                ))
-                                .child(mini_button("cancel-remove", "算了", false).on_click(
-                                    cx.listener(|this, _, _, cx| {
-                                        this.ext_remove = None;
-                                        cx.notify();
-                                    }),
-                                )),
-                        ),
-                );
-            }
-            let copy = format!(
-                "{}{}{}",
-                entry.description,
-                if entry.installed {
-                    format!(" · v{}", entry.version)
-                } else {
-                    String::new()
-                },
-                if entry.installed && entry.balance > 0 {
-                    format!(" · 余额 {}", entry.balance)
-                } else {
-                    String::new()
-                }
             );
-            content = content.child(extension_card(
-                entry.emoji,
-                entry.label,
-                copy,
-                entry.installed,
-                entry.builtin,
-                controls,
-            ));
+        }
+        if filter == 2 && installed == total {
+            return content
+                .child(empty_state("所有扩展都已安装").min_h(px(NINE_GRID_HEIGHT - 65.)));
+        }
+        content = content.child(self.paged_tiles(Grid::Extensions, grid, cx));
+        if let Some(entry) = selection {
+            content = content.child(self.extension_actions(entry, cx));
         }
         content
+    }
+
+    fn extension_actions(&self, entry: &ExtStatus, cx: &mut Context<Self>) -> Div {
+        let key = entry.key;
+        let card = div()
+            .flex_none()
+            .mt(px(6.))
+            .px(px(10.))
+            .py(px(8.))
+            .rounded(px(14.))
+            .border_1()
+            .border_color(rgb(theme::BORDER_LIGHT))
+            .bg(rgb(theme::BG_CONTENT))
+            .text_size(px(11.))
+            .text_color(rgb(theme::TEXT));
+        if self.ext_remove == Some(key) {
+            return card
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .child(format!("卸载「{}」并清空它的数据？", entry.label))
+                .child(
+                    div()
+                        .flex()
+                        .justify_end()
+                        .gap(px(6.))
+                        .child(
+                            mini_button("cancel-remove", "取消", false).on_click(cx.listener(
+                                |this, _, _, cx| {
+                                    this.ext_remove = None;
+                                    cx.notify();
+                                },
+                            )),
+                        )
+                        .child(mini_button("remove-extension", "确认卸载", true).on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                this.clear_extension_selection();
+                                this.apply_ext_remove(key, cx);
+                            }),
+                        )),
+                );
+        }
+        let mut row = card.flex().items_center().gap(px(6.)).child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .font_weight(FontWeight::BOLD)
+                .child(entry.label),
+        );
+        if key == HOUSE {
+            let stage = self.runtime_3d.stage();
+            let (_, action) = house_status(stage);
+            return if stage == Stage::Stopping {
+                row.child(action)
+            } else {
+                row.child(
+                    mini_button(HOUSE, action, true)
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_3d(cx))),
+                )
+            };
+        }
+        if !entry.installed {
+            return row.child(
+                mini_button("ext-install", format!("安装 v{}", entry.latest), true).on_click(
+                    cx.listener(move |this, _, _, cx| {
+                        if this.catalogue_filter(Grid::Extensions) == 2 {
+                            this.clear_extension_selection();
+                        }
+                        this.apply_ext_install(key, cx);
+                    }),
+                ),
+            );
+        }
+        let enabled = entry.enabled;
+        row = row.child(switch("ext-toggle", enabled).on_click(cx.listener(
+            move |this, _, _, cx| {
+                this.apply_ext_toggle(key, !enabled, cx);
+            },
+        )));
+        if entry.update_available {
+            row = row.child(
+                mini_button("ext-upgrade", "升级", true)
+                    .on_click(cx.listener(move |this, _, _, cx| this.apply_ext_upgrade(key, cx))),
+            );
+        }
+        row.child(
+            mini_button("ext-remove", "卸载", false).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    this.ext_remove = Some(key);
+                    cx.notify();
+                },
+            )),
+        )
     }
 }

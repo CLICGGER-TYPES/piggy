@@ -88,6 +88,13 @@ impl PiggyPanel {
                     badge(entry, 39.).into_any_element(),
                 )
                 .id(key)
+                .tooltip(
+                    super::hover::Preview::new(
+                        format!("🏆 {}", entry.def.label),
+                        vec![entry.def.description.into(), progress_label(entry)],
+                    )
+                    .tooltip(),
+                )
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.open_dex_entry(DexSection::Achievements, key, window, cx)
                 })),
