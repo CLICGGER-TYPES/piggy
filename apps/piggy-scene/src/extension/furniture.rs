@@ -1,4 +1,10 @@
-use super::{Mood, layout::Kind, model::*, surface::Pattern};
+use super::{
+    Mood,
+    effects::{GLOBE_COLORS, Motion, PropState, Source},
+    layout::Kind,
+    model::*,
+    surface::Pattern,
+};
 use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, TAU};
 
@@ -12,9 +18,17 @@ const BOOKS: [u32; 7] = [
 ];
 
 impl Model {
-    pub fn furniture(&mut self, k: Kind, on: bool, mood: Mood) {
+    pub fn furniture(&mut self, k: Kind, state: PropState, mood: Mood) {
         use Kind::*;
+        let on = !state.off;
         match k {
+            Aquarium => self.aquarium(),
+            AeroGlobe => self.globe(GLOBE_COLORS[state.color]),
+            BubbleMachine => self.bubble_machine(),
+            Rug if self.aero => {
+                self.drum(Vec3::Y * 0.014, 3.41, 0.028, Glass(0x18c6fa, 170));
+                self.mat(Vec3::Y * 0.031, 3.4, 3.4, Flat(Pattern::Surf));
+            }
             Sofa => self.sofa(),
             Bed => self.bed(),
             Tea => self.tea(),
@@ -30,10 +44,30 @@ impl Model {
             Umbrella | Bistro => self.cafe(k == Umbrella),
             Bench | Chair => self.bench(k == Chair),
             Flowers => self.flowers(),
-            Fountain => self.fountain(),
+            Fountain => {
+                self.fountain();
+                self.jet(1.45);
+            }
             Citrus => self.citrus(),
             Pier => self.pier(),
             Lights => self.string(on, mood),
+        }
+        if k.interaction() == super::play::Interaction::Water {
+            let (w, d) = k.info_size();
+            for i in 0..12 {
+                let f = i as f32;
+                let start = self.mark();
+                self.orb(
+                    vec3(
+                        (f * 2.4).cos() * w * 0.39,
+                        if k == Flowers { 1.37 } else { 1.8 },
+                        (f * 2.4).sin() * d * 0.42,
+                    ),
+                    vec3(0.052, 0.11, 0.052),
+                    Glow(0x29cfff, 2),
+                );
+                self.animate_since(start, Motion::Droplet(i));
+            }
         }
     }
     fn legs(&mut self, x: f32, z: f32, h: f32, w: f32) {
@@ -102,8 +136,15 @@ impl Model {
             }
         }
         self.pillow(vec3(-0.64, 0.793, 0.09), 0.485, 0xffbb54, 0.22);
-        self.pillow(vec3(0.6, 0.813, 0.045), 0.515, 0xffd9af, -0.26);
-        self.pillow(vec3(0.28, 0.75, 0.215), 0.4, 0xee7763, 0.17);
+        self.pillow(
+            vec3(0.6, 0.813, 0.045),
+            0.515,
+            if self.aero { 0x00c6fb } else { 0xffd9af },
+            -0.26,
+        );
+        if !self.aero {
+            self.pillow(vec3(0.28, 0.75, 0.215), 0.4, 0xee7763, 0.17);
+        }
     }
     fn bed(&mut self) {
         self.legs(0.786, 0.99, 0.33, 0.138);
@@ -179,6 +220,26 @@ impl Model {
         }
     }
     pub fn cup(&mut self, p: Vec3) {
+        if self.aero {
+            self.drum(p + Vec3::Y * 0.012, 0.29, 0.022, Pearl(0xfcffff));
+            self.taper(
+                p + Vec3::Y * 0.148,
+                0.149,
+                0.215,
+                0.263,
+                Glass(0x96f5ff, 124),
+            );
+            self.taper(p + Vec3::Y * 0.124, 0.139, 0.191, 0.191, Pearl(0x00baf6));
+            self.rod(
+                p + vec3(0.02, 0.16, 0.),
+                p + vec3(0.109, 0.406, 0.),
+                0.02,
+                Pearl(0xff7272),
+            );
+            self.drum(p + vec3(-0.081, 0.263, 0.), 0.114, 0.031, Pearl(0xb7ed17))
+                .rotate_x(FRAC_PI_2);
+            return;
+        }
         self.drum(p + Vec3::Y * 0.014, 0.292, 0.025, Glaze(IVORY));
         self.taper(p + Vec3::Y * 0.103, 0.135, 0.192, 0.155, Glaze(0xfff6df));
         self.drum(p + Vec3::Y * 0.182, 0.155, 0.005, Glaze(0x78381b));
@@ -187,8 +248,40 @@ impl Model {
     }
     fn tea(&mut self) {
         self.legs(0.3, 0.515, 0.46, 0.077);
-        self.block(vec3(0., 0.412, 0.), vec3(0.77, 0.143, 1.26), 0.053, OAK);
-        self.block(vec3(0., 0.516, 0.), vec3(0.958, 0.136, 1.46), 0.061, HONEY);
+        if self.aero {
+            self.block(
+                vec3(0., 0.247, 0.),
+                vec3(0.81, 0.051, 1.29),
+                0.024,
+                Glass(0x54caff, 135),
+            );
+            self.block(
+                vec3(0., 0.495, 0.),
+                vec3(0.97, 0.18, 1.47),
+                0.087,
+                Glass(0x44dcff, 198),
+            );
+            for side in [-1., 1.] {
+                self.block(
+                    vec3(side * 0.454, 0.512, 0.),
+                    vec3(0.031, 0.079, 1.35),
+                    0.012,
+                    Pearl(0x62edff),
+                );
+                self.block(
+                    vec3(0., 0.512, side * 0.691),
+                    vec3(0.905, 0.079, 0.031),
+                    0.012,
+                    Pearl(0x62edff),
+                );
+            }
+            for z in [-0.517, 0.517] {
+                self.rod(vec3(-0.3, 0.41, z), vec3(0.3, 0.41, z), 0.047, Chrome);
+            }
+        } else {
+            self.block(vec3(0., 0.412, 0.), vec3(0.77, 0.143, 1.26), 0.053, OAK);
+            self.block(vec3(0., 0.516, 0.), vec3(0.958, 0.136, 1.46), 0.061, HONEY);
+        }
         self.block(
             vec3(-0.135, 0.603, -0.359),
             vec3(0.382, 0.037, 0.495),
@@ -216,32 +309,38 @@ impl Model {
             self.block(vec3(0.587, y, -0.01), vec3(0.615, 0.213, 0.737), 0.035, OAK);
             self.orb(vec3(0.587, y, 0.371), Vec3::splat(0.076), Brass);
         }
-        self.block(
-            vec3(-0.044, 0.865, 0.107),
-            vec3(0.72, 0.051, 0.452),
-            0.023,
-            Glaze(0x8895a1),
-        );
-        self.block(
-            vec3(-0.044, 0.895, 0.054),
-            vec3(0.584, 0.012, 0.188),
-            0.004,
-            0x3a4657,
-        );
-        self.block(
-            vec3(-0.044, 1.099, -0.083),
-            vec3(0.719, 0.46, 0.042),
-            0.019,
-            0x394455,
-        )
-        .rotate_x(-0.19);
-        self.block(
-            vec3(-0.044, 1.099, -0.06),
-            vec3(0.657, 0.399, 0.014),
-            0.006,
-            Glow(0x63ccdc, 1),
-        )
-        .rotate_x(-0.19);
+        if self.aero {
+            self.computer();
+        } else {
+            self.block(
+                vec3(-0.044, 0.865, 0.107),
+                vec3(0.72, 0.051, 0.452),
+                0.023,
+                Glaze(0x8895a1),
+            );
+            self.block(
+                vec3(-0.044, 0.895, 0.054),
+                vec3(0.584, 0.012, 0.188),
+                0.004,
+                0x3a4657,
+            );
+            self.block(
+                vec3(-0.044, 1.099, -0.083),
+                vec3(0.719, 0.46, 0.042),
+                0.019,
+                0x394455,
+            )
+            .rotate_x(-0.19);
+            let screen = self.mark();
+            self.block(
+                vec3(-0.044, 1.099, -0.06),
+                vec3(0.657, 0.399, 0.014),
+                0.006,
+                Display(Pattern::Aurora, 2),
+            )
+            .rotate_x(-0.19);
+            self.animate_since(screen, Motion::Screen);
+        }
         self.drum(vec3(-0.729, 0.872, -0.163), 0.315, 0.065, Brass);
         self.rod(
             vec3(-0.729, 0.875, -0.163),
@@ -268,7 +367,10 @@ impl Model {
             Vec3::splat(0.132),
             Glow(0xffc76a, 6),
         );
-        self.light(vec3(-0.528, 1.275, 0.038), 13800.);
+        self.light(
+            vec3(-0.528, 1.275, 0.038),
+            if self.aero { 4100. } else { 13800. },
+        );
         self.plant(vec3(0.64, 0.839, -0.03), 0.393, true);
     }
     fn shelf(&mut self) {
@@ -476,7 +578,9 @@ impl Model {
                 0.417,
                 -0.19 + 0.363 * (i / 6) as f32,
             );
+            let start = self.mark();
             self.blossom(p, i);
+            self.animate_since(start, Motion::Flower);
         }
     }
     pub fn blossom(&mut self, p: Vec3, i: usize) {
@@ -511,7 +615,13 @@ impl Model {
             self.drum(Vec3::Y * y, d, h, Map(0xe1d7bf, Pattern::Stone));
         }
         for (y, w) in [(0.437, 1.751), (1.045, 0.784)] {
-            self.drum(Vec3::Y * y, w, 0.018, Glaze(0x52cbd7));
+            self.drum(Vec3::Y * y, w, 0.018, Glaze(0x19cce9));
+            if self.aero {
+                self.drum(Vec3::Y * (y + 0.036), w, 0.062, Liquid(0x23eeff, 160));
+                self.hoop(Vec3::Y * (y + 0.032), w * 1.14, Glass(0x30ceff, 180))
+                    .scale
+                    .y = 0.45;
+            }
         }
         for i in 0..12 {
             let a = i as f32 * TAU / 12.;
@@ -605,5 +715,247 @@ impl Model {
                 self.light(p - Vec3::Y * 0.235, 14600.);
             }
         }
+    }
+}
+
+const WHITE: Finish = Pearl(0xf5fdff);
+const ACRYLIC: Finish = Glass(0x3bdcff, 162);
+
+impl Model {
+    fn computer(&mut self) {
+        self.drum(vec3(-0.018, 0.903, -0.197), 0.561, 0.119, Chrome);
+        self.orb(vec3(0., 1.316, -0.251), vec3(1.018, 0.875, 0.733), ACRYLIC);
+        self.block(
+            vec3(0., 1.325, -0.077),
+            vec3(1.047, 0.853, 0.407),
+            0.164,
+            WHITE,
+        )
+        .rotate_x(-0.1);
+        self.block(
+            vec3(0., 1.379, 0.116),
+            vec3(0.944, 0.623, 0.072),
+            0.034,
+            Pearl(0x064464),
+        )
+        .rotate_x(-0.1);
+        let screen = self.mark();
+        self.block(
+            vec3(0., 1.38, 0.154),
+            vec3(0.892, 0.563, 0.029),
+            0.014,
+            Display(Pattern::Aurora, 2),
+        )
+        .rotate_x(-0.1);
+        self.animate_since(screen, Motion::Screen);
+        self.orb(
+            vec3(0., 1.004, 0.155),
+            Vec3::splat(0.058),
+            Glow(0x70fcfc, 2),
+        );
+        for side in [-1., 1.] {
+            for i in 0..6 {
+                self.orb(
+                    vec3(side * (0.205 + i as f32 * 0.029), 1.003, 0.146),
+                    Vec3::splat(0.018),
+                    Chrome,
+                );
+            }
+        }
+        self.block(
+            vec3(-0.027, 0.861, 0.326),
+            vec3(0.828, 0.044, 0.208),
+            0.019,
+            ACRYLIC,
+        );
+        for i in 0..11 {
+            for j in 0..3 {
+                self.block(
+                    vec3(-0.38 + i as f32 * 0.071, 0.889, 0.268 + j as f32 * 0.061),
+                    vec3(0.059, 0.018, 0.047),
+                    0.008,
+                    WHITE,
+                );
+            }
+        }
+        self.orb(
+            vec3(0.519, 0.894, 0.301),
+            vec3(0.128, 0.102, 0.17),
+            Pearl(0x11ceee),
+        );
+        self.colored_light(vec3(0., 1.333, 0.3), 1950., 0x41faff);
+    }
+
+    fn aquarium(&mut self) {
+        for (y, w, h, d, c) in [
+            (0.08, 2.32, 0.154, 0.91, Chrome),
+            (0.419, 2.22, 0.668, 0.816, WHITE),
+            (0.708, 2.381, 0.108, 0.962, Chrome),
+            (0.769, 2.348, 0.049, 0.95, Glow(0x52faff, 2)),
+            (0.828, 2.32, 0.092, 0.91, Matte(0xffd795)),
+            (1.396, 2.38, 1.233, 0.95, Glass(0xa3f6ff, 68)),
+            (1.379, 2.307, 1.054, 0.9, Liquid(0x1ce4f4, 88)),
+            (2.018, 2.386, 0.05, 0.95, Glass(0x99faff, 92)),
+        ] {
+            self.block(vec3(0., y, 0.), vec3(w, h, d), 0.072, c);
+        }
+        for z in [-0.453, 0.453] {
+            self.block(vec3(0., 2.013, z), vec3(2.409, 0.062, 0.053), 0.023, WHITE);
+            self.block(
+                vec3(0., 1.979, z),
+                vec3(2.393, 0.032, 0.048),
+                0.013,
+                Glow(0x64ffff, 2),
+            );
+        }
+        for x in [-1.173, 1.173] {
+            self.block(vec3(x, 2.01, 0.), vec3(0.06, 0.067, 0.94), 0.024, WHITE);
+        }
+        self.block(
+            vec3(0., 1.379, -0.441),
+            vec3(2.283, 1.141, 0.034),
+            0.015,
+            Display(Pattern::Reef, 1),
+        );
+        for x in [-0.56, 0.56] {
+            self.block(
+                vec3(x, 0.403, 0.409),
+                vec3(1.069, 0.501, 0.051),
+                0.023,
+                WHITE,
+            );
+            self.block(
+                vec3(x, 0.552, 0.446),
+                vec3(0.283, 0.029, 0.035),
+                0.012,
+                Chrome,
+            );
+        }
+        for i in 0..23 {
+            let f = i as f32;
+            let x = (f * 7.31).cos();
+            self.orb(
+                vec3(x, 0.888, 0.328 * (f * 2.38).sin()),
+                vec3(0.192, 0.105, 0.127),
+                [0xfeb96e, 0xfff1cd, 0x84b7bd][i % 3],
+            );
+            if x.abs() > 0.65 || i % 4 == 0 {
+                let mark = self.mark();
+                let h = 0.264 + f * 0.133 % 0.413;
+                self.orb(
+                    vec3(x * 0.984, 0.876 + h * 0.46, -0.305 + (f * 7.).sin() * 0.09),
+                    vec3(0.115, h, 0.055),
+                    Pearl([0x29b339, 0xb0e723, 0x01bb73][i % 3]),
+                )
+                .rotate_z((f * 2.4).sin() * 0.32);
+                self.animate_since(mark, Motion::Plant);
+            }
+        }
+        for i in 0..3 {
+            self.fish(i);
+        }
+        for i in 0..9 {
+            let mark = self.mark();
+            self.orb(
+                vec3((i as f32 * 3.5).sin() * 0.382, 2.204, 0.),
+                Vec3::splat(0.048),
+                Pearl(0xff9232),
+            );
+            self.animate_since(mark, Motion::Food(i));
+        }
+        self.bubbles(Source::Air, vec3(0.792, 0.903, 0.24), 9);
+        self.bubbles(Source::Burst, vec3(-0.236, 1.83, 0.083), 16);
+        self.colored_light(vec3(0., 1.841, 0.255), 5460., 0x12e9ff);
+    }
+
+    fn fish(&mut self, id: usize) {
+        let mark = self.mark();
+        let body = [0xff5b00, 0x164bff, 0xffcb03][id];
+        let fin = [0xff5500, 0xffd008, 0xff9b00][id];
+        self.orb(Vec3::ZERO, vec3(0.433, 0.227, 0.144), Glow(body, 1));
+        for sign in [-1., 1.] {
+            self.orb(
+                vec3(-0.239, sign * 0.037, 0.),
+                vec3(0.145, 0.081, 0.041),
+                Pearl(fin),
+            )
+            .rotate_z(-sign * 0.61);
+            self.orb(vec3(0.124, 0.029, 0.061 * sign), Vec3::splat(0.054), WHITE);
+            self.orb(
+                vec3(0.135, 0.033, 0.077 * sign),
+                Vec3::splat(0.035),
+                0x14243e,
+            );
+            self.orb(
+                vec3(-0.04, -0.027, sign * 0.073),
+                vec3(0.117, 0.062, 0.029),
+                Pearl(fin),
+            )
+            .rotate_z(0.44);
+        }
+        self.orb(
+            vec3(-0.027, 0.097, 0.),
+            vec3(0.209, 0.083, 0.039),
+            Pearl(fin),
+        )
+        .rotate_z(-0.21);
+        if id == 0 {
+            for x in [-0.12, 0.048] {
+                let h = if x < 0. { 0.203 } else { 0.24 };
+                self.orb(vec3(x, 0., 0.), vec3(0.069, h, h * 0.66), WHITE);
+            }
+        } else if id == 1 {
+            self.orb(
+                vec3(-0.048, 0.045, 0.),
+                vec3(0.281, 0.078, 0.139),
+                Pearl(0x092553),
+            );
+        }
+        self.animate_since(mark, Motion::Fish(id));
+    }
+
+    fn globe(&mut self, color: u32) {
+        self.drum(Vec3::Y * 0.086, 1.013, 0.157, Chrome);
+        self.taper(Vec3::Y * 0.217, 0.922, 0.415, 0.188, WHITE);
+        self.drum(Vec3::Y * 0.319, 0.465, 0.062, Glow(color, 3));
+        let center = Vec3::Y * 1.132;
+        let arc = |i: i32| {
+            let a = i as f32 * 0.139 - 1.568;
+            center + vec3(-a.cos(), a.sin(), -0.216) * 0.793
+        };
+        for i in 0..21 {
+            self.rod(arc(i), arc(i + 1), 0.068, Chrome);
+        }
+        self.orb(arc(21), Vec3::splat(0.113), Glow(color, 2));
+        let mark = self.mark();
+        self.orb(center, Vec3::splat(1.145), Planet).rotate_z(-0.31);
+        self.animate_since(mark, Motion::Globe);
+        let mark = self.mark();
+        self.orb(center, Vec3::splat(1.198), Glass(color, 55));
+        let orbit = self.hoop(center, 1.528, Glow(color, 4));
+        orbit.scale.y = 0.108;
+        orbit.rotate_z(0.34);
+        self.animate_since(mark, Motion::Orbit);
+        self.colored_light(center + vec3(0., -0.23, 0.498), 9100., color);
+    }
+    fn bubble_machine(&mut self) {
+        self.drum(Vec3::Y * 0.071, 0.902, 0.131, Chrome);
+        self.orb(Vec3::Y * 0.307, vec3(0.989, 0.575, 0.989), WHITE);
+        self.drum(Vec3::Y * 0.469, 0.832, 0.076, Chrome);
+        self.orb(Vec3::Y * 0.506, Vec3::splat(0.772), ACRYLIC);
+        self.hoop(Vec3::Y * 0.525, 0.821, Glow(0x04daef, 2)).scale.y = 0.231;
+        self.hoop(Vec3::Y * 0.866, 0.329, Chrome);
+        for i in 0..3 {
+            self.orb(
+                vec3(-0.11 + 0.11 * i as f32, 0.283, 0.484),
+                Vec3::splat(0.063),
+                Glow([0x65e517, 0x13d0ff, 0xff9e4b][i], 2),
+            );
+        }
+        self.jet(0.867);
+    }
+    fn jet(&mut self, y: f32) {
+        self.bubbles(Source::Jet, Vec3::Y * y, 12);
+        self.bubbles(Source::Burst, Vec3::Y * y, 13);
     }
 }

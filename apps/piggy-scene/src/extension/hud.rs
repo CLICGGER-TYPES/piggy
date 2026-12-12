@@ -18,7 +18,7 @@ const TEAL: u32 = 0x207866;
 const ACTIVE: u32 = 0x226759;
 const PAPER: u32 = 0xfff9ea;
 const DISABLED: u32 = 0xd4d8ce;
-const ICONS: &str = "🏡🌿🏖☀🌇🌙🛋🛏☕💻📚💡🪴🧶⛱🌷🪑🏮🌵⛲🍰🍊🎣🔒🗑💤🌱🌊👋💗❤🍎🎁✨📷☁";
+const ICONS: &str = "🏡🌿🏖☀🌇🌙🛋🛏☕💻📚💡🪴🧶⛱🌷🪑🏮🌵⛲🍰🍊🎣🔒🗑💤🌱🌊👋💗❤🍎🎁✨📷☁🐠🌐🫧💧🍹🎵";
 
 #[derive(Resource)]
 pub struct Type {
@@ -62,6 +62,8 @@ pub fn setup(mut c: Commands, mut fonts: ResMut<Assets<Font>>, mut images: ResMu
 pub enum Action {
     Scene(SceneId),
     Mood(Mood),
+    Style(Style),
+    Stand,
     Home,
     Build(Edit),
     Panel,
@@ -75,6 +77,8 @@ pub struct Button {
 pub struct Root;
 #[derive(Component)]
 pub struct Label(usize);
+#[derive(Component)]
+pub struct Marker(usize, usize);
 
 pub fn buttons(
     window: Single<&Window, With<PrimaryWindow>>,
@@ -102,13 +106,19 @@ pub fn buttons(
             .physical_cursor_position()
             .is_some_and(|p| node.contains_point(*transform, p));
         let base = button.base;
-        let mut tint = rgb(base);
+        let mut tint = fill(game.style, base);
         if hit {
             rig.over_ui = true;
             if button.action != Action::Panel {
                 target = Some(button.action);
                 if base != DISABLED {
-                    tint = rgb(if matches!(base, TEAL | ACTIVE) {
+                    tint = rgb(if game.style == Style::Aero {
+                        if matches!(base, TEAL | ACTIVE) {
+                            0x0daebe
+                        } else {
+                            0xb5faff
+                        }
+                    } else if matches!(base, TEAL | ACTIVE) {
                         0x308c77
                     } else {
                         0xffe7b0
@@ -136,6 +146,8 @@ pub fn buttons(
                 game.mood = mood;
                 game.revision += 1;
             }
+            Action::Style(style) => game.set_style(style),
+            Action::Stand => game.actors[0].stand(),
             Action::Home => rig.reset(),
             Action::Build(edit) => game.edit(edit),
             Action::Panel => {}
@@ -186,25 +198,62 @@ fn middle() -> UiTransform {
     UiTransform::from_xy(percent(-50), px(0))
 }
 
+fn fill(style: Style, base: u32) -> Color {
+    if style == Style::Warm {
+        return rgb(base);
+    }
+    match base {
+        TEAL => rgb(0x007ecc),
+        ACTIVE => rgb(0x429705),
+        DISABLED => rgb(0xbfd9e6),
+        _ => rgb(0xd9f4ff).with_alpha(0.67),
+    }
+}
+fn glass(base: u32) -> (BorderColor, BackgroundGradient) {
+    let active = matches!(base, TEAL | ACTIVE);
+    let stops = [
+        (0., 0xffffff, 0.81),
+        (12., 0xffffff, 0.42),
+        (48., 0xf0ffff, if active { 0.21 } else { 0.57 }),
+        (51., 0xcbf6ff, if active { 0.015 } else { 0.12 }),
+        (
+            93.,
+            if base == ACTIVE { 0xbdff17 } else { 0x21eaff },
+            if active { 0.43 } else { 0.09 },
+        ),
+        (100., 0xffffff, 0.44),
+    ]
+    .map(|(pos, color, alpha)| ColorStop::percent(rgb(color).with_alpha(alpha), pos));
+    (
+        BorderColor::all(rgb(0xffffff).with_alpha(0.91)),
+        BackgroundGradient(vec![LinearGradient::to_bottom(stops.to_vec()).into()]),
+    )
+}
 struct Painter<'a, 'w, 's> {
+    style: Style,
     c: &'a mut Commands<'w, 's>,
     assets: &'a Type,
 }
 impl Painter<'_, '_, '_> {
-    fn panel(&mut self, node: Node, base: u32) -> Entity {
-        self.c
-            .spawn((
-                Root,
-                node,
-                BackgroundColor(rgb(base)),
-                Button {
-                    action: Action::Panel,
-                    base,
-                },
-                GlobalZIndex(5),
-                shade(),
-            ))
-            .id()
+    fn panel(&mut self, mut node: Node, base: u32) -> Entity {
+        if self.style == Style::Aero {
+            node.border = UiRect::all(px(1.5));
+        }
+        let mut panel = self.c.spawn((
+            Root,
+            node,
+            BackgroundColor(fill(self.style, base)),
+            Button {
+                action: Action::Panel,
+                base,
+            },
+            GlobalZIndex(5),
+            shade(),
+        ));
+        if self.style == Style::Aero {
+            panel.insert(glass(base));
+        }
+        panel.id()
     }
     fn icon(&mut self, parent: Entity, key: &str, size: f32) {
         if let Some(image) = key.chars().next().and_then(|ch| self.assets.icons.get(&ch)) {
@@ -233,9 +282,9 @@ impl Painter<'_, '_, '_> {
     }
     fn button(&mut self, parent: Entity, action: Action, base: u32, icon: &str, label: &str) {
         let catalog = matches!(action, Action::Build(Edit::New(_)));
-        let node = if catalog {
+        let mut node = if catalog {
             Node {
-                width: px(82),
+                width: px(79),
                 height: px(75),
                 border_radius: BorderRadius::all(px(15)),
                 flex_direction: FlexDirection::Column,
@@ -249,15 +298,21 @@ impl Painter<'_, '_, '_> {
                 ..row()
             }
         };
+        if self.style == Style::Aero {
+            node.border = UiRect::all(px(1.));
+        }
         let e = self
             .c
             .spawn((
                 ChildOf(parent),
                 node,
                 Button { action, base },
-                BackgroundColor(rgb(base)),
+                BackgroundColor(fill(self.style, base)),
             ))
             .id();
+        if self.style == Style::Aero {
+            self.c.entity(e).insert(glass(base));
+        }
         self.icon(e, icon, if catalog { 31. } else { 23. });
         self.text(
             e,
@@ -278,7 +333,31 @@ impl Painter<'_, '_, '_> {
                 Action::Scene(s.id),
                 if s.id == game.scene { TEAL } else { CREAM },
                 s.icon,
-                s.title,
+                if game.style == Style::Aero {
+                    s.aero_title
+                } else {
+                    s.title
+                },
+            );
+        }
+        let styles = self.panel(
+            Node {
+                left: percent(50),
+                ..strip(true, false)
+            },
+            CREAM,
+        );
+        self.c.entity(styles).insert(middle());
+        for (style, icon, label) in [
+            (Style::Aero, "💧", "澄光 Aero"),
+            (Style::Warm, "🌿", "暖木动森"),
+        ] {
+            self.button(
+                styles,
+                Action::Style(style),
+                if style == game.style { TEAL } else { CREAM },
+                icon,
+                label,
             );
         }
         let moods = self.panel(strip(true, true), CREAM);
@@ -370,6 +449,18 @@ impl Painter<'_, '_, '_> {
             self.icon(stats, "🍎", 21.);
             self.text(stats, &format!("饱食  {}%", s.satiety), 17., INK);
         }
+        if let Some((icon, label)) = game.actors.first().and_then(|a| a.activity.secondary()) {
+            let controls = self.panel(
+                Node {
+                    left: percent(50),
+                    ..strip(false, false)
+                },
+                CREAM,
+            );
+            self.c.entity(controls).insert(middle());
+            self.button(controls, Action::Stand, TEAL, icon, label);
+            return;
+        }
         let hint = if let Some((msg, _)) = &game.message {
             msg.as_str()
         } else if game.editor.active {
@@ -389,7 +480,14 @@ impl Painter<'_, '_, '_> {
                 center(bottom),
                 middle(),
                 GlobalZIndex(6),
-                BackgroundColor(rgb(0x203f40).with_alpha(0.82)),
+                BackgroundColor(
+                    rgb(if self.style == Style::Aero {
+                        0x02598e
+                    } else {
+                        0x203f40
+                    })
+                    .with_alpha(0.82),
+                ),
             ))
             .id();
         self.text(
@@ -398,6 +496,23 @@ impl Painter<'_, '_, '_> {
             if game.message.is_some() { 17. } else { 15. },
             CREAM,
         );
+    }
+    fn markers(&mut self, actor: usize, icons: &str) {
+        for (i, ch) in icons.chars().enumerate() {
+            let root = self
+                .c
+                .spawn((
+                    Root,
+                    Marker(actor, i),
+                    GlobalZIndex(3),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        ..default()
+                    },
+                ))
+                .id();
+            self.icon(root, &ch.to_string(), 25.);
+        }
     }
     fn label(&mut self, i: usize, name: &str, bubble: Option<&str>) {
         let root = self
@@ -461,7 +576,16 @@ impl Painter<'_, '_, '_> {
                     padding: UiRect::axes(px(13), px(4)),
                     ..row()
                 },
-                BackgroundColor(rgb(if i == 0 { 0x1b6257 } else { 0x4b465c }).with_alpha(0.945)),
+                BackgroundColor(
+                    rgb(if i != 0 {
+                        0x4b465c
+                    } else if self.style == Style::Aero {
+                        0x007ab8
+                    } else {
+                        0x1b6257
+                    })
+                    .with_alpha(0.945),
+                ),
                 shade(),
             ))
             .id();
@@ -487,6 +611,9 @@ fn abbreviate(line: &str, n: usize) -> String {
 }
 #[derive(PartialEq, Eq)]
 pub struct Key {
+    style: Style,
+    secondary: Option<(&'static str, &'static str)>,
+    markers: Vec<Option<&'static str>>,
     scene: SceneId,
     mood: Mood,
     active: bool,
@@ -504,6 +631,9 @@ pub fn render(
     mut last: Local<Option<Key>>,
 ) {
     let key = Key {
+        style: game.style,
+        secondary: game.actors.first().and_then(|a| a.activity.secondary()),
+        markers: game.actors.iter().map(|a| a.activity.marker()).collect(),
         scene: game.scene,
         mood: game.mood,
         active: game.editor.active,
@@ -524,6 +654,7 @@ pub fn render(
         c.entity(e).despawn();
     }
     let mut paint = Painter {
+        style: game.style,
         c: &mut c,
         assets: &assets,
     };
@@ -531,6 +662,9 @@ pub fn render(
     paint.footer(&game);
     for (i, (name, bubble)) in key.labels.iter().enumerate() {
         paint.label(i, name, bubble.as_deref());
+        if let Some(icons) = key.markers[i] {
+            paint.markers(i, icons);
+        }
     }
     *last = Some(key);
 }
@@ -539,15 +673,33 @@ pub fn project(
     game: Res<Game>,
     scale: Res<UiScale>,
     camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
+    time: Res<Time>,
     mut labels: Query<(&Label, &mut Node)>,
+    mut markers: Query<(&Marker, &mut Node), Without<Label>>,
 ) {
     for (id, mut node) in &mut labels {
         let a = &game.actors[id.0];
-        let p = a.pos + Vec3::Y * if id.0 == 0 { 1.388 } else { 1.284 };
+        let p = a.feet + Vec3::Y * if id.0 == 0 { 1.464 } else { 1.284 };
         if let Ok(position) = camera.0.world_to_viewport(camera.1, p) {
             let pos = (position / scale.0).round();
             node.left = px(pos.x);
             node.top = px(pos.y);
+        }
+    }
+    for (marker, mut node) in &mut markers {
+        let a = &game.actors[marker.0];
+        if let Ok(p) = camera
+            .0
+            .world_to_viewport(camera.1, a.feet + Vec3::Y * 1.04)
+        {
+            let phase = time.elapsed_secs() * 2.6 + marker.1 as f32 * 2.5;
+            let pos = p / scale.0
+                + vec2(
+                    49. + phase.sin() * 12. + marker.1 as f32 * 25.,
+                    -12. + phase.cos() * 15.,
+                );
+            node.left = px(pos.x.round());
+            node.top = px(pos.y.round());
         }
     }
 }

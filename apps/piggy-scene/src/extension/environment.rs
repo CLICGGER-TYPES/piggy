@@ -1,28 +1,59 @@
-use super::{Mood, furniture::*, layout::SceneId, model::*, surface::Pattern};
+use super::{
+    Mood,
+    effects::{Motion, Source},
+    furniture::*,
+    layout::SceneId,
+    model::*,
+    surface::Pattern,
+};
 use bevy::prelude::*;
 use std::f32::consts::FRAC_PI_2;
 
 impl Model {
     pub fn environment(&mut self, id: SceneId, mood: Mood) {
+        if self.aero {
+            let mark = self.mark();
+            self.panel(Vec3::ZERO, 32., 13.6, Flat(Pattern::Horizon(mood)));
+            self.animate_since(mark, Motion::Backdrop);
+            self.bubbles(Source::Sky, Vec3::NEG_Y * 0.69, 29);
+        }
         if id != SceneId::Riverside {
-            let gradient = match mood {
-                Mood::Night => Pattern::Lavender,
-                Mood::Sunset => Pattern::Peach,
-                Mood::Day if id == SceneId::Garden => Pattern::Mint,
-                _ => Pattern::Mist,
-            };
-            self.mat(vec3(0., -0.65, 0.), 45., 45., Flat(gradient));
-            self.shade(vec3(0., -0.634, 0.), 16., 14., 179);
-            self.shade(vec3(0., -0.625, 0.), 11.9, 11.1, 100);
-            self.block(
-                vec3(0., -0.393, 0.),
-                vec3(8.221, 0.326, 7.22),
-                0.136,
-                WALNUT,
-            );
-            self.block(vec3(0., -0.244, 0.), vec3(8.315, 0.13, 7.315), 0.062, HONEY);
+            if !self.aero {
+                let gradient = match mood {
+                    Mood::Night => Pattern::Lavender,
+                    Mood::Sunset => Pattern::Peach,
+                    Mood::Day if id == SceneId::Garden => Pattern::Mint,
+                    _ => Pattern::Mist,
+                };
+                self.mat(vec3(0., -0.65, 0.), 45., 45., Flat(gradient));
+                self.shade(vec3(0., -0.634, 0.), 16., 14., 179);
+                self.shade(vec3(0., -0.625, 0.), 11.9, 11.1, 100);
+            } else {
+                self.block(
+                    vec3(0., -0.417, 0.),
+                    vec3(8.258, 0.336, 7.258),
+                    0.15,
+                    Pearl(0xf0ffff),
+                );
+                self.block(
+                    vec3(0., -0.234, 0.),
+                    vec3(8.302, 0.085, 7.302),
+                    0.042,
+                    Pearl(0x1bcee8),
+                );
+            }
+            if !self.aero {
+                self.block(
+                    vec3(0., -0.393, 0.),
+                    vec3(8.221, 0.326, 7.22),
+                    0.136,
+                    WALNUT,
+                );
+                self.block(vec3(0., -0.244, 0.), vec3(8.315, 0.13, 7.315), 0.062, HONEY);
+            }
         }
         match id {
+            SceneId::Loft if self.aero => self.glass_house(mood),
             SceneId::Loft => self.loft(mood),
             SceneId::Garden => self.garden(),
             SceneId::Riverside => self.river(),
@@ -30,7 +61,11 @@ impl Model {
     }
     fn planks(&mut self, deck: bool) {
         self.block(vec3(0., -0.146, 0.), vec3(8.11, 0.147, 7.11), 0.057, WALNUT);
-        let shades = if deck {
+        let shades = if self.aero && deck {
+            [0xffe2ba, 0xfff8eb, 0xffffff, 0xffedc8, 0xffffff]
+        } else if self.aero {
+            [0xfff7e9, 0xfffff7, 0xfff5e2, 0xffeed5, 0xfffafa]
+        } else if deck {
             [0xda934c, 0xeeab68, 0xe99e59, 0xffbf74, 0xf3ad69]
         } else {
             [0xf8c889, 0xffd19b, 0xfbc284, 0xf1b678, 0xffcb89]
@@ -60,6 +95,148 @@ impl Model {
                 }
                 x += w;
             }
+        }
+    }
+    fn glass_house(&mut self, mood: Mood) {
+        let pearl = Pearl(0xf8ffff);
+        self.planks(false);
+        for (y, h, finish) in [
+            (0.108, 0.198, Chrome),
+            (0.54, 0.702, pearl),
+            (0.973, 0.134, Pearl(0x4bd2ed)),
+            (1.08, 0.11, pearl),
+            (3.033, 0.17, pearl),
+            (3.139, 0.046, Chrome),
+        ] {
+            self.block(vec3(0., y, -3.566), vec3(8.253, h, 0.26), 0.049, finish);
+            self.block(vec3(-4.072, y, 0.), vec3(0.251, h, 7.194), 0.049, finish);
+        }
+        // A panorama sits behind a bank of individually framed glass panes.
+        self.panel(
+            vec3(0., 2.019, -3.691),
+            8.18,
+            2.051,
+            Display(Pattern::Panorama(mood), 1),
+        );
+        for i in 0..=5 {
+            let x = -4. + i as f32 * 1.6;
+            self.block(vec3(x, 2., -3.486), vec3(0.092, 2.034, 0.151), 0.034, pearl);
+            if i < 5 {
+                self.block(
+                    vec3(x + 0.8, 2., -3.545),
+                    vec3(1.535, 1.901, 0.051),
+                    0.025,
+                    Glass(0x99e9ff, 47),
+                );
+            }
+        }
+        for j in 0..=4 {
+            let z = -3.484 + j as f32 * 1.739;
+            self.block(vec3(-4.019, 2., z), vec3(0.177, 2.105, 0.105), 0.038, pearl);
+            if j < 4 {
+                self.block(
+                    vec3(-4.061, 2., z + 0.87),
+                    vec3(0.097, 1.931, 1.716),
+                    0.041,
+                    Glass(0x56def8, 168),
+                );
+                self.block(
+                    vec3(-4.144, 2., z + 0.87),
+                    vec3(0.032, 1.949, 1.716),
+                    0.012,
+                    Glass(0x6ff4ff, 144),
+                );
+                for offset in [0., 0.17] {
+                    self.block(
+                        vec3(-3.999, 2., z + 0.684 + offset),
+                        vec3(0.012, 1.734, if offset == 0. { 0.173 } else { 0.047 }),
+                        0.005,
+                        Glass(0xffffff, 124),
+                    )
+                    .rotate_x(0.38);
+                }
+            }
+        }
+        let sun = if mood == Mood::Night {
+            0xa9edff
+        } else {
+            0xffeb77
+        };
+        self.drum(vec3(1.412, 2.586, -3.644), 0.543, 0.026, Glow(sun, 5))
+            .rotate_x(FRAC_PI_2);
+        for (x, y, w) in [
+            (-2.32, 2.612, 0.854),
+            (-0.538, 2.429, 0.569),
+            (2.899, 2.302, 0.741),
+        ] {
+            for (dx, dy, r) in [
+                (-0.361, 0., 0.359),
+                (0., 0.104, 0.551),
+                (0.373, 0., 0.397),
+                (0., -0.023, 0.524),
+            ] {
+                self.orb(
+                    vec3(x + w * dx, y + w * dy, -3.641),
+                    vec3(w * r * 1.281, w * r * 0.79, 0.062),
+                    if mood == Mood::Night {
+                        Pearl(0x41a5d2)
+                    } else {
+                        Glow(0xfaffff, 2)
+                    },
+                );
+            }
+        }
+        for x in [-3.955, 3.955] {
+            self.block(
+                vec3(x, 1.557, -3.456),
+                vec3(0.188, 3.149, 0.225),
+                0.069,
+                pearl,
+            );
+        }
+        for z in [-2.21, 0.473, 2.889] {
+            self.rod(vec3(-4., 2.959, z), vec3(-3.768, 2.959, z), 0.058, Chrome);
+            self.rod(
+                vec3(-3.768, 2.959, z),
+                vec3(-3.768, 2.539, z),
+                0.025,
+                Chrome,
+            );
+            self.orb(
+                vec3(-3.768, 2.438, z),
+                Vec3::splat(0.297),
+                Glow(0x70ffff, 3),
+            );
+            self.colored_light(vec3(-3.649, 2.256, z), 2050., 0x35eaff);
+        }
+        for x in [1.685, 3.554] {
+            self.rod(
+                vec3(x, 3.041, -3.451),
+                vec3(x, 3.041, -3.026),
+                0.064,
+                Chrome,
+            );
+            self.rod(
+                vec3(x, 3.041, -3.026),
+                vec3(x, 2.324, -3.026),
+                0.021,
+                Chrome,
+            );
+            self.orb(
+                vec3(x, 2.248, -3.026),
+                Vec3::splat(0.249),
+                Glow(0xffb242, 5),
+            );
+            self.taper(vec3(x, 2.39, -3.026), 0.403, 0.142, 0.197, pearl);
+            self.light(vec3(x, 2.064, -2.947), 7640.);
+        }
+        if mood != Mood::Night {
+            self.mat(
+                vec3(0.482, 0.038, -0.493),
+                5.196,
+                3.877,
+                Decal(0xffffbf, Pattern::Sunbeam, 92),
+            );
         }
     }
     fn loft(&mut self, mood: Mood) {
@@ -433,8 +610,18 @@ impl Model {
             vec3(0., -0.39, 0.),
             vec3(52., 0.08, 52.),
             0.031,
-            Map(0xffffff, Pattern::River),
+            Map(
+                0xffffff,
+                if self.aero {
+                    Pattern::Lagoon
+                } else {
+                    Pattern::River
+                },
+            ),
         );
+        if self.aero {
+            self.mat(vec3(0., -0.307, 0.), 48., 48., Liquid(0x28f2ff, 68));
+        }
         for i in 0..320 {
             let x = ((i * 149) % 397) as f32 * 0.052 - 10.07;
             let z = ((i * 109) % 313) as f32 * 0.058 - 9.042;
@@ -472,7 +659,19 @@ impl Model {
                         IVORY,
                     );
                 }
-                self.hoop(p - Vec3::Y * 0.3, 0.731, Glaze(0x91e5df)).scale.y = 0.062;
+                let mark = self.mark();
+                self.hoop(
+                    p - Vec3::Y * 0.277,
+                    0.731,
+                    if self.aero {
+                        Glow(0x96fcff, 1)
+                    } else {
+                        Glaze(0x91e5df)
+                    },
+                )
+                .scale
+                .y = 0.062;
+                self.animate_since(mark, Motion::Foam);
             }
         }
         for x in [-3.935, -0.084] {
@@ -487,7 +686,11 @@ impl Model {
         for i in 0..13 {
             let x = -4.127 + i as f32 * 0.354;
             let c = if i % 2 == 0 {
-                Cloth(0xe45545)
+                if self.aero {
+                    Glass(0x00bfff, 196)
+                } else {
+                    Cloth(0xe45545)
+                }
             } else {
                 Cloth(IVORY)
             };
@@ -509,7 +712,11 @@ impl Model {
                 Glow(0xff903b, 4),
             );
             self.drum(vec3(x, 2.016, -2.459), 0.184, 0.081, Brass);
-            self.light(vec3(x, 1.617, -2.459), 6800.);
+            if self.aero {
+                self.colored_light(vec3(x, 1.617, -2.459), 6800., 0x5bdfff);
+            } else {
+                self.light(vec3(x, 1.617, -2.459), 6800.);
+            }
         }
         for i in 0..7 {
             let x = 0.475 + i as f32 * 0.567;

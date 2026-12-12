@@ -1,5 +1,6 @@
 //! The 3D window owns room layouts only. Player state comes from GPUI's
 //! private socket, or a local fixture in standalone mode.
+mod effects;
 mod environment;
 mod furniture;
 mod hud;
@@ -18,14 +19,14 @@ use bevy::{
 use layout::*;
 use piggy_core::extension_ipc::{Message, Peer, Role, Snapshot, VisitorSnapshot};
 use std::{
-    collections::HashSet,
+    collections::HashMap,
     io,
     os::{fd::AsFd, unix::net::UnixStream},
     path::PathBuf,
     time::Instant,
 };
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Hash, Default, PartialEq, Eq)]
 enum Mood {
     #[default]
     Day,
@@ -47,11 +48,12 @@ struct Game {
     snapshot: Snapshot,
     scene: SceneId,
     mood: Mood,
+    style: Style,
     layouts: Layouts,
     editor: Editor,
     grid: Grid,
     revision: u64,
-    off: HashSet<usize>,
+    effects: HashMap<usize, effects::PropState>,
     actors: Vec<play::Actor>,
     message: Option<(String, f32)>,
     ripple: Option<(Vec3, f32)>,
@@ -65,11 +67,12 @@ impl Default for Game {
             snapshot: default(),
             scene: default(),
             mood: default(),
-            layouts: defaults(),
+            style: default(),
+            layouts: default(),
             editor: default(),
-            grid: Grid::new(SCENES[0].furniture),
+            grid: Grid::new(preset(SceneId::Loft, Style::Aero)),
             revision: 0,
-            off: default(),
+            effects: default(),
             actors: vec![],
             message: None,
             ripple: None,
@@ -82,7 +85,19 @@ const LOCK: &str = "有小伙伴在串门，送客后再装修哦～";
 
 impl Game {
     fn items(&self) -> &[Item] {
-        &self.layouts[&self.scene]
+        self.layouts
+            .get(&self.scene)
+            .map_or_else(|| preset(self.scene, self.style), Vec::as_slice)
+    }
+    fn set_style(&mut self, style: Style) {
+        if self.style != style {
+            self.style = style;
+            if self.layouts.contains_key(&self.scene) {
+                self.revision += 1;
+            } else {
+                self.switch(self.scene);
+            }
+        }
     }
     fn hint(&mut self, msg: impl Into<String>) {
         self.message = Some((msg.into(), 3.6));
@@ -91,6 +106,9 @@ impl Game {
         let reload = !self.ready || self.snapshot.save_dir != s.save_dir;
         let was_active = self.editor.active;
         self.editor.sync(&s);
+        if !self.editor.locked && self.message.as_ref().is_some_and(|(line, _)| line == LOCK) {
+            self.message = None;
+        }
         if was_active && self.editor.locked {
             self.hint(LOCK);
             self.revision += 1;
@@ -105,9 +123,9 @@ impl Game {
                     self.invalid_file = true;
                     warn!("Cannot read room_layout.json: {err}");
                     self.hint("布局读取失败，已保留原文件");
-                    defaults()
+                    default()
                 }
-                None => defaults(),
+                None => default(),
             };
             self.switch(self.scene);
         }
@@ -115,7 +133,7 @@ impl Game {
     }
     fn switch(&mut self, scene: SceneId) {
         self.editor.close();
-        self.off.clear();
+        self.effects.clear();
         self.scene = scene;
         self.grid = Grid::new(self.items());
         self.actors.clear();
@@ -135,7 +153,11 @@ impl Game {
             return;
         }
         let mut next = self.layouts.clone();
-        next.insert(self.scene, items);
+        if items == preset(self.scene, self.style) {
+            next.remove(&self.scene);
+        } else {
+            next.insert(self.scene, items);
+        }
         if self.invalid_file {
             self.hint("原布局文件损坏，已暂停写入");
             return;
@@ -152,7 +174,7 @@ impl Game {
         self.layouts = next;
         self.grid = Grid::new(self.items());
         self.editor.selection = None;
-        self.off.clear();
+        self.effects.clear();
         for actor in &mut self.actors {
             actor.reset(&self.grid);
         }
@@ -233,7 +255,10 @@ pub(crate) fn run() -> io::Result<()> {
             );
             std::fs::create_dir_all(&path)?;
             session.captures = Some(path);
-            app.add_systems(PreUpdate, capture);
+            app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                std::time::Duration::from_secs_f64(1. / 24.),
+            ))
+            .add_systems(PreUpdate, capture);
         }
         let mut snap = Snapshot {
             name: "团子".into(),
@@ -281,11 +306,13 @@ pub(crate) fn run() -> io::Result<()> {
             (
                 hud::buttons,
                 play::controls,
+                lighting,
                 play::picking,
                 play::walk,
                 model::rebuild,
                 model::preview,
                 model::shimmer,
+                effects::animate,
                 play::cast,
                 play::animate,
                 hud::render,
@@ -301,11 +328,54 @@ pub(crate) fn run() -> io::Result<()> {
     }
 }
 
-fn camera(mut commands: Commands) {
+fn lighting(
+    game: Res<Game>,
+    mut camera: Single<(
+        &mut bevy::core_pipeline::tonemapping::Tonemapping,
+        &mut bevy::render::view::ColorGrading,
+        &mut bevy::light::EnvironmentMapLight,
+        &mut Bloom,
+    )>,
+    mut last: Local<Option<(Style, Mood)>>,
+) {
+    use bevy::core_pipeline::tonemapping::Tonemapping;
+    if *last == Some((game.style, game.mood)) {
+        return;
+    }
+    *last = Some((game.style, game.mood));
+    let aero = game.style == Style::Aero;
+    *camera.0 = if aero {
+        Tonemapping::TonyMcMapface
+    } else {
+        Tonemapping::Linear
+    };
+    camera.1.global.exposure = if aero { 0.39 } else { 0. };
+    camera.1.global.post_saturation = if aero { 1.27 } else { 1. };
+    camera.2.intensity = if aero {
+        match game.mood {
+            Mood::Day => 428.,
+            Mood::Sunset => 265.,
+            Mood::Night => 104.,
+        }
+    } else {
+        0.
+    };
+    camera.3.intensity = if aero { 0.086 } else { 0.105 };
+}
+fn camera(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
+    use surface::rgb;
     commands.spawn((
         Camera3d::default(),
         Msaa::Sample4,
-        bevy::core_pipeline::tonemapping::Tonemapping::None,
+        bevy::render::view::ColorGrading::default(),
+        bevy::light::EnvironmentMapLight::hemispherical_gradient(
+            &mut images,
+            rgb(0xe0faff),
+            rgb(0x97ceef),
+            rgb(0x354b73),
+        ),
+        bevy::core_pipeline::tonemapping::Tonemapping::TonyMcMapface,
+        bevy::pbr::ScreenSpaceTransmission::default(),
         Projection::from(OrthographicProjection {
             scaling_mode: ScalingMode::AutoMin {
                 min_width: 12.,
@@ -314,7 +384,7 @@ fn camera(mut commands: Commands) {
             ..OrthographicProjection::default_3d()
         }),
         Bloom {
-            intensity: 0.105,
+            intensity: 0.075,
             ..Bloom::NATURAL
         },
         Transform::from_xyz(8., 10., 14.).looking_at(Vec3::Y, Vec3::Y),
@@ -322,60 +392,85 @@ fn camera(mut commands: Commands) {
 }
 
 fn capture(
+    time: Res<Time>,
     mut commands: Commands,
     mut game: ResMut<Game>,
     session: Res<Session>,
     mut frame: Local<u32>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    const FILES: [&str; 7] = [
-        "01-loft-day",
-        "02-loft-sunset",
-        "03-loft-night",
-        "04-garden",
-        "05-riverside",
-        "06-build-mode",
-        "07-visitors-locked",
+    const FILES: [&str; 8] = [
+        "01-aero-loft-day",
+        "02-aero-loft-night",
+        "03-aero-garden",
+        "04-aero-riverside",
+        "05-sims-interaction",
+        "06-aero-build-mode",
+        "07-aero-visitors-locked",
+        "08-warm-style-toggle",
     ];
     *frame += 1;
-    if *frame < 35 {
+    if *frame < 80 {
         return;
     }
-    let n = (*frame - 35) / 22;
-    let phase = (*frame - 35) % 22;
-    if n == 7 {
+    let stage = (*frame - 80) / 22;
+    let phase = (*frame - 80) % 22;
+    if stage as usize == FILES.len() {
         exit.write(AppExit::Success);
         return;
     }
     if phase == 0 {
-        match n {
-            1 => game.mood = Mood::Sunset,
-            2 => game.mood = Mood::Night,
-            3 => {
+        match stage {
+            1 => {
+                game.mood = Mood::Night;
+                game.revision += 1;
+            }
+            2 => {
                 game.mood = Mood::Day;
                 game.switch(SceneId::Garden);
             }
-            4 => game.switch(SceneId::Riverside),
-            5 => {
+            3 => game.switch(SceneId::Riverside),
+            4 => {
                 game.switch(SceneId::Loft);
-                game.editor.toggle();
-                game.editor.selection = Some((None, item(Kind::Bench, 10, 9, 0)));
+                let sofa = game
+                    .items()
+                    .iter()
+                    .position(|t| t.kind == Kind::Sofa)
+                    .unwrap();
+                game.go(IVec2::ZERO, Some(sofa));
+            }
+            5 => {
+                game.edit(play::Edit::Toggle);
+                game.edit(play::Edit::New(Kind::Aquarium));
+                game.editor.selection = Some((None, item(Kind::Aquarium, 8, 10, 0)));
             }
             6 => {
                 let mut s = game.snapshot.clone();
                 visit(&mut s);
                 game.sync(s);
             }
+            7 => {
+                let mut s = game.snapshot.clone();
+                s.has_visitors = false;
+                s.visitors.clear();
+                game.sync(s);
+                game.set_style(Style::Warm);
+            }
             _ => {}
         }
-        game.revision += 1;
     }
     if phase == 15 {
+        if stage == 4
+            && !matches!(game.actors[0].activity, play::PigActivity::Sitting {started,..} if time.elapsed_secs()-started>0.75)
+        {
+            *frame -= 1;
+            return;
+        }
         let path = session
             .captures
             .as_ref()
             .unwrap()
-            .join(format!("{}.png", FILES[n as usize]));
+            .join(format!("{}.png", FILES[stage as usize]));
         commands
             .spawn(Screenshot::primary_window())
             .observe(save_to_disk(path));

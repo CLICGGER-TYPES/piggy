@@ -37,7 +37,7 @@ fn png(skin: &str) -> &'static [u8] {
     }
 }
 
-pub fn card(skin: &str, images: &mut Assets<Image>) -> StandardMaterial {
+pub fn card(skin: &str, images: &mut Assets<Image>, aero: bool) -> StandardMaterial {
     let mut image = Image::from_buffer(
         png(skin),
         ImageType::Extension("png"),
@@ -75,6 +75,11 @@ pub fn card(skin: &str, images: &mut Assets<Image>) -> StandardMaterial {
         }
     }
     StandardMaterial {
+        base_color: if aero {
+            Color::linear_rgb(1.82, 1.46, 1.72)
+        } else {
+            Color::WHITE
+        },
         base_color_texture: Some(images.add(image)),
         alpha_mode: AlphaMode::Blend,
         double_sided: true,

@@ -23,9 +23,17 @@ pub enum SceneId {
     Riverside,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Style {
+    #[default]
+    Aero,
+    Warm,
+}
+
 pub struct SceneDef {
     pub id: SceneId,
     pub title: &'static str,
+    pub aero_title: &'static str,
     pub icon: &'static str,
     pub furniture: &'static [Item],
 }
@@ -33,6 +41,9 @@ pub struct SceneDef {
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
+    Aquarium,
+    AeroGlobe,
+    BubbleMachine,
     Sofa,
     Bed,
     Tea,
@@ -55,13 +66,30 @@ pub enum Kind {
 }
 use Kind::*;
 
-pub const CATALOG: [Kind; 12] = [
-    Sofa, Bed, Tea, Desk, Shelf, Lamp, Monstera, Rug, Umbrella, Flowers, Bench, Lantern,
+pub const CATALOG: [Kind; 15] = [
+    Aquarium,
+    AeroGlobe,
+    BubbleMachine,
+    Sofa,
+    Bed,
+    Tea,
+    Desk,
+    Shelf,
+    Lamp,
+    Monstera,
+    Rug,
+    Umbrella,
+    Flowers,
+    Bench,
+    Lantern,
 ];
 
 impl Kind {
     pub fn info(self) -> (&'static str, &'static str, i32, i32) {
         match self {
+            Aquarium => ("生态鱼缸", "🐠", 5, 2),
+            AeroGlobe => ("全息地球", "🌐", 3, 3),
+            BubbleMachine => ("气泡喷泉", "🫧", 2, 2),
             Sofa => ("沙发", "🛋", 5, 2),
             Bed => ("木床", "🛏", 4, 5),
             Tea => ("茶几", "☕", 2, 3),
@@ -105,6 +133,7 @@ pub const SCENES: [SceneDef; 3] = [
     SceneDef {
         id: SceneId::Loft,
         title: "阳光小屋",
+        aero_title: "阳光玻璃屋",
         icon: "🏡",
         furniture: &[
             item(Rug, 2, 5, 0),
@@ -121,6 +150,7 @@ pub const SCENES: [SceneDef; 3] = [
     SceneDef {
         id: SceneId::Garden,
         title: "屋后小院",
+        aero_title: "晴空生态院",
         icon: "🌿",
         furniture: &[
             item(Lights, 0, 0, 0),
@@ -137,6 +167,7 @@ pub const SCENES: [SceneDef; 3] = [
     SceneDef {
         id: SceneId::Riverside,
         title: "河畔露台",
+        aero_title: "碧水浮台",
         icon: "🏖",
         furniture: &[
             item(Lights, 0, 0, 0),
@@ -163,11 +194,34 @@ impl SceneId {
 }
 
 pub type Layouts = BTreeMap<SceneId, Vec<Item>>;
-pub fn defaults() -> Layouts {
-    SCENES
-        .iter()
-        .map(|d| (d.id, d.furniture.to_vec()))
-        .collect()
+// Only edited rooms are stored. An untouched room follows the chosen theme.
+fn presets(style: Style) -> Layouts {
+    let mut rooms = Layouts::new();
+    for def in &SCENES {
+        let mut items = def.furniture.to_vec();
+        if style == Style::Aero {
+            match def.id {
+                SceneId::Loft => {
+                    items[1] = item(Aquarium, 0, 0, 0);
+                    items[2] = item(Desk, 6, 0, 0);
+                    items.push(item(AeroGlobe, 13, 7, 0));
+                    items.push(item(BubbleMachine, 5, 12, 0));
+                }
+                SceneId::Garden => items.push(item(BubbleMachine, 12, 10, 0)),
+                SceneId::Riverside => items.push(item(AeroGlobe, 12, 6, 0)),
+            }
+        }
+        rooms.insert(def.id, items);
+    }
+    rooms
+}
+pub fn preset(scene: SceneId, style: Style) -> &'static [Item] {
+    use std::sync::LazyLock;
+    static AERO: LazyLock<Layouts> = LazyLock::new(|| presets(Style::Aero));
+    match style {
+        Style::Aero => &AERO[&scene],
+        Style::Warm => scene.definition().furniture,
+    }
 }
 
 impl Item {
@@ -317,15 +371,12 @@ pub fn valid(items: &[Item]) -> bool {
 }
 pub fn load(root: &Path) -> io::Result<Layouts> {
     let path = root.join("room_layout.json");
-    let mut layouts: Layouts = match fs::read(path) {
+    let layouts: Layouts = match fs::read(path) {
         Ok(bytes) => serde_json::from_slice(&bytes)?,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(defaults()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Layouts::new()),
         Err(e) => return Err(e),
     };
-    for def in &SCENES {
-        let items = layouts
-            .entry(def.id)
-            .or_insert_with(|| def.furniture.to_vec());
+    for items in layouts.values() {
         if !valid(items) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -398,12 +449,12 @@ mod tests {
     #[test]
     fn roundtrip_all_scenes() {
         let root = std::env::temp_dir().join(format!("piggy-world-{}", std::process::id()));
-        let mut layouts = defaults();
+        let mut layouts = presets(Style::Warm);
         layouts.get_mut(&SceneId::Garden).unwrap().pop();
         save(&root, &layouts).unwrap();
         assert_eq!(load(&root).unwrap(), layouts);
-        save(&root, &defaults()).unwrap();
-        assert_eq!(load(&root).unwrap(), defaults());
+        save(&root, &presets(Style::Warm)).unwrap();
+        assert_eq!(load(&root).unwrap(), presets(Style::Warm));
         fs::remove_dir_all(root).unwrap();
     }
     #[test]

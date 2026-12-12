@@ -1,4 +1,5 @@
 //! Reusable rounded profiles and deterministic sRGB surface maps.
+use super::Mood;
 use bevy::{
     mesh::Indices,
     prelude::*,
@@ -58,6 +59,14 @@ pub fn bevel(size: Vec3, radius: f32) -> Mesh {
 
 #[derive(Copy, Clone, Hash, PartialEq, Eq)]
 pub enum Pattern {
+    Horizon(Mood),
+    Panorama(Mood),
+    Surf,
+    Iridescence,
+    Reef,
+    Aurora,
+    Earth,
+    Lagoon,
     Oak,
     Fabric,
     Grass,
@@ -89,7 +98,7 @@ fn mix(a: u32, b: u32, f: f32) -> Vec3 {
 pub fn texture(pattern: Pattern) -> Image {
     use Pattern::*;
     let dim = match pattern {
-        River | Carpet | Grass => 1024,
+        River | Carpet | Grass | Lagoon | Panorama(_) => 1024,
         Shadow | Ring => 128,
         _ => 512,
     };
@@ -104,6 +113,133 @@ pub fn texture(pattern: Pattern) -> Image {
             let weave = (((i + j / 3) % 4) as f32 - 1.5) * 5. + grain * 15.;
             let mut alpha = 1.;
             let color = match pattern {
+                Horizon(mood) | Panorama(mood) => {
+                    let (top, mid, low) = match mood {
+                        Mood::Day => (0x12aafa, 0x65d9ff, 0xe0f7ff),
+                        Mood::Sunset => (0x6659e2, 0x61edea, 0xff9282),
+                        Mood::Night => (0x051443, 0x103c84, 0x1dc4dd),
+                    };
+                    let mut col = mix(top, mid, y * 2.).lerp(
+                        mix(mid, low, (y - 0.46) * 2.),
+                        ((y - 0.4) * 8.).clamp(0., 1.),
+                    );
+                    let wave = 0.44 + 0.16 * (x * 7.6 + y).sin();
+                    if mood != Mood::Day {
+                        col += mix(0x175988, 0x11d599, x)
+                            * (1. - (y - wave).abs() * 2.8).max(0.).powi(3);
+                        if matches!(pattern, Panorama(_)) && noise(i / 2, j / 2) > 0.999 {
+                            col = Vec3::splat(255.);
+                        }
+                    }
+                    if matches!(pattern, Panorama(_)) {
+                        let hills = if mood == Mood::Night {
+                            [0x116782, 0x075678, 0x06445c]
+                        } else {
+                            [0x61d781, 0x9dee26, 0x45c919]
+                        };
+                        for (k, c) in hills.into_iter().enumerate() {
+                            let f = k as f32;
+                            let edge = 0.623
+                                + 0.086 * f
+                                + 0.093 * (x * 8. + f * 2.).sin()
+                                + 0.033 * (x * 17. + f * 4.).sin();
+                            if y > edge {
+                                col = mix(c, 0x00492e, (y - edge) * 1.72) + Vec3::splat(grain * 9.);
+                            }
+                        }
+                    } else {
+                        let rim = (1. - (y - 0.55).abs() * 3.7).max(0.);
+                        col += Vec3::splat(rim.powi(3) * 22.);
+                        let arc = ((p.y - 0.534 - p.x * 0.31 + (p.x * 3.).sin() * 0.18).abs()
+                            * 19.)
+                            .min(1.);
+                        col += Vec3::splat((1. - arc) * 56.);
+                    }
+                    col + Vec3::splat(grain * 2.)
+                }
+                Surf => {
+                    alpha = if d > 1. { 0. } else { 1. };
+                    let u = p.y + 0.205 * (p.x * 4. + 0.52).sin();
+                    if (d - 0.92).abs() < 0.014
+                        || (d - 0.968).abs() < 0.009
+                        || (u + 0.21).abs() < 0.023
+                    {
+                        Vec3::splat(255.)
+                    } else if u < -0.21 || (d - 0.878).abs() < 0.026 {
+                        mix(0x59c92c, 0xd5ff29, x)
+                    } else {
+                        mix(0x038be8, 0x07eff3, x * 0.62 + y * 0.54)
+                            + Vec3::splat((1. - (u - 0.08).abs() * 5.).max(0.) * 88.)
+                    }
+                }
+                Iridescence => {
+                    let a = p.y.atan2(p.x);
+                    let rainbow =
+                        vec3(a.sin(), (a + 2.1).sin(), (a + 4.2).sin()) * 87. + Vec3::splat(163.);
+                    let rim = (1. - (d - 0.925).abs() * 19.).max(0.);
+                    let sheen = (1. - (d - 0.853).abs() * 6.).max(0.);
+                    let glint = (1. - (d - 0.745).abs() * 10.).max(0.)
+                        * (1. - (a + 2.28).abs() * 1.88).max(0.);
+                    let spot = (1. - (p - vec2(-0.096, -0.735)).length() * 11.).clamp(0., 1.);
+                    alpha = (rim * 0.91 + sheen * 0.39 + glint * 2.8 + spot * 2.2).min(1.);
+                    rainbow.lerp(
+                        Vec3::splat(255.),
+                        (glint * 5. + spot * 6. + rim * 0.37).min(1.),
+                    )
+                }
+                Reef | Aurora => {
+                    let u = y - 0.51 - 0.22 * (x * 6.01).sin() + 0.04 * (x * 13.).cos();
+                    if pattern == Reef {
+                        mix(0x04f1f7, 0x0055b0, y)
+                            + Vec3::splat(((x * 37. + y * 9.).sin() + 1.).powi(4) * 2.8 * (1. - y))
+                    } else {
+                        mix(0x191a7c, 0x04beee, y)
+                            + mix(0x22ea29, 0x11eddd, x) * (1. - u.abs() * 3.5).max(0.).powi(2)
+                            + Vec3::splat((1. - (u + 0.17 * x).abs() * 36.).max(0.) * 131.)
+                    }
+                }
+                Earth => {
+                    // Wrapped equirectangular land masses, ice caps and graticule.
+                    let mut land = !(0.072..=0.91).contains(&y);
+                    for (cx, cy, rx, ry) in [
+                        (0.207, 0.325, 0.126, 0.132),
+                        (0.283, 0.469, 0.051, 0.087),
+                        (0.327, 0.614, 0.065, 0.124),
+                        (0.312, 0.72, 0.036, 0.128),
+                        (0.532, 0.529, 0.089, 0.132),
+                        (0.564, 0.625, 0.047, 0.113),
+                        (0.659, 0.309, 0.185, 0.115),
+                        (0.795, 0.38, 0.057, 0.112),
+                        (0.702, 0.436, 0.046, 0.092),
+                        (0.856, 0.647, 0.062, 0.071),
+                        (0.359, 0.194, 0.041, 0.062),
+                        (0.497, 0.363, 0.041, 0.061),
+                    ] {
+                        let q = vec2((x - cx) / rx, (y - cy) / ry);
+                        land |= q.length()
+                            < 0.94
+                                + 0.1 * (x * 271. + y * 158.).sin()
+                                + 0.15 * (x * 103. - y * 57.).cos();
+                    }
+                    let grid =
+                        ((x * TAU * 12.).sin().abs().min((y * TAU * 6.).sin().abs()) < 0.055) as u8;
+                    mix(
+                        if land { 0xb2fc23 } else { 0x20e9ff },
+                        if land { 0x00b759 } else { 0x0054d6 },
+                        y,
+                    ) + Vec3::splat(grid as f32 * 48.)
+                }
+                Lagoon => {
+                    let u = x * 249. + (y * 117.).sin() * 2.;
+                    let w = y * 296. + (u * 0.29).sin() * 2.6 + u.sin() * 0.66;
+                    let gleam = (0.5 + 0.5 * (w * 2.).sin()).powi(13) * (u.sin() + 0.32).max(0.);
+                    let caustic = (1. - (u.sin() + (w * 0.61).sin()).abs() * 4.).max(0.);
+                    mix(
+                        0x009eee,
+                        0x39ffe3,
+                        0.51 + 0.12 * w.sin() + 0.25 * (x * 51. + y * 21.).sin() + grain * 0.028,
+                    ) + Vec3::splat(gleam * 74. + caustic * 25.)
+                }
                 Oak => {
                     let knot = ((x - 0.68).powi(2) * 20. + (y - 0.44).powi(2)).sqrt();
                     let line = y * 94. + (x * 9. + y * 6.).sin() * 1.7 + (-knot * 7.).exp() * 18.;

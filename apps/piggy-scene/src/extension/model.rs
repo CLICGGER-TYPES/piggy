@@ -2,6 +2,7 @@
 //! own local coordinates, with the same geometry used for placement previews.
 use super::{
     Game, Mood,
+    effects::{Animated, Motion, PropState},
     layout::*,
     surface::{self, Pattern, rgb},
 };
@@ -17,6 +18,14 @@ pub enum Finish {
     Wood(u32),
     Cloth(u32),
     Brass,
+    Chrome,
+    Pearl(u32),
+    Lacquer(u32),
+    Glass(u32, u8),
+    Liquid(u32, u8),
+    Bubble(u32),
+    Display(Pattern, u8),
+    Planet,
     Glaze(u32),
     Glow(u32, u8),
     Map(u32, Pattern),
@@ -86,7 +95,57 @@ impl Library {
                     ..default()
                 };
                 let mut map = None;
+                if matches!(
+                    key,
+                    Chrome | Pearl(_) | Lacquer(_) | Glass(..) | Liquid(..) | Bubble(_) | Planet
+                ) {
+                    m.clearcoat = 1.;
+                    m.clearcoat_perceptual_roughness = 0.06;
+                    m.perceptual_roughness = 0.19;
+                }
                 let color = match key {
+                    Chrome => {
+                        m.metallic = 0.84;
+                        m.emissive = LinearRgba::rgb(0.051, 0.096, 0.136);
+                        0xdaeeff
+                    }
+                    Pearl(c) => c,
+                    Lacquer(c) => {
+                        map = Some(Pattern::Oak);
+                        c
+                    }
+                    Glass(c, _) | Liquid(c, _) | Bubble(c) => {
+                        m.alpha_mode = AlphaMode::Blend;
+                        m.ior = if matches!(key, Glass(..)) {
+                            1.48
+                        } else {
+                            1.333
+                        };
+                        m.specular_transmission = if matches!(key, Liquid(..)) {
+                            0.46
+                        } else {
+                            0.74
+                        };
+                        m.thickness = match key {
+                            Bubble(_) => 0.014,
+                            Liquid(..) => 0.13,
+                            _ => 0.064,
+                        };
+                        m.perceptual_roughness = 0.077;
+                        m.reflectance = 0.66;
+                        c
+                    }
+                    Planet => {
+                        map = Some(Pattern::Earth);
+                        m.emissive = LinearRgba::WHITE * 0.62;
+                        0xffffff
+                    }
+                    Display(p, intensity) => {
+                        map = Some(p);
+                        m.emissive = LinearRgba::WHITE * intensity as f32;
+                        m.perceptual_roughness = 0.14;
+                        0xffffff
+                    }
                     Matte(c) => c,
                     Wood(c) => {
                         map = Some(Pattern::Oak);
@@ -113,7 +172,7 @@ impl Library {
                     }
                     Map(c, p) => {
                         map = Some(p);
-                        if p == Pattern::River {
+                        if matches!(p, Pattern::River | Pattern::Lagoon) {
                             m.perceptual_roughness = 0.32
                         }
                         if p == Pattern::Carpet {
@@ -122,6 +181,9 @@ impl Library {
                         c
                     }
                     Flat(p) => {
+                        if p == Pattern::Surf {
+                            m.alpha_mode = AlphaMode::Mask(0.5);
+                        }
                         map = Some(p);
                         m.unlit = true;
                         0xffffff
@@ -145,17 +207,26 @@ impl Library {
                     }
                 };
                 m.base_color = rgb(color).with_alpha(match key {
+                    Glass(_, a) | Liquid(_, a) => a as f32 / 255.,
+                    Bubble(_) => 0.37,
+                    Flat(Pattern::Horizon(Mood::Day)) => 1.,
                     Tint(_) => 0.54,
                     GridLine => 0.74,
                     Decal(_, _, a) => a as f32 / 255.,
                     _ => 1.,
                 });
+                if matches!(key, Flat(Pattern::Horizon(Mood::Day))) {
+                    m.base_color = Color::linear_rgb(1.44, 1.97, 2.17);
+                }
                 m.base_color_texture = map.map(|p| {
                     self.images
                         .entry(p)
                         .or_insert_with(|| images.add(surface::texture(p)))
                         .clone()
                 });
+                if matches!(key, Display(..) | Planet) {
+                    m.emissive_texture = m.base_color_texture.clone();
+                }
                 materials.add(m)
             })
             .clone()
@@ -166,13 +237,29 @@ struct Part {
     shape: Shape,
     finish: Finish,
     pose: Transform,
+    motion: Option<Motion>,
 }
 #[derive(Default)]
 pub struct Model {
     parts: Vec<Part>,
-    lights: Vec<(Vec3, f32)>,
+    lights: Vec<(Vec3, f32, u32)>,
+    pub aero: bool,
 }
 impl Model {
+    fn new(style: Style) -> Self {
+        Self {
+            aero: style == Style::Aero,
+            ..default()
+        }
+    }
+    pub fn mark(&self) -> usize {
+        self.parts.len()
+    }
+    pub fn animate_since(&mut self, index: usize, channel: Motion) {
+        for part in &mut self.parts[index..] {
+            part.motion = Some(channel);
+        }
+    }
     fn part(
         &mut self,
         shape: Shape,
@@ -182,7 +269,12 @@ impl Model {
     ) -> &mut Transform {
         self.parts.push(Part {
             shape,
-            finish: finish.into(),
+            motion: None,
+            finish: if self.aero {
+                finish.into().aero()
+            } else {
+                finish.into()
+            },
             pose: Transform::from_translation(p).with_scale(size),
         });
         &mut self.parts.last_mut().unwrap().pose
@@ -234,7 +326,10 @@ impl Model {
         self.mat(p, w, d, Decal(0x411b24, Pattern::Shadow, opacity));
     }
     pub fn light(&mut self, p: Vec3, lumens: f32) {
-        self.lights.push((p, lumens))
+        self.colored_light(p, lumens, 0xffab58)
+    }
+    pub fn colored_light(&mut self, p: Vec3, lumens: f32, color: u32) {
+        self.lights.push((p, lumens, color))
     }
 }
 
@@ -275,7 +370,18 @@ impl Atelier<'_, '_> {
         }
         for part in model.parts {
             let decal = matches!(part.finish, Decal(..) | GridLine);
-            if ghost.is_some() && decal {
+            if ghost.is_some()
+                && (decal
+                    || matches!(
+                        part.motion,
+                        Some(
+                            Motion::Bubble(..)
+                                | Motion::Food(_)
+                                | Motion::Droplet(_)
+                                | Motion::Fish(_)
+                        )
+                    ))
+            {
                 continue;
             }
             let key = ghost.map_or(part.finish, Tint);
@@ -289,15 +395,33 @@ impl Atelier<'_, '_> {
                 MeshMaterial3d(material),
                 part.pose,
             ));
-            if ghost.is_some() || decal || matches!(key, Flat(_)) {
+            if ghost.is_some()
+                || decal
+                || matches!(key, Flat(_) | Bubble(_) | Liquid(..) | Glass(..))
+            {
                 entity.insert(NotShadowCaster);
             }
+            let mut pickable = !decal;
+            if let Some(channel) = part.motion {
+                pickable &= !matches!(
+                    channel,
+                    Motion::Bubble(..) | Motion::Food(_) | Motion::Droplet(_)
+                );
+                if ghost.is_none() {
+                    entity.insert(Animated {
+                        channel,
+                        rest: part.pose,
+                        prop: pick,
+                        local: pose.rotation.inverse(),
+                    });
+                }
+            }
             if let Some(index) = pick
-                && !decal
+                && pickable
             {
                 entity.insert(Prop(index));
             }
-            if matches!(key, Map(_, Pattern::River)) {
+            if matches!(key, Map(_, Pattern::River | Pattern::Lagoon)) {
                 entity.insert(Water);
             }
             if matches!(key, Glow(0xc2ffff, _)) {
@@ -305,11 +429,11 @@ impl Atelier<'_, '_> {
             }
         }
         if ghost.is_none() {
-            for (position, brightness) in model.lights {
+            for (position, brightness, color) in model.lights {
                 self.commands.spawn((
                     ChildOf(root),
                     PointLight {
-                        color: rgb(0xffab58),
+                        color: rgb(color),
                         intensity: brightness
                             * match mood {
                                 Mood::Day => 0.29,
@@ -344,6 +468,15 @@ pub fn rebuild(
     }
     let mood = game.mood;
     let (sun, angle, strength, sky, ambient) = match mood {
+        Mood::Day if game.style == Style::Aero => {
+            (0xfff7ee, vec3(4., 7., 2.), 6800., 0xc8edff, 360.)
+        }
+        Mood::Sunset if game.style == Style::Aero => {
+            (0xffa470, vec3(5., 3., 1.), 5450., 0xb8d4ff, 375.)
+        }
+        Mood::Night if game.style == Style::Aero => {
+            (0x7ca7ff, vec3(4., 6., -3.), 1540., 0x8fafff, 273.)
+        }
         Mood::Day => (0xffebd2, vec3(4., 7., 2.), 4100., 0xfff7ef, 292.),
         Mood::Sunset => (0xffad60, vec3(6., 3.1, 1.2), 4520., 0xf0bccb, 251.),
         Mood::Night => (0x97b8ff, vec3(4., 6., -3.), 1750., 0x97a5ff, 394.),
@@ -371,7 +504,7 @@ pub fn rebuild(
         }
         .build(),
     ));
-    let mut model = Model::default();
+    let mut model = Model::new(game.style);
     model.environment(game.scene, game.mood);
     if game.editor.active {
         for k in 0..=WIDTH {
@@ -396,12 +529,16 @@ pub fn rebuild(
         if game.editor.selection.is_some_and(|(id, _)| id == Some(i)) {
             continue;
         }
-        let mut model = Model::default();
+        let mut model = Model::new(game.style);
         let (w, d) = t.kind.info_size();
         if t.kind != Kind::Rug {
             model.shade(Vec3::Y * 0.043, w * 1.54, d * 1.61, 117);
         }
-        model.furniture(t.kind, !game.off.contains(&i), mood);
+        model.furniture(
+            t.kind,
+            game.effects.get(&i).copied().unwrap_or_default(),
+            mood,
+        );
         art.draw(model, pose(t), Some(i), None, mood);
     }
 }
@@ -415,12 +552,12 @@ pub fn preview(
     mut art: Atelier,
     game: Res<Game>,
     old: Query<Entity, With<Ghost>>,
-    mut last: Local<Option<(Item, bool)>>,
+    mut last: Local<Option<(Item, bool, Style)>>,
 ) {
     let next = game
         .editor
         .selection
-        .map(|(id, t)| (t, game.allowed(id, t)));
+        .map(|(id, t)| (t, game.allowed(id, t), game.style));
     if *last == next {
         return;
     }
@@ -428,9 +565,9 @@ pub fn preview(
     for e in &old {
         art.commands.entity(e).despawn();
     }
-    if let Some((t, valid)) = next {
-        let mut model = Model::default();
-        model.furniture(t.kind, false, game.mood);
+    if let Some((t, valid, _)) = next {
+        let mut model = Model::new(game.style);
+        model.furniture(t.kind, PropState::default(), game.mood);
         let (w, d) = t.kind.info_size();
         model.block(Vec3::Y * 0.059, vec3(w, 0.015, d), 0.006, Matte(0));
         art.draw(model, pose(t), None, Some(valid), game.mood);
@@ -450,5 +587,35 @@ pub fn shimmer(
     for mut tr in &mut water {
         tr.translation.y = -0.39 + 0.022 * t.sin();
         tr.translation.x = 0.088 * (t * 0.6).sin();
+    }
+}
+
+// Swap surface finishes at model construction, before the library lookup.
+// The original geometry and the saved footprint stay identical.
+impl Finish {
+    fn aero(self) -> Finish {
+        match self {
+            Brass | Matte(0x284846) => Chrome,
+            Wood(0x99543a) => Chrome,
+            Wood(0xe8a769 | 0xffcd89) => Pearl(0xf7fcff),
+            Wood(c) => Lacquer(c),
+            Glaze(0xfff1d0 | 0xe4aa65 | 0xe17a4d | 0xf19a63) => Pearl(0xf7ffff),
+            Glaze(c) => Pearl(c),
+            Matte(0xfff1d0) => Pearl(0xffffff),
+            Matte(0x23795a | 0x368558 | 0x3f9757 | 0x438e54 | 0x368451) => Pearl(0x00ab66),
+            Matte(0x66ab5c | 0x67b147 | 0x54a653 | 0x7cb752) => Pearl(0x40d953),
+            Matte(0x9bc65b | 0x88c54d | 0x99d159) => Pearl(0x9aee35),
+            Cloth(0x277267 | 0x48a28a | 0x58ae93 | 0x79c3a0) => Pearl(0xf6ffff),
+            Cloth(0x76bd95 | 0x347965 | 0x68a998 | 0xdd735a | 0xe9826a | 0xdc6041) => {
+                Pearl(0x00b7ed)
+            }
+            Cloth(0xffbb54 | 0xffb44c | 0xee7763 | 0xe9a541 | 0xef8051) => Pearl(0xb5ef23),
+            Cloth(0xffd9af | 0xe59960 | 0xd75c43 | 0xf59c79) => Pearl(0x54e4f3),
+            Cloth(0xffd3a3 | 0xfff1d0) => Cloth(0xffffff),
+            Map(0x9dcc63, Pattern::Grass) => Map(0x4cde64, Pattern::Grass),
+            Map(_, Pattern::Stone) => Pearl(0xf6ffff),
+            Glow(0xffc258 | 0xff903b, strength) => Glow(0x70faff, strength),
+            _ => self,
+        }
     }
 }

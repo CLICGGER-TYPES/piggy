@@ -10,6 +10,114 @@ use bevy::{
 };
 use std::{collections::VecDeque, f32::consts::FRAC_PI_2};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Interaction {
+    Sit,
+    Nap,
+    Surf,
+    Refresh,
+    FeedFish,
+    Admire,
+    CycleLight,
+    ToggleBubbles,
+    ToggleLight,
+    Water,
+    Read,
+    Relax,
+}
+impl Kind {
+    pub fn interaction(self) -> Interaction {
+        use self::Interaction::*;
+        use Kind::*;
+        match self {
+            Sofa | Bench | Chair => Sit,
+            Bed => Nap,
+            Desk => Surf,
+            Tea | Bistro | Umbrella => Refresh,
+            Aquarium => FeedFish,
+            AeroGlobe => CycleLight,
+            Fountain | BubbleMachine => ToggleBubbles,
+            Lamp | Lantern | Lights => ToggleLight,
+            Flowers | Monstera | Citrus | Succulent => Water,
+            Shelf => Read,
+            Pier | Rug => Relax,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum PigActivity {
+    #[default]
+    Free,
+    Sitting {
+        prop: usize,
+        seat_pos: Vec3,
+        started: f32,
+    },
+    Napping {
+        prop: usize,
+        bed_pos: Vec3,
+        started: f32,
+    },
+    UsingDesk {
+        prop: usize,
+        started: f32,
+    },
+    PlayingWith {
+        prop: usize,
+        kind: Interaction,
+        started: f32,
+    },
+}
+impl PigActivity {
+    fn prop(self) -> Option<usize> {
+        match self {
+            Self::Free => None,
+            Self::Sitting { prop, .. }
+            | Self::Napping { prop, .. }
+            | Self::UsingDesk { prop, .. }
+            | Self::PlayingWith { prop, .. } => Some(prop),
+        }
+    }
+    fn elevated(self) -> Option<(Vec3, f32)> {
+        match self {
+            Self::Sitting {
+                seat_pos, started, ..
+            } => Some((seat_pos, started)),
+            Self::Napping {
+                bed_pos, started, ..
+            } => Some((bed_pos, started)),
+            _ => None,
+        }
+    }
+    pub fn marker(self) -> Option<&'static str> {
+        match self {
+            Self::Napping { .. } => Some("💤"),
+            Self::UsingDesk { .. } => Some("🎵"),
+            Self::PlayingWith { kind, .. } => match kind {
+                Interaction::Refresh => Some("🍹"),
+                Interaction::Water => Some("💧✨"),
+                Interaction::FeedFish => Some("🐠"),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+    pub fn secondary(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Self::Sitting { .. } => Some(("🛋", "站起来")),
+            Self::Napping { .. } => Some(("☀", "起床")),
+            Self::UsingDesk { .. } => Some(("💻", "结束冲浪")),
+            _ => None,
+        }
+    }
+}
+const HOP_TIME: f32 = 0.48;
+fn hop(from: Vec3, to: Vec3, elapsed: f32) -> Vec3 {
+    let t = (elapsed / HOP_TIME).clamp(0., 1.);
+    from.lerp(to, t * t * (3. - 2. * t)) + Vec3::Y * (1.26 * t * (1. - t))
+}
+
 pub struct Actor {
     id: String,
     pub name: String,
@@ -22,18 +130,32 @@ pub struct Actor {
     facing: f32,
     target: Option<usize>,
     reaction: Option<(String, f32)>,
-    nap: bool,
+    // pos remains a walkable anchor. feet follows the visible hop and seat.
+    pub feet: Vec3,
+    pub activity: PigActivity,
+    descending: Option<(Vec3, f32)>,
 }
 impl Actor {
     pub fn reset(&mut self, grid: &Grid) {
         self.route.clear();
         self.target = None;
         self.pos = point(grid.nearest(tile(self.pos)).unwrap());
+        self.feet = self.pos;
+        self.activity = PigActivity::Free;
+        self.descending = None;
+        self.reaction = None;
         self.idle = 6.;
+    }
+    pub fn stand(&mut self) {
+        if self.activity.elevated().is_some() {
+            self.descending = Some((self.feet, 0.));
+        }
+        self.activity = PigActivity::Free;
+        self.reaction = None;
+        self.idle = 7.;
     }
     fn say(&mut self, line: impl Into<String>) {
         self.reaction = Some((line.into(), 3.5));
-        self.nap = false;
         self.idle = 7.;
     }
     pub fn bubble(&self) -> Option<&str> {
@@ -78,7 +200,9 @@ impl Game {
                     facing: if i == 1 { -1. } else { 1. },
                     target: None,
                     reaction: None,
-                    nap: false,
+                    feet: pos,
+                    activity: default(),
+                    descending: None,
                 }
             };
             actor.name = name.clone();
@@ -88,31 +212,99 @@ impl Game {
             self.actors.push(actor);
         }
     }
-    fn interact(&mut self, i: usize) {
-        use Kind::*;
-        let kind = self.items()[i].kind;
-        let line = match kind {
-            Sofa | Bench | Chair => "沙发软乎乎的，好舒服～",
-            Bed => "💤 小憩一会儿…",
-            Desk | Shelf => "📚 翻一本绘本看看",
-            Tea | Bistro | Umbrella => "☕ 喝口热茶配小饼干！",
-            Lamp | Lights | Lantern => {
-                if !self.off.insert(i) {
-                    self.off.remove(&i);
-                }
-                self.revision += 1;
-                "💡 灯光切好啦！"
-            }
-            Flowers | Monstera | Citrus | Succulent => "🌱 给小花浇点水～",
-            Fountain | Pier => "🌊 吹吹河风真惬意",
-            Rug => "踩起来软绵绵的～",
-        };
-        self.actors[0].say(line);
-        self.actors[0].nap = kind == Bed;
+    fn reserved(&self, prop: usize, except: usize) -> bool {
+        self.actors.iter().enumerate().any(|(i, a)| {
+            i != except && (a.activity.prop() == Some(prop) || a.target == Some(prop))
+        })
     }
-    fn go(&mut self, cell: IVec2, pick: Option<usize>) {
+    fn interact(&mut self, actor: usize, prop: usize, started: f32) {
+        use self::Interaction::*;
+        let item = self.items()[prop];
+        let mut action = item.kind.interaction();
+        if actor != 0 && action == FeedFish {
+            action = Admire;
+        }
+        let a = &mut self.actors[actor];
+        let local = |y, z| item.center() + Quat::from_rotation_y(item.angle()) * vec3(0., y, z);
+        a.activity = match action {
+            Sit => PigActivity::Sitting {
+                prop,
+                seat_pos: if item.kind == Kind::Sofa {
+                    local(0.585, 0.18)
+                } else {
+                    local(0.625, 0.06)
+                },
+                started,
+            },
+            Nap => PigActivity::Napping {
+                prop,
+                bed_pos: local(0.86, 0.08),
+                started,
+            },
+            Surf => PigActivity::UsingDesk { prop, started },
+            kind => PigActivity::PlayingWith {
+                prop,
+                kind,
+                started,
+            },
+        };
+        let state = self.effects.entry(prop).or_default();
+        let line = match action {
+            Sit if item.kind == Kind::Sofa => "🛋️ 窝在沙发里太惬意啦～",
+            Sit => "🌿 坐下来吹吹风～",
+            Nap => "💤 盖好被子小憩一会儿…",
+            Surf => "💻 在复古电脑上冲浪听歌中～",
+            Read => "📚 翻一本绘本看看",
+            Refresh => "🍹 冰爽汽水配阳光，满分！",
+            Admire => "🐠 小鱼在跟我打招呼呢～",
+            FeedFish => {
+                state.fed = Some(started);
+                state.triggered = Some(started);
+                "🐠 小鱼抢食游得好快！"
+            }
+            CycleLight => {
+                state.color = (state.color + 1) % effects::GLOBE_COLORS.len();
+                self.revision += 1;
+                [
+                    "🌐 切换成极光氛围灯啦！",
+                    "🌐 切换成晴空蓝啦！",
+                    "🌐 切换成翡翠绿啦！",
+                    "🌐 切换成暖阳金啦！",
+                ][state.color]
+            }
+            ToggleLight => {
+                state.off = !state.off;
+                self.revision += 1;
+                if state.off {
+                    "💡 关灯啦！"
+                } else {
+                    "💡 灯亮啦！"
+                }
+            }
+            ToggleBubbles => {
+                state.off = !state.off;
+                state.triggered = (!state.off).then_some(started);
+                if state.off {
+                    "🫧 让泡泡休息一会儿～"
+                } else {
+                    "🫧 满屋子都是彩虹水泡！"
+                }
+            }
+            Water => {
+                state.triggered = Some(started);
+                "🌱 浇完水花朵开得更艳啦！"
+            }
+            Relax => "🌊 吹吹河风真惬意",
+        };
+        a.say(line);
+    }
+    pub fn go(&mut self, cell: IVec2, pick: Option<usize>) {
         let start = tile(self.actors[0].pos);
         let path = match pick {
+            Some(i) if self.reserved(i, 0) => {
+                self.hint("小伙伴正在这里玩哦～");
+                return;
+            }
             Some(i) => self.grid.approach(start, self.items()[i]),
             None => self.grid.path(start, cell),
         };
@@ -125,11 +317,9 @@ impl Game {
         if host.pos.distance(point(start)) > 0.01 {
             path.push_front(start);
         }
+        host.stand();
         host.route = path;
         host.target = pick;
-        host.idle = 7.;
-        host.reaction = None;
-        host.nap = false;
     }
     pub fn edit(&mut self, command: Edit) {
         if !self.ready {
@@ -192,7 +382,7 @@ impl Game {
                     }
                 }
             }
-            Edit::Reset => self.commit(self.scene.definition().furniture.to_vec()),
+            Edit::Reset => self.commit(preset(self.scene, self.style).to_vec()),
             Edit::Toggle => unreachable!(),
         }
     }
@@ -222,7 +412,7 @@ impl Default for View {
             yaw: 0.52,
             pitch: 0.558,
             scale: 1.,
-            focus: Vec3::Y * 1.19,
+            focus: Vec3::Y * 1.27,
         }
     }
 }
@@ -371,6 +561,7 @@ pub fn picking(
     if let Some(friend) = hit.and_then(|e| cards.get(e).ok()) {
         let name = game.actors[friend.0].name.clone();
         let host = &mut game.actors[0];
+        host.stand();
         host.route.clear();
         host.target = None;
         host.say(format!("👋 和 {name} 打了个招呼！"));
@@ -409,85 +600,135 @@ pub fn walk(time: Res<Time>, session: Res<Session>, mut game: ResMut<Game>, rig:
     if game.editor.active {
         return;
     }
-    let game = &mut *game;
-    let mut arrived = None;
-    for (i, a) in game.actors.iter_mut().enumerate() {
-        if let Some((_, ttl)) = &mut a.reaction {
-            *ttl -= dt;
-            if *ttl <= 0. {
-                a.reaction = None;
-                a.nap = false;
-            }
-        }
-        if let Some(&next) = a.route.front() {
-            let to = point(next) - a.pos;
-            let horizontal = to.dot(Quat::from_rotation_y(rig.current.yaw) * Vec3::X);
-            if horizontal.abs() > 0.006 {
-                a.facing = -horizontal.signum();
-            }
-            let step = dt * if i == 0 { 1.82 } else { 1.16 };
-            if to.length() <= step {
-                a.pos = point(next);
-                a.route.pop_front();
-            } else {
-                a.pos += step * to.normalize();
-            }
-        } else if let Some(id) = a.target.take() {
-            arrived = Some(id);
-        } else if session.captures.is_none() && a.action != "sleep" {
-            a.idle -= dt;
-            if a.idle <= 0. {
-                let tick = (time.elapsed_secs() * 10.) as i32 + i as i32 * 31;
-                let start = tile(a.pos);
-                for n in 0..12 {
-                    let k = tick + n;
-                    let goal = start + ivec2(k * 5 % 9 - 4, k * 13 % 7 - 3);
-                    if let Some(path) = game.grid.path(start, goal)
-                        && (2..=7).contains(&path.len())
-                    {
-                        a.route = path;
-                        break;
-                    }
+    game.advance(
+        dt,
+        time.elapsed_secs(),
+        rig.current.yaw,
+        session.captures.is_none(),
+    );
+}
+impl Game {
+    // Reserve a destination as soon as a visitor starts walking. The next
+    // visitor in the same tick sees the reservation, including the host's.
+    fn wander(&mut self, actor: usize, tick: usize) {
+        let start = tile(self.actors[actor].pos);
+        if actor > 0 && !tick.is_multiple_of(3) {
+            for offset in 0..self.items().len() {
+                let i = (offset + tick) % self.items().len();
+                let item = self.items()[i];
+                if matches!(item.kind, Kind::Aquarium | Kind::Sofa | Kind::Bench)
+                    && !self.reserved(i, actor)
+                    && let Some(path) = self.grid.approach(start, item)
+                {
+                    self.actors[actor].route = path;
+                    self.actors[actor].target = Some(i);
+                    return;
                 }
-                a.idle = 5. + (tick % 6) as f32;
             }
         }
+        for n in 0..12 {
+            let k = tick + n;
+            let goal = start + ivec2((k * 5 % 9) as i32 - 4, (k * 13 % 7) as i32 - 3);
+            if let Some(path) = self.grid.path(start, goal)
+                && (2..=7).contains(&path.len())
+            {
+                self.actors[actor].route = path;
+                break;
+            }
+        }
+        self.actors[actor].idle = 5. + (tick % 6) as f32;
     }
-    if let Some(id) = arrived {
-        game.interact(id);
+
+    fn advance(&mut self, dt: f32, now: f32, yaw: f32, autonomous: bool) {
+        for i in 0..self.actors.len() {
+            let a = &mut self.actors[i];
+            if let Some((_, ttl)) = &mut a.reaction {
+                *ttl -= dt;
+                if *ttl <= 0. {
+                    a.reaction = None;
+                }
+            }
+            if let Some((from, elapsed)) = &mut a.descending {
+                *elapsed += dt;
+                a.feet = hop(*from, a.pos, *elapsed);
+                if *elapsed >= HOP_TIME {
+                    a.descending = None;
+                }
+                continue;
+            }
+            if let Some(&next) = a.route.front() {
+                let to = point(next) - a.pos;
+                let horizontal = to.dot(Quat::from_rotation_y(yaw) * Vec3::X);
+                if horizontal.abs() > 0.006 {
+                    a.facing = -horizontal.signum();
+                }
+                let step = dt * if i == 0 { 1.82 } else { 1.16 };
+                if to.length() <= step {
+                    a.pos = point(next);
+                    a.route.pop_front();
+                } else {
+                    a.pos += step * to.normalize();
+                }
+                a.feet = a.pos;
+            } else if let Some(id) = a.target.take() {
+                self.interact(i, id, now);
+            } else if let Some((dest, started)) = a.activity.elevated() {
+                a.feet = hop(a.pos, dest, now - started);
+                if i > 0 && now - started > 8. {
+                    a.stand();
+                }
+            } else if let PigActivity::PlayingWith { started, .. } = a.activity {
+                if now - started > 4. {
+                    a.stand();
+                }
+            } else if a.activity == PigActivity::Free && autonomous && a.action != "sleep" {
+                a.idle -= dt;
+                if a.idle <= 0. {
+                    self.wander(i, (now * 10.) as usize + i * 31);
+                }
+            }
+        }
     }
 }
-
 type OldCards = Or<(With<Card>, With<Shadow>, With<Ripple>)>;
 #[allow(clippy::too_many_arguments)]
 pub fn cast(
     mut c: Commands,
     game: Res<Game>,
-    mut skins: Local<Vec<String>>,
+    mut skins: Local<Option<(Style, Vec<String>)>>,
     old: Query<Entity, OldCards>,
     mut lib: ResMut<Library>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    if skins.iter().eq(game.actors.iter().map(|a| &a.skin)) {
+    if skins.as_ref().is_some_and(|(style, keys)| {
+        *style == game.style && keys.iter().eq(game.actors.iter().map(|a| &a.skin))
+    }) {
         return;
     }
     for e in &old {
         c.entity(e).despawn();
     }
-    *skins = game.actors.iter().map(|a| a.skin.clone()).collect();
+    *skins = Some((
+        game.style,
+        game.actors.iter().map(|a| a.skin.clone()).collect(),
+    ));
     let quad = meshes.add(Rectangle::new(1., 1.));
     let shade = lib.material(
         Decal(0x481d2b, Pattern::Shadow, 162),
         &mut mats,
         &mut images,
     );
-    for (i, key) in skins.iter().enumerate() {
+    for (i, key) in skins.as_ref().unwrap().1.iter().enumerate() {
         c.spawn((
             Card(i),
             Mesh3d(quad.clone()),
-            MeshMaterial3d(mats.add(super::skins::card(key, &mut images))),
+            MeshMaterial3d(mats.add(super::skins::card(
+                key,
+                &mut images,
+                game.style == Style::Aero,
+            ))),
             Transform::default(),
         ));
         c.spawn((
@@ -523,9 +764,13 @@ pub fn animate(
         let excited = a.reaction.as_ref().is_some_and(|(_, ttl)| *ttl > 2.32);
         let walk =
             !a.route.is_empty() || matches!(a.action.as_str(), "play" | "walk" | "pet" | "wave");
-        let nap = a.nap || a.action == "sleep";
+        let nap = matches!(a.activity, PigActivity::Napping { .. }) || a.action == "sleep";
         let (tilt, bounce) = if nap {
-            (0.197, 0.)
+            (0.38 + (t * 1.2).sin() * 0.028, 0.)
+        } else if matches!(a.activity, PigActivity::Sitting { .. }) {
+            ((t * 2.5).sin() * 0.068, 0.)
+        } else if matches!(a.activity, PigActivity::UsingDesk { .. }) {
+            ((t * 7.).sin() * 0.052, (t * 8.).sin().abs() * 0.075)
         } else if walk || excited {
             (
                 (t * 8.).sin() * 0.105,
@@ -537,12 +782,12 @@ pub fn animate(
         let breathe = 1. + (t * 2.62).sin() * 0.02;
         let w = if id.0 == 0 { 1.46 } else { 1.322 };
         let h = w * breathe * if nap { 0.74 } else { 1.04 };
-        tr.translation = a.pos + Vec3::Y * (h * 0.399 + 0.041 + bounce);
+        tr.translation = a.feet + Vec3::Y * (h * 0.399 + 0.041 + bounce);
         tr.rotation = Quat::from_rotation_y(rig.current.yaw) * Quat::from_rotation_z(tilt);
         tr.scale = vec3(w * a.facing / breathe, h, 1.);
     }
     for (id, mut tr) in &mut shadows {
-        tr.translation = game.actors[id.0].pos + Vec3::Y * 0.051;
+        tr.translation = game.actors[id.0].feet + Vec3::Y * 0.051;
         tr.rotation = Quat::from_rotation_y(rig.current.yaw) * Quat::from_rotation_x(-FRAC_PI_2);
         tr.scale = vec3(1.46, 0.759, 1.);
     }
