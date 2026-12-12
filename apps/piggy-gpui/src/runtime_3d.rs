@@ -116,6 +116,7 @@ mod child {
     use piggy_core::extension_ipc::{Message, Peer, Role};
     use std::io;
     use std::os::fd::OwnedFd;
+    use std::os::unix::fs::PermissionsExt;
     use std::os::unix::net::UnixStream;
     use std::process::{Child, Command, Stdio};
 
@@ -127,15 +128,48 @@ mod child {
         disconnected_at: Option<Instant>,
     }
 
+    fn resolve_executable(exe_dir: &Path, override_path: Option<PathBuf>) -> io::Result<PathBuf> {
+        let candidates = [
+            "libexec/piggy-scene",
+            "piggy-scene",
+            "../../apps/piggy-scene/target/release/piggy-scene",
+            "../../apps/piggy-scene/target/debug/piggy-scene",
+            "../apps/piggy-scene/target/release/piggy-scene",
+        ];
+        let runnable = |path: &PathBuf| {
+            path.metadata()
+                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        };
+        // Preserve Command's PATH lookup for an explicit bare program name.
+        let override_path = override_path.and_then(|path| {
+            if path.parent() == Some(Path::new("")) {
+                std::env::split_paths(&std::env::var_os("PATH")?)
+                    .map(|dir| dir.join(&path))
+                    .find(runnable)
+            } else {
+                Some(path)
+            }
+        });
+        override_path
+            .into_iter()
+            .chain(candidates.map(|path| exe_dir.join(path)))
+            .find(runnable)
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "找不到可执行的 piggy-scene，请安装 3D 运行时或设置 PIGGY_3D_RUNTIME",
+                )
+            })
+    }
+
     impl Process {
         pub(super) fn spawn() -> io::Result<Self> {
-            let executable = if let Some(path) = std::env::var_os("PIGGY_3D_RUNTIME") {
-                PathBuf::from(path)
-            } else {
-                std::env::current_exe()?
-                    .with_file_name("libexec")
-                    .join("piggy-scene")
-            };
+            let exe = std::env::current_exe()?;
+            let executable = resolve_executable(
+                exe.parent()
+                    .ok_or_else(|| io::Error::other("无法确定主程序目录"))?,
+                std::env::var_os("PIGGY_3D_RUNTIME").map(PathBuf::from),
+            )?;
             let (host, child) = UnixStream::pair()?;
             let peer = Peer::new(host, Role::Host, Instant::now())?;
             let process = Command::new(executable)
@@ -210,6 +244,42 @@ mod child {
                 let _ = self.child.kill();
                 let _ = self.child.wait();
             }
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use std::{fs, os::unix::fs::symlink};
+
+        #[test]
+        fn resolves_only_executables_in_packaged_then_development_order() {
+            let root = std::env::temp_dir().join(format!("piggy-3d-{}", std::process::id()));
+            let dir = root.join("target/release");
+            fs::create_dir(&root).unwrap();
+            fs::create_dir_all(dir.join("libexec")).unwrap();
+            let custom = root.join("custom");
+            fs::write(&custom, "").unwrap();
+            let resolve = || resolve_executable(&dir, Some(custom.clone()));
+            assert_eq!(resolve().unwrap_err().kind(), io::ErrorKind::NotFound);
+            let binary = std::env::current_exe().unwrap();
+            for path in [
+                root.join("target/apps/piggy-scene/target/release/piggy-scene"),
+                root.join("apps/piggy-scene/target/debug/piggy-scene"),
+                root.join("apps/piggy-scene/target/release/piggy-scene"),
+                dir.join("piggy-scene"),
+                dir.join("libexec/piggy-scene"),
+            ] {
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                symlink(&binary, &path).unwrap();
+                assert_eq!(
+                    resolve().unwrap().parent().unwrap().canonicalize().unwrap(),
+                    path.parent().unwrap().canonicalize().unwrap()
+                );
+            }
+            fs::set_permissions(&custom, fs::Permissions::from_mode(0o700)).unwrap();
+            assert_eq!(resolve().unwrap(), custom);
+            fs::remove_dir_all(root).unwrap();
         }
     }
 }
