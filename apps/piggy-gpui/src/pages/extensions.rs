@@ -6,7 +6,7 @@ impl PiggyPanel {
         let on_back = cx.listener(Self::back_click);
         let mut catalog = self.view.ext_catalog.clone();
         let installed = catalog.iter().filter(|entry| entry.installed).count();
-        let mut content = panel_content().child(app_header(
+        let mut content = self.panel_frame(cx).header(app_header(
             "🧩",
             "扩展",
             Some(format!("{installed} / {} 已安装", catalog.len()).into()),

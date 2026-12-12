@@ -1,7 +1,9 @@
-use crate::desktop_visuals::{Rect, activity_progress, burst, dress_overlays};
+mod eat;
+use crate::desktop_visuals::{ActivityKind, Rect, activity_progress, burst, dress_overlays};
 use crate::pages::skin_art::{self, Pose};
 use crate::panel::DailyReward;
 use crate::*;
+use eat::EatFx;
 use gpui::{MouseButton, ObjectFit, Pixels, Point, Render, Subscription};
 use piggy_core::dialogue::event_line;
 use piggy_core::motion::desktop::{
@@ -35,6 +37,8 @@ pub(crate) struct PetFeedback {
     started: Instant,
     effect: Option<sound::Effect>,
     contact: Option<&'static str>,
+    food: Option<String>,
+    prop: Option<&'static str>,
 }
 
 pub(crate) struct DesktopPet {
@@ -42,6 +46,7 @@ pub(crate) struct DesktopPet {
     _observe: Subscription,
     started: Instant,
     last_feedback: Option<Instant>,
+    eat: Option<EatFx>,
     last_dev_walk: Option<Instant>,
     cached_preview: Option<&'static str>,
     last_sprite: Option<Arc<gpui::RenderImage>>,
@@ -67,7 +72,7 @@ pub(crate) struct DesktopPet {
     art_cache: HashMap<String, [SkinMask; 2]>,
     art_source: Option<ArtSource>,
     cached_custom: bool,
-    fly_until: Option<Instant>,
+    flight: Option<InteractiveMove>,
     last_input: Option<[Option<Rect>; 8]>,
     window_width: f32,
     visitor_art: HashMap<String, SkinMask>,
@@ -82,6 +87,36 @@ pub(crate) struct DesktopPet {
 enum ArtSource {
     Soul,
     Pig { skin: String, form: String },
+}
+
+struct InteractiveMove {
+    started: Instant,
+    returned: bool,
+    left_window: bool,
+}
+
+// A compositor may send an enter during the handoff. Keep quick releases
+// pending until the short grace period ends, even without further motion.
+fn land_if_released(
+    flight: &mut Option<InteractiveMove>,
+    landing: &mut Option<(Instant, f32)>,
+    returned: bool,
+    now: Instant,
+) -> bool {
+    let Some(active) = flight else { return false };
+    active.returned |= returned;
+    let age = now.saturating_duration_since(active.started);
+    let fallback = if active.left_window {
+        Duration::from_secs(30)
+    } else {
+        Duration::from_millis(900)
+    };
+    if age < Duration::from_millis(50) || (!active.returned && age < fallback) {
+        return false;
+    }
+    *flight = None;
+    *landing = Some((now, 0.));
+    true
 }
 
 struct Press {
@@ -207,6 +242,12 @@ pub(crate) fn open(model: &Entity<PiggyPanel>, cx: &mut App) -> gpui::Result<()>
                     pet.prepare_art(&model.view, model.dev.art);
                     cx.notify();
                 });
+                cx.observe_window_activation(window, |pet: &mut DesktopPet, window, cx| {
+                    if window.is_window_active() && window.is_window_hovered() {
+                        pet.pointer_returned(cx);
+                    }
+                })
+                .detach();
                 let mut pet = DesktopPet::new(model.clone(), observe, started, saved, window);
                 let state = model.read(cx);
                 pet.prepare_art(&state.view, state.dev.art);
@@ -237,6 +278,7 @@ impl DesktopPet {
             _observe: observe,
             started,
             last_feedback: None,
+            eat: None,
             last_dev_walk: None,
             cached_preview: None,
             last_sprite: None,
@@ -265,7 +307,7 @@ impl DesktopPet {
             art_cache: HashMap::new(),
             art_source: None,
             cached_custom: false,
-            fly_until: None,
+            flight: None,
             last_input: None,
             window_width: WIDTH,
             visitor_art: HashMap::new(),
@@ -449,7 +491,7 @@ impl DesktopPet {
         contact: &'static str,
         cx: &mut Context<Self>,
     ) {
-        self.fly_until = None;
+        self.flight = None;
         self.landing = None;
         self.snap.press(self.started.elapsed());
         self.model.update(cx, |state, _| state.touch_desktop_pet());
@@ -470,13 +512,24 @@ impl DesktopPet {
         cx.notify();
     }
 
+    fn pointer_returned(&mut self, cx: &mut Context<Self>) {
+        if land_if_released(&mut self.flight, &mut self.landing, true, Instant::now()) {
+            cx.notify();
+        }
+    }
+
     fn drag(&mut self, event: &gpui::MouseMoveEvent, window: &Window, cx: &mut Context<Self>) {
+        if event.pressed_button != Some(MouseButton::Left) {
+            self.pointer_returned(cx);
+            if self.press.as_ref().is_some_and(|p| p.moved) {
+                self.finish_drag(cx);
+                cx.notify();
+            }
+            return;
+        }
         let Some(press) = self.press.as_mut() else {
             return;
         };
-        if event.pressed_button != Some(MouseButton::Left) {
-            return;
-        }
         let was_moved = press.moved;
         if press.motion(event.position, Instant::now()) {
             self.model.update(cx, |state, cx| {
@@ -496,7 +549,11 @@ impl DesktopPet {
             self.x11_origin = Some(x11.move_to(x + dx, y + dy, WIDTH, HEIGHT));
         } else if !was_moved {
             window.start_window_move();
-            self.fly_until = Some(Instant::now() + Duration::from_millis(900));
+            self.flight = Some(InteractiveMove {
+                started: Instant::now(),
+                returned: false,
+                left_window: false,
+            });
             // Wayland owns the pointer grab for the rest of the move and
             // may consume the release instead of sending it to the pet.
             self.press = None;
@@ -531,6 +588,7 @@ impl DesktopPet {
     }
 
     fn release(&mut self, cx: &mut Context<Self>) {
+        self.pointer_returned(cx);
         if self.press.is_some() {
             self.snap.release(self.started.elapsed());
         }
@@ -1150,6 +1208,14 @@ impl Render for DesktopPet {
                 now,
                 MOTION_TIME.saturating_sub(feedback.started.elapsed()),
             );
+            if feedback.effect == Some(sound::Effect::Feed) && !boxed && !dead {
+                EatFx::start(
+                    &mut self.eat,
+                    window,
+                    feedback.food.as_deref().unwrap_or("🍎"),
+                    feedback.started,
+                );
+            }
             self.last_feedback = Some(feedback.started);
         }
         let effect = feedback.and_then(|feedback| {
@@ -1179,7 +1245,11 @@ impl Render for DesktopPet {
             .device
             .preview
             .filter(|start| start.elapsed() < Duration::from_secs(2))
-            .filter(|_| model.route == Route::App(AppKey::Skins) && desktop::pet_panel_open(cx));
+            .filter(|_| {
+                model.route == Route::App(AppKey::Settings)
+                    && model.settings_section == Some(SettingsSection::SoundMotion)
+                    && desktop::pet_panel_open(cx)
+            });
         let snap = if let Some(start) = preview {
             let mut sample = PetSnap::default();
             sample.press(Duration::ZERO);
@@ -1226,25 +1296,21 @@ impl Render for DesktopPet {
             .blink(now, home_idle && walk.is_none() && idle.is_none());
         let frame = self.motion.advance(now, walk.is_some(), sleeping, sick);
         let instant = Instant::now();
-        if let Some(until) = self.fly_until.filter(|&until| instant >= until) {
-            self.fly_until = None;
-            self.landing = Some((until, 0.));
+        if let Some(flight) = &mut self.flight {
+            let hovered = window.is_window_hovered();
+            let returned = flight.left_window && hovered;
+            flight.left_window |= !hovered;
+            land_if_released(&mut self.flight, &mut self.landing, returned, instant);
         }
-        let flying =
-            self.press.as_ref().is_some_and(|press| press.moved) || self.fly_until.is_some();
-        let pose = match (frame.state, effect) {
-            _ if snap.is_some() || direct_pat => Pose::Idle,
-            _ if flying && matches!(view.form.as_str(), "devil" | "pig-devil") => Pose::Fly,
-            (PetMotionState::Play, Some((sound::Effect::Pet, _))) => Pose::Pet,
-            (PetMotionState::Play, Some((sound::Effect::Hatch, _))) => Pose::Idle,
-            (PetMotionState::Eat, _) => Pose::Eat,
-            (PetMotionState::Bathe, _) => Pose::Bathe,
-            (PetMotionState::Play, _) => Pose::Play,
-            _ if progress.is_some() => progress.expect("active task").pose,
-            (PetMotionState::Sleep, _) => Pose::Sleep,
-            _ if blink => Pose::Blink,
-            _ => Pose::Idle,
+        let pose = if blink && self.flight.is_none() {
+            Pose::Blink
+        } else {
+            Pose::Idle
         };
+        let eat = self
+            .eat
+            .as_ref()
+            .filter(|fx| !boxed && !dead && fx.active());
         let mirrored = walk.is_some_and(|(left, _)| !left);
         let stable_x = (WIDTH - pig) * 0.5 + self.walk_offset;
         let stable_y = BASELINE
@@ -1263,7 +1329,7 @@ impl Render for DesktopPet {
                 Some((Clip::Poke, if count == 1 { age / 2 } else { age }))
             }
             Some((sound::Effect::Pet, age)) if !direct_pat => Some((Clip::Pet, age)),
-            Some((sound::Effect::Feed, age)) => Some((Clip::Feed, age)),
+            Some((sound::Effect::Feed, _)) => None,
             Some((sound::Effect::Play, age)) => Some((Clip::Play, age)),
             Some((sound::Effect::Bathe, age)) => Some((Clip::Bathe, age)),
             Some((sound::Effect::Hatch, age)) => Some((Clip::Jump, age)),
@@ -1271,12 +1337,12 @@ impl Render for DesktopPet {
             _ if dead => Some((Clip::Haunt, now)),
             _ if let Some((_, age)) = walk => Some((Clip::Walk, age)),
             _ if let Some(progress) = progress => Some((
-                match (progress.pose, royal) {
-                    (Pose::Study, true) => Clip::KingStudy,
-                    (Pose::Work, true) => Clip::KingWork,
-                    (Pose::Trip, true) => Clip::KingWalk,
-                    (Pose::Study, false) => Clip::Read,
-                    (Pose::Trip, false) => Clip::Trip,
+                match (progress.kind, royal) {
+                    (ActivityKind::Study, true) => Clip::KingStudy,
+                    (ActivityKind::Work, true) => Clip::KingWork,
+                    (ActivityKind::Trip, true) => Clip::KingWalk,
+                    (ActivityKind::Study, false) => Clip::Read,
+                    (ActivityKind::Trip, false) => Clip::Trip,
                     _ => Clip::Type,
                 },
                 now,
@@ -1306,6 +1372,9 @@ impl Render for DesktopPet {
             },
             |(clip, age)| clip.sample(age, intensity),
         );
+        if let Some(fx) = eat {
+            fx.chomp(&mut transform, intensity);
+        }
         if let Some(snap) = snap {
             transform = snap.body;
         } else if let Some(press) = &self.press {
@@ -1314,10 +1383,8 @@ impl Render for DesktopPet {
                     .hypot(f32::from(press.last.y - press.local.y))
                     > 6.);
             transform = hold_transform(press.began.elapsed(), lifted, press.velocity, intensity);
-        } else if let Some(until) = self.fly_until {
-            let age =
-                Duration::from_millis(900).saturating_sub(until.saturating_duration_since(instant));
-            transform = hold_transform(age, true, 0., intensity);
+        } else if let Some(flight) = &self.flight {
+            transform = hold_transform(flight.started.elapsed(), true, 0., intensity);
         } else if let Some((started, velocity)) = self.landing
             && started.elapsed() < Duration::from_millis(750)
         {
@@ -1419,10 +1486,6 @@ impl Render for DesktopPet {
         } else {
             1.
         };
-        let nap = idle
-            .filter(|(clip, _)| *clip == Clip::Nap)
-            .map(|(_, age)| Clip::Zzz.sample(age, intensity))
-            .filter(|motion| bubble.is_none() && motion.opacity > 0.);
         let daily = if !boxed && !dead && !quiet && !view.needs_name() {
             match (
                 view.birthday_today && !view.cake_taken,
@@ -1448,24 +1511,38 @@ impl Render for DesktopPet {
                 ),
             )
         });
-        let prop = progress.filter(|_| !royal).map(|progress| {
-            let motion = match progress.pose {
-                Pose::Trip => Clip::TripProp,
-                Pose::Study => Clip::StudyProp,
+        let fishing = view.auto_fish
+            || matches!(
+                model.fishing_phase,
+                FishingPhase::Waiting(_) | FishingPhase::Bite(_) | FishingPhase::Fight { .. }
+            );
+        let prop_icon = match (frame.state, effect) {
+            _ if boxed || dead => None,
+            (PetMotionState::Bathe, _) => Some("🫧"),
+            (PetMotionState::Play, Some((sound::Effect::Pet, _))) => Some("❤️"),
+            (PetMotionState::Play, Some((sound::Effect::Play, _))) => Some("🎾"),
+            (PetMotionState::Sleep, _) => Some("💤"),
+            _ => feedback
+                .and_then(|f| f.prop)
+                .or_else(|| progress.map(|p| p.icon))
+                .or(fishing.then_some("🎣")),
+        };
+        let prop = prop_icon.map(|icon| {
+            let motion = match progress.map(|p| p.kind) {
+                Some(ActivityKind::Trip) => Clip::TripProp,
+                Some(ActivityKind::Study) => Clip::StudyProp,
                 _ => Clip::Prop,
             }
             .sample(now, intensity);
+            let edge = (pig * 0.38).clamp(22., 34.);
+            let px = (right + motion.x).min(WIDTH - edge - 3.);
             (
-                progress.icon,
-                (
-                    stable_center + pig * 0.3 + motion.x,
-                    stable_y + 14. + motion.y,
-                    24.,
-                    24.,
-                ),
+                icon,
+                (px, stable_y + pig * 0.12 + motion.y, edge, edge),
                 motion,
             )
         });
+        let food = eat.map(|fx| fx.frame(left, top, bottom, pig, intensity));
         let promote = self
             .promote_started
             .filter(|start| {
@@ -1647,6 +1724,7 @@ impl Render for DesktopPet {
                 .chain(dress.iter().map(|(_, rect)| *rect))
                 .chain(progress.iter().map(|(_, rect)| *rect))
                 .chain(daily.iter().map(|(_, rect)| *rect))
+                .chain(food.iter().map(|f| f.bounds))
                 .chain(ornaments.iter().map(|(_, rect, _)| *rect))
                 .chain(sparks.iter().map(|(_, rect, _)| *rect))
                 .chain(visitor_frames.iter().flat_map(VisitorFrame::overlays));
@@ -1705,6 +1783,11 @@ impl Render for DesktopPet {
                 None,
                 None,
             ];
+            // A move may be grabbed right at the edge of the sprite. Keep
+            // pointer re-entry possible until the compositor gives it back.
+            if self.flight.is_some() {
+                input[0] = Some((0., 0., WIDTH, HEIGHT));
+            }
             for (index, visitor) in visitor_frames.iter().enumerate() {
                 input[5 + index] = Some(visitor.sprite);
             }
@@ -1777,7 +1860,11 @@ impl Render for DesktopPet {
             window,
             cx,
             quiet && !platform_pending && !visitor_reacting,
-            intensity > 0. || platform_pending || self.press.is_some(),
+            intensity > 0.
+                || platform_pending
+                || self.press.is_some()
+                || self.flight.is_some()
+                || food.is_some(),
         );
         let sprite = |image: Arc<gpui::RenderImage>, opacity: f32| {
             placed((0., 0., WIDTH, HEIGHT)).opacity(opacity).child(
@@ -1806,7 +1893,14 @@ impl Render for DesktopPet {
             .when_some(outgoing, |root, image| {
                 root.child(sprite(image, (1. - blend * blend) * opacity))
             })
+            .id("pet-surface")
+            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                if *hovered && this.flight.as_ref().is_some_and(|f| f.left_window) {
+                    this.pointer_returned(cx);
+                }
+            }))
             .child(sprite(art, blend * opacity))
+            .children(food.map(|f| f.render()))
             .on_mouse_up_out(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
@@ -1925,20 +2019,6 @@ impl Render for DesktopPet {
                         ),
                 )
             })
-            .when_some(nap, |root, motion| {
-                root.child(
-                    pill((
-                        stable_center - 20.,
-                        stable_y - 26. + motion.y,
-                        40. * motion.sx,
-                        21. * motion.sy,
-                    ))
-                    .opacity(motion.opacity)
-                    .text_size(px(10.))
-                    .font_weight(FontWeight::BOLD)
-                    .child("Zzz"),
-                )
-            })
             .children(ornaments.into_iter().map(|(glyph, rect, motion, image)| {
                 let overlay = placed(rect).opacity(motion.opacity);
                 match image {
@@ -2051,7 +2131,14 @@ impl PiggyPanel {
         }
     }
 
-    pub(crate) fn react_to_care(&mut self, kind: &str) {
+    pub(crate) fn dev_prop(&mut self, label: &str, icon: &'static str) {
+        self.pet_line(PetMotionState::Speak, label.into());
+        if let Some(f) = &mut self.desktop_feedback {
+            f.prop = Some(icon);
+        }
+    }
+
+    pub(crate) fn react_to_care(&mut self, kind: &str, food: Option<&str>) {
         let Some(line) = event_line(kind) else { return };
         let (state, effect) = match kind {
             "fed" => (PetMotionState::Eat, sound::Effect::Feed),
@@ -2065,6 +2152,9 @@ impl PiggyPanel {
         };
         self.play_sound(effect);
         self.pet_reaction(state, line, Some(effect));
+        if let Some(feedback) = &mut self.desktop_feedback {
+            feedback.food = food.map(str::to_owned);
+        }
     }
 
     pub(crate) fn pet_celebration(&mut self) {
@@ -2099,6 +2189,8 @@ impl PiggyPanel {
             started: Instant::now(),
             effect,
             contact: None,
+            food: None,
+            prop: None,
         });
     }
 
@@ -2124,6 +2216,75 @@ impl PiggyPanel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn actual_food_is_preserved_even_when_stats_are_full() {
+        let mut panel = PiggyPanel::new();
+        panel.view.hatched = true;
+        panel.view.sound_on = false;
+        panel.view.satiety = 100;
+        panel.view.inventory = vec![("bread".into(), 1)];
+        panel.use_bag_item("bread");
+        assert_eq!(
+            panel
+                .desktop_feedback
+                .as_ref()
+                .and_then(|fx| fx.food.as_deref()),
+            Some("🍞")
+        );
+        panel.apply_change(PendingChange::FishAction {
+            coins: 0,
+            satiety: 100,
+            happiness: 100,
+            fish_list: serde_json::json!([]),
+            food: Some("🐟".into()),
+        });
+        assert_eq!(
+            panel
+                .desktop_feedback
+                .as_ref()
+                .and_then(|fx| fx.food.as_deref()),
+            Some("🐟")
+        );
+    }
+
+    #[test]
+    fn compositor_release_lands_once_even_after_a_long_drag_or_quick_flick() {
+        let now = Instant::now();
+        let start = || {
+            Some(InteractiveMove {
+                started: now,
+                returned: false,
+                left_window: true,
+            })
+        };
+        let mut flight = start();
+        let mut landing = None;
+        let held = now + Duration::from_secs(2);
+        assert!(!land_if_released(&mut flight, &mut landing, false, held));
+        assert!(land_if_released(&mut flight, &mut landing, true, held));
+        assert!(flight.is_none());
+        assert!(!land_if_released(
+            &mut flight,
+            &mut landing,
+            true,
+            held + Duration::from_millis(10)
+        ));
+        assert_eq!(landing, Some((held, 0.)));
+        flight = start();
+        assert!(!land_if_released(
+            &mut flight,
+            &mut landing,
+            true,
+            now + Duration::from_millis(20)
+        ));
+        assert!(land_if_released(
+            &mut flight,
+            &mut landing,
+            false,
+            now + Duration::from_millis(50)
+        ));
+    }
 
     #[test]
     fn a_stroke_accumulates_without_starting_a_drag_then_drag_uses_net_distance() {

@@ -14,7 +14,9 @@ impl PiggyPanel {
             cx.notify();
         });
 
-        let mut content = panel_content().child(app_header("📋", "状态", None, on_back));
+        let mut content = self
+            .panel_frame(cx)
+            .header(app_header("📋", "状态", None, on_back));
 
         if !self.view.hatched {
             content = content.child(

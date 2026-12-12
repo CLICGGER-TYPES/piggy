@@ -36,6 +36,8 @@ pub(super) enum Action {
     Motion(DesktopMotion),
     Say(&'static [&'static str]),
     TimeTalk,
+    Care(&'static str),
+    Prop(&'static str),
     Art(Option<&'static str>),
 }
 
@@ -329,6 +331,16 @@ impl PiggyPanel {
                 if let Some(line) = self.dev_time_line() {
                     self.say_dev_line(line, cx);
                 }
+            }
+            Action::Care(kind) => {
+                self.dev.art = None;
+                self.dev.motion = None;
+                self.react_to_care(kind, (kind == "fed").then_some("🍎"));
+            }
+            Action::Prop(icon) => {
+                self.dev.art = None;
+                self.dev.motion = None;
+                self.dev_prop(label, icon);
             }
             Action::Art(art) => self.dev.art = art,
             Action::Reset => self.reset_dev_save(),

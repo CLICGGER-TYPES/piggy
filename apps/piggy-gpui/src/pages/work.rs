@@ -15,7 +15,9 @@ impl PiggyPanel {
             .find(|(key, _, _, _)| Some(*key) == self.work_trait);
         let (icon, label) =
             category.map_or(("💼", "打工"), |(_, icon, label, _)| (*icon, *label));
-        let mut content = panel_content().child(app_header(icon, label, None, on_back));
+        let mut content = self
+            .panel_frame(cx)
+            .header(app_header(icon, label, None, on_back));
         content = content.child(self.switch_banner(cx));
         if let Some(activity) = &self.view.work_activity {
             let label = JOBS

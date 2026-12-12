@@ -525,6 +525,7 @@ impl PiggyPanel {
             .cloned()
             .unwrap_or_else(|| self.view.fish_list.clone());
         let change = PendingChange::FishAction {
+            food: None,
             coins,
             satiety: self.view.satiety,
             happiness: self.view.happiness,
@@ -595,6 +596,7 @@ impl PiggyPanel {
             .cloned()
             .unwrap_or_else(|| self.view.fish_list.clone());
         let change = PendingChange::FishAction {
+            food: None,
             coins,
             satiety: self.view.satiety,
             happiness: self.view.happiness,
@@ -642,6 +644,11 @@ impl PiggyPanel {
             cx.notify();
             return;
         };
+        let food = candidate.pig["fishing"]["bag"][index]["emoji"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("🐟")
+            .to_owned();
         let feed = match feed_fish(&mut candidate, index, now_ms()) {
             Ok(feed) => feed,
             Err(reason) => {
@@ -669,6 +676,7 @@ impl PiggyPanel {
             .cloned()
             .unwrap_or_else(|| self.view.fish_list.clone());
         let change = PendingChange::FishAction {
+            food: Some(food),
             coins: self.view.coins,
             satiety,
             happiness,

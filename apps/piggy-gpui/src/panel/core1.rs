@@ -93,11 +93,12 @@ impl PiggyPanel {
         } else {
             Route::Home
         };
-        let route = if view.hatched
-            && view.onboarding_done
-            && std::env::var("PIGGY_START_ROUTE").as_deref() == Ok("online")
-        {
-            Route::App(AppKey::Online)
+        let route = if view.hatched && view.onboarding_done {
+            match std::env::var("PIGGY_START_ROUTE").as_deref() {
+                Ok("online") => Route::App(AppKey::Online),
+                Ok("stats") => Route::App(AppKey::Stats),
+                _ => route,
+            }
         } else {
             route
         };
@@ -119,6 +120,10 @@ impl PiggyPanel {
             notice,
             toast: None,
             toast_generation: 0,
+            measured_height: None,
+            panel_scroll: Default::default(),
+            back_to_top: Default::default(),
+            settings_section: None,
             panel_location: None,
             panel_transition: (0, piggy_ui::components::EntryMotion::Open),
             bag_shelf: BagShelf::Overview,
@@ -155,6 +160,7 @@ impl PiggyPanel {
             quiet_end_min,
             quiet_start_input: None,
             quiet_end_input: None,
+            cloud_dir_input: None,
             proxy_input: None,
             notifier: notify::Notifier::load(
                 lock_root.as_deref().unwrap_or_else(|| Path::new(".")),
@@ -260,268 +266,66 @@ impl PiggyPanel {
     }
 
     pub(crate) fn height_for(&self) -> f32 {
-        match self.route {
-            Route::Onboarding => {
-                NAMING_HEIGHT + self.notice.as_ref().map_or(0., |_| self.notice_height())
-            }
-            Route::Home => {
-                (if self.view.hatched {
-                    HOME_HEIGHT
-                } else {
-                    BOX_HEIGHT + if self.dev.enabled { 28. } else { 0. }
-                }) + if self.notice.is_some() {
-                    self.notice_height()
-                } else {
-                    0.
-                }
-            }
-            Route::App(AppKey::Status) => {
-                STATUS_HEIGHT
-                    + if !self.view.hatched { 62. } else { 0. }
-                    + if self.view.dead { 92. } else { 0. }
-                    + if self.view.illness.is_some() {
-                        124.
-                    } else {
-                        0.
-                    }
-                    + if self.activity_banner().is_some() {
-                        82.
-                    } else {
-                        0.
-                    }
-                    + if self.view.daily.unclaimed > 0
-                        || (self.view.birthday_today && !self.view.cake_taken)
-                    {
-                        28.
-                    } else {
-                        0.
-                    }
-                    + if self.view.memories.is_empty() {
-                        0.
-                    } else {
-                        14. + 15. * self.view.memories.len().min(3) as f32
-                    }
-                    + self.status_hints().len() as f32 * 18.
-                    + if self.offline_status_text().is_some() {
-                        20.
-                    } else {
-                        0.
-                    }
-                    + if self.notice.is_some() {
-                        self.notice_height()
-                    } else {
-                        0.
-                    }
-            }
-            Route::App(AppKey::Card) => {
-                CARD_HEIGHT
-                    + if self.card_edit.is_some() || self.birthday_edit.is_some() {
-                        15.
-                    } else {
-                        0.
-                    }
-                    + if self.personality_picker { 76. } else { 0. }
-                    + if self.owner_edit.is_some() { 15. } else { 0. }
-                    + if self.avatar_edit { 116. } else { 0. }
-                    + self.crown_extra_height()
-                    + if self.notice.is_some() {
-                        self.notice_height()
-                    } else {
-                        0.
-                    }
-            }
-            Route::App(AppKey::Extensions) => {
-                EXTENSIONS_HEIGHT
-                    + if self.notice.is_some() {
-                        self.notice_height()
-                    } else {
-                        0.
-                    }
-            }
+        let notice = self.notice.as_ref().map_or(0., |_| self.notice_height());
+        // Use a close estimate for the first frame only. PanelFrame then measures
+        // the actual layout, including wrapping, banners, editors and empty states.
+        let measured = self
+            .measured_height
+            .filter(|_| self.panel_location == Some(self.location()));
+        if let Some(height) = measured {
+            return height;
+        }
+        let height = match self.route {
+            Route::Onboarding => NAMING_HEIGHT,
+            Route::Home if self.view.hatched => HOME_HEIGHT,
+            Route::Home => BOX_HEIGHT + if self.dev.enabled { 28. } else { 0. },
+            Route::App(AppKey::Status) => STATUS_HEIGHT,
+            Route::App(AppKey::Card) => CARD_HEIGHT + self.crown_extra_height(),
+            Route::App(AppKey::Extensions) => EXTENSIONS_HEIGHT,
+            Route::App(AppKey::Fishing) if self.fishing_basket_back.is_none() => FISHING_HEIGHT,
             Route::App(AppKey::Fishing) => {
-                if self.fishing_basket_back.is_none() {
-                    return FISHING_HEIGHT
-                        + self.notice.as_ref().map_or(0., |_| self.notice_height());
-                }
-                (145. + self.view.fish_bag.min(FISH_ROWS_SHOWN as i64) as f32 * 44.)
-                    .clamp(NINE_GRID_HEIGHT, theme::PANEL_HEIGHT)
-                    + if !self.fish_selected.is_empty() {
-                        26.
-                    } else {
-                        0.
-                    }
-                    + if self
-                        .fish_sale_undo
-                        .iter()
-                        .any(|undo| fish_undo_available(undo.at, now_ms()))
-                    {
-                        28.
-                    } else {
-                        0.
-                    }
-                    + if self.selected_fish.is_some() {
-                        64.
-                    } else {
-                        0.
-                    }
+                NINE_GRID_HEIGHT
                     + if self.fish_sell_confirm.is_some() {
                         FISH_CONFIRM_HEIGHT
                     } else {
                         0.
                     }
-                    + if self.notice.is_some() {
-                        self.notice_height()
-                    } else {
-                        0.
-                    }
-            }
-            Route::App(AppKey::Skins) => {
-                theme::PANEL_HEIGHT
-                    + if self.notice.is_some() {
-                        self.notice_height()
-                    } else {
-                        0.
-                    }
-            }
-            Route::App(AppKey::Travel) => {
-                TRAVEL_HEIGHT
-                    + if self.switch_ask.is_some() { 92. } else { 0. }
-                    + if self.view.activity.is_some() {
-                        30.
-                    } else {
-                        0.
-                    }
-                    + if self.notice.is_some() {
-                        self.notice_height()
-                    } else {
-                        0.
-                    }
             }
             Route::App(AppKey::Pomodoro) => {
-                POMODORO_HEIGHT + self.notice.as_ref().map_or(0., |_| self.notice_height())
-            }
-            Route::App(AppKey::Work) => {
-                self.work_trait.map_or(NINE_GRID_HEIGHT, |key| {
-                    let jobs = JOBS.iter().filter(|job| job.trait_key == key).count();
-                    let detail = self
-                        .work_pick
-                        .and_then(piggy_core::jobs::job_by_key)
-                        .map_or(0., |job| {
-                            let requirements = 1
-                                + job.lessons.len()
-                                + usize::from(job.every.is_some())
-                                + usize::from(job.any_of.is_some())
-                                + usize::from(job.certificate.is_some());
-                            104. + requirements as f32 * 18.
-                        });
-                    NINE_GRID_HEIGHT + pager_height(jobs) + detail
-                }) + if self.view.work_activity.is_some() {
-                    30.
+                if self.pomodoro.active {
+                    280.
                 } else {
-                    0.
-                } + if self.switch_ask.is_some() { 92. } else { 0. }
-                    + if self.notice.is_some() {
-                        self.notice_height()
-                    } else {
-                        0.
-                    }
-            }
-            Route::Interests => {
-                NINE_GRID_HEIGHT
-                    + pager_height(INTERESTS.len())
-                    + if self.switch_ask.is_some() { 92. } else { 0. }
-                    + if self.view.interest_activity.is_some() {
-                        30.
-                    } else {
-                        0.
-                    }
-                    + if self.notice.is_some() {
-                        self.notice_height()
-                    } else {
-                        0.
-                    }
-            }
-            Route::App(AppKey::Study) => {
-                NINE_GRID_HEIGHT
-                    + if self.view.study_activity.is_some() || self.view.interest_activity.is_some()
-                    {
-                        30.
-                    } else {
-                        0.
-                    }
-                    + if self.switch_ask.is_some() { 92. } else { 0. }
-                    + if self.notice.is_some() {
-                        self.notice_height()
-                    } else {
-                        0.
-                    }
-            }
-            Route::App(AppKey::Dex) => {
-                let base = match (&self.dex_detail, self.dex_section) {
-                    (Some(_), Some(DexSection::Achievements)) => 392.,
-                    (Some(_), Some(DexSection::Skins)) => 368.,
-                    (Some(_), _) => 340.,
-                    (_, Some(DexSection::Achievements)) => theme::PANEL_HEIGHT,
-                    (_, Some(DexSection::Items)) => NINE_GRID_HEIGHT + 125.,
-                    (_, Some(section)) => {
-                        NINE_GRID_HEIGHT
-                            + 18.
-                            + pager_height(self.collection_entries(section).len())
-                    }
-                    (_, None) => NINE_GRID_HEIGHT + 40.,
-                };
-                base + if self.notice.is_some() {
-                    self.notice_height()
-                } else {
-                    0.
+                    POMODORO_HEIGHT
+                        + if self.pomodoro.break_ends_at.is_some() {
+                            46.
+                        } else {
+                            0.
+                        }
                 }
             }
-            Route::App(AppKey::Dev) => {
-                dev::HEIGHT + self.notice.as_ref().map_or(0., |_| self.notice_height())
-            }
-            Route::App(AppKey::Shop) => {
-                self.shop_height()
-                    + if self.notice.is_some() {
-                        self.notice_height()
+            Route::App(AppKey::Skins) => 410.,
+            Route::App(AppKey::Dex) if self.dex_section.is_some() => 380.,
+            Route::App(AppKey::Dev) => dev::HEIGHT,
+            Route::App(AppKey::Shop) => self.shop_height(),
+            Route::App(AppKey::Bag) => {
+                self.bag_height()
+                    + if self.bag_confirm.is_some() {
+                        BAG_CONFIRM_HEIGHT
                     } else {
                         0.
                     }
             }
-            Route::App(AppKey::Stats) => STATS_HEIGHT,
-            Route::App(AppKey::Online) => {
+            Route::App(AppKey::Online)
+                if self.online.state()
+                    == piggy_room_client::client::ConnectionState::Disconnected =>
+            {
                 ONLINE_HEIGHT
-                    + if self.notice.is_some() {
-                        self.notice_height()
-                    } else {
-                        0.
-                    }
             }
-            Route::App(AppKey::Settings) => {
-                pages::settings::HEIGHT
-                    + if self.notice.is_some() {
-                        self.notice_height()
-                    } else {
-                        0.
-                    }
-            }
-            Route::App(AppKey::Bag) => (self.bag_height()
-                + if self.bag_confirm.is_some() {
-                    BAG_CONFIRM_HEIGHT
-                } else {
-                    0.
-                }
-                + if self.bag_souvenir.is_some() {
-                    104.
-                } else {
-                    0.
-                }
-                + if self.notice.is_some() {
-                    self.notice_height()
-                } else {
-                    0.
-                })
-            .min(theme::PANEL_HEIGHT + BAG_CONFIRM_HEIGHT),
-        }
+            Route::App(AppKey::Online | AppKey::Stats) => theme::PANEL_HEIGHT,
+            Route::App(AppKey::Travel) => TRAVEL_HEIGHT,
+            _ => NINE_GRID_HEIGHT,
+        };
+        (height + notice).min(theme::PANEL_HEIGHT)
     }
 
     pub(crate) fn adjust_bag_confirm_qty(&mut self, delta: i64) {
@@ -685,6 +489,7 @@ impl PiggyPanel {
         }
         let has_save = candidate.is_some();
         let change = PendingChange::Bag {
+            item,
             satiety: satiety as u8,
             happiness: happiness as u8,
             cleanliness: cleanliness as u8,

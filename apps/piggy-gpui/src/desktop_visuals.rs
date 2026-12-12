@@ -1,12 +1,18 @@
-use crate::pages::skin_art::Pose;
 use crate::*;
+
+#[derive(Clone, Copy)]
+pub(crate) enum ActivityKind {
+    Trip,
+    Study,
+    Work,
+}
 
 pub(crate) type Rect = (f32, f32, f32, f32);
 
 #[derive(Clone, Copy)]
 pub(crate) struct ActivityProgress {
     pub(crate) icon: &'static str,
-    pub(crate) pose: Pose,
+    pub(crate) kind: ActivityKind,
     pub(crate) fraction: f32,
     pub(crate) seconds: i64,
 }
@@ -42,23 +48,23 @@ pub(crate) fn activity_progress(
     let trip = view
         .activity
         .as_ref()
-        .map(|task| ("🧳", Pose::Trip, task.started_at, task.ends_at));
+        .map(|task| ("🧳", ActivityKind::Trip, task.started_at, task.ends_at));
     let study = view
         .study_activity
         .as_ref()
-        .map(|task| ("📚", Pose::Study, task.started_at, task.ends_at));
+        .map(|task| ("📚", ActivityKind::Study, task.started_at, task.ends_at));
     let work = view
         .work_activity
         .as_ref()
-        .map(|task| ("💼", Pose::Work, task.started_at, task.ends_at));
+        .map(|task| ("💼", ActivityKind::Work, task.started_at, task.ends_at));
     let interest = view
         .interest_activity
         .as_ref()
-        .map(|task| ("🎨", Pose::Study, task.started_at, task.ends_at));
+        .map(|task| ("🎨", ActivityKind::Study, task.started_at, task.ends_at));
     let focus = pomodoro.ends_at_ms.filter(|_| pomodoro.active).map(|end| {
         (
             "🍅",
-            Pose::Study,
+            ActivityKind::Study,
             end - i64::from(pomodoro.minutes) * 60_000,
             end,
         )
@@ -66,10 +72,10 @@ pub(crate) fn activity_progress(
     [trip, study, work, interest, focus]
         .into_iter()
         .flatten()
-        .find_map(|(icon, pose, start, end)| {
+        .find_map(|(icon, kind, start, end)| {
             (end > now && end > start).then(|| ActivityProgress {
                 icon,
-                pose,
+                kind,
                 fraction: (now.saturating_sub(start) as f32 / end.saturating_sub(start) as f32)
                     .clamp(0., 1.),
                 seconds: end.saturating_sub(now).saturating_add(999) / 1000,
@@ -117,7 +123,7 @@ pub(crate) fn burst(effect: sound::Effect) -> &'static [&'static str] {
     match effect {
         Poke(_) => &["💨", "💨"],
         Hatch => &["✨", "🎉", "💨", "✨", "🎉", "💨"],
-        Feed => &["🍎", "✨"],
+        Feed => &[],
         Bathe => &["🫧", "✨"],
         Pet => &["❤️", "✨"],
         Play => &["🎾", "⭐"],

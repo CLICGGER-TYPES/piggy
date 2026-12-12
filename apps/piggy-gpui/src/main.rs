@@ -54,10 +54,10 @@ use piggy_ui::components::text_field::{
     Backspace, Copy, Cut, Delete, End, Home, Left, Paste, Right, SelectAll, SelectLeft, SelectRight,
 };
 use piggy_ui::components::{
-    MeterColor, NoticeKind, TextField, TileStyle, action_area, app_header, app_tile, button,
-    emoji_label, emoji_span, empty_state, filter_chip, icon_label, key_value_row, labelled_bar,
-    mini_button, notice, panel_content, panel_shell_width, section_title, segment_button,
-    segmented_control, switch, tile_grid,
+    MeterColor, NoticeKind, PanelFrame, TextField, TileStyle, action_area, app_header, app_tile,
+    button, emoji_label, emoji_span, empty_state, filter_chip, icon_label, key_value_row,
+    labelled_bar, mini_button, notice, panel_content, panel_shell_width, section_title,
+    segment_button, segmented_control, switch, tile_grid,
 };
 use piggy_ui::theme::{self, TileColor};
 use serde::{Deserialize, Serialize};
@@ -84,23 +84,20 @@ const STATUS_HEIGHT: f32 = 392.0;
 const NOTICE_HEIGHT: f32 = 39.0;
 /// Resident card height (header, 5 fields, footer).
 const CARD_HEIGHT: f32 = 408.0;
-/// Bag base height for one row of items (header, chips, grid row).
-const STATS_HEIGHT: f32 = 700.0;
 /// Pomodoro page height (hero, options, stats).
-const POMODORO_HEIGHT: f32 = 420.0;
+const POMODORO_HEIGHT: f32 = 311.;
 /// Rest after a finished pomodoro.
 const POMODORO_BREAK_MINUTES: u32 = 5;
 /// Destinations occupy three rows plus the page dots.
 const TRAVEL_HEIGHT: f32 = NINE_GRID_HEIGHT + 20.;
 /// Fishing page height (spots + rods).
-const FISHING_HEIGHT: f32 = 520.0;
+const FISHING_HEIGHT: f32 = 424.;
 const FISH_CONFIRM_HEIGHT: f32 = 78.0;
-const FISH_ROWS_SHOWN: usize = 10;
 const FISH_UNDO_MS: i64 = 30_000;
 /// Extensions page height (installed + not installed).
-const EXTENSIONS_HEIGHT: f32 = 600.0;
+const EXTENSIONS_HEIGHT: f32 = 486.;
 /// Online page: two entry paths, room roster and reconnect/fatal cards.
-const ONLINE_HEIGHT: f32 = 620.0;
+const ONLINE_HEIGHT: f32 = 305.;
 const BAG_CONFIRM_HEIGHT: f32 = 124.0;
 
 pub(crate) static PROCESS_START: OnceLock<Instant> = OnceLock::new();

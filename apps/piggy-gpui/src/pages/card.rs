@@ -620,7 +620,9 @@ impl PiggyPanel {
                 .child(foot),
         );
 
-        let content = panel_content().child(app_header("🪪", "居民卡", None, on_back));
+        let content = self
+            .panel_frame(cx)
+            .header(app_header("🪪", "居民卡", None, on_back));
         content.child(
             div()
                 .relative()

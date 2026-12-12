@@ -1,6 +1,6 @@
 use crate::*;
 use gpui::prelude::*;
-use gpui::{Background, ScrollHandle, img, linear_color_stop, linear_gradient};
+use gpui::{Background, img, linear_color_stop, linear_gradient};
 use piggy_core::travel::{TRIPS, souvenir_by_key};
 
 const DEFAULT_LOOK: DexEntry = DexEntry {
@@ -18,9 +18,7 @@ pub(crate) struct DexBrowser {
     item_filter: usize,
     last_query: String,
     search: Option<Entity<TextField>>,
-    list_scroll: ScrollHandle,
-    detail_scroll: ScrollHandle,
-    pub(super) achievement_filter: usize,
+    filters: std::collections::HashMap<Grid, usize>,
     pub(super) achievement_progress: bool,
 }
 
@@ -35,7 +33,7 @@ pub(crate) struct CollectionEntry {
 }
 
 impl PiggyPanel {
-    pub(crate) fn render_dex(&mut self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
+    pub(crate) fn render_dex(&mut self, cx: &mut Context<Self>) -> PanelFrame {
         let Some(section) = self.dex_section else {
             let on_back = cx.listener(|this, _, window, cx| this.dex_back(window, cx));
             let grid = DexSection::ALL
@@ -65,9 +63,7 @@ impl PiggyPanel {
                             move |this, _, window, cx| {
                                 this.dex_section = Some(candidate);
                                 this.dex_detail = None;
-                                this.dex_browser
-                                    .list_scroll
-                                    .set_offset(point(px(0.), px(0.)));
+                                this.reset_scroll();
                                 this.notice = None;
                                 this.resize_panel(window, cx);
                                 cx.notify();
@@ -75,18 +71,14 @@ impl PiggyPanel {
                         )),
                     )
                 });
-            return panel_content()
-                .child(app_header("📖", "图鉴", None, on_back))
+            return self
+                .panel_frame(cx)
+                .header(app_header("📖", "图鉴", None, on_back))
                 .child(self.paged_tiles(Grid::Dex(None), grid, cx));
         };
 
         let detail = self.dex_detail.clone();
-        let scroll = if detail.is_some() {
-            &self.dex_browser.detail_scroll
-        } else {
-            &self.dex_browser.list_scroll
-        };
-        let content = panel_content().track_scroll(scroll);
+        let content = self.panel_frame(cx);
         if section == DexSection::Achievements {
             return self.render_achievements(content, detail.as_ref(), cx);
         }
@@ -95,7 +87,7 @@ impl PiggyPanel {
         }
         let (got, total) = self.dex_progress(section);
         let on_back = cx.listener(|this, _, window, cx| this.dex_back(window, cx));
-        let content = content.child(app_header(
+        let content = content.header(app_header(
             section.emoji(),
             section.label(),
             Some(format!("{got}/{total}").into()),
@@ -104,17 +96,21 @@ impl PiggyPanel {
         if section == DexSection::Items {
             return self.render_item_catalogue(content, cx);
         }
+        let key = Grid::Dex(Some(section));
+        let content = content.child(self.catalogue_filters(key, &["全部", "已发现", "未发现"], cx));
+        let active = self.catalogue_filter(key);
+        let entries = self
+            .collection_entries(section)
+            .into_iter()
+            .filter(|entry| active == 0 || entry.unlocked == (active == 1))
+            .collect::<Vec<_>>();
+        if entries.is_empty() {
+            return content.child(empty_state("没有符合条件的藏品"));
+        }
         let mut grid = Tiles::default();
-        for entry in self.collection_entries(section) {
-            let art = collection_art(section, &entry, 36.);
-            let tile = catalogue_tile(
-                section,
-                &entry.name,
-                entry.unlocked,
-                entry.count,
-                &entry.note,
-                art,
-            );
+        for entry in entries {
+            let in_use = section == DexSection::Skins && self.view.current_skin == entry.key;
+            let tile = collection_tile(section, &entry, in_use);
             grid = grid.child(
                 tile.id(gpui::SharedString::from(format!(
                     "dex-{}-{}",
@@ -126,15 +122,36 @@ impl PiggyPanel {
                 })),
             );
         }
-        content
-            .when(total == 0, |c| c.child(empty_state("这一页还没有收录内容")))
-            .child(self.paged_tiles(Grid::Dex(Some(section)), grid, cx))
+        content.child(self.paged_tiles(key, grid, cx))
     }
 
-    pub(super) fn reset_achievement_scroll(&self) {
-        self.dex_browser
-            .list_scroll
-            .set_offset(point(px(0.), px(0.)));
+    pub(super) fn catalogue_filter(&self, key: Grid) -> usize {
+        self.dex_browser.filters.get(&key).copied().unwrap_or(0)
+    }
+
+    pub(super) fn catalogue_filters(
+        &self,
+        key: Grid,
+        labels: &[&'static str],
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let active = self.catalogue_filter(key);
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(5.))
+            .mb(px(10.))
+            .children(labels.iter().enumerate().map(|(index, &label)| {
+                catalogue_chip(index, label, index == active).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.dex_browser.filters.insert(key, index);
+                        this.pager.reset(key);
+                        this.reset_scroll();
+                        cx.notify();
+                    },
+                ))
+            }))
     }
 
     pub(super) fn dex_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -157,9 +174,7 @@ impl PiggyPanel {
             section,
             key: key.into(),
         });
-        self.dex_browser
-            .detail_scroll
-            .set_offset(point(px(0.), px(0.)));
+        self.reset_scroll();
         self.resize_panel(window, cx);
         cx.notify();
     }
@@ -208,7 +223,11 @@ impl PiggyPanel {
                     key: entry.key.clone(),
                     name: entry.label.clone(),
                     emoji: entry.emoji.clone(),
-                    description: entry.description.clone(),
+                    description: if entry.scenes.len() > 1 {
+                        format!("{} · {} 个动作", entry.description, entry.scenes.len())
+                    } else {
+                        entry.description.clone()
+                    },
                     note: format!("玩家 · {}", entry.author),
                     unlocked: true,
                     count: 1,
@@ -256,11 +275,7 @@ impl PiggyPanel {
         }
     }
 
-    fn render_item_catalogue(
-        &mut self,
-        content: gpui::Stateful<Div>,
-        cx: &mut Context<Self>,
-    ) -> gpui::Stateful<Div> {
+    fn render_item_catalogue(&mut self, content: PanelFrame, cx: &mut Context<Self>) -> PanelFrame {
         let search = self
             .dex_browser
             .search
@@ -279,6 +294,7 @@ impl PiggyPanel {
         let key = Grid::Dex(Some(DexSection::Items));
         if query != self.dex_browser.last_query {
             self.pager.reset(key);
+            self.reset_scroll();
             self.dex_browser.last_query.clone_from(&query);
         }
         let active = self.dex_browser.item_filter;
@@ -294,26 +310,14 @@ impl PiggyPanel {
                 .min_h(px(28.)),
             |row, (index, label)| {
                 row.child(
-                    filter_chip(
-                        ("catalogue-filter", index),
-                        "",
-                        label,
-                        None,
-                        active == index,
-                    )
-                    .flex_none()
-                    .px(px(4.))
-                    .when(active == index, |button| {
-                        button.bg(rgb(0xe59768)).border_color(rgb(0xd98758))
-                    })
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.dex_browser.item_filter = index;
-                        this.pager.reset(key);
-                        this.dex_browser
-                            .list_scroll
-                            .set_offset(point(px(0.), px(0.)));
-                        cx.notify();
-                    })),
+                    catalogue_chip(index, label, active == index)
+                        .px(px(4.))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.dex_browser.item_filter = index;
+                            this.pager.reset(key);
+                            this.reset_scroll();
+                            cx.notify();
+                        })),
                 )
             },
         );
@@ -342,7 +346,7 @@ impl PiggyPanel {
                     DexSection::Items,
                     label,
                     unlocked,
-                    acquired.unwrap_or(0),
+                    acquired.filter(|&n| n > 1).map(|n| format!("×{n}")),
                     kind,
                     art,
                 )
@@ -363,36 +367,49 @@ impl PiggyPanel {
     }
 }
 
-fn catalogue_tile(
+fn catalogue_chip(index: usize, label: &'static str, active: bool) -> gpui::Stateful<Div> {
+    filter_chip(("catalogue-filter", index), "", label, None, active)
+        .flex_none()
+        .when(active, |b| b.bg(rgb(0xe59768)).border_color(rgb(0xd98758)))
+}
+
+pub(super) fn collection_tile(section: DexSection, entry: &CollectionEntry, current: bool) -> Div {
+    let badge = if current {
+        Some("使用中".to_owned())
+    } else if entry.unlocked && entry.count > 1 {
+        Some(format!("×{}", entry.count))
+    } else {
+        None
+    };
+    catalogue_tile(
+        section,
+        &entry.name,
+        entry.unlocked,
+        badge,
+        &entry.note,
+        collection_art(section, entry, 39.),
+    )
+}
+
+pub(super) fn catalogue_tile(
     section: DexSection,
     name: &str,
     unlocked: bool,
-    count: i64,
+    badge: Option<String>,
     note: &str,
     art: AnyElement,
 ) -> Div {
     app_tile(
         section.key(),
         "",
-        if unlocked {
-            name.to_owned()
-        } else {
-            format!("未知{}", section.label())
-        },
+        name.to_owned(),
         section.color(),
         TileStyle {
             small: true,
             art: Some(art),
             locked: !unlocked,
-            note: Some(
-                if unlocked {
-                    note.to_owned()
-                } else {
-                    "未发现".into()
-                }
-                .into(),
-            ),
-            quantity: (unlocked && count > 1).then(|| format!("×{count}").into()),
+            note: Some(note.to_owned().into()),
+            quantity: badge.map(Into::into),
             ..Default::default()
         },
     )
@@ -426,31 +443,15 @@ pub(super) fn collection_art(
     } else {
         None
     }
-    .or_else(|| {
-        static_path.map(|path| {
-            gpui::ImageSource::from(if entry.unlocked {
-                path
-            } else {
-                format!("silhouette/{path}")
-            })
-        })
-    });
+    .or_else(|| static_path.map(gpui::ImageSource::from));
     if let Some(path) = path {
         return img(path)
             .size(px(edge))
             .object_fit(gpui::ObjectFit::Contain)
-            .opacity(if entry.unlocked {
-                1.
-            } else if section == DexSection::Fish {
-                0.32
-            } else {
-                0.35
-            })
+            .grayscale(!entry.unlocked)
             .into_any_element();
     }
-    emoji_span(entry.emoji.clone(), edge * 0.7)
-        .opacity(if entry.unlocked { 1. } else { 0.45 })
-        .into_any_element()
+    emoji_span(entry.emoji.clone(), edge * 0.7).into_any_element()
 }
 
 pub(super) fn lock_badge(size: f32) -> Div {

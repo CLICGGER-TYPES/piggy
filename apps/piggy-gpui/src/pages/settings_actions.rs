@@ -329,6 +329,29 @@ impl PiggyPanel {
 }
 
 impl PiggyPanel {
+    pub(crate) fn notification_enabled(&self, event: &str) -> bool {
+        self.save
+            .as_ref()
+            .and_then(|save| save.pig["notifyEvents"][event].as_bool())
+            .unwrap_or(true)
+    }
+
+    pub(super) fn toggle_notification(
+        &mut self,
+        event: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut events = self
+            .save
+            .as_ref()
+            .and_then(|save| save.pig["notifyEvents"].as_object())
+            .cloned()
+            .unwrap_or_default();
+        events.insert(event.into(), Value::Bool(!self.notification_enabled(event)));
+        self.apply_setting("notifyEvents", Value::Object(events), window, cx);
+    }
+
     pub(crate) fn apply_setting(
         &mut self,
         key: &'static str,
@@ -442,6 +465,8 @@ impl PiggyPanel {
                 Some(save) => {
                     self.view = PanelView::from_native(&save);
                     self.save = Some(save);
+                    self.cloud_dir_input = None;
+                    self.proxy_input = None;
                     self.notice = Some("存档导入成功，已重新读取".to_string());
                 }
                 None => self.notice = Some("导入已写入，但重新读取失败".to_string()),

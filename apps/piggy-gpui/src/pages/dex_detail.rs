@@ -6,10 +6,10 @@ use super::dex::{CollectionEntry, collection_art, foil, item_kind_label, lock_ba
 impl PiggyPanel {
     pub(super) fn render_dex_detail(
         &self,
-        content: gpui::Stateful<Div>,
+        content: PanelFrame,
         detail: &DexDetail,
         cx: &mut Context<Self>,
-    ) -> gpui::Stateful<Div> {
+    ) -> PanelFrame {
         let section = detail.section;
         let Some(entry) = (if section == DexSection::Items {
             item_by_key(&detail.key)
@@ -35,7 +35,14 @@ impl PiggyPanel {
                 .into_iter()
                 .find(|entry| entry.key == detail.key)
         }) else {
-            return content.child(empty_state("这一页还没有收录内容。"));
+            return content
+                .header(app_header(
+                    section.emoji(),
+                    section.label(),
+                    None,
+                    cx.listener(Self::back_click),
+                ))
+                .child(empty_state("这一页还没有收录内容。"));
         };
 
         let on_back = cx.listener(|this, _, window, cx| this.dex_back(window, cx));
@@ -171,7 +178,7 @@ impl PiggyPanel {
             card = card.child(detail_note("解锁谜面", hint));
         }
         content
-            .child(app_header(
+            .header(app_header(
                 section.emoji(),
                 section.label(),
                 Some(

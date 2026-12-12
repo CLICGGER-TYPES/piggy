@@ -269,25 +269,16 @@ impl PiggyPanel {
     }
 }
 
-pub(crate) fn scene_event_kind(change: &PendingChange, view: &PanelView) -> Option<&'static str> {
+pub(crate) fn scene_event_kind(change: &PendingChange) -> Option<&'static str> {
     match change {
         PendingChange::Pet(_) => Some("petted"),
-        PendingChange::Bag {
-            satiety,
-            happiness,
-            cleanliness,
-            ..
-        } => {
-            if *satiety > view.satiety {
-                Some("fed")
-            } else if *cleanliness > view.cleanliness {
-                Some("bathed")
-            } else if *happiness > view.happiness {
-                Some("played")
-            } else {
-                None
-            }
-        }
+        PendingChange::Bag { item, .. } => match item.kind {
+            ItemKind::Food => Some("fed"),
+            ItemKind::Bath => Some("bathed"),
+            ItemKind::Toy => Some("played"),
+            _ => None,
+        },
+        PendingChange::FishAction { food: Some(_), .. } => Some("fed"),
         PendingChange::FishCatch { .. } | PendingChange::AutoFishCatch { .. } => Some("fished"),
         PendingChange::Travel { .. } => Some("traveled"),
         PendingChange::SellSouvenir { .. } => Some("sold"),

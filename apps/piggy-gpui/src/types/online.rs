@@ -185,6 +185,7 @@ pub(crate) struct OnlineUiState {
     pub(crate) ca_path_seed: String,
     pub(crate) max_players: u8,
     pub(crate) tls_enabled: bool,
+    pub(crate) show_join: bool,
     pub(crate) show_security_opts: bool,
     pub(crate) chat_log: VecDeque<RoomChatEvent>,
     pub(crate) selected_target: Option<String>,
@@ -263,6 +264,7 @@ impl OnlineUiState {
                 .filter(|value| (2..=4).contains(value))
                 .unwrap_or(4),
             tls_enabled,
+            show_join: false,
             show_security_opts: false,
             chat_log: VecDeque::new(),
             selected_target: None,

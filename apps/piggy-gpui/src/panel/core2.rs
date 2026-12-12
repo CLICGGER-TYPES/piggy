@@ -12,6 +12,16 @@ impl PiggyPanel {
     }
 
     pub(crate) fn apply_change(&mut self, change: PendingChange) {
+        // Only committed changes (including a successful retry) start care
+        // feedback. The exact item survives even if its stat is already full.
+        if let Some(kind) = pages::window_scene::scene_event_kind(&change) {
+            let food = match &change {
+                PendingChange::Bag { item, .. } if item.kind == ItemKind::Food => Some(item.emoji),
+                PendingChange::FishAction { food, .. } => food.as_deref(),
+                _ => None,
+            };
+            self.react_to_care(kind, food);
+        }
         match change {
             PendingChange::Card { field, text } => match field {
                 CardField::Name => self.view.name = text,
@@ -57,6 +67,7 @@ impl PiggyPanel {
                 self.view.avatar_value = value;
             }
             PendingChange::Bag {
+                item: _,
                 satiety,
                 happiness,
                 cleanliness,
@@ -144,6 +155,7 @@ impl PiggyPanel {
                 self.view.inventory = inventory;
             }
             PendingChange::FishAction {
+                food: _,
                 coins,
                 satiety,
                 happiness,
@@ -260,20 +272,7 @@ impl PiggyPanel {
         record_coin_stats(&mut candidate, &self.save, self.view.coins, now_ms());
         record_status_sample(&mut candidate, now_ms());
         let achievements = piggy_core::achievements::settle(&mut candidate, now_ms());
-        let event = if matches!(change, PendingChange::Bag { .. }) {
-            let stat = |pig: &Value, key: &str| pig["stats"][key].as_i64().unwrap_or(0);
-            [("feeds", "fed"), ("baths", "bathed"), ("plays", "played")]
-                .into_iter()
-                .find_map(|(counter, action)| {
-                    let previous = self
-                        .save
-                        .as_ref()
-                        .map_or(0, |save| stat(&save.pig, counter));
-                    (stat(&candidate.pig, counter) > previous).then_some(action)
-                })
-        } else {
-            pages::window_scene::scene_event_kind(&change, &self.view)
-        };
+        let event = pages::window_scene::scene_event_kind(&change);
         let previous_level = level_progress(self.view.xp).level;
         let next_level = level_progress(candidate.pig["xp"].as_i64().unwrap_or(self.view.xp)).level;
         let previous_coins = self
@@ -322,9 +321,6 @@ impl PiggyPanel {
                     let nonce = piggy_core::event_auth::new_nonce();
                     let signature = signer.sign(seq, kind, seq, &nonce);
                     let _ = store.publish_scene_event(kind, seq, seq, &nonce, &signature);
-                }
-                if let Some(kind) = event {
-                    self.react_to_care(kind);
                 }
                 if self.view.hatched
                     && ((was_hatched && next_level > previous_level) || !achievements.is_empty())
@@ -390,7 +386,7 @@ impl PiggyPanel {
         cx.notify();
     }
 
-    pub(crate) fn notice_block(&mut self, message: String, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn notice_block(&self, message: String, cx: &mut Context<Self>) -> AnyElement {
         let mut banner = notice(NoticeKind::Info, None::<String>, message)
             .mx(px(theme::CONTENT_PAD_X))
             .mt(px(8.))

@@ -239,11 +239,7 @@ impl PiggyPanel {
         let name = online_text(&self.online.name_input, cx);
         let addr = online_text(&self.online.addr_input, cx);
         let code = online_text(&self.online.code_input, cx);
-        let invite = if self.online.mode == OnlineMode::Server {
-            online_text(&self.online.invite_input, cx)
-        } else {
-            String::new()
-        };
+        let invite = online_text(&self.online.invite_input, cx);
         let needs_name =
             create || !RoomInvite::parse(&invite).is_ok_and(|invite| invite.token.is_some());
         let request = if name.is_empty() && needs_name {
@@ -261,14 +257,7 @@ impl PiggyPanel {
         } else if !code.is_empty() {
             OnlineRequest::Join { addr, code, name }
         } else {
-            self.online.notice = Some(
-                if self.online.mode == OnlineMode::Server {
-                    "请填写房间码或粘贴邀请串"
-                } else {
-                    "请填写房间码"
-                }
-                .to_owned(),
-            );
+            self.online.notice = Some("请填写房间码或粘贴邀请串".to_owned());
             cx.notify();
             return;
         };
@@ -280,15 +269,7 @@ impl PiggyPanel {
         cx.notify();
     }
 
-    pub(crate) fn render_online(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let want = size(px(self.panel_width()), px(self.height_for()));
-        if window.bounds().size != want {
-            self.resize_panel(window, cx);
-        }
+    pub(crate) fn render_online(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.online.state();
         let on_back = cx.listener(|this, _, window, cx| {
             if this.back_one_level() {
@@ -296,23 +277,31 @@ impl PiggyPanel {
                 cx.notify();
             }
         });
-        let mut content = panel_content()
-            .child(app_header("🌐", "联机", None, on_back))
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(px(5.))
-                    .mb(px(7.))
-                    .child(
-                        div()
-                            .size(px(6.))
-                            .rounded_full()
-                            .bg(rgb(online_status_color(state))),
-                    )
-                    .child(online_caption(online_status_label(state))),
-            );
+        let mut content = self
+            .panel_frame(cx)
+            .header(app_header(
+                "🌐",
+                "联机",
+                (state == ConnectionState::Disconnected).then(|| "大厅".into()),
+                on_back,
+            ))
+            .when(state != ConnectionState::Disconnected, |frame| {
+                frame.child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap(px(5.))
+                        .mb(px(7.))
+                        .child(
+                            div()
+                                .size(px(6.))
+                                .rounded_full()
+                                .bg(rgb(online_status_color(state))),
+                        )
+                        .child(online_caption(online_status_label(state))),
+                )
+            });
         if let Some(message) = self.online.notice.clone() {
             content = content.child(div().flex_none().child(self.notice_block(message, cx)));
         }
@@ -408,74 +397,133 @@ impl PiggyPanel {
                 cx.notify();
             }))
         }));
-        let mut form = div()
+        let hero = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(6.))
+            .flex_none()
+            .rounded(px(18.))
+            .border_2()
+            .border_color(rgb(theme::BORDER_LIGHT))
+            .bg(gpui::linear_gradient(
+                180.,
+                gpui::linear_color_stop(rgb(0xfffaf0), 0.),
+                gpui::linear_color_stop(rgb(0xeef6df), 1.),
+            ))
+            .py(px(10.))
+            .child(
+                gpui::img("piggy-room/lobby")
+                    .w(px(212.))
+                    .h(px(96.))
+                    .object_fit(gpui::ObjectFit::Contain),
+            )
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_center()
+                    .text_color(rgb(theme::TEXT_BODY))
+                    .child("联机后，朋友的猪会直接出现在你的桌面上。"),
+            );
+        let join = self.online.show_join;
+        let security = self.online.show_security_opts;
+        let actions = div()
+            .grid()
+            .grid_cols(2)
+            .gap(px(8.))
+            .child(
+                mini_button("online-create", "创建房间", true)
+                    .h(px(34.))
+                    .text_size(px(12.))
+                    .on_click(cx.listener(|this, _, _, cx| this.start_online_from_form(true, cx))),
+            )
+            .child(
+                mini_button(
+                    "online-join",
+                    if join { "收起加入" } else { "加入房间" },
+                    false,
+                )
+                .h(px(34.))
+                .text_size(px(12.))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.reset_scroll();
+                    this.online.show_join = !this.online.show_join;
+                    this.online.notice = None;
+                    cx.notify();
+                })),
+            );
+        let mut lobby = div()
             .flex()
             .flex_col()
             .flex_none()
-            .gap(px(7.))
-            .child(tabs)
-            .child(online_caption(mode.hint()))
-            .child(online_field("名字", name))
-            .child(online_field("地址", addr))
-            .child(online_field("房间码", code));
-        if mode == OnlineMode::Server {
-            form = form.child(online_field("邀请串", invite));
-        }
-        form = form.child(online_field("房间密码", password));
-        if mode == OnlineMode::Server {
-            form = form
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap(px(5.))
-                        .child(
-                            mini_button("online-tls", "🔒 TLS 加密", self.online.tls_enabled)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.online.tls_enabled = !this.online.tls_enabled;
-                                    cx.notify();
-                                })),
-                        )
-                        .child(
-                            mini_button(
-                                "online-security",
-                                if self.online.show_security_opts {
-                                    "收起安全选项"
-                                } else {
-                                    "安全选项"
-                                },
-                                false,
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.online.show_security_opts = !this.online.show_security_opts;
-                                cx.notify();
-                            })),
-                        ),
-                )
-                .when(self.online.show_security_opts, |form| {
-                    form.child(
-                        online_card()
-                            .child(online_field("接入密钥", access_key))
-                            .child(online_field("自签 CA 路径", ca_path)),
-                    )
-                });
-        }
-        form.child(online_field("建房人数", capacity))
-            .child(
-                action_area()
-                    .child(button("online-create", "➕", "创建房间").on_click(
-                        cx.listener(|this, _, _, cx| this.start_online_from_form(true, cx)),
-                    ))
-                    .child(button("online-join", "🔗", "加入房间").on_click(
+            .gap(px(9.))
+            .when(!join && !security, |lobby| lobby.child(hero))
+            .child(actions);
+        if join {
+            lobby = lobby.child(
+                online_card()
+                    .child(online_field("邀请串（或填写地址和房间码）", invite))
+                    .child(online_field("地址", addr.clone()))
+                    .child(online_field("房间码", code))
+                    .child(online_field("房间密码", password.clone()))
+                    .child(mini_button("online-connect", "确认加入", true).on_click(
                         cx.listener(|this, _, _, cx| this.start_online_from_form(false, cx)),
                     )),
-            )
-            .child(self.online_discovery(cx))
+            );
+        }
+        lobby = lobby.child(
+            div()
+                .id("online-security")
+                .cursor_pointer()
+                .text_center()
+                .text_size(px(11.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(0x218d80))
+                .hover(|s| s.text_color(rgb(theme::PRIMARY_ACTIVE)))
+                .child(if security {
+                    "收起服务器与安全设置  ⌃"
+                } else {
+                    "公网服务器 / 安全设置（可选）  ﹀"
+                })
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.reset_scroll();
+                    this.online.show_security_opts = !this.online.show_security_opts;
+                    cx.notify();
+                })),
+        );
+        if security {
+            let mut options = online_card()
+                .gap(px(4.))
+                .child(tabs)
+                .child(online_caption(mode.hint()))
+                .child(online_field("名字", name));
+            if !join {
+                options = options
+                    .child(online_field("地址", addr))
+                    .child(online_field("房间密码", password));
+            }
+            options = options.child(online_field("建房人数", capacity));
+            if mode == OnlineMode::Server {
+                options = options
+                    .child(
+                        mini_button("online-tls", "🔒 TLS 加密", self.online.tls_enabled).on_click(
+                            cx.listener(|this, _, _, cx| {
+                                this.online.tls_enabled = !this.online.tls_enabled;
+                                cx.notify();
+                            }),
+                        ),
+                    )
+                    .child(online_field("接入密钥", access_key))
+                    .child(online_field("自签 CA 路径", ca_path));
+            }
+            lobby = lobby.child(options);
+        }
+        lobby.child(self.online_discovery(cx))
     }
 
     fn online_discovery(&self, cx: &mut Context<Self>) -> Div {
-        let mut list = div().flex().flex_col().gap(px(5.)).mt(px(5.)).child(
-            div().child(
+        let mut list = div().flex().flex_col().gap(px(5.)).child(
+            div().flex().justify_center().child(
                 mini_button(
                     "online-discovery",
                     if self.online.discovery_busy {
@@ -538,6 +586,7 @@ impl PiggyPanel {
                                 });
                             }
                         }
+                        this.online.show_join = !code.is_empty();
                         this.online.tls_enabled = tls;
                         if tls {
                             this.online.mode = OnlineMode::Server;

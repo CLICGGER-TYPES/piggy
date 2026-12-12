@@ -147,8 +147,8 @@ impl PiggyPanel {
         } else {
             div().into_any_element()
         };
-        panel_content()
-            .child(app_header("🧳", "旅行", None, on_back))
+        self.panel_frame(cx)
+            .header(app_header("🧳", "旅行", None, on_back))
             .child(self.switch_banner(cx))
             .child(active_banner)
             .child(self.paged_tiles(Grid::Travel, destinations, cx))

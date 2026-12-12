@@ -39,7 +39,7 @@ fn online_is_an_added_home_entry() {
     assert_eq!(AppKey::Online.key(), "online");
     assert_eq!(AppKey::Online.label(), "联机");
     assert!(!AppKey::Online.emoji().is_empty());
-    // Existing entries are all still present.
+    assert!(!AppKey::ALL.contains(&AppKey::Stats));
     for key in [
         AppKey::Status,
         AppKey::Card,
@@ -53,7 +53,6 @@ fn online_is_an_added_home_entry() {
         AppKey::Pomodoro,
         AppKey::Fishing,
         AppKey::Extensions,
-        AppKey::Stats,
         AppKey::Settings,
     ] {
         assert!(AppKey::ALL.contains(&key), "{key:?}");

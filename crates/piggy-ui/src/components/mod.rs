@@ -23,7 +23,7 @@ pub use header::app_header;
 pub use meter::{MeterColor, labelled_bar, meter};
 pub use motion::{EntryMotion, TOAST_DURATION, enter, holographic_shine, toast};
 pub use notice::{NoticeKind, notice};
-pub use panel::{panel_content, panel_shell, panel_shell_width};
+pub use panel::{PanelFrame, panel_content, panel_shell, panel_shell_width};
 pub use section::{empty_state, key_value_row, section_title};
 pub use text_field::TextField;
 pub use tile::{TileStyle, app_tile, tile, tile_grid, tile_with_badge, tile_with_pulsing_badge};

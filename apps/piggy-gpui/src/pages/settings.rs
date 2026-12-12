@@ -1,43 +1,153 @@
 use crate::*;
 use gpui::prelude::*;
 
-pub(crate) const HEIGHT: f32 = 700.0;
+impl SettingsSection {
+    const ALL: [Self; 6] = [
+        Self::SoundMotion,
+        Self::Appearance,
+        Self::Notifications,
+        Self::SaveSync,
+        Self::SystemNet,
+        Self::Updates,
+    ];
+
+    fn tile(self) -> (&'static str, &'static str, &'static str, TileColor) {
+        match self {
+            Self::SoundMotion => ("sound", "🔊", "声音动效", TileColor::Pink),
+            Self::Appearance => ("appearance", "🖥️", "外观窗口", TileColor::Blue),
+            Self::Notifications => ("notifications", "🔔", "通知勿扰", TileColor::Yellow),
+            Self::SaveSync => ("save", "💾", "存档同步", TileColor::Teal),
+            Self::SystemNet => ("system", "🌐", "系统网络", TileColor::Lime),
+            Self::Updates => ("updates", "🔄", "版本更新", TileColor::Peach),
+        }
+    }
+}
 
 impl PiggyPanel {
-    pub(crate) fn render_settings(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let on_back = cx.listener(|this, _, window, cx| {
-            this.notice = None;
-            this.route = Route::Home;
-            this.resize_panel(window, cx);
-            cx.notify();
-        });
+    pub(crate) fn render_settings(&mut self, cx: &mut Context<Self>) -> PanelFrame {
+        let frame = self.panel_frame(cx);
+        let back = cx.listener(Self::back_click);
+        let Some(section) = self.settings_section else {
+            let grid = Tiles::default().children(SettingsSection::ALL.map(|section| {
+                let (key, icon, title, color) = section.tile();
+                let badge =
+                    (section == SettingsSection::Updates && self.update_badge()).then_some("!");
+                app_tile(
+                    key,
+                    icon,
+                    title,
+                    color,
+                    TileStyle {
+                        badge,
+                        ..Default::default()
+                    },
+                )
+                .id(key)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.settings_section = Some(section);
+                    this.notice = None;
+                    this.resize_panel(window, cx);
+                    cx.notify();
+                }))
+            }));
+            return frame
+                .header(app_header("⚙️", "设置", None, back))
+                .child(self.paged_tiles(Grid::Settings, grid, cx));
+        };
+        let (_, icon, title, _) = section.tile();
+        let frame = frame.header(app_header(icon, title, None, back));
+        match section {
+            SettingsSection::SoundMotion => self.sound_settings(frame, cx),
+            SettingsSection::Appearance => self.appearance_settings(frame, cx),
+            SettingsSection::Notifications => self.notification_settings(frame, cx),
+            SettingsSection::SaveSync => self.save_settings(frame, cx),
+            SettingsSection::SystemNet => self.system_settings(frame, cx),
+            SettingsSection::Updates => self.update_settings(frame, cx),
+        }
+    }
 
+    fn sound_settings(&mut self, content: PanelFrame, cx: &mut Context<Self>) -> PanelFrame {
         let sound = switch("setting-sound", self.view.sound_on).on_click(cx.listener(
             |this, _, window, cx| {
                 this.apply_sound(!this.view.sound_on, window, cx);
             },
         ));
 
-        let mut time_control = segmented_control();
-        for scale in [1u8, 12, 30, 60] {
-            time_control = time_control.child(
+        let mut volume_control = segmented_control();
+        for volume in [0u8, 50, 70, 100] {
+            volume_control = volume_control.child(
                 segment_button(
-                    gpui::SharedString::from(format!("scale-{scale}")),
-                    format!("{scale}×"),
-                    self.view.time_scale == scale,
+                    gpui::SharedString::from(format!("volume-{volume}")),
+                    format!("{volume}%"),
+                    self.view.volume == volume,
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.apply_time_scale(scale, window, cx);
+                    this.apply_setting("volume", Value::from(volume), window, cx);
                 })),
             );
         }
+        let mut anim_control = segmented_control();
+        for intensity in [0u8, 50, 100, 150] {
+            anim_control = anim_control.child(
+                segment_button(
+                    gpui::SharedString::from(format!("anim-{intensity}")),
+                    format!("{intensity}%"),
+                    self.view.anim_intensity == intensity,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_setting("animIntensity", Value::from(intensity), window, cx);
+                })),
+            );
+        }
+        let mut emoji_control = segmented_control();
+        for (key, label) in [("color", "内置"), ("text", "系统自带")] {
+            emoji_control = emoji_control.child(
+                segment_button(
+                    gpui::SharedString::from(format!("emoji-{key}")),
+                    label,
+                    self.view.emoji_style == key,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_setting("emojiStyle", Value::from(key), window, cx);
+                })),
+            );
+        }
+        let pet_hand = switch("setting-pet-hand", self.view.pet_hand_enabled).on_click(
+            cx.listener(|this, _, window, cx| {
+                this.apply_setting(
+                    "petHandEnabled",
+                    Value::Bool(!this.view.pet_hand_enabled),
+                    window,
+                    cx,
+                );
+            }),
+        );
+        content
+            .child(setting_switch_block("音效", "播放提示音", sound))
+            .child(setting_body_block(
+                "音量",
+                "选择音量，0% 静音",
+                volume_control,
+            ))
+            .child(setting_body_block(
+                "手感 / 动画强度",
+                "调整拖动、落地和摸摸时的回弹",
+                anim_control,
+            ))
+            .child(setting_switch_block(
+                "摸摸小手",
+                "按住小猪时显示摸摸的手",
+                pet_hand,
+            ))
+            .child(setting_body_block(
+                "图标风格",
+                "使用内置彩色图标或系统字体",
+                emoji_control,
+            ))
+            .children(self.skin_contact_card(cx))
+    }
 
-        let offline = switch("setting-offline-feed", self.view.offline_feed).on_click(cx.listener(
-            |this, _, window, cx| {
-                this.apply_offline_feed(!this.view.offline_feed, window, cx);
-            },
-        ));
-
+    fn appearance_settings(&mut self, content: PanelFrame, cx: &mut Context<Self>) -> PanelFrame {
         let mut panel_control = segmented_control();
         for scale in [90u8, 100, 110] {
             panel_control = panel_control.child(
@@ -80,45 +190,6 @@ impl PiggyPanel {
             );
         }
 
-        let mut volume_control = segmented_control();
-        for volume in [0u8, 50, 70, 100] {
-            volume_control = volume_control.child(
-                segment_button(
-                    gpui::SharedString::from(format!("volume-{volume}")),
-                    format!("{volume}%"),
-                    self.view.volume == volume,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.apply_setting("volume", Value::from(volume), window, cx);
-                })),
-            );
-        }
-        let mut anim_control = segmented_control();
-        for intensity in [0u8, 50, 100, 150] {
-            anim_control = anim_control.child(
-                segment_button(
-                    gpui::SharedString::from(format!("anim-{intensity}")),
-                    format!("{intensity}%"),
-                    self.view.anim_intensity == intensity,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.apply_setting("animIntensity", Value::from(intensity), window, cx);
-                })),
-            );
-        }
-        let mut emoji_control = segmented_control();
-        for (key, label) in [("color", "内置"), ("text", "系统自带")] {
-            emoji_control = emoji_control.child(
-                segment_button(
-                    gpui::SharedString::from(format!("emoji-{key}")),
-                    label,
-                    self.view.emoji_style == key,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.apply_setting("emojiStyle", Value::from(key), window, cx);
-                })),
-            );
-        }
         let click_outside = switch("setting-click-outside", self.view.click_outside).on_click(
             cx.listener(|this, _, window, cx| {
                 this.apply_setting(
@@ -145,156 +216,11 @@ impl PiggyPanel {
                 this.save_device_preferences(cx);
             },
         ));
-        let pet_hand = switch("setting-pet-hand", self.view.pet_hand_enabled).on_click(
-            cx.listener(|this, _, window, cx| {
-                this.apply_setting(
-                    "petHandEnabled",
-                    Value::Bool(!this.view.pet_hand_enabled),
-                    window,
-                    cx,
-                );
-            }),
-        );
         let fullscreen = switch("setting-fullscreen", self.view.fullscreen).on_click(cx.listener(
             |this, _, window, cx| {
                 this.apply_setting("fullscreen", Value::Bool(!this.view.fullscreen), window, cx);
             },
         ));
-        if self.proxy_input.is_none() {
-            let seed = self.view.proxy.clone();
-            self.proxy_input =
-                Some(cx.new(|cx| TextField::new(seed, "http://主机:端口", Some(200), cx)));
-        }
-        let proxy_input = self.proxy_input.clone().expect("proxy input");
-        let proxy_save_input = proxy_input.clone();
-        let proxy_control = div()
-            .flex()
-            .flex_col()
-            .gap(px(5.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(4.))
-                    .child(
-                        mini_button("proxy-direct", "直连", self.view.proxy.is_empty()).on_click(
-                            cx.listener(|this, _, window, cx| {
-                                this.apply_setting("proxy", Value::from(""), window, cx);
-                            }),
-                        ),
-                    )
-                    .child(
-                        mini_button(
-                            "proxy-local",
-                            "本机 7890",
-                            self.view.proxy == "http://127.0.0.1:7890",
-                        )
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.apply_setting(
-                                "proxy",
-                                Value::from("http://127.0.0.1:7890"),
-                                window,
-                                cx,
-                            );
-                        })),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(4.))
-                    .child(div().flex_1().min_w_0().child(proxy_input))
-                    .child(
-                        mini_button("proxy-save", "保存", true).on_click(cx.listener(
-                            move |this, _, window, cx| {
-                                let value = proxy_save_input.read(cx).content().trim().to_string();
-                                this.apply_setting("proxy", Value::from(value), window, cx);
-                            },
-                        )),
-                    ),
-            );
-        let cloud_switch = switch("setting-cloud-save", self.view.cloud_save).on_click(
-            cx.listener(|this, _, window, cx| {
-                this.apply_setting("cloudSave", Value::Bool(!this.view.cloud_save), window, cx);
-            }),
-        );
-        let cloud_sync = mini_button("cloud-sync", "立即同步", true)
-            .on_click(cx.listener(|this, _, window, cx| this.sync_cloud_save(window, cx)));
-        let cloud_note = if self.view.cloud_last_sync > 0 {
-            format!(
-                "最近同步：{} · 本地目录",
-                format_cloud_time(self.view.cloud_last_sync)
-            )
-        } else {
-            "尚未同步；本地目录副本，不接外部云服务".to_string()
-        };
-
-        if self.update_status.is_none() {
-            self.start_update_check(cx);
-        }
-        let update_status = if self.dev.fake_update && !self.dev.update_read {
-            "🔴 发现新版 v9.9.9（调试）".to_string()
-        } else {
-            self.update_status.clone().unwrap_or_default()
-        };
-        let check_update = mini_button("check-update", "重新检查", true).on_click(cx.listener(
-            |this, _, _, cx| {
-                this.start_update_check(cx);
-            },
-        ));
-        let download = self.update_manifest.clone().filter(|manifest| {
-            manifest.url.is_some()
-                && manifest.sha256.is_some()
-                && manifest.size.is_some()
-                && manifest.signature.is_some()
-        });
-        let installed = self.update_installed.clone();
-        let retry_active = self.retry_state.is_some();
-        let retry_update = self.update_error.is_some()
-            && self.update_manifest.is_some()
-            && self.update_installed.is_none();
-        let downloading = self.update_progress.is_some();
-        let mut update_actions = div().flex().items_center().gap(px(6.)).child(check_update);
-        if downloading {
-            update_actions = update_actions.child(
-                mini_button("cancel-update-download", "取消", false)
-                    .on_click(cx.listener(|this, _, _, cx| this.cancel_update_download(cx))),
-            );
-        } else if retry_update {
-            let manifest = self.update_manifest.clone().expect("retry manifest");
-            update_actions = update_actions.child(
-                mini_button("retry-update-install", "重新下载安装", true).on_click(cx.listener(
-                    move |this, _, _, cx| {
-                        this.start_update_download(manifest.clone(), cx);
-                    },
-                )),
-            );
-        } else if retry_active {
-            update_actions = update_actions.child(
-                mini_button("cancel-update-retry", "取消自动重试", false).on_click(
-                    cx.listener(|this, _, window, cx| this.cancel_rollback_retry(window, cx)),
-                ),
-            );
-        }
-        if !downloading && let Some(installed) = installed {
-            update_actions = update_actions.child(
-                mini_button("restart-update", "重启并更新", true)
-                    .on_click(cx.listener(|this, _, _, cx| this.restart_for_update(cx))),
-            );
-            let _ = installed;
-        } else if !downloading
-            && !retry_update
-            && let Some(manifest) = download
-        {
-            update_actions =
-                update_actions.child(mini_button("download-update", "下载更新", false).on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        this.start_update_download(manifest.clone(), cx);
-                    }),
-                ));
-        }
-
         let remember_window = mini_button("remember-window", "记住当前位置", false).on_click(
             cx.listener(|this, _, window, cx| {
                 let origin = window.bounds().origin;
@@ -307,31 +233,58 @@ impl PiggyPanel {
             }),
         );
 
-        let mut fish_cap_control = segmented_control();
-        for cap in [20usize, 50, 100, 200] {
-            fish_cap_control = fish_cap_control.child(
-                segment_button(
-                    gpui::SharedString::from(format!("fish-cap-{cap}")),
-                    format!("{cap} 条"),
-                    self.view.fish_bag_cap == cap,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.apply_fish_bag_cap(cap, window, cx);
-                })),
-            );
-        }
+        content
+            .child(setting_body_block(
+                "面板尺寸",
+                "宽度即时生效",
+                panel_control,
+            ))
+            .child(setting_body_block(
+                "气泡大小",
+                "一起调整桌宠气泡的文字和内边距",
+                bubble_control,
+            ))
+            .child(setting_body_block(
+                "小猪大小",
+                "桌面小猪立即调整",
+                scene_control,
+            ))
+            .child(setting_switch_block("全屏", "切换窗口全屏", fullscreen))
+            .child(setting_switch_block(
+                "点击外部收起",
+                if desktop::panel_is_attached(cx) {
+                    "点击桌宠和面板以外的位置时收起"
+                } else {
+                    "点击面板外时回到首页"
+                },
+                click_outside,
+            ))
+            .child(setting_switch_block(
+                "桌面散步",
+                "允许桌面猪在屏幕上散步",
+                desktop_walk,
+            ))
+            .child(setting_switch_block(
+                "显示昵称",
+                "联机时显示自己和访客的名字，只影响这台设备",
+                nicknames,
+            ))
+            .child(setting_body_block(
+                "窗口位置",
+                format!(
+                    "记录 ({}, {})；下次启动恢复",
+                    self.view.window_x, self.view.window_y
+                ),
+                remember_window,
+            ))
+    }
 
+    fn notification_settings(&mut self, content: PanelFrame, cx: &mut Context<Self>) -> PanelFrame {
         let quiet = switch("setting-quiet", self.view.quiet).on_click(cx.listener(
             |this, _, window, cx| {
                 this.apply_quiet(!this.view.quiet, window, cx);
             },
         ));
-
-        let autostart_switch = switch("setting-autostart", self.autostart_enabled).on_click(
-            cx.listener(|this, _, window, cx| {
-                this.apply_autostart(!this.autostart_enabled, window, cx);
-            }),
-        );
 
         let notify_switch = switch("setting-notify", self.view.notify_enabled).on_click(
             cx.listener(|this, _, window, cx| {
@@ -454,6 +407,63 @@ impl PiggyPanel {
             );
         }
 
+        content
+            .child(setting_switch_block(
+                "免打扰",
+                "不主动弹气泡，手动操作仍有反馈",
+                quiet,
+            ))
+            .child(setting_notify_block(
+                notify_switch,
+                notify_quiet_control,
+                quiet_custom,
+                notify_interval_control,
+            ))
+            .children(
+                [
+                    (notify::EVENT_HUNGRY, "饥饿提醒", "饱食度低于 20% 时提醒"),
+                    (notify::EVENT_UNHAPPY, "心情提醒", "心情低于 20% 时提醒"),
+                    (
+                        notify::EVENT_POMODORO_DONE,
+                        "专注结束",
+                        "完成一个番茄钟时提醒",
+                    ),
+                    (
+                        notify::EVENT_POMODORO_REST_DONE,
+                        "休息结束",
+                        "番茄钟休息结束时提醒",
+                    ),
+                ]
+                .map(|(event, label, note)| {
+                    let enabled = self.notification_enabled(event);
+                    setting_switch_block(
+                        label,
+                        note,
+                        switch(event, enabled).on_click(cx.listener(move |this, _, window, cx| {
+                            this.toggle_notification(event, window, cx)
+                        })),
+                    )
+                }),
+            )
+    }
+
+    fn save_settings(&mut self, content: PanelFrame, cx: &mut Context<Self>) -> PanelFrame {
+        let cloud_switch = switch("setting-cloud-save", self.view.cloud_save).on_click(
+            cx.listener(|this, _, window, cx| {
+                this.apply_setting("cloudSave", Value::Bool(!this.view.cloud_save), window, cx);
+            }),
+        );
+        let cloud_sync = mini_button("cloud-sync", "立即同步", true)
+            .on_click(cx.listener(|this, _, window, cx| this.sync_cloud_save(window, cx)));
+        let cloud_note = if self.view.cloud_last_sync > 0 {
+            format!(
+                "最近同步：{} · 本地目录",
+                format_cloud_time(self.view.cloud_last_sync)
+            )
+        } else {
+            "尚未同步；本地目录副本，不接外部云服务".to_string()
+        };
+
         let backup_count = self
             .store
             .as_ref()
@@ -522,65 +532,33 @@ impl PiggyPanel {
             .child(clean_backups)
             .child(export_diagnostics);
 
-        let content = panel_content().child(app_header("⚙️", "设置", None, on_back));
-        content
-            .child(setting_body_block(
-                "音量",
-                "选择音量，0% 静音",
-                volume_control,
-            ))
-            .child(setting_body_block(
-                "手感 / 动画强度",
-                "调整拖动、落地和摸摸时的回弹",
-                anim_control,
-            ))
-            .child(setting_body_block(
-                "Emoji 样式",
-                "内置彩色 Emoji，也可以跟随系统字体。",
-                emoji_control,
-            ))
-            .child(setting_switch_block(
-                "免打扰",
-                "不主动弹气泡，手动操作仍有反馈",
-                quiet,
-            ))
-            .child(setting_switch_block(
-                "点击外部收起",
-                if desktop::panel_is_attached(cx) {
-                    "点击桌宠和面板以外的位置时收起"
-                } else {
-                    "点击面板外时回到首页"
-                },
-                click_outside,
-            ))
-            .child(setting_switch_block(
-                "桌面散步",
-                "允许桌面猪在屏幕上散步",
-                desktop_walk,
-            ))
-            .child(setting_switch_block("全屏", "切换窗口全屏", fullscreen))
-            .child(setting_switch_block(
-                "显示昵称",
-                "联机时显示自己和访客的名字，只影响这台设备",
-                nicknames,
-            ))
-            .child(setting_switch_block(
-                "摸摸小手",
-                "按住小猪时显示摸摸的手",
-                pet_hand,
-            ))
-            .child(setting_body_block(
-                "扩展",
-                "管理已安装的玩法和本地扩展",
-                mini_button("settings-extensions", "🧩 扩展", false).on_click(cx.listener(
-                    |this, _, window, cx| {
-                        this.extensions_from_settings = true;
-                        this.route = Route::App(AppKey::Extensions);
-                        this.resize_panel(window, cx);
-                        cx.notify();
+        let dir = self
+            .cloud_dir_input
+            .get_or_insert_with(|| {
+                cx.new(|cx| {
+                    TextField::new(
+                        self.view.cloud_dir.clone(),
+                        "默认使用存档下的 cloud-save",
+                        None,
+                        cx,
+                    )
+                })
+            })
+            .clone();
+        let directory = div()
+            .flex()
+            .gap(px(6.))
+            .items_center()
+            .child(div().flex_1().min_w_0().child(dir.clone()))
+            .child(
+                mini_button("cloud-dir-save", "保存", false).on_click(cx.listener(
+                    move |this, _, window, cx| {
+                        let path = dir.read(cx).content().trim().to_owned();
+                        this.apply_setting("cloudDir", path.into(), window, cx);
                     },
                 )),
-            ))
+            );
+        content
             .child(setting_body_block(
                 "存档包",
                 "导出/导入完整存档 ZIP；导入失败不覆盖当前存档",
@@ -608,62 +586,218 @@ impl PiggyPanel {
                     .child(cloud_sync),
             ))
             .child(setting_body_block(
-                "代理",
-                "更新/下载使用的 HTTPS 代理",
-                proxy_control,
+                "同步目录",
+                "填写本机目录，留空使用默认位置",
+                directory,
             ))
-            .child(setting_switch_block("音效", "播放提示音", sound))
-            .child(setting_body_block("时间倍率", "小猪时间流速", time_control))
-            .child(setting_switch_block(
-                "离线自动照顾",
-                "关闭后不自动喂食/洗澡",
-                offline,
-            ))
-            .child(setting_body_block(
-                "面板尺寸",
-                "宽度即时生效",
-                panel_control,
-            ))
-            .child(setting_body_block(
-                "气泡大小",
-                "一起调整桌宠气泡的文字和内边距",
-                bubble_control,
-            ))
-            .child(setting_body_block(
-                "小猪大小",
-                "桌面小猪立即调整",
-                scene_control,
-            ))
-            .child(setting_body_block(
-                "鱼篓容量",
-                "鱼篓最多能放多少条",
-                fish_cap_control,
-            ))
+            .child(setting_body_block("存档", save_info, archive_actions).border_b(px(0.)))
+    }
+
+    fn system_settings(&mut self, content: PanelFrame, cx: &mut Context<Self>) -> PanelFrame {
+        let mut time_control = segmented_control();
+        for scale in [1u8, 12, 30, 60] {
+            time_control = time_control.child(
+                segment_button(
+                    gpui::SharedString::from(format!("scale-{scale}")),
+                    format!("{scale}×"),
+                    self.view.time_scale == scale,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_time_scale(scale, window, cx);
+                })),
+            );
+        }
+
+        let offline = switch("setting-offline-feed", self.view.offline_feed).on_click(cx.listener(
+            |this, _, window, cx| {
+                this.apply_offline_feed(!this.view.offline_feed, window, cx);
+            },
+        ));
+
+        if self.proxy_input.is_none() {
+            let seed = self.view.proxy.clone();
+            self.proxy_input =
+                Some(cx.new(|cx| TextField::new(seed, "http://主机:端口", Some(200), cx)));
+        }
+        let proxy_input = self.proxy_input.clone().expect("proxy input");
+        let proxy_save_input = proxy_input.clone();
+        let proxy_control = div()
+            .flex()
+            .flex_col()
+            .gap(px(5.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .child(
+                        mini_button("proxy-direct", "直连", self.view.proxy.is_empty()).on_click(
+                            cx.listener(|this, _, window, cx| {
+                                this.apply_setting("proxy", Value::from(""), window, cx);
+                            }),
+                        ),
+                    )
+                    .child(
+                        mini_button(
+                            "proxy-local",
+                            "本机 7890",
+                            self.view.proxy == "http://127.0.0.1:7890",
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.apply_setting(
+                                "proxy",
+                                Value::from("http://127.0.0.1:7890"),
+                                window,
+                                cx,
+                            );
+                        })),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .child(div().flex_1().min_w_0().child(proxy_input))
+                    .child(
+                        mini_button("proxy-save", "保存", true).on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                let value = proxy_save_input.read(cx).content().trim().to_string();
+                                this.apply_setting("proxy", Value::from(value), window, cx);
+                            },
+                        )),
+                    ),
+            );
+        let mut fish_cap_control = segmented_control();
+        for cap in [20usize, 50, 100, 200] {
+            fish_cap_control = fish_cap_control.child(
+                segment_button(
+                    gpui::SharedString::from(format!("fish-cap-{cap}")),
+                    format!("{cap} 条"),
+                    self.view.fish_bag_cap == cap,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_fish_bag_cap(cap, window, cx);
+                })),
+            );
+        }
+
+        let autostart_switch = switch("setting-autostart", self.autostart_enabled).on_click(
+            cx.listener(|this, _, window, cx| {
+                this.apply_autostart(!this.autostart_enabled, window, cx);
+            }),
+        );
+
+        content
             .child(setting_switch_block(
                 "开机自启",
                 "随桌面登录自动启动；可随时关闭",
                 autostart_switch,
             ))
-            .child(setting_notify_block(
-                notify_switch,
-                notify_quiet_control,
-                quiet_custom,
-                notify_interval_control,
-            ))
+            .child(
+                setting_body_block("鱼篓容量", "鱼篓最多能放多少条", fish_cap_control).py(px(7.)),
+            )
             .child(setting_body_block(
-                "窗口位置",
-                format!(
-                    "记录 ({}, {})；下次启动恢复",
-                    self.view.window_x, self.view.window_y
+                "代理",
+                "更新/下载使用的 HTTPS 代理",
+                proxy_control,
+            ))
+            .child(setting_body_block("时间倍率", "小猪时间流速", time_control).py(px(7.)))
+            .child(setting_switch_block(
+                "离线自动照顾",
+                "关闭后不自动喂食/洗澡",
+                offline,
+            ))
+            .child(setting_switch_block(
+                "扩展",
+                "已安装的玩法和本地扩展",
+                mini_button("settings-extensions", "管理", false).on_click(cx.listener(
+                    |this, _, window, cx| {
+                        this.extensions_from_settings = true;
+                        this.route = Route::App(AppKey::Extensions);
+                        this.resize_panel(window, cx);
+                        cx.notify();
+                    },
+                )),
+            ))
+    }
+
+    fn update_settings(&mut self, content: PanelFrame, cx: &mut Context<Self>) -> PanelFrame {
+        if self.update_status.is_none() {
+            self.start_update_check(cx);
+        }
+        let update_status = if self.dev.fake_update && !self.dev.update_read {
+            "🔴 发现新版 v9.9.9（调试）".to_string()
+        } else {
+            self.update_status.clone().unwrap_or_default()
+        };
+        let check_update = mini_button("check-update", "重新检查", true).on_click(cx.listener(
+            |this, _, _, cx| {
+                this.start_update_check(cx);
+            },
+        ));
+        let download = self.update_manifest.clone().filter(|manifest| {
+            manifest.url.is_some()
+                && manifest.sha256.is_some()
+                && manifest.size.is_some()
+                && manifest.signature.is_some()
+        });
+        let installed = self.update_installed.clone();
+        let retry_active = self.retry_state.is_some();
+        let retry_update = self.update_error.is_some()
+            && self.update_manifest.is_some()
+            && self.update_installed.is_none();
+        let downloading = self.update_progress.is_some();
+        let mut update_actions = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.))
+            .child(check_update);
+        if downloading {
+            update_actions = update_actions.child(
+                mini_button("cancel-update-download", "取消", false)
+                    .on_click(cx.listener(|this, _, _, cx| this.cancel_update_download(cx))),
+            );
+        } else if retry_update {
+            let manifest = self.update_manifest.clone().expect("retry manifest");
+            update_actions = update_actions.child(
+                mini_button("retry-update-install", "重新下载安装", true).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.start_update_download(manifest.clone(), cx);
+                    },
+                )),
+            );
+        } else if retry_active {
+            update_actions = update_actions.child(
+                mini_button("cancel-update-retry", "取消自动重试", false).on_click(
+                    cx.listener(|this, _, window, cx| this.cancel_rollback_retry(window, cx)),
                 ),
-                remember_window,
-            ))
-            .child(setting_body_block(
-                "更新",
-                format!("当前 v{} · {update_status}", piggy_core::VERSION),
-                update_actions,
-            ))
-            .child(setting_body_block("存档", save_info, archive_actions).border_b(px(0.)))
+            );
+        }
+        if !downloading && let Some(installed) = installed {
+            update_actions = update_actions.child(
+                mini_button("restart-update", "重启并更新", true)
+                    .on_click(cx.listener(|this, _, _, cx| this.restart_for_update(cx))),
+            );
+            let _ = installed;
+        } else if !downloading
+            && !retry_update
+            && let Some(manifest) = download
+        {
+            update_actions =
+                update_actions.child(mini_button("download-update", "下载更新", false).on_click(
+                    cx.listener(move |this, _, _, cx| {
+                        this.start_update_download(manifest.clone(), cx);
+                    }),
+                ));
+        }
+
+        content.child(setting_body_block(
+            "更新",
+            format!("当前 v{} · {update_status}", piggy_core::VERSION),
+            update_actions,
+        ))
     }
 }
 

@@ -168,3 +168,40 @@ fn purchase_use_dex_lock_and_recall_survive_a_real_save() {
     assert!(!PanelView::from_native(&restored).body_locked);
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn all_settings_sections_go_back_to_the_grid_then_home() {
+    let mut panel = PiggyPanel::new();
+    for section in [
+        SettingsSection::SoundMotion,
+        SettingsSection::Appearance,
+        SettingsSection::Notifications,
+        SettingsSection::SaveSync,
+        SettingsSection::SystemNet,
+        SettingsSection::Updates,
+    ] {
+        panel.route = Route::App(AppKey::Settings);
+        panel.settings_section = Some(section);
+        assert!(panel.back_one_level());
+        assert_eq!(panel.route, Route::App(AppKey::Settings));
+        assert_eq!(panel.settings_section, None);
+        assert_eq!(panel.height_for(), NINE_GRID_HEIGHT);
+        assert!(panel.back_one_level());
+        assert_eq!(panel.route, Route::Home);
+    }
+}
+
+#[test]
+fn notification_switches_default_on_and_respect_saved_choices() {
+    let mut panel = PiggyPanel::new();
+    let mut save = NativeSave::empty();
+    save.pig =
+        json!({"notifyEvents":{"hungry":false,"pomodoro_done":false},"cloudDir":"/tmp/piggy-sync"});
+    panel.view = PanelView::from_native(&save);
+    panel.save = Some(save);
+    assert!(!panel.notification_enabled(notify::EVENT_HUNGRY));
+    assert!(panel.notification_enabled(notify::EVENT_UNHAPPY));
+    assert!(!panel.notification_enabled(notify::EVENT_POMODORO_DONE));
+    assert!(panel.notification_enabled(notify::EVENT_POMODORO_REST_DONE));
+    assert_eq!(panel.view.cloud_dir, "/tmp/piggy-sync");
+}

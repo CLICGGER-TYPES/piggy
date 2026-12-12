@@ -7,7 +7,7 @@ mod page;
 
 pub(crate) use catalog::art_bytes;
 
-pub(crate) const HEIGHT: f32 = 532.;
+pub(crate) const HEIGHT: f32 = theme::PANEL_HEIGHT;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Page {
@@ -43,6 +43,10 @@ enum Tap {
 }
 
 impl DevMode {
+    pub(crate) fn page_index(&self) -> usize {
+        self.page as usize
+    }
+
     fn tap(&mut self, now: Instant) -> Tap {
         if self.enabled {
             return Tap::Open;

@@ -148,29 +148,11 @@ impl PiggyPanel {
             Page::Time => self.dev_time(cx),
             Page::Values => self.dev_values(),
         };
-        div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .gap(px(9.))
-            .px(px(12.))
-            .pt(px(10.))
-            .child(header)
+        self.panel_frame(cx)
+            .header(header)
             .child(summary)
-            .child(tabs)
-            .child(
-                div()
-                    .id(("dev-scroll", self.dev.page as usize))
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .px(px(1.))
-                    .pb(px(11.))
-                    .child(current),
-            )
+            .child(tabs.my(px(9.)))
+            .child(current)
     }
 
     fn group(
@@ -548,12 +530,14 @@ impl PiggyPanel {
                 ),
             )
             .child(
-                card("立绘姿态预览", "预览仅改变桌宠画面，直到恢复自动。").child(self.disclosure(
-                    "dev-list-art",
-                    self.dev.show_art,
-                    |state| &mut state.show_art,
-                    cx,
-                )),
+                card("立绘姿态预览", "照顾动作会自动结束，反馈图可手动恢复。").child(
+                    self.disclosure(
+                        "dev-list-art",
+                        self.dev.show_art,
+                        |state| &mut state.show_art,
+                        cx,
+                    ),
+                ),
             )
             .when(self.dev.show_art, |body| {
                 body.child(
@@ -561,27 +545,25 @@ impl PiggyPanel {
                         "立绘与反馈图",
                         "含基础动作和旧版反馈图。",
                         [
-                            ("恢复自动", None),
-                            ("待机", Some("piglet/idle")),
-                            ("眨眼", Some("piglet/blink")),
-                            ("吃饭", Some("piglet/eat")),
-                            ("洗澡", Some("piglet/bathe")),
-                            ("玩耍", Some("piglet/play")),
-                            ("摸头", Some("piglet/shy-pet")),
-                            ("睡觉", Some("piglet/sleep")),
-                            ("打工", Some("piglet/work")),
-                            ("上学", Some("king/study")),
-                            ("旅行", Some("round/trip")),
-                            ("飞行", Some("devil/fly")),
+                            ("恢复自动", Action::Art(None)),
+                            ("待机", Action::Art(Some("piglet/idle"))),
+                            ("眨眼", Action::Art(Some("piglet/blink"))),
+                            ("吃饭", Action::Care("fed")),
+                            ("洗澡", Action::Care("bathed")),
+                            ("玩耍", Action::Care("played")),
+                            ("摸头", Action::Care("petted")),
+                            ("睡觉", Action::Motion(DesktopMotion::Nap)),
+                            ("打工", Action::Prop("💼")),
+                            ("上学", Action::Prop("📚")),
+                            ("旅行", Action::Prop("🧳")),
+                            ("飞行", Action::Prop("🪽")),
                         ]
                         .into_iter()
-                        .chain(ART.iter().map(|(key, label, _)| (*label, Some(*key))))
-                        .map(|(label, art)| {
-                            Entry::new(
-                                format!("{} {label}", if art.is_none() { "🔄" } else { "🖼️" }),
-                                Action::Art(art),
-                            )
-                        }),
+                        .chain(
+                            ART.iter()
+                                .map(|(key, label, _)| (*label, Action::Art(Some(*key)))),
+                        )
+                        .map(|(label, action)| Entry::new(label, action)),
                         cx,
                     ),
                 )

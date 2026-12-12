@@ -64,13 +64,17 @@ fn fishing_basket_confirmation_adds_height_and_returns_to_the_bag() {
 }
 
 #[test]
-fn bag_confirmation_adds_height() {
+fn bag_confirmation_adds_height_up_to_the_scroll_limit() {
     let mut panel = PiggyPanel::new();
     panel.route = Route::App(AppKey::Bag);
     panel.bag_shelf = BagShelf::Food;
     let normal = panel.height_for();
     panel.bag_confirm = Some("apple".to_string());
-    assert_eq!(panel.height_for(), normal + BAG_CONFIRM_HEIGHT);
+    assert!(panel.height_for() > normal);
+    assert_eq!(
+        panel.height_for(),
+        (normal + BAG_CONFIRM_HEIGHT).min(theme::PANEL_HEIGHT)
+    );
 }
 
 #[test]
@@ -92,26 +96,25 @@ fn bag_shelves_cover_the_six_catalog_kinds() {
 #[test]
 fn scene_events_follow_committed_actions() {
     let panel = PiggyPanel::new();
-    assert_eq!(
-        scene_event_kind(&PendingChange::Pet(80), &panel.view),
-        Some("petted")
-    );
+    assert_eq!(scene_event_kind(&PendingChange::Pet(80)), Some("petted"));
     let bag = PendingChange::Bag {
+        item: item_by_key("apple").unwrap(),
         satiety: panel.view.satiety.saturating_add(1),
         happiness: panel.view.happiness,
         cleanliness: panel.view.cleanliness,
         inventory: Vec::new(),
     };
-    assert_eq!(scene_event_kind(&bag, &panel.view), Some("fed"));
+    assert_eq!(scene_event_kind(&bag), Some("fed"));
     let bath = PendingChange::Bag {
+        item: item_by_key("soap").unwrap(),
         satiety: panel.view.satiety,
         happiness: panel.view.happiness,
         cleanliness: panel.view.cleanliness.saturating_add(1),
         inventory: Vec::new(),
     };
-    assert_eq!(scene_event_kind(&bath, &panel.view), Some("bathed"));
+    assert_eq!(scene_event_kind(&bath), Some("bathed"));
     assert_eq!(
-        scene_event_kind(&PendingChange::Skin("sakura".to_string()), &panel.view),
+        scene_event_kind(&PendingChange::Skin("sakura".to_string())),
         Some("dressed")
     );
 }

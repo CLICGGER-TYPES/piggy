@@ -45,3 +45,97 @@ pub fn panel_content() -> Stateful<Div> {
         .pt(px(theme::CONTENT_PAD_TOP))
         .pb(px(theme::CONTENT_PAD_BOTTOM))
 }
+
+/// The header stays outside the viewport. The single, non-shrinking body also
+/// gives the host an intrinsic height even when the compositor caps the window.
+#[derive(IntoElement)]
+pub struct PanelFrame {
+    frame: Div,
+    notice: Option<gpui::AnyElement>,
+    header: Div,
+    viewport: Stateful<Div>,
+    body: Div,
+}
+
+impl PanelFrame {
+    pub fn new(
+        scroll: &gpui::ScrollHandle,
+        measure: impl Fn(f32, &mut gpui::App) + 'static,
+    ) -> Self {
+        let measured = scroll.clone();
+        let frame = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .on_children_prepainted(move |children, _, cx| {
+                if let Some(body) = measured.bounds_for_item(0) {
+                    // The last child is the viewport. Measure everything above
+                    // it (header and optional multiline notice) at actual width.
+                    let fixed = children
+                        .iter()
+                        .rev()
+                        .skip(1)
+                        .map(|child| f32::from(child.size.height))
+                        .sum::<f32>();
+                    measure(4. + fixed + f32::from(body.size.height), cx);
+                }
+            });
+        let viewport = div()
+            .id("panel-body")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(scroll);
+        let header = div()
+            .flex_none()
+            .h(px(HEADER_HEIGHT))
+            .pt(px(theme::CONTENT_PAD_TOP))
+            .px(px(theme::CONTENT_PAD_X))
+            .when(scroll.offset().y < px(0.), |bar| {
+                bar.border_b_1().border_color(rgb(theme::BORDER_LIGHT))
+            });
+        Self {
+            frame,
+            notice: None,
+            header,
+            viewport,
+            body: div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .px(px(theme::CONTENT_PAD_X))
+                .pt(px(5.))
+                .pb(px(theme::CONTENT_PAD_BOTTOM)),
+        }
+    }
+
+    pub fn notice(mut self, banner: gpui::AnyElement) -> Self {
+        self.notice = Some(div().flex_none().child(banner).into_any_element());
+        self
+    }
+
+    pub fn header(mut self, row: Div) -> Self {
+        self.header = self.header.child(row);
+        self
+    }
+}
+
+const HEADER_HEIGHT: f32 = theme::CONTENT_PAD_TOP + 26. + 5.;
+
+impl ParentElement for PanelFrame {
+    fn extend(&mut self, elements: impl IntoIterator<Item = gpui::AnyElement>) {
+        self.body.extend(elements);
+    }
+}
+
+impl RenderOnce for PanelFrame {
+    fn render(self, _: &mut gpui::Window, _: &mut gpui::App) -> impl IntoElement {
+        self.frame
+            .child(self.header)
+            .children(self.notice)
+            .child(self.viewport.child(self.body))
+    }
+}

@@ -69,10 +69,11 @@ impl Render for PiggyPanel {
             Route::App(AppKey::Fishing) => self.render_fishing(cx).into_any_element(),
             Route::App(AppKey::Extensions) => self.render_extensions(cx).into_any_element(),
             Route::App(AppKey::Stats) => self.render_stats(cx).into_any_element(),
-            Route::App(AppKey::Online) => self.render_online(window, cx).into_any_element(),
+            Route::App(AppKey::Online) => self.render_online(cx).into_any_element(),
             Route::App(AppKey::Settings) => self.render_settings(cx).into_any_element(),
             Route::App(AppKey::Dev) => self.render_dev(cx).into_any_element(),
         };
+        let top = self.top_button(cx);
         panel_shell_width(self.panel_width())
             .relative()
             .on_mouse_up(
@@ -88,9 +89,12 @@ impl Render for PiggyPanel {
             .when_some(desktop::panel_font(cx), |shell, font| {
                 shell.font_family(font)
             })
-            .when_some(self.notice.clone(), |shell, message| {
-                shell.child(self.notice_block(message, cx))
-            })
+            .when_some(
+                self.notice
+                    .clone()
+                    .filter(|_| matches!(self.route, Route::Home | Route::Onboarding)),
+                |shell, message| shell.child(self.notice_block(message, cx)),
+            )
             .child(enter(
                 ("panel-route", self.panel_transition.0),
                 self.panel_transition.1,
@@ -104,19 +108,190 @@ impl Render for PiggyPanel {
                     .child(content)
                     .into_any_element(),
             ))
+            .children(top)
+    }
+}
+
+type Position = gpui::Point<gpui::Pixels>;
+
+#[derive(Default)]
+pub(crate) struct BackToTop {
+    offset: Option<Position>,
+    drag: Option<ButtonDrag>,
+}
+
+struct ButtonDrag {
+    start: Position,
+    offset: Position,
+    moved: bool,
+}
+
+impl BackToTop {
+    fn clamp(offset: Position, bounds: Bounds<gpui::Pixels>) -> Position {
+        let inset = px(8.);
+        let max_x = (bounds.size.width - px(38.)).max(inset);
+        let max_y = (bounds.size.height - px(38.)).max(inset);
+        point(offset.x.clamp(inset, max_x), offset.y.clamp(inset, max_y))
+    }
+
+    fn move_to(&mut self, pos: Position, bounds: Bounds<gpui::Pixels>) {
+        let Some(drag) = &mut self.drag else { return };
+        let delta = pos - drag.start;
+        drag.moved |= f32::from(delta.x).hypot(f32::from(delta.y)) >= 4.;
+        if drag.moved {
+            self.offset = Some(Self::clamp(drag.offset + delta, bounds));
+        }
     }
 }
 
 impl PiggyPanel {
-    fn update_panel_transition(&mut self) {
+    fn top_button(&self, cx: &mut Context<Self>) -> Option<gpui::Stateful<Div>> {
+        if self.panel_scroll.offset().y >= px(-36.) && self.back_to_top.drag.is_none() {
+            return None;
+        }
+        let bounds = self.panel_scroll.bounds();
+        let offset = BackToTop::clamp(
+            self.back_to_top
+                .offset
+                .unwrap_or(point(bounds.size.width, bounds.size.height)),
+            bounds,
+        );
+        let pos = bounds.origin + offset - point(px(2.), px(2.));
+        // Capture across the entire window, including the button's own occluding
+        // hitbox and the area beyond the viewport during a pointer grab.
+        let motion = cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
+            if this.back_to_top.drag.is_some() {
+                if event.pressed_button == Some(MouseButton::Left) {
+                    this.back_to_top
+                        .move_to(event.position, this.panel_scroll.bounds());
+                } else {
+                    this.back_to_top.drag = None;
+                }
+                cx.stop_propagation();
+                cx.notify();
+            }
+        });
+        let release = cx.listener(|this, event: &gpui::MouseUpEvent, _, cx| {
+            if event.button == MouseButton::Left && this.back_to_top.drag.is_some() {
+                this.back_to_top
+                    .move_to(event.position, this.panel_scroll.bounds());
+                if let Some(drag) = this.back_to_top.drag.take()
+                    && !drag.moved
+                {
+                    this.reset_scroll();
+                }
+                cx.stop_propagation();
+                cx.notify();
+            }
+        });
+        Some(
+            div()
+                .id("back-to-top")
+                .absolute()
+                .left(pos.x)
+                .top(pos.y)
+                .size(px(30.))
+                .rounded_full()
+                .border_1()
+                .border_color(rgb(theme::BORDER))
+                .bg(rgb(theme::BG_INPUT))
+                .shadow(vec![theme::soft_shadow()])
+                .cursor_pointer()
+                .hover(|s| s.bg(rgb(theme::PRIMARY_SOFT)))
+                .occlude()
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, e: &gpui::MouseDownEvent, _, cx| {
+                        this.back_to_top.drag = Some(ButtonDrag {
+                            start: e.position,
+                            offset,
+                            moved: false,
+                        });
+                        cx.stop_propagation();
+                    }),
+                )
+                .child(
+                    gpui::canvas(
+                        |_, _, _| (),
+                        move |bounds, (), window, _| {
+                            window.on_mouse_event(move |event, phase, window, cx| {
+                                if phase == gpui::DispatchPhase::Capture {
+                                    motion(event, window, cx);
+                                }
+                            });
+                            window.on_mouse_event(move |event, phase, window, cx| {
+                                if phase == gpui::DispatchPhase::Capture {
+                                    release(event, window, cx);
+                                }
+                            });
+                            let center = bounds.center();
+                            let mut arrow = gpui::PathBuilder::stroke(px(2.));
+                            let head = center - point(px(0.), px(6.));
+                            arrow.move_to(center + point(px(0.), px(6.)));
+                            arrow.line_to(head);
+                            arrow.move_to(center - point(px(6.), px(0.)));
+                            arrow.line_to(head);
+                            arrow.line_to(center + point(px(6.), px(0.)));
+                            if let Ok(path) = arrow.build() {
+                                window.paint_path(path, rgb(theme::TEXT));
+                            }
+                        },
+                    )
+                    .size_full(),
+                ),
+        )
+    }
+
+    pub(crate) fn panel_frame(&self, cx: &mut Context<Self>) -> PanelFrame {
+        let panel = cx.weak_entity();
+        let generation = self.panel_transition.0;
+        let measured = self.measured_height;
+        PanelFrame::new(&self.panel_scroll, move |height, cx| {
+            let height = height.ceil().min(theme::PANEL_HEIGHT);
+            if measured != Some(height) {
+                let panel = panel.clone();
+                cx.defer(move |cx| {
+                    let _ = panel.update(cx, |this, cx| {
+                        if this.panel_transition.0 == generation
+                            && this.measured_height != Some(height)
+                        {
+                            this.measured_height = Some(height);
+                            cx.notify();
+                        }
+                    });
+                });
+            }
+        })
+        .when_some(self.notice.clone(), |frame, message| {
+            frame.notice(self.notice_block(message, cx))
+        })
+    }
+
+    pub(crate) fn reset_scroll(&mut self) {
+        self.panel_scroll.set_offset(point(px(0.), px(0.)));
+        self.back_to_top.drag = None;
+    }
+
+    pub(crate) fn location(&self) -> (Route, usize, u8) {
         let route = self.route;
-        let page = if route == Route::Home {
-            self.home_page
-        } else {
-            0
+        let page = match route {
+            Route::Home => self.home_page,
+            Route::App(AppKey::Settings) => self.settings_section.map_or(0, |s| s as usize + 1),
+            Route::App(AppKey::Dev) => self.dev.page_index(),
+            Route::App(AppKey::Online) => self.online.state() as usize,
+            Route::App(AppKey::Bag) => self.bag_shelf as usize,
+            Route::App(AppKey::Dex) => self.dex_section.map_or(0, |s| s as usize + 1),
+            Route::App(AppKey::Shop) => self.shop_shelf.map_or(0, |s| s as usize + 1),
+            Route::App(AppKey::Pomodoro) => {
+                usize::from(self.pomodoro.active) + 2 * usize::from(self.pomodoro_custom.is_some())
+            }
+            _ => 0,
         };
         let depth = match route {
-            Route::App(AppKey::Bag) => u8::from(self.bag_shelf != BagShelf::Overview),
+            Route::App(AppKey::Bag) => {
+                u8::from(self.bag_diary_index.is_some() || self.bag_souvenir.is_some())
+            }
+            Route::App(AppKey::Card) => u8::from(self.avatar_edit || self.personality_picker),
             Route::App(AppKey::Shop) => {
                 u8::from(self.shop_shelf.is_some() || self.shop_ext.is_some())
             }
@@ -130,10 +305,17 @@ impl PiggyPanel {
             }
             _ => 0,
         };
-        let location = (route, page, depth);
+        (route, page, depth)
+    }
+
+    fn update_panel_transition(&mut self) {
+        let location = self.location();
+        let (route, page, _) = location;
         if self.panel_location == Some(location) {
             return;
         }
+        self.reset_scroll();
+        self.measured_height = None;
         let kind = match self.panel_location.replace(location) {
             None => EntryMotion::Open,
             Some((Route::Home, previous, _)) if route == Route::Home && page != previous => {
@@ -240,6 +422,12 @@ impl PiggyPanel {
             {
                 self.route = Route::App(AppKey::Settings);
             }
+            Route::App(AppKey::Online)
+                if self.online.state()
+                    == piggy_room_client::client::ConnectionState::Disconnected
+                    && (std::mem::take(&mut self.online.show_security_opts)
+                        || std::mem::take(&mut self.online.show_join)) => {}
+            Route::App(AppKey::Settings) if self.settings_section.take().is_some() => {}
             Route::App(_) => self.route = Route::Home,
         }
         self.notice = None;
@@ -334,5 +522,48 @@ impl PiggyPanel {
         if self.frame_bench.is_some() {
             window.request_animation_frame();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn floating_button_has_a_dead_zone_and_stays_inside_the_body() {
+        let bounds = Bounds::new(point(px(2.), px(45.)), size(px(288.), px(475.)));
+        let start = point(px(200.), px(245.));
+        let mut top = BackToTop {
+            offset: None,
+            drag: Some(ButtonDrag {
+                start,
+                offset: point(px(180.), px(180.)),
+                moved: false,
+            }),
+        };
+        top.move_to(start + point(px(2.), px(2.)), bounds);
+        assert_eq!(top.offset, None);
+        top.move_to(start + point(px(4.), px(0.)), bounds);
+        assert_eq!(top.offset, Some(point(px(184.), px(180.))));
+        top.move_to(point(px(-100.), px(900.)), bounds);
+        assert_eq!(top.offset, Some(point(px(8.), px(437.))));
+        top.move_to(start, bounds);
+        assert!(top.drag.unwrap().moved);
+    }
+
+    #[test]
+    fn switching_settings_categories_resets_scroll_and_old_measurements() {
+        let mut panel = PiggyPanel::new();
+        panel.route = Route::App(AppKey::Settings);
+        panel.settings_section = Some(SettingsSection::Appearance);
+        panel.update_panel_transition();
+        panel.panel_scroll.set_offset(point(px(0.), px(-100.)));
+        panel.measured_height = Some(520.);
+        panel.update_panel_transition();
+        assert_eq!(panel.panel_scroll.offset().y, px(-100.));
+        panel.settings_section = Some(SettingsSection::Notifications);
+        panel.update_panel_transition();
+        assert_eq!(panel.panel_scroll.offset().y, px(0.));
+        assert_eq!(panel.measured_height, None);
     }
 }

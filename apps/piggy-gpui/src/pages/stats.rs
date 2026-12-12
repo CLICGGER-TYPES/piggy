@@ -57,7 +57,9 @@ impl PiggyPanel {
                 })),
             );
         }
-        let content = panel_content().child(app_header("📊", "统计", None, on_back));
+        let content = self
+            .panel_frame(cx)
+            .header(app_header("📊", "统计", None, on_back));
         content
             .child(key_value_row("🪙 当前金币", format!("{} 🪙", coin.coins)))
             .child(range_control)

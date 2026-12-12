@@ -17,14 +17,16 @@ impl PiggyPanel {
             .gap(px(8.))
             .flex_none()
             .px(px(12.))
-            .py(px(10.))
+            .py(px(8.))
             .rounded(px(16.))
             .border_2()
             .border_color(rgb(theme::BORDER_LIGHT))
             .bg(rgb(theme::BG_INPUT))
             .child(pomo_stat("今天完成", format!("{done} 个")))
             .child(pomo_stat("每个完成", "+8 🪙 · +6 💗".into()));
-        let content = panel_content().child(app_header("🍅", "番茄钟", None, on_back));
+        let content = self
+            .panel_frame(cx)
+            .header(app_header("🍅", "番茄钟", None, on_back));
         if self.pomodoro.active {
             let remaining = self.pomodoro.ends_at.map_or(0, seconds);
             return content
@@ -171,15 +173,6 @@ impl PiggyPanel {
                 content.child(self.pomo_custom_editor(input, cx))
             })
             .child(stats)
-            .child(
-                div()
-                    .flex_none()
-                    .mt(px(7.))
-                    .text_center()
-                    .text_size(px(9.5))
-                    .text_color(rgb(theme::TEXT_2))
-                    .child("到点会提醒你休息，期间不打扰。"),
-            )
     }
 
     fn pomo_custom_editor(&self, input: Entity<TextField>, cx: &mut Context<Self>) -> Div {
@@ -289,7 +282,7 @@ fn pomodoro_option(minutes: u32) -> Div {
         .flex_col()
         .items_center()
         .justify_center()
-        .min_h(px(74.))
+        .min_h(px(67.))
         .rounded(px(18.))
         .border_2()
         .border_color(rgb(if featured {
@@ -337,48 +330,31 @@ fn pomodoro_option(minutes: u32) -> Div {
 
 fn pomo_focus(minutes: u32, remaining: u64) -> Div {
     let ratio = (1. - remaining as f32 / (minutes * 60).max(1) as f32).clamp(0., 1.);
+    const EDGE: f32 = 104.;
+    const STROKE: f32 = 7.;
     div()
         .flex()
-        .flex_col()
         .flex_none()
         .items_center()
-        .gap(px(6.))
-        .p(px(11.))
+        .gap(px(11.))
+        .p(px(8.))
         .mb(px(9.))
-        .rounded(px(22.))
+        .rounded(px(20.))
         .border_2()
         .border_color(rgb(0xf3d0c7))
         .bg(pomo_gradient())
         .child(
             div()
-                .flex()
-                .w_full()
-                .justify_between()
-                .items_center()
-                .text_size(px(10.))
-                .child(
-                    div()
-                        .bg(rgb(0xfffaf0))
-                        .rounded_full()
-                        .px(px(8.))
-                        .py(px(3.))
-                        .text_color(rgb(0xc94c43))
-                        .font_weight(FontWeight::BOLD)
-                        .child("● 专注中"),
-                )
-                .child(div().text_color(rgb(theme::TEXT_2)).child("不打扰")),
-        )
-        .child(
-            div()
                 .relative()
                 .flex()
                 .flex_col()
+                .flex_none()
                 .items_center()
                 .justify_center()
-                .size(px(154.))
+                .size(px(EDGE))
                 .bg(rgb(0xfffaf0))
                 .rounded_full()
-                .border(px(10.))
+                .border(px(STROKE))
                 .border_color(rgb(0xf3e2d8))
                 .shadow(vec![theme::tile_shadow(4.)])
                 .child(
@@ -389,13 +365,14 @@ fn pomo_focus(minutes: u32, remaining: u64) -> Div {
                                 return;
                             }
                             let center = bounds.center();
+                            let radius = (EDGE - STROKE) / 2.;
                             let at = |step: f32| {
                                 let angle =
                                     -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * step;
-                                center + point(px(72. * angle.cos()), px(72. * angle.sin()))
+                                center + point(px(radius * angle.cos()), px(radius * angle.sin()))
                             };
                             let segments = (ratio * 100.).ceil() as u32;
-                            let mut path = PathBuilder::stroke(px(10.));
+                            let mut path = PathBuilder::stroke(px(STROKE));
                             path.move_to(at(0.));
                             for step in 1..=segments {
                                 path.line_to(at(ratio * step as f32 / segments as f32));
@@ -406,32 +383,44 @@ fn pomo_focus(minutes: u32, remaining: u64) -> Div {
                         },
                     )
                     .absolute()
-                    .inset(px(-10.)),
+                    .inset(px(-STROKE)),
                 )
                 .child(
                     div()
-                        .text_size(px(9.5))
+                        .text_size(px(10.))
                         .text_color(rgb(0xc94c43))
                         .child("剩余时间"),
                 )
                 .child(
                     div()
-                        .text_size(px(28.))
+                        .text_size(px(21.))
                         .font_weight(FontWeight(800.))
                         .child(clock_text(remaining)),
-                )
-                .child(
-                    div()
-                        .text_size(px(9.))
-                        .text_color(rgb(theme::TEXT_2))
-                        .child(format!("{minutes} 分钟 · 到点提醒")),
                 ),
         )
         .child(
             div()
-                .text_size(px(9.5))
-                .text_color(rgb(theme::TEXT_2))
-                .child("这期间我不吵你，到点会提醒你休息。"),
+                .flex_1()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .child(
+                    div()
+                        .text_color(rgb(0xc94c43))
+                        .font_weight(FontWeight::BOLD)
+                        .child("● 专注中"),
+                )
+                .child(
+                    div()
+                        .font_weight(FontWeight::BOLD)
+                        .child(format!("{minutes} 分钟 · 到点提醒")),
+                )
+                .child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(rgb(theme::TEXT_2))
+                        .child("这期间我不吵你。"),
+                ),
         )
 }
 

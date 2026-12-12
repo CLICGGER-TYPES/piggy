@@ -68,7 +68,6 @@ pub fn app_header(
         .flex_none()
         .items_center()
         .gap(px(8.))
-        .mb(px(10.))
         .child(back)
         .child(
             div()

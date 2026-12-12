@@ -4,7 +4,7 @@ use gpui::prelude::*;
 impl PiggyPanel {
     pub(crate) fn render_interests(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let on_back = cx.listener(Self::back_click);
-        let mut content = panel_content().child(app_header(
+        let mut content = self.panel_frame(cx).header(app_header(
             "🎯",
             "兴趣",
             Some(format!("上满 {CERTIFICATE_AFTER} 次拿证").into()),

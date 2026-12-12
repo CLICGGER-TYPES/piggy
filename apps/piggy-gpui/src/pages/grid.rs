@@ -14,6 +14,8 @@ pub(crate) enum Grid {
     Work(Option<&'static str>),
     Travel,
     Dex(Option<DexSection>),
+    Wardrobe,
+    Settings,
 }
 
 #[derive(Default)]
@@ -75,6 +77,7 @@ impl PiggyPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.reset_scroll();
         if key == Grid::Home {
             self.home_page_step(page as isize - self.home_page as isize);
             self.home_hovered = None;
@@ -103,8 +106,41 @@ impl PiggyPanel {
         } else {
             self.pager.page(key, pages)
         };
+        let catalogue = matches!(key, Grid::Dex(Some(_)) | Grid::Wardrobe);
+        if tiles.0.is_empty() {
+            return div();
+        }
+        let rows = (tiles.0.len() - active * HOME_PAGE_SIZE)
+            .min(HOME_PAGE_SIZE)
+            .div_ceil(3);
+        let menu = matches!(
+            key,
+            Grid::Home
+                | Grid::Dex(None)
+                | Grid::Settings
+                | Grid::Study(None)
+                | Grid::Shop(None)
+                | Grid::Bag(BagShelf::Overview)
+                | Grid::Work(None)
+        );
         let grid = tile_grid()
-            .when(key == Grid::Home, |grid| grid.min_h(px(3. * 72. + 26.)))
+            .when(!menu, |grid| grid.grid_rows(rows as u16).min_h(px(0.)))
+            .when(menu, |grid| {
+                let height = if key == Grid::Home {
+                    242.
+                } else {
+                    NINE_GRID_HEIGHT - 65.
+                };
+                let (top, bottom) = match rows {
+                    1 => (80., 80.),
+                    2 => (24., 20.),
+                    _ => (4., 2.),
+                };
+                grid.grid_rows(rows as u16)
+                    .pt(px(top))
+                    .pb(px(bottom))
+                    .min_h(px(height - top - bottom))
+            })
             .children(
                 tiles
                     .0
@@ -171,7 +207,7 @@ impl PiggyPanel {
             .gap(px(8.))
             .mt(px(9.))
             .mb(px(2.));
-        if pages > 6 {
+        if pages > 6 || catalogue {
             for (delta, label) in [(-1, "‹"), (1, "›")] {
                 let next = step(delta);
                 if delta == 1 {

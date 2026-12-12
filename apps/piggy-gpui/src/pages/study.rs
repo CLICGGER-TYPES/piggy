@@ -29,7 +29,9 @@ impl PiggyPanel {
                 ),
             )
         });
-        let mut content = panel_content().child(app_header(icon, title, info, on_back));
+        let mut content = self
+            .panel_frame(cx)
+            .header(app_header(icon, title, info, on_back));
         content = content.child(self.switch_banner(cx));
         if let Some(activity) = &self.view.study_activity {
             let label = SUBJECTS

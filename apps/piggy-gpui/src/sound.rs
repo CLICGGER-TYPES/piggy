@@ -29,7 +29,21 @@ impl Effect {
                 (659., 125, 185),
                 (784., 165, 140),
             ],
-            Self::Feed => &[(230., 0, 46), (430., 42, 36), (185., 85, 67)],
+            // Keep the three crunches and final falling gulp in one PCM
+            // stream so process startup jitter cannot separate the cues.
+            Self::Feed => &[
+                (230., 350, 46),
+                (430., 385, 36),
+                (185., 420, 67),
+                (230., 950, 46),
+                (430., 985, 36),
+                (185., 1020, 67),
+                (230., 1550, 46),
+                (430., 1585, 36),
+                (185., 1620, 67),
+                (310., 1700, 90),
+                (155., 1740, 112),
+            ],
             Self::Bathe => &[(460., 0, 87), (690., 42, 105), (940., 91, 100)],
             Self::Pet => &[(523., 0, 92), (660., 60, 132)],
             Self::Play => &[(660., 0, 70), (880., 72, 132)],
@@ -118,7 +132,9 @@ fn play_async(effect: Effect, volume: u8) {
                     let _ = input.write_all(&pcm);
                 })
             });
-            let deadline = Instant::now() + Duration::from_secs(2);
+            let deadline = Instant::now()
+                + Duration::from_secs(2)
+                + Duration::from_secs_f32(wave.len() as f32 / (2 * RATE) as f32);
             let played = loop {
                 match child.try_wait() {
                     Ok(Some(status)) => break status.success(),
@@ -181,11 +197,26 @@ mod tests {
                 u32::from_le_bytes(wave[40..44].try_into().unwrap()) as usize,
                 wave.len() - 44
             );
-            assert!(wave.len() < RATE as usize + 44);
+            let bound = if effects[index] == Effect::Feed { 4 } else { 1 };
+            assert!(wave.len() < bound * RATE as usize + 44);
             assert!(wave[44..].iter().any(|&byte| byte != 0));
             assert!(waves[..index].iter().all(|other| other != wave));
         }
         assert!(wav(Effect::Hatch, 0)[44..].iter().all(|&byte| byte == 0));
+    }
+
+    #[test]
+    fn eating_has_three_crunches_and_a_gulp() {
+        let wave = wav(Effect::Feed, 80);
+        let audible = |start: usize, end: usize| {
+            let sample = |ms: usize| 44 + 2 * (ms * RATE as usize / 1000);
+            wave[sample(start)..sample(end)].iter().any(|&n| n != 0)
+        };
+        for ms in [350, 950, 1550, 1700] {
+            assert!(audible(ms, ms + 90));
+        }
+        assert!(!audible(0, 340));
+        assert!(!audible(800, 930));
     }
 
     #[test]

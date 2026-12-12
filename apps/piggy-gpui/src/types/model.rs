@@ -151,6 +151,7 @@ pub(crate) enum PendingChange {
         value: String,
     },
     Bag {
+        item: &'static piggy_core::items::Item,
         satiety: u8,
         happiness: u8,
         cleanliness: u8,
@@ -199,6 +200,7 @@ pub(crate) enum PendingChange {
         fish_list: Value,
     },
     FishAction {
+        food: Option<String>,
         coins: i64,
         satiety: u8,
         happiness: u8,
@@ -540,7 +542,7 @@ pub(crate) enum AppKey {
 
 impl AppKey {
     /// Old home order; settings stays last.
-    pub(crate) const ALL: [Self; 15] = [
+    pub(crate) const ALL: [Self; 14] = [
         Self::Status,
         Self::Card,
         Self::Dex,
@@ -553,7 +555,6 @@ impl AppKey {
         Self::Pomodoro,
         Self::Fishing,
         Self::Extensions,
-        Self::Stats,
         Self::Online,
         Self::Settings,
     ];
@@ -663,4 +664,14 @@ impl StatsRange {
             Self::Month => "近 6 月金币",
         }
     }
+}
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(crate) enum SettingsSection {
+    SoundMotion,
+    Appearance,
+    Notifications,
+    SaveSync,
+    SystemNet,
+    Updates,
 }

@@ -26,19 +26,9 @@ pub(crate) struct SkinAssets;
 
 impl gpui::AssetSource for SkinAssets {
     fn load(&self, path: &str) -> gpui::Result<Option<std::borrow::Cow<'static, [u8]>>> {
-        if let Some(path) = path.strip_prefix("silhouette/") {
-            let Some(bytes) = self.load(path)? else {
-                return Ok(None);
-            };
-            let mut art = image::load_from_memory(&bytes)?.into_rgba8();
-            for pixel in art.pixels_mut() {
-                pixel.0[..3].fill(0);
-            }
-            let mut png = std::io::Cursor::new(Vec::new());
-            art.write_to(&mut png, image::ImageFormat::Png)?;
-            return Ok(Some(std::borrow::Cow::Owned(png.into_inner())));
-        }
-        let data = if let Some(key) = path.strip_prefix("piggy-skin/") {
+        let data = if path == "piggy-room/lobby" {
+            Some(include_bytes!("../../assets/room-lobby.png").as_slice())
+        } else if let Some(key) = path.strip_prefix("piggy-skin/") {
             asset_bytes(key)
         } else if let Some(key) = path.strip_prefix("piggy-badge/") {
             super::collection_art::badge_bytes(key)
@@ -62,118 +52,27 @@ pub(crate) fn embedded_path(key: &str) -> Option<String> {
 }
 
 pub(crate) fn asset_bytes(key: &str) -> Option<&'static [u8]> {
-    macro_rules! form {
-        ($form:literal, $pose:expr) => {{
-            match $pose {
-                "idle" => Some(include_bytes!(concat!(
-                    "../../assets/pigs/forms/pig-",
-                    $form,
-                    "/idle.png"
-                )) as &[u8]),
-                "eat" => Some(include_bytes!(concat!(
-                    "../../assets/pigs/forms/pig-",
-                    $form,
-                    "/eat.png"
-                )) as &[u8]),
-                "bathe" => Some(include_bytes!(concat!(
-                    "../../assets/pigs/forms/pig-",
-                    $form,
-                    "/bathe.png"
-                )) as &[u8]),
-                "play" => Some(include_bytes!(concat!(
-                    "../../assets/pigs/forms/pig-",
-                    $form,
-                    "/play.png"
-                )) as &[u8]),
-                "pet" => Some(include_bytes!(concat!(
-                    "../../assets/pigs/forms/pig-",
-                    $form,
-                    "/pet.png"
-                )) as &[u8]),
-                "sleep" => Some(include_bytes!(concat!(
-                    "../../assets/pigs/forms/pig-",
-                    $form,
-                    "/sleep.png"
-                )) as &[u8]),
-                "work" => Some(include_bytes!(concat!(
-                    "../../assets/pigs/forms/pig-",
-                    $form,
-                    "/work.png"
-                )) as &[u8]),
-                "study" => Some(include_bytes!(concat!(
-                    "../../assets/pigs/forms/pig-",
-                    $form,
-                    "/study.png"
-                )) as &[u8]),
-                "trip" => Some(include_bytes!(concat!(
-                    "../../assets/pigs/forms/pig-",
-                    $form,
-                    "/trip.png"
-                )) as &[u8]),
-                "relaxed" => Some(include_bytes!(concat!(
-                    "../../assets/pigs/forms/pig-",
-                    $form,
-                    "/relaxed.png"
-                )) as &[u8]),
-                _ => None,
-            }
-        }};
-    }
-    if let Some((pack, pose)) = key.split_once('/') {
-        match pack {
-            "fat" => return form!("fat", pose),
-            "round" => return form!("round", pose),
-            "devil" if pose == "fly" => {
-                return Some(include_bytes!("../../assets/pigs/forms/pig-devil/fly.png"));
-            }
-            "devil" => return form!("devil", pose),
-            "king" => return form!("king", pose),
-            _ => (),
-        }
-    }
     Some(match key {
-        "piglet/idle" => include_bytes!("../../assets/pigs/base/piglet/idle.png"),
+        "piglet/idle" => bytes("default")?,
         "piglet/blink" => include_bytes!("../../assets/pigs/base/piglet/blink.png"),
-        "piglet/eat" => include_bytes!("../../assets/pigs/base/piglet/eat.png"),
-        "piglet/bathe" => include_bytes!("../../assets/pigs/base/piglet/bathe.png"),
-        "piglet/play" => include_bytes!("../../assets/pigs/base/piglet/play.png"),
-        "piglet/shy-pet" => include_bytes!("../../assets/pigs/base/piglet/shy-pet.png"),
-        "piglet/sleep" => include_bytes!("../../assets/pigs/base/piglet/sleep.png"),
-        "piglet/work" => include_bytes!("../../assets/pigs/base/piglet/work.png"),
+        "round/idle" => include_bytes!("../../assets/pigs/forms/pig-round/idle.png"),
+        "fat/idle" => include_bytes!("../../assets/pigs/forms/pig-fat/idle.png"),
+        "king/idle" => include_bytes!("../../assets/pigs/forms/pig-king/idle.png"),
+        "devil/idle" => include_bytes!("../../assets/pigs/forms/pig-devil/idle.png"),
         "soul" => include_bytes!("../../assets/pigs/scene/soul.png"),
         _ => return bytes(key).or_else(|| crate::dev::art_bytes(key)),
     })
 }
 
+/// Tasks and interactions affect motion and props only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Pose {
     Idle,
     Blink,
-    Eat,
-    Bathe,
-    Play,
-    Pet,
-    Sleep,
-    Work,
-    Study,
-    Trip,
-    Fly,
 }
 
 impl Pose {
-    pub(crate) const ALL: [Self; 11] = [
-        Self::Idle,
-        Self::Blink,
-        Self::Eat,
-        Self::Bathe,
-        Self::Play,
-        Self::Pet,
-        Self::Sleep,
-        Self::Work,
-        Self::Study,
-        Self::Trip,
-        Self::Fly,
-    ];
+    pub(crate) const ALL: [Self; 2] = [Self::Idle, Self::Blink];
 }
 
 pub(crate) fn look(view: &crate::PanelView) -> (&str, &str) {
@@ -192,30 +91,11 @@ pub(crate) fn pet_art(skin: &str, form: &str, pose: Pose) -> String {
         return skin.to_owned();
     }
     let form = form.strip_prefix("pig-").unwrap_or(form);
-    let special = matches!(form, "round" | "fat" | "devil" | "king");
-    let (pack, pose) = match (special, pose) {
-        (true, Pose::Pet) => (form, "pet"),
-        (false, Pose::Pet) => ("piglet", "shy-pet"),
-        (true, Pose::Study) => (form, "study"),
-        (true, Pose::Trip) => (form, "trip"),
-        (false, Pose::Study | Pose::Trip) => ("piglet", "work"),
-        (true, Pose::Fly) if form == "devil" => (form, "fly"),
-        (true, Pose::Blink | Pose::Fly) => (form, "idle"),
-        (special, pose) => (
-            if special { form } else { "piglet" },
-            match pose {
-                Pose::Idle | Pose::Fly => "idle",
-                Pose::Blink => "blink",
-                Pose::Eat => "eat",
-                Pose::Bathe => "bathe",
-                Pose::Play => "play",
-                Pose::Sleep => "sleep",
-                Pose::Work => "work",
-                Pose::Pet | Pose::Study | Pose::Trip => unreachable!(),
-            },
-        ),
-    };
-    format!("{pack}/{pose}")
+    match form {
+        "round" | "fat" | "king" | "devil" => format!("{form}/idle"),
+        _ if pose == Pose::Blink => "piglet/blink".into(),
+        _ => "piglet/idle".into(),
+    }
 }
 
 #[cfg(test)]
@@ -238,10 +118,9 @@ mod tests {
                 assert!(image::load_from_memory(bytes).is_ok(), "{key}");
             }
         }
-        assert_eq!(pet_art("default", "devil", Pose::Fly), "devil/fly");
-        assert_eq!(pet_art("default", "", Pose::Trip), "piglet/work");
-        assert_eq!(pet_art("default", "", Pose::Pet), "piglet/shy-pet");
-        assert_eq!(pet_art("mint", "king", Pose::Eat), "mint");
+        assert_eq!(pet_art("default", "pig-king", Pose::Idle), "king/idle");
+        assert_eq!(pet_art("default", "devil", Pose::Blink), "devil/idle");
+        assert_eq!(pet_art("mint", "round", Pose::Idle), "mint");
     }
 
     #[test]

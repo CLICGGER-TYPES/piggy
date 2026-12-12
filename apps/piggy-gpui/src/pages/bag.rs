@@ -14,8 +14,12 @@ impl PiggyPanel {
             BagShelf::Wallet => Some(format!("🪙 {}", self.view.coins).into()),
             _ => Some("点一下就用".into()),
         };
-        let mut content =
-            panel_content().child(app_header(shelf.emoji(), shelf.label(), subtitle, on_back));
+        let mut content = self.panel_frame(cx).header(app_header(
+            shelf.emoji(),
+            shelf.label(),
+            subtitle,
+            on_back,
+        ));
         if shelf == BagShelf::Overview {
             let mut grid = Tiles::default();
             for candidate in self.bag_categories() {
@@ -330,11 +334,7 @@ impl PiggyPanel {
             .into_any_element()
     }
 
-    fn render_bag_souvenirs(
-        &mut self,
-        content: gpui::Stateful<gpui::Div>,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn render_bag_souvenirs(&mut self, content: PanelFrame, cx: &mut Context<Self>) -> AnyElement {
         let list = self
             .view
             .souvenir_list
@@ -586,7 +586,7 @@ impl PiggyPanel {
         entries
     }
 
-    fn render_diary(&self, content: gpui::Stateful<Div>, cx: &mut Context<Self>) -> AnyElement {
+    fn render_diary(&self, content: PanelFrame, cx: &mut Context<Self>) -> AnyElement {
         let entries = self.bag_diary();
         if entries.is_empty() {
             return content.child(empty_state("还没有日记")).into_any_element();

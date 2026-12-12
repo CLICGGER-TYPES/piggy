@@ -3,7 +3,7 @@ use crate::*;
 use gpui::prelude::*;
 
 impl PiggyPanel {
-    pub(crate) fn render_fishing(&mut self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
+    pub(crate) fn render_fishing(&mut self, cx: &mut Context<Self>) -> PanelFrame {
         if self.fishing_basket_back.is_some() {
             return self.render_fish_basket(cx);
         }
@@ -290,9 +290,9 @@ impl PiggyPanel {
             )));
         }
         let idle = matches!(self.fishing_phase, FishingPhase::Idle);
-        let content = panel_content();
+        let content = self.panel_frame(cx);
         content
-            .child(app_header(
+            .header(app_header(
                 "🎣",
                 "钓鱼",
                 Some(format!("鱼篓 {}/{}", self.view.fish_bag, self.view.fish_bag_cap).into()),
@@ -544,7 +544,7 @@ impl PiggyPanel {
         cx.notify();
     }
 
-    fn render_fish_basket(&mut self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
+    fn render_fish_basket(&mut self, cx: &mut Context<Self>) -> PanelFrame {
         let on_back = cx.listener(|this, _, window, cx| {
             this.back_one_level();
             this.resize_panel(window, cx);
@@ -898,8 +898,8 @@ impl PiggyPanel {
             } else {
                 div().into_any_element()
             };
-        panel_content()
-            .child(app_header(
+        self.panel_frame(cx)
+            .header(app_header(
                 "🐟",
                 "鱼篓",
                 Some(if fish_entries.is_empty() {

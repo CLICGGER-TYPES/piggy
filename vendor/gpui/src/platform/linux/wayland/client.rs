@@ -1622,8 +1622,17 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                                 .set_icon(wl_pointer, serial, style.to_icon_names(), scale);
                         }
                     }
+                    // An xdg_toplevel move consumes the button release. The
+                    // compositor can return a stationary pointer with Enter
+                    // alone, so deliver its position and cleared button state.
+                    let input = PlatformInput::MouseMove(MouseMoveEvent {
+                        position: state.mouse_location.unwrap(),
+                        pressed_button: None,
+                        modifiers: state.modifiers,
+                    });
                     drop(state);
                     window.set_hovered(true);
+                    window.handle_input(input);
                 }
             }
             wl_pointer::Event::Leave { .. } => {

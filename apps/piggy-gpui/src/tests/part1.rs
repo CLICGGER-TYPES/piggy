@@ -4,7 +4,7 @@ use crate::*;
 fn home_has_two_pages_of_nine() {
     let panel = PiggyPanel::new();
     assert_eq!(panel.home_pages(), 2);
-    assert_eq!(AppKey::ALL.len(), 15);
+    assert_eq!(AppKey::ALL.len(), 14);
 }
 
 #[test]
@@ -321,6 +321,7 @@ fn fish_action_updates_coins_stats_and_bag() {
     panel.view.satiety = 20;
     panel.view.happiness = 50;
     panel.apply_change(PendingChange::FishAction {
+        food: None,
         coins: 120,
         satiety: 30,
         happiness: 52,

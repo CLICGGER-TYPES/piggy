@@ -36,7 +36,7 @@ impl PiggyPanel {
 
     pub(crate) fn render_shop(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let on_back = cx.listener(Self::back_click);
-        let content = panel_content();
+        let content = self.panel_frame(cx);
         if let Some(ext) = self.shop_ext.as_deref() {
             if let Some(shelf) = self.view.ext_shelves.iter().find(|s| s.extension == ext) {
                 let mut grid = Tiles::default();
@@ -93,7 +93,7 @@ impl PiggyPanel {
                     );
                 }
                 return content
-                    .child(app_header(
+                    .header(app_header(
                         shelf.emoji,
                         shelf.label,
                         Some(format!("{} {}", shelf.currency_emoji, shelf.balance).into()),
@@ -176,7 +176,7 @@ impl PiggyPanel {
                 );
             }
             return content
-                .child(app_header("🛒", "商店", coins, on_back))
+                .header(app_header("🛒", "商店", coins, on_back))
                 .child(self.paged_tiles(Grid::Shop(None), grid, cx))
                 .into_any_element();
         };
@@ -228,7 +228,7 @@ impl PiggyPanel {
             );
         }
         content
-            .child(app_header(shelf.emoji(), shelf.label(), coins, on_back))
+            .header(app_header(shelf.emoji(), shelf.label(), coins, on_back))
             .children(self.render_shop_pick(cx))
             .child(self.paged_tiles(Grid::Shop(Some(shelf)), grid, cx))
             .into_any_element()

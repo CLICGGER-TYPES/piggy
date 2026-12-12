@@ -40,6 +40,7 @@ impl PiggyPanel {
                     this.route = Route::App(app);
                     this.notice = None;
                     match app {
+                        AppKey::Settings => this.settings_section = None,
                         AppKey::Card => this.close_card_editors(),
                         AppKey::Extensions => {
                             this.ext_remove = None;
