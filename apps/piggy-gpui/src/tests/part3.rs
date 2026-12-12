@@ -79,9 +79,9 @@ fn bag_shelves_cover_the_four_catalog_kinds() {
         .iter()
         .filter_map(|shelf| shelf.kind())
         .collect();
-    assert_eq!(kinds.len(), 7);
+    assert_eq!(kinds.len(), 6);
     assert!(kinds.contains(&ItemKind::Medicine));
-    assert!(kinds.contains(&ItemKind::Dress));
+    assert!(!kinds.contains(&ItemKind::Dress));
     assert!(BagShelf::ALL.contains(&BagShelf::Souvenir));
     assert!(kinds.contains(&ItemKind::Food));
     assert!(kinds.contains(&ItemKind::Bath));
@@ -717,10 +717,27 @@ fn empty_purchasable_bag_shelves_map_to_shop_and_reserve_button_height() {
     let mut panel = PiggyPanel::new();
     panel.view.inventory.clear();
     panel.bag_shelf = BagShelf::Food;
-    assert_eq!(panel.bag_height(), 142. + pages::bag::STAT_STRIP_HEIGHT);
+    assert_eq!(panel.bag_height(), NINE_GRID_HEIGHT);
     panel.bag_shelf = BagShelf::Souvenir;
     panel.view.souvenir_list = Value::Array(Vec::new());
-    assert_eq!(panel.bag_height(), APP_HEIGHT);
+    assert_eq!(panel.bag_height(), NINE_GRID_HEIGHT);
+
+    // Every menu/grid panel guarantees at least 3x3 height even when short or empty.
+    for route in [
+        Route::App(AppKey::Shop),
+        Route::App(AppKey::Bag),
+        Route::App(AppKey::Work),
+        Route::App(AppKey::Study),
+        Route::App(AppKey::Dex),
+        Route::Interests,
+    ] {
+        panel.route = route;
+        assert!(
+            panel.height_for() >= NINE_GRID_HEIGHT,
+            "{route:?} fell below 3x3 height: {}",
+            panel.height_for()
+        );
+    }
 }
 
 #[test]

@@ -28,13 +28,12 @@ impl BagShelf {
         }
     }
 
-    pub(crate) const ALL: [Self; 9] = [
+    pub(crate) const ALL: [Self; 8] = [
         Self::Food,
         Self::Bath,
         Self::Toy,
         Self::Medicine,
         Self::Revive,
-        Self::Dress,
         Self::Diary,
         Self::Souvenir,
         Self::Bait,

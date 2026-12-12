@@ -64,14 +64,6 @@ impl PiggyPanel {
                         })),
                 );
             }
-            let wardrobe = mini_button("shop-dress", "👕 装扮", false).on_click(cx.listener(
-                |this, _, window, cx| {
-                    this.shop_shelf = Some(ShopShelf::Dress);
-                    this.notice = None;
-                    this.resize_panel(window, cx);
-                    cx.notify();
-                },
-            ));
             return content
                 .child(app_header(
                     "🛒",
@@ -79,8 +71,7 @@ impl PiggyPanel {
                     Some(format!("🪙 {}", self.view.coins).into()),
                     on_back,
                 ))
-                .child(grid)
-                .child(div().flex().justify_center().mt(px(3.)).child(wardrobe))
+                .child(grid.min_h(px(228.)))
                 .into_any_element();
         };
 

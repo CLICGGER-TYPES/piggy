@@ -68,15 +68,16 @@ impl PiggyPanel {
             return if self.view.fish_bag > 0 && has_bait {
                 384.
             } else {
-                305.
+                NINE_GRID_HEIGHT
             };
         }
         if shelf == BagShelf::Diary {
             let entries = self.bag_diary().len();
             return if entries == 0 {
-                APP_HEIGHT
+                NINE_GRID_HEIGHT
             } else {
-                (180. + entries.div_ceil(3) as f32 * 75.).min(theme::PANEL_HEIGHT)
+                (180. + entries.div_ceil(3) as f32 * 75.)
+                    .clamp(NINE_GRID_HEIGHT, theme::PANEL_HEIGHT)
             };
         }
         let items = if shelf == BagShelf::Souvenir {
@@ -96,12 +97,13 @@ impl PiggyPanel {
             0.
         };
         if items == 0 {
-            return stat_height
+            return (stat_height
                 + if shelf.shop_shelf().is_some() {
                     142.
                 } else {
                     APP_HEIGHT
-                };
+                })
+            .max(NINE_GRID_HEIGHT);
         }
         let cure_height = if self
             .view
@@ -114,7 +116,7 @@ impl PiggyPanel {
         } else {
             0.
         };
-        63. + items.div_ceil(3) as f32 * 75. + cure_height + stat_height
+        (63. + items.div_ceil(3) as f32 * 75. + cure_height + stat_height).max(NINE_GRID_HEIGHT)
     }
 
     pub(crate) fn home_pages(&self) -> usize {

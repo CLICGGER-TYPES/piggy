@@ -816,13 +816,16 @@ impl<'a> VisitorFrame<'a> {
 
 fn visitor_pill(rect: Rect, text: &str, lines: usize) -> Div {
     pill(rect)
-        .px(px(4.))
+        .rounded(px(10.))
+        .px(px(8.))
+        .py(px(2.))
         .overflow_hidden()
         .text_size(px(9.5))
-        .line_height(px(11.))
+        .line_height(px(12.))
         .text_center()
         .child(
             div()
+                .w_full()
                 .min_w_0()
                 .line_clamp(lines)
                 .child(emoji_label(text.to_owned().into(), 9.5)),
@@ -836,6 +839,20 @@ fn pill(bounds: Rect) -> Div {
         .border_color(rgb(0xe5d2b7))
         .bg(rgb(0xfaf7f0))
         .text_color(rgb(0x7b6b58))
+        .flex()
+        .items_center()
+        .justify_center()
+}
+
+fn speech_bubble(bounds: Rect) -> Div {
+    placed(bounds)
+        .rounded(px(12.))
+        .border_1()
+        .border_color(rgb(0xe5d2b7))
+        .bg(rgb(0xfaf7f0))
+        .text_color(rgb(0x7b6b58))
+        .px(px(12.))
+        .py(px(6.))
         .flex()
         .items_center()
         .justify_center()
@@ -871,15 +888,19 @@ fn box_shadow(edge: f32) -> Div {
 fn bubble_bounds(text: &str, center: f32, bottom: f32, text_size: f32) -> Rect {
     let text_width = text
         .chars()
-        .map(|ch| if ch.is_ascii() { 0.6 } else { 1.05 })
+        .map(|ch| if ch.is_ascii() { 0.68 } else { 1.12 })
         .sum::<f32>()
         * text_size;
-    let width = (text_width + 22.).clamp(70., WIDTH - 12.);
-    let lines = (text_width / (width - 20.)).ceil().max(1.);
-    let height = (lines * text_size * 1.35 + 8.).ceil();
+    let pad_x = 28.;
+    let pad_y = 14.;
+    let max_width = WIDTH - 6.;
+    let width = (text_width + pad_x).clamp(76., max_width);
+    let inner = (width - pad_x).max(40.);
+    let lines = (text_width / inner).ceil().max(1.);
+    let height = (lines * text_size * 1.42 + pad_y).ceil();
     (
-        (center - width / 2.).clamp(4., WIDTH - 4. - width),
-        (bottom - height).max(4.),
+        (center - width / 2.).clamp(3., WIDTH - 3. - width),
+        (bottom - height).max(3.),
         width,
         height,
     )
@@ -1719,18 +1740,16 @@ impl Render for DesktopPet {
             })
             .when_some(bubble, |root, (line, bounds)| {
                 root.child(
-                    pill((
+                    speech_bubble((
                         bounds.0,
                         bounds.1 + (1. - bubble_alpha) * 3.,
                         bounds.2,
                         bounds.3,
                     ))
                     .opacity(bubble_alpha)
-                    .px(px(9.))
                     .text_size(px(text_size))
-                    .line_height(gpui::relative(1.35))
-                    .text_center()
-                    .child(line),
+                    .line_height(gpui::relative(1.42))
+                    .child(div().w_full().min_w_0().text_center().child(line)),
                 )
             })
             .when_some(progress, |root, (progress, rect)| {

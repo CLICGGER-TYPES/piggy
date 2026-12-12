@@ -78,6 +78,8 @@ const BOX_HEIGHT: f32 = 192.0;
 const NAMING_HEIGHT: f32 = 222.0;
 /// Old panel minimum height.
 const APP_HEIGHT: f32 = 120.0;
+/// Minimum 3x3 grid panel height (mirrors dsh-piggy `.dp-nine-grid`).
+const NINE_GRID_HEIGHT: f32 = 305.0;
 /// Status page content height before optional notices and memories.
 const STATUS_HEIGHT: f32 = 392.0;
 const NOTICE_HEIGHT: f32 = 39.0;

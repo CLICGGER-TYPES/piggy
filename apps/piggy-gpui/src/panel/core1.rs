@@ -223,11 +223,13 @@ impl PiggyPanel {
                 .iter()
                 .find(|shelf| shelf.extension == ext)
                 .map_or(0, |shelf| shelf.items.len());
-            return (110. + count.div_ceil(3) as f32 * 75.).min(theme::PANEL_HEIGHT);
+            return (110. + count.div_ceil(3) as f32 * 75.)
+                .clamp(NINE_GRID_HEIGHT, theme::PANEL_HEIGHT);
         }
         let Some(shelf) = self.shop_shelf else {
             let count = ShopShelf::ALL.len() + self.view.ext_shelves.len();
-            return (91. + count.div_ceil(3) as f32 * 80.).min(theme::PANEL_HEIGHT);
+            return (91. + count.div_ceil(3) as f32 * 80.)
+                .clamp(NINE_GRID_HEIGHT, theme::PANEL_HEIGHT);
         };
         let rows = ITEMS
             .iter()
@@ -235,7 +237,7 @@ impl PiggyPanel {
             .count()
             .div_ceil(3);
         let picker = if self.shop_pick.is_some() { 43. } else { 0. };
-        (63. + rows.max(1) as f32 * 75. + picker).min(theme::PANEL_HEIGHT)
+        (63. + rows.max(1) as f32 * 75. + picker).clamp(NINE_GRID_HEIGHT, theme::PANEL_HEIGHT)
     }
 
     pub(crate) fn notice_height(&self) -> f32 {
@@ -331,7 +333,7 @@ impl PiggyPanel {
                         + self.notice.as_ref().map_or(0., |_| self.notice_height());
                 }
                 (145. + self.view.fish_bag.min(FISH_ROWS_SHOWN as i64) as f32 * 44.)
-                    .min(theme::PANEL_HEIGHT)
+                    .clamp(NINE_GRID_HEIGHT, theme::PANEL_HEIGHT)
                     + if !self.fish_selected.is_empty() {
                         26.
                     } else {
@@ -387,7 +389,7 @@ impl PiggyPanel {
                 POMODORO_HEIGHT + self.notice.as_ref().map_or(0., |_| self.notice_height())
             }
             Route::App(AppKey::Work) => {
-                self.work_trait.map_or(144., |key| {
+                self.work_trait.map_or(NINE_GRID_HEIGHT, |key| {
                     let rows = JOBS
                         .iter()
                         .filter(|job| job.trait_key == key)
@@ -404,7 +406,7 @@ impl PiggyPanel {
                                 + usize::from(job.certificate.is_some());
                             104. + requirements as f32 * 18.
                         });
-                    59. + 75. * rows as f32 + detail
+                    (59. + 75. * rows as f32 + detail).max(NINE_GRID_HEIGHT)
                 }) + if self.view.work_activity.is_some() {
                     30.
                 } else {
@@ -417,7 +419,8 @@ impl PiggyPanel {
                     }
             }
             Route::Interests => {
-                (63. + INTERESTS.len().div_ceil(3) as f32 * 75.).min(theme::PANEL_HEIGHT)
+                (63. + INTERESTS.len().div_ceil(3) as f32 * 75.)
+                    .clamp(NINE_GRID_HEIGHT, theme::PANEL_HEIGHT)
                     + if self.view.interest_activity.is_some() {
                         30.
                     } else {
@@ -430,15 +433,13 @@ impl PiggyPanel {
                     }
             }
             Route::App(AppKey::Study) => {
-                (if self.study_stage.is_some() {
-                    290.
-                } else {
-                    223.
-                }) + if self.view.study_activity.is_some() {
-                    30.
-                } else {
-                    0.
-                } + if self.switch_ask.is_some() { 72. } else { 0. }
+                NINE_GRID_HEIGHT
+                    + if self.view.study_activity.is_some() {
+                        30.
+                    } else {
+                        0.
+                    }
+                    + if self.switch_ask.is_some() { 72. } else { 0. }
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -450,9 +451,9 @@ impl PiggyPanel {
                     (Some(_), Some(DexSection::Achievements)) => 392.,
                     (Some(_), Some(DexSection::Skins)) => 368.,
                     (Some(_), _) => 340.,
-                    (_, Some(DexSection::Forms)) => 174.,
+                    (_, Some(DexSection::Forms)) => NINE_GRID_HEIGHT,
                     (_, Some(_)) => theme::PANEL_HEIGHT,
-                    (_, None) => 276.,
+                    (_, None) => NINE_GRID_HEIGHT,
                 };
                 base + if self.notice.is_some() {
                     self.notice_height()
