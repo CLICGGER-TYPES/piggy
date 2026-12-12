@@ -8,7 +8,11 @@ default-run = "piggy"
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+getrandom = "0.2"
 gpui = "0.2.2"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 libc = "0.2"
 piggy-core = { path = "../../crates/piggy-core" }
@@ -17,6 +21,8 @@ piggy-ui = { path = "../../crates/piggy-ui" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 signal-hook = "0.3"
+subtle = "2"
+tokio = { version = "1", features = ["rt", "time", "macros", "net", "sync"] }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 x11rb = { version = "0.13", features = ["shape"] }
 
@@ -31,3 +37,6 @@ path = "src/main.rs"
 name = "piggy-gpui"
 path = "src/bin/piggy-gpui.rs"
 test = false
+
+[dev-dependencies]
+tempfile = "3"

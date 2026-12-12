@@ -297,6 +297,7 @@ pub(crate) fn install_sigterm_cleanup(root: PathBuf) {
             if let Ok(mut signals) = signal_hook::iterator::Signals::new([SIGTERM, SIGINT]) {
                 std::thread::spawn(move || {
                     if let Some(signal) = signals.forever().next() {
+                        crate::work_events_server::cleanup_on_signal();
                         mark_update_clean_exit();
                         piggy_core::panel_lock::cleanup_if_owned(&root, std::process::id());
                         // Never run Vulkan driver atexit hooks on this worker

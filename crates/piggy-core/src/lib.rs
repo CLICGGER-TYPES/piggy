@@ -15,6 +15,7 @@ mod tests {
 
 pub mod achievements;
 pub mod activity;
+pub mod animalese;
 pub mod dex_catalog;
 pub mod dialogue;
 pub mod event_auth;
@@ -39,3 +40,4 @@ pub mod stats;
 pub mod travel;
 pub mod update;
 pub mod voice;
+pub mod work_events;

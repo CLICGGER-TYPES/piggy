@@ -287,6 +287,7 @@ impl SaveStore {
         save.provenance.migrated_at = None;
         save.provenance.migration_chain = vec!["first-run-demo->native-v1".to_string()];
         save.pig["onboardingDone"] = serde_json::Value::Bool(false);
+        save.pig["soundOn"] = serde_json::Value::Bool(true);
         Ok(save)
     }
 

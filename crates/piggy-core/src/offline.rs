@@ -402,8 +402,19 @@ pub fn settle_due_activity(save: &mut NativeSave, now_ms: i64) -> OfflineReport 
 }
 
 pub fn settle_offline(save: &mut NativeSave, now_ms: i64) -> OfflineReport {
+    settle_offline_with_fishing(save, now_ms, true)
+}
+
+/// Closed extensions leave their existing timers and inventory untouched.
+pub fn settle_offline_with_fishing(
+    save: &mut NativeSave,
+    now_ms: i64,
+    fishing: bool,
+) -> OfflineReport {
     let mut report = settle_due_activity(save, now_ms);
-    report.fish = catch_auto_fish(save, now_ms, 8);
+    if fishing {
+        report.fish = catch_auto_fish(save, now_ms, 8);
+    }
 
     let last_seen = save
         .pig

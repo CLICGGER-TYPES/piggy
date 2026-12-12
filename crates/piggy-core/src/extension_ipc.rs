@@ -43,6 +43,9 @@ pub struct Snapshot {
     // Version 1 hosts pre-dating chat reject unknown outgoing messages.
     #[serde(default)]
     pub room_commands: bool,
+    /// Older hosts reject unknown messages. Negotiate chirps explicitly.
+    #[serde(default)]
+    pub scene_voice: bool,
     #[serde(default)]
     pub save_dir: Option<String>,
     #[serde(default)]
@@ -62,6 +65,12 @@ pub enum Message {
     SendRoomInteract {
         target_player_id: String,
         action: String,
+    },
+    Chirp {
+        profile: u8,
+        pitch_hz: u16,
+        duration_ms: u8,
+        soft: bool,
     },
     Heartbeat,
     Shutdown,
@@ -92,7 +101,9 @@ mod unix {
                 (Self::Host, Message::Snapshot(_) | Message::Shutdown)
                     | (
                         Self::Extension,
-                        Message::SendRoomChat { .. } | Message::SendRoomInteract { .. }
+                        Message::SendRoomChat { .. }
+                            | Message::SendRoomInteract { .. }
+                            | Message::Chirp { .. }
                     )
             )
         }

@@ -32,7 +32,7 @@ impl Runtime3d {
                 true
             }
             Err(error) => {
-                eprintln!("3D 预览启动失败：{error}");
+                eprintln!("我的家园启动失败：{error}");
                 self.stage = Stage::Failed;
                 false
             }
@@ -53,7 +53,7 @@ impl Runtime3d {
                 }
             }
             Err(error) => {
-                eprintln!("3D 预览已结束：{error}");
+                eprintln!("我的家园已结束：{error}");
                 self.stage = Stage::Failed;
                 self.process = None;
             }
@@ -70,19 +70,46 @@ impl PiggyPanel {
                 if self.runtime_3d.stage != Stage::Stopping {
                     process.stop();
                     self.runtime_3d.stage = Stage::Stopping;
+                    self.notice = Some("正在关闭我的家园".into());
                 }
             } else if self.runtime_3d.start() {
                 cx.spawn(async move |this, cx| {
                     loop {
-                        Timer::after(Duration::from_millis(120)).await;
+                        Timer::after(Duration::from_millis(28)).await;
                         if !this
                             .update(cx, |state, cx| {
                                 let previous = state.runtime_3d.stage;
                                 let snapshot = Snapshot::from(&*state);
                                 let commands = state.runtime_3d.tick(snapshot);
-                                let changed = !commands.is_empty();
+                                let mut changed = false;
                                 for message in commands {
-                                    state.handle_room_command(message);
+                                    if let Message::Chirp {
+                                        profile,
+                                        pitch_hz,
+                                        duration_ms,
+                                        soft,
+                                    } = message
+                                    {
+                                        state.chirp(piggy_core::animalese::Syllable {
+                                            profile: profile.min(24),
+                                            pitch_hz: pitch_hz.clamp(420, 680) as f32,
+                                            duration_ms: u32::from(duration_ms.clamp(45, 62)),
+                                            gain: if soft { 0.68 } else { 1. },
+                                        });
+                                    } else {
+                                        state.handle_room_command(message);
+                                        changed = true;
+                                    }
+                                }
+                                if previous != state.runtime_3d.stage {
+                                    state.notice = match state.runtime_3d.stage {
+                                        Stage::Failed => {
+                                            Some("我的家园启动异常，请检查运行时后重试".into())
+                                        }
+                                        Stage::Closed => Some("已关闭我的家园".into()),
+                                        Stage::Open => Some("已打开我的家园".into()),
+                                        _ => None,
+                                    };
                                 }
                                 if changed || previous != state.runtime_3d.stage {
                                     cx.notify();
@@ -101,6 +128,9 @@ impl PiggyPanel {
         #[cfg(not(unix))]
         {
             self.runtime_3d.stage = Stage::Failed;
+        }
+        if self.runtime_3d.stage == Stage::Failed {
+            self.notice = Some("无法打开我的家园，请检查是否已安装 piggy-scene".into());
         }
         cx.notify();
     }
@@ -129,6 +159,7 @@ impl From<&PiggyPanel> for Snapshot {
             happiness: view.happiness,
             satiety: view.satiety,
             room_commands: true,
+            scene_voice: view.voice_on && view.sound_on && !view.quiet && view.volume > 0,
             room_connected: session.is_some(),
             room_code: session.map(|me| me.room_code),
             room_chat: panel.online.recent_chat(),
@@ -187,7 +218,7 @@ mod child {
             .ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::NotFound,
-                    "找不到可执行的 piggy-scene，请安装 3D 运行时或设置 PIGGY_3D_RUNTIME",
+                    "找不到可执行的 piggy-scene，请安装 我的家园运行时或设置 PIGGY_3D_RUNTIME",
                 )
             })
     }
@@ -234,7 +265,7 @@ mod child {
                 return if status.success() || self.stopping.is_some() {
                     Ok(Stage::Closed)
                 } else {
-                    Err(io::Error::other(format!("3D runtime exited with {status}")))
+                    Err(io::Error::other(format!("我的家园已退出（{status}）")))
                 };
             }
             let now = Instant::now();
@@ -319,5 +350,28 @@ mod child {
             assert_eq!(resolve().unwrap(), custom);
             fs::remove_dir_all(root).unwrap();
         }
+    }
+}
+
+#[cfg(test)]
+mod voice_tests {
+    use super::*;
+
+    #[test]
+    fn scene_voice_honors_all_desktop_sound_controls() {
+        let mut panel = PiggyPanel::new();
+        panel.view = PanelView::from_native(&SaveStore::first_run_save().unwrap());
+        assert!(Snapshot::from(&panel).scene_voice);
+        panel.view.voice_on = false;
+        assert!(!Snapshot::from(&panel).scene_voice);
+        panel.view.voice_on = true;
+        panel.view.sound_on = false;
+        assert!(!Snapshot::from(&panel).scene_voice);
+        panel.view.sound_on = true;
+        panel.view.quiet = true;
+        assert!(!Snapshot::from(&panel).scene_voice);
+        panel.view.quiet = false;
+        panel.view.volume = 0;
+        assert!(!Snapshot::from(&panel).scene_voice);
     }
 }

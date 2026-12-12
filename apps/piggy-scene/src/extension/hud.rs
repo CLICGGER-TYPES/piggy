@@ -758,7 +758,7 @@ impl Painter<'_, '_, '_> {
                 s.visitors.len() + 1
             )
         } else {
-            "单人小屋".to_owned()
+            "我的家园 · 单人".to_owned()
         };
         let title = self
             .c
@@ -961,7 +961,7 @@ impl Painter<'_, '_, '_> {
                 self.icon(balloon, &ch.to_string(), 21.);
                 line = line[ch.len_utf8()..].trim_start_matches(['\u{fe0f}', ' ']);
             }
-            self.text(balloon, &abbreviate(line, 34), 16., INK);
+            self.text(balloon, line, 16., INK);
         }
         let plate = self
             .c
@@ -1062,10 +1062,13 @@ pub fn render(
         .labels
         .iter()
         .map(|(name, line, marker)| (name.as_str(), line.as_deref(), *marker))
-        .eq(game
-            .actors
-            .iter()
-            .map(|a| (a.name.as_str(), a.bubble(), a.activity.marker())));
+        .eq(game.actors.iter().map(|a| {
+            (
+                a.name.as_str(),
+                a.speech.visible_tail(34),
+                a.activity.marker(),
+            )
+        }));
     if !chat_changed && !head_changed && !dock_changed && !labels_changed {
         return;
     }
@@ -1104,13 +1107,13 @@ pub fn render(
     if labels_changed {
         cache.labels.clear();
         for (i, a) in game.actors.iter().enumerate() {
-            paint.label(i, &a.name, a.bubble());
+            paint.label(i, &a.name, a.speech.visible_tail(34));
             if let Some(icons) = a.activity.marker() {
                 paint.markers(i, icons);
             }
             cache.labels.push((
                 a.name.clone(),
-                a.bubble().map(str::to_owned),
+                a.speech.visible_tail(34).map(str::to_owned),
                 a.activity.marker(),
             ));
         }

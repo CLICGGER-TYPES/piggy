@@ -121,7 +121,7 @@ fn advance(save: &mut NativeSave, now: i64, elapsed: i64) -> OfflineReport {
         save.pig["pomodoroDone"] = json!(0);
         save.pig["cakeDay"] = Value::Null;
     }
-    let report = settle_offline(save, now);
+    let report = piggy_core::offline::settle_offline(save, now);
     update_stage(save);
     if today != simulated_day {
         let entry =

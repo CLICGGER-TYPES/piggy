@@ -366,6 +366,10 @@ impl PiggyPanel {
         };
         if key == "always_on_top" {
             candidate.always_on_top = value.as_bool().unwrap_or(candidate.always_on_top);
+        } else if key == "voice_on" {
+            candidate.voice_on = value.as_bool().unwrap_or(candidate.voice_on);
+        } else if key == "work_events_on" {
+            candidate.work_events_on = value.as_bool().unwrap_or(candidate.work_events_on);
         } else if let Some(pig) = candidate.pig.as_object_mut() {
             pig.insert(key.to_string(), value.clone());
         }

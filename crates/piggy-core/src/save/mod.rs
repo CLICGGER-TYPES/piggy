@@ -56,13 +56,17 @@ pub struct NativeSave {
     pub owner: Value,
     pub pig: Value,
     pub extensions: Value,
-    #[serde(default = "default_always_on_top")]
+    #[serde(default = "default_enabled")]
     pub always_on_top: bool,
+    #[serde(default = "default_enabled")]
+    pub voice_on: bool,
+    #[serde(default = "default_enabled")]
+    pub work_events_on: bool,
     #[serde(default)]
     pub legacy_opaque: Value,
 }
 
-fn default_always_on_top() -> bool {
+fn default_enabled() -> bool {
     true
 }
 
@@ -75,7 +79,9 @@ impl NativeSave {
             provenance: Provenance::default(),
             owner: Value::Object(Default::default()),
             pig: Value::Object(Default::default()),
-            always_on_top: default_always_on_top(),
+            always_on_top: default_enabled(),
+            voice_on: true,
+            work_events_on: true,
             extensions: Value::Object(Default::default()),
             legacy_opaque: Value::Object(Default::default()),
         }

@@ -123,6 +123,7 @@ impl PiggyPanel {
         let Some(shelf) = self.shop_shelf else {
             for candidate in ShopShelf::ALL
                 .into_iter()
+                .filter(|shelf| *shelf != ShopShelf::Bait || self.view.extension_enabled("fishing"))
                 .filter(|shelf| shelf.items().next().is_some())
             {
                 grid = grid.child(

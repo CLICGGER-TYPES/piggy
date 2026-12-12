@@ -45,7 +45,10 @@ impl PiggyPanel {
     }
 
     pub(crate) fn start_auto_fish_timer(&mut self, cx: &mut Context<Self>) {
-        if !self.view.auto_fish || self.retry_save.is_some() {
+        if !self.view.extension_enabled("fishing")
+            || !self.view.auto_fish
+            || self.retry_save.is_some()
+        {
             return;
         }
         self.auto_fish_generation = self.auto_fish_generation.wrapping_add(1);

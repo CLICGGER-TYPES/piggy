@@ -124,6 +124,7 @@ pub struct Actor {
     skin: String,
     action: String,
     chat: Option<String>,
+    pub speech: piggy_core::animalese::Typewriter,
     pub pos: Vec3,
     route: VecDeque<IVec2>,
     idle: f32,
@@ -166,6 +167,15 @@ impl Actor {
         self.reaction = Some((line.into(), 3.5));
         self.idle = 7.;
     }
+    fn reveal(&mut self, now: Instant, speak: impl FnMut(piggy_core::animalese::Syllable)) {
+        let line = self
+            .chat
+            .as_deref()
+            .or_else(|| self.reaction.as_ref().map(|(s, _)| s.as_str()));
+        self.speech.update(line, now, speak);
+    }
+
+    #[cfg(test)]
     pub fn bubble(&self) -> Option<&str> {
         self.chat
             .as_deref()
@@ -201,6 +211,7 @@ impl Game {
                     skin: String::new(),
                     action: String::new(),
                     chat: None,
+                    speech: default(),
                     pos,
                     route: default(),
                     idle: 6. + i as f32 * 1.1,
@@ -703,6 +714,23 @@ pub fn picking(
         game.go(cell, index);
     }
 }
+pub fn speech(mut game: ResMut<Game>, mut link: Option<ResMut<Connection>>) {
+    let now = Instant::now();
+    let voice = game.snapshot.scene_voice;
+    for actor in &mut game.actors {
+        actor.reveal(now, |sound| {
+            if voice && let Some(link) = link.as_mut() {
+                let _ = link.0.send(&Message::Chirp {
+                    profile: sound.profile,
+                    pitch_hz: sound.pitch_hz.round() as u16,
+                    duration_ms: sound.duration_ms as u8,
+                    soft: sound.gain < 1.,
+                });
+            }
+        });
+    }
+}
+
 pub fn walk(time: Res<Time>, session: Res<Session>, mut game: ResMut<Game>, rig: Res<Rig>) {
     let dt = time.delta_secs();
     if let Some((_, ttl)) = &mut game.message {
@@ -969,6 +997,24 @@ mod tests {
             assert!(pig.walking && pig.route.is_empty() && pig.pos != start);
             assert_eq!(pig.feet, pig.pos);
             assert_eq!(rig.goal.focus, focus);
+        }
+    }
+
+    #[test]
+    fn both_actors_reveal_chat_without_restarting_on_snapshot_refresh() {
+        let (mut game, _) = room();
+        game.snapshot.bubble = Some("一起玩吗？".into());
+        visit(&mut game.snapshot);
+        game.sync_actors();
+        let now = Instant::now();
+        for actor in &mut game.actors {
+            actor.reveal(now, |_| {});
+            assert_eq!(actor.speech.visible().unwrap().chars().count(), 1);
+        }
+        game.sync_actors();
+        for actor in &mut game.actors {
+            actor.reveal(now + std::time::Duration::from_secs(3), |_| {});
+            assert_eq!(actor.speech.visible(), actor.bubble());
         }
     }
 

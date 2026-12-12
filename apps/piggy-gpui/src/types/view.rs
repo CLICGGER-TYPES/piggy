@@ -32,6 +32,8 @@ pub(crate) struct PanelView {
     pub(crate) time_scale: u8,
     pub(crate) offline_feed: bool,
     pub(crate) sound_on: bool,
+    pub(crate) voice_on: bool,
+    pub(crate) work_events_on: bool,
     pub(crate) panel_scale: u8,
     pub(crate) onboarding_done: bool,
     pub(crate) bubble_scale: u8,
@@ -489,6 +491,8 @@ impl PanelView {
             time_scale,
             offline_feed,
             sound_on,
+            voice_on: save.voice_on,
+            work_events_on: save.work_events_on,
             panel_scale,
             onboarding_done,
             bubble_scale,
@@ -551,8 +555,11 @@ impl PanelView {
                         .collect()
                 })
                 .unwrap_or_default(),
-            ext_catalog: piggy_core::extensions::statuses(save),
-            ext_shelves: piggy_core::extensions::shelves(save),
+            ext_catalog: pages::extensions::released_catalog(save),
+            ext_shelves: piggy_core::extensions::shelves(save)
+                .into_iter()
+                .filter(|s| pages::extensions::released(s.extension))
+                .collect(),
             volume: pig
                 .get("volume")
                 .and_then(Value::as_u64)
@@ -662,6 +669,8 @@ impl PanelView {
             time_scale: 1,
             offline_feed: true,
             sound_on: false,
+            voice_on: true,
+            work_events_on: true,
             panel_scale: 100,
             onboarding_done: true,
             bubble_scale: 100,
@@ -719,7 +728,7 @@ impl PanelView {
             body_class: "normal".to_string(),
             body_locked: false,
             worn: Vec::new(),
-            ext_catalog: Vec::new(),
+            ext_catalog: pages::extensions::released_catalog(&NativeSave::empty()),
             ext_shelves: Vec::new(),
             volume: 70,
             anim_intensity: 100,
@@ -855,6 +864,7 @@ pub(crate) struct PiggyPanel {
     pub(crate) scene_ping_seq: i64,
     pub(crate) desktop_feedback: Option<crate::desktop_pet::PetFeedback>,
     pub(crate) desktop_celebration: Option<Instant>,
+    pub(crate) work_events: crate::work_events_server::WorkService,
     pub(crate) runtime_3d: crate::runtime_3d::Runtime3d,
     pub(crate) desktop_action_at: i64,
     pub(crate) voice_sink: Option<Box<dyn piggy_core::voice::VoiceSink>>,

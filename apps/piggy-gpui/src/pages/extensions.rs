@@ -4,6 +4,29 @@ use crate::*;
 use gpui::prelude::*;
 use piggy_core::extensions::{ExtStatus, extension_by_key};
 
+// Only these bundled activities are released. Preserve all other registry
+// entries verbatim in the save, including their versions and inventories.
+pub(crate) fn released_catalog(save: &NativeSave) -> Vec<ExtStatus> {
+    piggy_core::extensions::statuses(save)
+        .into_iter()
+        .filter(|entry| released(entry.key))
+        .collect()
+}
+
+pub(crate) fn released(key: &str) -> bool {
+    matches!(key, HOUSE | "pomodoro")
+}
+
+impl PanelView {
+    pub(crate) fn extension_enabled(&self, key: &str) -> bool {
+        released(key)
+            && self
+                .ext_catalog
+                .iter()
+                .any(|e| e.key == key && e.installed && e.enabled)
+    }
+}
+
 const HOUSE: &str = "scene-3d";
 
 fn house_status(stage: Stage) -> (&'static str, &'static str) {
@@ -23,9 +46,9 @@ pub(super) fn extension_preview(entry: &ExtStatus, stage: Stage) -> Preview {
         let (status, action) = house_status(stage);
         lines.push(format!("内置 · v{} · {status}", entry.version));
         if stage == Stage::Stopping {
-            "正在关闭小屋".into()
+            "正在关闭我的家园".into()
         } else {
-            format!("点选后可{action}小屋")
+            format!("点选后可{action}「我的家园」")
         }
     } else if entry.installed {
         let status = if entry.enabled {
@@ -64,9 +87,9 @@ impl PiggyPanel {
         // its process controls never touch the save's extension registry.
         let house = ExtStatus {
             key: HOUSE,
-            label: "3D 小屋",
+            label: "我的家园",
             emoji: "🏡",
-            description: "和小猪逛小屋、小院与河畔，独处时可以装修，联机时好友会来串门。",
+            description: "和小猪逛逛我的家园，独处时可以装修，联机时好友会来串门。",
             version: piggy_core::VERSION.into(),
             latest: piggy_core::VERSION,
             installed: true,
@@ -96,13 +119,10 @@ impl PiggyPanel {
             if selected {
                 selection = Some(entry);
             }
-            let color = match key {
-                HOUSE => TileColor::Green,
-                "pomodoro" => TileColor::Red,
-                "fishing" => TileColor::Blue,
-                "piggybank" => TileColor::Pink,
-                "farm" => TileColor::Yellow,
-                _ => TileColor::Purple,
+            let color = if key == HOUSE {
+                TileColor::Green
+            } else {
+                TileColor::Red
             };
             let mut style = TileStyle {
                 selected,
@@ -231,6 +251,16 @@ impl PiggyPanel {
                 mini_button("ext-upgrade", "升级", true)
                     .on_click(cx.listener(move |this, _, _, cx| this.apply_ext_upgrade(key, cx))),
             );
+        }
+        if enabled {
+            row = row.child(mini_button("ext-open", "打开", true).on_click(cx.listener(
+                |this, _, window, cx| {
+                    this.clear_extension_selection();
+                    this.route = Route::App(AppKey::Pomodoro);
+                    this.resize_panel(window, cx);
+                    cx.notify();
+                },
+            )));
         }
         row.child(
             mini_button("ext-remove", "卸载", false).on_click(cx.listener(

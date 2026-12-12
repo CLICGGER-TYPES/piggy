@@ -13,10 +13,10 @@ impl AppKey {
             Self::Work => "按武力、魅力或智力挑选班次赚金币",
             Self::Shop => "选购食物、玩具、药品和其他用品",
             Self::Travel => "选择目的地，让小猪带回纪念品",
-            Self::Bag => "使用物品，翻看日记、纪念品和鱼篓",
+            Self::Bag => "使用物品，翻看日记和纪念品",
             Self::Pomodoro => "让小猪陪你专注，完成后领取奖励",
             Self::Fishing => "挑选钓具和钓点，抛竿钓鱼",
-            Self::Extensions => "打开 3D 小屋，安装、升级或管理扩展",
+            Self::Extensions => "打开我的家园，管理番茄钟",
             Self::Stats => "查看小猪的成长记录",
             Self::Online => "创建或加入房间，和朋友聊天、互动",
             Self::Settings => "调整声音、外观、通知、存档和系统设置",
@@ -122,11 +122,7 @@ impl PiggyPanel {
                     AppKey::Fishing => "fishing",
                     _ => return true,
                 };
-                self.view
-                    .ext_catalog
-                    .iter()
-                    .find(|ext| ext.key == key)
-                    .is_none_or(|ext| ext.installed && ext.enabled)
+                self.view.extension_enabled(key)
             })
             .chain(self.dev.enabled.then_some(AppKey::Dev))
     }

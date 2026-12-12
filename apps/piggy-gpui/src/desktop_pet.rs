@@ -5,6 +5,7 @@ use crate::panel::DailyReward;
 use crate::*;
 use eat::EatFx;
 use gpui::{MouseButton, ObjectFit, Pixels, Point, Render, Subscription};
+use piggy_core::animalese::Typewriter;
 use piggy_core::dialogue::event_line;
 use piggy_core::motion::desktop::{
     DesktopLife, DesktopMotion as Clip, Transform, hold_transform, release_transform,
@@ -57,7 +58,8 @@ pub(crate) struct DesktopPet {
     motion: PetMotion,
     life: DesktopLife,
     bubble_started: Instant,
-    bubble_text: Option<String>,
+    speech: Typewriter,
+    visitor_speech: HashMap<String, Typewriter>,
     moved_on_wayland: bool,
     floating_speech: Option<FloatingSpeech>,
     promote_started: Option<Instant>,
@@ -291,7 +293,8 @@ impl DesktopPet {
             motion: PetMotion::default(),
             life,
             bubble_started: started,
-            bubble_text: None,
+            speech: Typewriter::default(),
+            visitor_speech: HashMap::new(),
             moved_on_wayland: false,
             floating_speech: None,
             promote_started: None,
@@ -1217,7 +1220,7 @@ impl Render for DesktopPet {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.prepare_platform(window, cx);
         let now = self.started.elapsed();
-        let visitors = self.model.read(cx).online.desktop_visitors();
+        let mut visitors = self.model.read(cx).online.desktop_visitors();
         let width = desktop_pet_width(visitors.len());
         desktop::sync_pet_width(window, &mut self.window_width, width, HEIGHT);
         self.prepare_visitor_art(&visitors, window);
@@ -1513,16 +1516,47 @@ impl Render for DesktopPet {
                 }
                 None
             });
-        if self.bubble_text != line {
-            self.bubble_text.clone_from(&line);
+        // The same chat appears in both windows. When the scene is open
+        // its actor timeline owns chat audio, including panel-only launches.
+        let scene_open = model.runtime_3d.stage() == runtime_3d::Stage::Open;
+        let mirrored = scene_open && model.online.host_bubble().is_some();
+        if self.speech.update(line.as_deref(), instant, |sound| {
+            if !mirrored {
+                model.chirp(sound);
+            }
+        }) {
             self.bubble_started = instant;
+        }
+        let mut typing = self.speech.typing();
+        self.visitor_speech
+            .retain(|id, _| visitors.iter().any(|v| &v.player_id == id));
+        for visitor in &mut visitors {
+            let Some(text) = &mut visitor.bubble else {
+                self.visitor_speech.remove(&visitor.player_id);
+                continue;
+            };
+            let speech = self
+                .visitor_speech
+                .entry(visitor.player_id.clone())
+                .or_default();
+            speech.update(Some(text), instant, |sound| {
+                if !scene_open {
+                    model.chirp(sound);
+                }
+            });
+            typing |= speech.typing();
+            speech.visible_tail(15).unwrap_or_default().clone_into(text);
         }
         let gift = !boxed && !dead && !quiet && !view.needs_name() && view.daily.unclaimed > 0;
         let daily_height = (16. * scale).ceil() + 12.;
         let mut bubble = line.map(|text| {
             let bottom = stable_y - 6. - if gift { daily_height + 7. } else { 0. };
             let bounds = speech.measure(window, &text, stable_center, bottom);
-            (text, bounds)
+            // Reserve the final bounds, so the anchored popup stays put.
+            (
+                self.speech.visible_tail(40).unwrap_or_default().to_owned(),
+                bounds,
+            )
         });
         let bubble_alpha = if intensity > 0. {
             let gain = pose_blend(self.bubble_started.elapsed() / 2);
@@ -1923,7 +1957,8 @@ impl Render for DesktopPet {
             window,
             cx,
             quiet && !platform_pending && !visitor_reacting,
-            intensity > 0.
+            typing
+                || intensity > 0.
                 || platform_pending
                 || self.press.is_some()
                 || self.flight.is_some()

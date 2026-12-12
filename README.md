@@ -1,126 +1,122 @@
-<p align="center"><img src="assets/pig.png" width="112" alt="piggy 的小猪"></p>
-
+<p align="center"><img src="assets/pig.png" width="96" alt="小猪"></p>
 <h1 align="center">piggy</h1>
+<p align="center">在桌面养一只小猪，工作时一起专注，休息时去家园串门。</p>
 
-<p align="center">一只用 <b>GPUI + Bevy</b> 重做的原生桌面猪。</p>
+<table>
+  <tr>
+    <td width="34%"><img src="docs/screenshots/desktop-panel.png" alt="桌面上的小桃和麦芽，扩展页只上架了我的家园和番茄钟"></td>
+    <td width="66%"><img src="docs/screenshots/my-home-aero.png" alt="Frutiger Aero 家园，阳光玻璃屋中的小猪、鱼缸和气泡喷泉"></td>
+  </tr>
+  <tr>
+    <td align="center">桌宠与扩展面板</td>
+    <td align="center">我的家园 · 阳光玻璃屋</td>
+  </tr>
+</table>
 
-<p align="center">
-  <img src="https://img.shields.io/badge/status-alpha-orange" alt="status">
-  <img src="https://img.shields.io/badge/platform-Linux-2f6f4e" alt="platform">
-  <img src="https://img.shields.io/badge/Rust-1.97-000000?logo=rust" alt="rust">
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/CLICGGER-TYPES/piggy" alt="license"></a>
-</p>
+## 从桌面到家园
 
-> **alpha 正在开发中，尚未发布。** 当前仓库先落合同、模块清单和工程基座。
+- **桌面小猪**由 Rust 和 GPUI 驱动。戳开纸盒，给小猪起个名字。左键摸摸，按住拖动，右键打开面板。拿起、落地和翻页都带有 animal-island-ui 风格的回弹动效。
+- **动森语**随气泡逐字播放，问句会扬起尾音，省略号会让声音放轻。声音在本机合成，无需联网或外部 TTS。想安静看字幕，可以在「设置 → 🔊 声音动效」关闭「🗣️ 小猪说话声」。
+- **扩展首发两款**。打开「我的家园」探索 3D 世界，或用「番茄钟」专注 15、25、45 分钟。其他扩展还在打磨，暂未上架。旧档中的鱼篓、扩展库存和余额会保留。
+- **自建联机房间**支持 TLS 加密。好友可以到桌面串门，也能一起进家园聊天、挥手、摸摸和加油。来客在场时自动锁定装修。
 
-`piggy` 是 `dsh-piggy` 桌面客户端的全新原生实现：保留原来的猪、面板、玩法和视觉语言，但把桌面壳、UI、渲染和扩展运行时换到 Rust 技术栈。
+| 世界菜单 · 场景、风格、时段和天气 | 房间聊天 · 来客与双人气泡 |
+| :---: | :---: |
+| [![家园世界菜单](docs/screenshots/my-home-menu.png)](docs/screenshots/my-home-menu.png) | [![小桃和麦芽的实时对话](docs/screenshots/my-home-chat.png)](docs/screenshots/my-home-chat.png) |
 
-不是给 Electron 客户端打补丁，也不是把网页塞进一个新的壳；这一版要验证 GPUI + Bevy 能不能长期承载这只猪。
+在「扩展 → 我的家园 → 打开」进入 Bevy 场景。2D 纸片小猪能坐沙发、睡觉、用电脑，还能给鱼缸里的小鱼喂食。点击左上角的场景名，可在 Frutiger Aero 玻璃风和暖木风之间切换。
 
-## 为什么重做
+| 操作 | 按键或手势 |
+| --- | --- |
+| 控猪 / 控镜头 | Tab 切换，WASD 移动，右键环绕，中键平移，滚轮缩放 |
+| 装修 | R 旋转，Esc 取消摆放 |
+| 聊天 | T 或回车打开，回车发送，Esc 收起并保留草稿 |
+| 和好友互动 | 点击挥手，Shift + 点击摸摸，Ctrl + 点击加油，需房间服务支持 `cheer` |
 
-- **原生 UI**：GPUI 负责窗口、面板、控件和交互。
-- **原生渲染**：Bevy 负责猪、场景、动画和后续游戏能力。
-- **一个核心，两个壳**：Rust 核心同时服务 GPUI 原生壳和未来的 DSH WASM 壳。
-- **WASM 扩展**：扩展走能力白名单，默认拒绝，兼顾安全和性能。
-- **自建联机**：新协议 + 自建房间服务，不依赖官方托管。
-- **Linux alpha**：先把主人的 Linux 桌面跑通，再移植 Windows/macOS。
+### 渲染实测
 
-## 架构
+桌宠常驻，打开家园时才启动 3D 进程。Linux 下使用 Vulkan、Mutter 120 Hz 虚拟屏和 1152 × 756 的家园窗口，release 构建预热 3 秒后连续采样 12 秒。
 
-| 模块 | 职责 |
-|---|---|
-| `apps/piggy-gpui` | GPUI 原生桌面壳 |
-| `crates/piggy-core` | 规则、存档、迁移、共享领域模型 |
-| `crates/piggy-ext-sdk` | WASM 扩展 SDK 与能力声明 |
-| `services/piggy-room` | 新自建房间服务 |
+| GPU | 应用平均帧率 | 帧耗时 P95 |
+| --- | ---: | ---: |
+| RTX 4060 Laptop | 200.37 FPS（190+） | 7.40 ms |
+| Intel RPL-S 核显 | 81.39 FPS（60+） | 19.60 ms |
 
-```text
-GPUI 壳 ──┐
-          ├── piggy-core（native / WASM 双目标）
-Bevy 场景 ┘
-DSH 壳 ────┘（alpha 后接入）
-```
+帧率按应用更新次数计算，实际可见帧数受屏幕刷新率限制。窗口退到后台会自动降频。此前在同机 RTX 4060 上切换焦点时，后台采样约每秒提交 4 次，整卡 GPU 利用率均值为 **0%**。分辨率、刷新率和其他 GPU 负载都会影响结果。
 
-## 当前进度
+## 在 Linux 上运行
 
-- [x] 合同、模块清单、性能基准
-- [x] M0.1：monorepo、workspace、CI 基座
-- [~] M0.2：GPUI 壳已能启动；Bevy 同窗口集成验证中
-- [ ] G0：架构验证
-- [ ] 全部面板迁移、WASM 番茄钟、联机、性能收口
-
-## 开发
-
-要求 Rust 1.97.1，Linux + Wayland 优先。
+需要 Rust 1.97.1、Vulkan 驱动和 Wayland 或 X11。先用 `scripts/check-linux-deps.sh` 检查依赖。音频按顺序尝试 PipeWire、PulseAudio 和 ALSA 播放器。
 
 ```bash
-cargo run -p piggy-gpui
-cargo test --workspace
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
+cargo build --release -p piggy-gpui
+cargo build --release --manifest-path apps/piggy-scene/Cargo.toml
+mkdir -p target/release/libexec
+ln -sfn ../../../apps/piggy-scene/target/release/piggy-scene target/release/libexec/piggy-scene
+./target/release/piggy --open-panel
 ```
 
-CI 对每次提交强制跑 fmt、clippy、test、build。
+按需要选择一种启动方式。同一份存档只运行一个实例。
 
-## 3D 小屋与桌宠置顶
+```bash
+PIGGY_GPU=discrete ./target/release/piggy
+PIGGY_GPU=integrated ./target/release/piggy
+PIGGY_BACKEND=x11 ./target/release/piggy
+```
 
-在桌宠面板里进入「扩展 → 3D 小屋」。左上角的场景名可展开世界菜单，选择场景、风格、时段和天气。点击空白处或按 Esc 收起。
+默认优先使用原生 Wayland。X11 / XWayland 下「设置 → 外观窗口 → 窗口置顶」即时生效。Wayland 由合成器控制置顶，GNOME 可用 Alt+Space 选择「总在最前」。分数缩放时建议保留默认后端。
 
-- 按 Tab 在控猪和镜头间切换。WASD 移动，右键环绕，中键平移，滚轮缩放。装修时按 R 旋转，Esc 取消摆放。
-- 按 T 或回车打开聊天，回车发送，Esc 收起并保留草稿。单人消息只留在本次桌宠会话。先在「联机」加入房间，就能在小屋里与朋友聊天。
-- 点击来客挥手，按住 Shift 点击摸摸，按住 Ctrl 点击加油。加油需要支持 `cheer` 的房间服务。来客在场时会暂停装修。
+本机试联机可运行 `cargo run --release -p piggy-room -- --addr 127.0.0.1:47824`，再从「联机」创建或加入房间。跨机部署可用 `--tls-cert` 和 `--tls-key` 配置证书，详见[房间服务](services/piggy-room)和[协议说明](docs/notes/m3.1-room-protocol.md)。
 
-「设置 → 外观窗口 → 📌 窗口置顶」在 X11 和 XWayland 下即时生效。原生 Wayland 的置顶由合成器管理，GNOME 可按 Alt+Space 选择「总在最前」。有 XWayland 时可用 `PIGGY_BACKEND=x11 piggy` 启动桌宠，3D 小屋仍沿用 Wayland。分数缩放下建议保留默认的原生 Wayland 后端。
+## 从 dsh-piggy 切换
 
-## 文档
+**piggy 是新一代原生主力桌面端**，新功能、界面和玩法都在本仓库迭代。[dsh-piggy](https://github.com/CLICGGER-TYPES/dsh-piggy) 已冻结界面版本，继续维护 DeepSeek Harness 的事件转发和统一协议 [piggy-work-events v1](https://github.com/CLICGGER-TYPES/dsh-piggy/blob/main/runtime/work-events.js)，包括 [PR #155 的批量接口](https://github.com/CLICGGER-TYPES/dsh-piggy/pull/155)。
 
-| 文档 | 内容 |
-|---|---|
-| [开发合同](docs/CONTRACT.md) | 目标、范围、约束、验收、验证 |
-| [模块清单](docs/ANNEX-A-MODULES.md) | 模块、依赖图、阶段门 |
-| [性能基准](docs/ANNEX-B-PERF-BASELINE.md) | 基准机器与测量方式 |
+### 先选存档
 
-## 路线图
+- **直接开始**。按上面的方式启动，程序会使用可执行文件旁的 `save-data/`。没有 `libexec/` 或随包存档时，默认使用 `${XDG_DATA_HOME:-~/.local/share}/piggy`。可用 `--save-dir` 或 `PIGGY_SAVE_DIR` 指定目录，命令行优先。
+- **带着原来的小猪搬家**。先退出旧客户端，将旧版 v4–v15 的 `state.json` 复制到一个空目录，再用 `./target/release/piggy --save-dir /路径/新存档` 启动。首次导入会备份源文件并生成 `piggy.save.json`，保留原文件。已有原生存档时不会自动覆盖。原生存档包可通过「设置 → 存档同步」导入或导出。
+- **两边共存**。分别保留各自的存档目录，选择一个桌面端接收事件。联动只转发工作事件，内嵌猪可以暂存并切回，两个存档不会自动合并。
 
-alpha 按模块推进，不设总周期：
+### 连接工作事件
 
-| 阶段 | 内容 |
-|---|---|
-| G0 | GPUI + Bevy 同窗口、核心/存档、组件库、猪场景 |
-| G1 | 桌面壳 + 全部核心面板 |
-| G2 | WASM 运行时 + 番茄钟 |
-| G3 | 新房间服务 + 联机 + 管理面 |
-| G4 | 性能、逐页对等、迁移回滚、自用验收 |
+打开「设置 → 🌐 系统网络 → 本机工作事件接口」，确认显示「正在监听」。接口默认开启，只监听本机回环地址。切换开关可停止或恢复接收，已接收条数会保留。
 
-M3.1 已落地：房间协议 v1 + 服务核心在 `services/piggy-room`，设计见
-[docs/notes/m3.1-room-protocol.md](docs/notes/m3.1-room-protocol.md)。
-M3.2 已落地：持久化/重启恢复、`/health`、本地 admin socket、`scripts/room-serve.sh`，
-设计见 [docs/notes/m3.2-persist.md](docs/notes/m3.2-persist.md)。
-M3.3a 已落地：客户端网络层 `crates/piggy-room-client`（RoomClient/重连/错误映射），
-设计见 [docs/notes/m3.3a-client.md](docs/notes/m3.3a-client.md)。
-M3.3b 已落地：GPUI「联机」页两层入口与状态视图，
-设计见 [docs/notes/m3.3b-ui.md](docs/notes/m3.3b-ui.md)。
-M3.4 已落地：踢人/封禁/白名单/审计（本地 admin socket），
-设计见 [docs/notes/m3.4-admin.md](docs/notes/m3.4-admin.md)。
-M3.5 已落地：UDP LAN 发现 + 跨机 1v1（服务端在 222，客户端 222 侧为 headless），
-设计见 [docs/notes/m3.5-lan.md](docs/notes/m3.5-lan.md)。
+| 来源 | 接入方式 |
+| --- | --- |
+| `dsh-piggy` · DeepSeek Harness | 在 DSH 小猪的设置里选「一键联动本机 piggy」，或在「外部桌宠」中检测并连接。默认存档会在 `$DSH_HOME/dsh-piggy/desktop-app.json` 发布标记，未配置时使用 `~/.dsh/dsh-piggy/`。 |
+| `agy-piggy` · Antigravity CLI | 在运行桌宠的同一台电脑启用工作事件钩子，将发现目录指向当前存档的 `work-endpoint/`，按下方协议读取端口和令牌。 |
+| `opencode-piggy` · OpenCode | 可把插件的 `gameDirectory` 指向 `work-endpoint/` 的绝对路径，或在启动 OpenCode 服务时设置 `PIGGY_USERDATA` 为该目录的父目录。 |
 
-## 贡献者
+指定独立存档或使用临时目录时，程序只在档内发布接口。要让 DSH 主动发现这份存档，可在启动 piggy 时设置 `PIGGY_DSH_MARKER_DIR="$HOME/.dsh/dsh-piggy"`。这个变量指向放置标记的目录。
 
-alpha 刚开工，贡献者名单暂时留空。
+<details>
+<summary>查看声音动效和系统网络的实拍</summary>
 
-| 贡献者 | 贡献 |
-|---|---|
-| 待补充 | 欢迎第一个贡献者 |
+| 逐字配音 | 接口与已接收条数 |
+| :---: | :---: |
+| ![小猪说话声](docs/screenshots/settings-sound.png) | ![本机工作事件接口](docs/screenshots/settings-network.png) |
 
-欢迎报问题、提想法或直接提 PR：
+</details>
 
-- [Issues](https://github.com/CLICGGER-TYPES/piggy/issues)
-- [Pull Requests](https://github.com/CLICGGER-TYPES/piggy/pulls)
+### 自定义钩子
+
+从 `<存档目录>/work-endpoint/endpoint.json` 读取 `port` 与 `token`。请求发往 `http://127.0.0.1:<port>`，带上 `Authorization: Bearer <token>`。请勿分享发现文件、打印令牌或附加 `Origin`。进程重启或收到 401 后应重新读取发现文件。
+
+| 请求 | 用途 |
+| --- | --- |
+| `GET /health` | 确认 `role` 为 `piggy-work-events`、`version` 为 1，读取 `eventTypes` 与 `batchLimit` |
+| `POST /events` | 单条 JSON，限 16 KiB，返回 `accepted`、`duplicate` 和 `id` |
+| `POST /events/batch` | `{"version":1,"events":[…]}`，每批 1–256 条，限 256 KiB，按输入顺序返回 `results` |
+
+POST 使用 `Content-Type: application/json`。每条事件只含五个字段，以下示例用当前毫秒时间生成一条事件。
+
+```js
+const event = { version: 1, source: "opencode", id: "session-42/turn-7", type: "turn", at: Date.now() }
+```
+
+类型可选 `message`、`turn`、`tool`、`toolError`、`agentError`。不要发送对话正文、工具参数或输出。重试时保持原事件不变。桌宠按 `(source, id)` 去重，收据与累计进度落盘后才确认。接收窗口为过去 7 天至未来 5 分钟，最多保留 100,000 条收据、32 MiB。遇到 429 请遵守 `Retry-After: 60`。每 20 条新事件增加 1 点经验，连续工作时小猪最多每 45 秒出声鼓励一次。
 
 ## 许可
 
-代码与文档采用 [MIT License](LICENSE)。
-
-小猪图片来自 `dsh-piggy`，按 Apache 2.0 使用；详见 [LICENSE-ASSETS.md](LICENSE-ASSETS.md) 和 [LICENSE-noto-emoji.txt](LICENSE-noto-emoji.txt)。后续新增素材会单独标注许可，不自动适用 MIT。
+代码与文档采用 [MIT](LICENSE)。小猪立绘和表情素材的授权见 [LICENSE-ASSETS.md](LICENSE-ASSETS.md) 和 [Noto Emoji 许可](LICENSE-noto-emoji.txt)。

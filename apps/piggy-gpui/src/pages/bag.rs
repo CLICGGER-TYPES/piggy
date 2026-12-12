@@ -573,6 +573,10 @@ impl PiggyPanel {
     pub(crate) fn bag_categories(&self) -> impl Iterator<Item = BagShelf> {
         BagShelf::ALL
             .into_iter()
+            .filter(|s| {
+                !matches!(s, BagShelf::Fish | BagShelf::Bait)
+                    || self.view.extension_enabled("fishing")
+            })
             .chain(self.wallets().next().map(|_| BagShelf::Wallet))
     }
 
@@ -708,20 +712,13 @@ mod tests {
         panel.view.souvenir_list = json!([]);
         panel.view.ext_shelves.clear();
         let shelves = panel.bag_categories().collect::<Vec<_>>();
-        assert_eq!(shelves, BagShelf::ALL);
         assert_eq!(
-            BagShelf::ALL.map(BagShelf::label),
-            [
-                "食物",
-                "洗浴",
-                "玩具",
-                "鱼饵",
-                "药品",
-                "晋升",
-                "日记",
-                "纪念品",
-                "鱼篓"
-            ]
+            shelves
+                .iter()
+                .copied()
+                .map(BagShelf::label)
+                .collect::<Vec<_>>(),
+            ["食物", "洗浴", "玩具", "药品", "晋升", "日记", "纪念品"]
         );
         for shelf in shelves {
             let style = panel.bag_category_style(shelf);
@@ -783,19 +780,47 @@ mod tests {
     }
 
     #[test]
-    fn wallets_are_an_extra_page_without_displacing_the_fish_basket() {
+    fn old_extension_data_survives_without_exposing_unreleased_shortcuts() {
         let mut save = NativeSave::empty();
-        piggy_core::extensions::install(&mut save, "piggybank").unwrap();
+        for key in ["piggybank", "farm"] {
+            piggy_core::extensions::install(&mut save, key).unwrap();
+        }
+        save.pig["fishing"] = json!({"bag":[{"key":"tuna"}],"rod":"basic"});
+        save.pig["autoFish"] = json!(true);
+        save.pig["autoFishAt"] = json!(1);
+        let mut old = serde_json::to_value(&save).unwrap();
+        for key in ["voice_on", "work_events_on"] {
+            old.as_object_mut().unwrap().remove(key);
+        }
+        let mut loaded: NativeSave = serde_json::from_value(old).unwrap();
         let mut panel = PiggyPanel::new();
-        panel.view = PanelView::from_native(&save);
-        assert_eq!(panel.bag_categories().nth(8), Some(BagShelf::Fish));
-        assert_eq!(panel.bag_categories().nth(9), Some(BagShelf::Wallet));
-        assert_eq!(panel.bag_shelf_count(BagShelf::Wallet), 1);
-        assert_eq!(panel.bag_height(), NINE_GRID_HEIGHT + pager_height(10));
-        panel.shop_ext = Some("piggybank".into());
-        assert!(panel.shop_height() >= NINE_GRID_HEIGHT);
-        panel.view.ext_shelves[0].items = &[];
-        assert!(panel.shop_height() >= NINE_GRID_HEIGHT);
+        panel.view = PanelView::from_native(&loaded);
+        assert!(panel.view.voice_on && panel.view.work_events_on);
+        assert_eq!(
+            panel
+                .view
+                .ext_catalog
+                .iter()
+                .map(|e| e.key)
+                .collect::<Vec<_>>(),
+            ["pomodoro"]
+        );
+        assert!(panel.home_apps().any(|app| app == AppKey::Pomodoro));
+        assert!(!panel.home_apps().any(|app| app == AppKey::Fishing));
+        assert!(
+            !panel
+                .bag_categories()
+                .any(|s| matches!(s, BagShelf::Fish | BagShelf::Wallet | BagShelf::Bait))
+        );
+        assert!(panel.view.ext_shelves.is_empty());
+        settle_offline_with_fishing(&mut loaded, 10_000, panel.view.extension_enabled("fishing"));
+        let roundtrip: NativeSave =
+            serde_json::from_slice(&serde_json::to_vec(&loaded).unwrap()).unwrap();
+        assert_eq!(save.pig["fishing"], roundtrip.pig["fishing"]);
+        assert_eq!(save.pig["autoFishAt"], roundtrip.pig["autoFishAt"]);
+        assert_eq!(save.owner["extData"], roundtrip.owner["extData"]);
+        assert_eq!(save.owner["extVersions"], roundtrip.owner["extVersions"]);
+        assert_eq!(save.owner["extensions"], roundtrip.owner["extensions"]);
     }
 
     #[test]

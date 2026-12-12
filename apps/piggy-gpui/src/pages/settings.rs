@@ -13,11 +13,11 @@ impl SettingsSection {
 
     fn summary(self) -> &'static str {
         match self {
-            Self::SoundMotion => "音效和音量、动画强度、摸摸小手与图标风格",
+            Self::SoundMotion => "小猪说话声、音量、动画强度、摸摸小手与图标风格",
             Self::Appearance => "窗口置顶、大小与位置，散步与昵称显示",
             Self::Notifications => "免打扰时段、提醒间隔，饥饿、心情和番茄钟提醒",
             Self::SaveSync => "导入或导出存档包，设置本地云存档和同步目录",
-            Self::SystemNet => "开机自启、代理、鱼篓容量、时间倍率、离线照顾与扩展",
+            Self::SystemNet => "本机工作事件、开机自启、代理、时间倍率与离线照顾",
             Self::Updates => "查看当前版本，检查和下载更新",
         }
     }
@@ -85,6 +85,11 @@ impl PiggyPanel {
             },
         ));
 
+        let voice = switch("setting-voice", self.view.voice_on).on_click(cx.listener(
+            |this, _, window, cx| {
+                this.apply_setting("voice_on", Value::Bool(!this.view.voice_on), window, cx);
+            },
+        ));
         let mut volume_control = segmented_control();
         for volume in [0u8, 50, 70, 100] {
             volume_control = volume_control.child(
@@ -135,7 +140,16 @@ impl PiggyPanel {
             }),
         );
         content
-            .child(setting_switch_block("音效", "播放提示音", sound))
+            .child(setting_switch_block(
+                "音效",
+                "播放提示音和小猪说话声",
+                sound,
+            ))
+            .child(setting_switch_block(
+                "🗣️ 小猪说话声",
+                "动森风逐字配音，冒泡说话时自动发声",
+                voice,
+            ))
             .child(setting_body_block(
                 "音量",
                 "选择音量，0% 静音",
@@ -711,6 +725,17 @@ impl PiggyPanel {
             );
         }
 
+        let events = switch("setting-work-events", self.view.work_events_on).on_click(cx.listener(
+            |this, _, window, cx| {
+                this.apply_setting(
+                    "work_events_on",
+                    Value::Bool(!this.view.work_events_on),
+                    window,
+                    cx,
+                );
+                this.sync_work_events();
+            },
+        ));
         let autostart_switch = switch("setting-autostart", self.autostart_enabled).on_click(
             cx.listener(|this, _, window, cx| {
                 this.apply_autostart(!this.autostart_enabled, window, cx);
@@ -719,13 +744,21 @@ impl PiggyPanel {
 
         content
             .child(setting_switch_block(
+                "本机工作事件接口 (dsh / agy / opencode)",
+                self.work_events.status(),
+                events,
+            ))
+            .child(setting_switch_block(
                 "开机自启",
                 "随桌面登录自动启动；可随时关闭",
                 autostart_switch,
             ))
-            .child(
-                setting_body_block("鱼篓容量", "鱼篓最多能放多少条", fish_cap_control).py(px(7.)),
-            )
+            .when(self.view.extension_enabled("fishing"), |content| {
+                content.child(
+                    setting_body_block("鱼篓容量", "鱼篓最多能放多少条", fish_cap_control)
+                        .py(px(7.)),
+                )
+            })
             .child(setting_body_block(
                 "代理",
                 "更新/下载使用的 HTTPS 代理",
@@ -831,7 +864,12 @@ impl PiggyPanel {
     }
 }
 
-fn setting_switch_block(title: &'static str, note: &'static str, control: impl IntoElement) -> Div {
+fn setting_switch_block(
+    title: &'static str,
+    note: impl Into<gpui::SharedString>,
+    control: impl IntoElement,
+) -> Div {
+    let note: gpui::SharedString = note.into();
     div()
         .flex_none()
         .py(px(10.))

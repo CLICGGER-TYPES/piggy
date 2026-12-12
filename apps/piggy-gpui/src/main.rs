@@ -21,6 +21,7 @@ mod runtime_3d;
 mod sound;
 mod tray;
 mod update_helpers;
+mod work_events_server;
 
 use update_helpers::UpdateRetryState;
 
@@ -43,7 +44,7 @@ use piggy_core::growth::level_progress;
 use piggy_core::interests::{CERTIFICATE_AFTER, INTERESTS, Interest, InterestActivity};
 use piggy_core::items::{ITEMS, ItemKind, item_by_key};
 use piggy_core::jobs::{JOBS, Job, WorkActivity};
-use piggy_core::offline::{OfflineReport, settle_due_activity, settle_offline};
+use piggy_core::offline::{OfflineReport, settle_due_activity, settle_offline_with_fishing};
 use piggy_core::profile::{
     Personality, Zodiac, personality_by_key, stage_label, valid_birthday, zodiac_for,
 };
@@ -115,6 +116,7 @@ fn main() {
             std::process::exit(2);
         }
     };
+    let default_profile = launch.save_dir.is_none() && std::env::var_os("PIGGY_SAVE_DIR").is_none();
     if let Some(path) = launch.save_dir.take().or_else(packaged_save_root) {
         // Do this before starting background threads and preserve the directory
         // for an installed-update exec and its watchdog.
@@ -156,7 +158,8 @@ fn main() {
 
     log_rotate::trim_at_startup(&root);
     maybe_exec_installed_update();
-    let model = PiggyPanel::from_lock(Some(root.clone()), lock);
+    let mut model = PiggyPanel::from_lock(Some(root.clone()), lock);
+    model.work_events.default_profile = default_profile;
     if !model.view.proxy.trim().is_empty() {
         unsafe { std::env::set_var("HTTPS_PROXY", model.view.proxy.trim()) };
     }

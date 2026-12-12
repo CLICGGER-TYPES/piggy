@@ -130,7 +130,10 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
     }
     cx.on_app_quit(move |cx| {
         mark_update_clean_exit();
-        model.update(cx, |state, _| state.runtime_3d = Default::default());
+        model.update(cx, |state, _| {
+            state.work_events = Default::default();
+            state.runtime_3d = Default::default();
+        });
         async {}
     })
     .detach();
@@ -159,6 +162,15 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
     cx.spawn(async move |cx| {
         loop {
             Timer::after(Duration::from_millis(200)).await;
+            if cx
+                .update(|cx| {
+                    let model = cx.global::<Desktop>().model.clone();
+                    model.update(cx, |state, cx| state.poll_work_events(cx));
+                })
+                .is_err()
+            {
+                break;
+            }
             let actions = tray::take_actions();
             if actions.is_empty() {
                 continue;

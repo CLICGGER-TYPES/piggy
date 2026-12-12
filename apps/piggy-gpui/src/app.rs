@@ -458,6 +458,7 @@ impl PiggyPanel {
 
     pub(crate) fn start_services(&mut self, cx: &mut Context<Self>) {
         self.settle_offline_once(cx);
+        self.sync_work_events();
         self.maintain_care(cx);
         self.start_online_clock(cx);
         self.start_update_heartbeat(cx);

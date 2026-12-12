@@ -179,7 +179,11 @@ impl PiggyPanel {
         let Some(mut candidate) = self.save.clone() else {
             return;
         };
-        let report = settle_offline(&mut candidate, now_ms());
+        let report = settle_offline_with_fishing(
+            &mut candidate,
+            now_ms(),
+            self.view.extension_enabled("fishing"),
+        );
         self.offline_report = Some(report.clone());
         if !report.changed {
             cx.notify();
