@@ -821,6 +821,28 @@ enum ImagePlacement {
     Rotated { pivot: Point<Pixels>, angle: crate::Radians },
 }
 
+/// Visual adjustment about the center of an element, independent of layout and hit testing.
+#[derive(Clone, Copy)]
+pub struct PaintTransform {
+    /// Horizontal and vertical scale relative to the element center.
+    pub scale: Size<f32>,
+    /// Translation in logical pixels.
+    pub offset: Point<Pixels>,
+    /// Multiplier applied to the opacity of this subtree.
+    pub opacity: f32,
+}
+
+impl Default for PaintTransform {
+    fn default() -> Self {
+        Self { scale: size(1., 1.), offset: Point::default(), opacity: 1. }
+    }
+}
+
+/// Optional feedback for controls with an element ID and pointing-hand cursor.
+pub type ButtonTransform = fn(
+    &GlobalElementId, Size<Pixels>, bool, bool, &mut Window, &App,
+) -> PaintTransform;
+
 /// Holds the state for a specific window.
 pub struct Window {
     pub(crate) handle: AnyWindowHandle,
@@ -844,6 +866,7 @@ pub struct Window {
     pub(crate) rendered_entity_stack: Vec<EntityId>,
     pub(crate) element_offset_stack: Vec<Point<Pixels>>,
     pub(crate) element_opacity: f32,
+    pub(crate) button_transform: Option<ButtonTransform>,
     pub(crate) content_mask_stack: Vec<ContentMask<Pixels>>,
     pub(crate) requested_autoscroll: Option<Bounds<Pixels>>,
     pub(crate) image_cache_stack: Vec<AnyImageCache>,
@@ -1231,6 +1254,7 @@ impl Window {
             element_offset_stack: Vec::new(),
             content_mask_stack: Vec::new(),
             element_opacity: 1.0,
+            button_transform: None,
             requested_autoscroll: None,
             rendered_frame: Frame::new(DispatchTree::new(cx.keymap.clone(), cx.actions.clone())),
             next_frame: Frame::new(DispatchTree::new(cx.keymap.clone(), cx.actions.clone())),
@@ -1697,7 +1721,13 @@ impl Window {
         self.platform_window.bounds()
     }
 
-    /// Adjust the logical anchor of a Wayland popup.
+    /// Exclude transparent headroom from Wayland toplevel geometry. Rendering
+    /// and pointer events still use the full surface. Applied on the next commit.
+    pub fn set_transparent_top_inset(&self, height: Pixels) {
+        self.platform_window.set_transparent_top_inset(height);
+    }
+
+    /// Adjust the anchor relative to the parent's Wayland window geometry.
     pub fn set_popup_anchor(&self, anchor: Bounds<Pixels>) {
         self.platform_window.set_popup_anchor(anchor);
     }
@@ -2415,6 +2445,41 @@ impl Window {
         id
     }
 
+    /// Set visual feedback for this window's buttons. The booleans indicate hover and press.
+    pub fn set_button_transform(&mut self, transform: Option<ButtonTransform>) {
+        self.button_transform = transform;
+    }
+
+    /// Transform a subtree during paint only. Child clips follow their content,
+    /// while any enclosing scroll viewport stays fixed.
+    pub fn with_paint_transform<R>(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        effect: PaintTransform,
+        paint: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        self.invalidator.debug_assert_paint();
+        let previous = self.next_frame.scene.transform;
+        let scale = self.scale_factor();
+        let center = bounds.center();
+        self.next_frame.scene.transform = previous
+            .translate((center + effect.offset).scale(scale))
+            .scale(effect.scale)
+            .translate(center.map(|v| -v).scale(scale));
+        let result = self.with_element_opacity(Some(effect.opacity), paint);
+        self.next_frame.scene.transform = previous;
+        result
+    }
+
+    fn transformed_bounds(&self, bounds: Bounds<Pixels>) -> Bounds<Pixels> {
+        let transform = self.next_frame.scene.transform;
+        if transform == TransformationMatrix::unit() {
+            return bounds;
+        }
+        let scale = self.scale_factor();
+        transform.enclose(bounds.scale(scale)).map(|v| px(v.0 / scale))
+    }
+
     /// Invoke the given function with the given content mask after intersecting it
     /// with the current mask. This method should only be called during element drawing.
     pub fn with_content_mask<R>(
@@ -2423,7 +2488,8 @@ impl Window {
         f: impl FnOnce(&mut Self) -> R,
     ) -> R {
         self.invalidator.debug_assert_paint_or_prepaint();
-        if let Some(mask) = mask {
+        if let Some(mut mask) = mask {
+            mask.bounds = self.transformed_bounds(mask.bounds);
             let mask = mask.intersect(&self.content_mask());
             self.content_mask_stack.push(mask);
             let result = f(self);
@@ -2820,7 +2886,7 @@ impl Window {
 
         let scale_factor = self.scale_factor();
         let content_mask = self.content_mask();
-        let clipped_bounds = bounds.intersect(&content_mask.bounds);
+        let clipped_bounds = self.transformed_bounds(bounds).intersect(&content_mask.bounds);
         if !clipped_bounds.is_empty() {
             self.next_frame
                 .scene

@@ -26,5 +26,5 @@ pub use notice::{NoticeKind, notice};
 pub use panel::{PanelFrame, panel_content, panel_shell, panel_shell_width};
 pub use section::{empty_state, key_value_row, section_title};
 pub use text_field::TextField;
-pub use tile::{TileStyle, app_tile, tile, tile_grid, tile_with_badge, tile_with_pulsing_badge};
+pub use tile::{TileStyle, app_tile, tile, tile_grid, tile_with_badge};
 pub use toggle::{segment_button, segmented_control, switch};

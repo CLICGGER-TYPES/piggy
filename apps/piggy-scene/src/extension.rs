@@ -14,7 +14,13 @@ mod surface;
 use bevy::{
     camera::ScalingMode,
     prelude::*,
-    render::view::screenshot::{Screenshot, save_to_disk},
+    render::{
+        RenderPlugin,
+        renderer::RenderAdapterInfo,
+        settings::{PowerPreference, RenderCreation, WgpuSettings},
+        view::screenshot::{Screenshot, save_to_disk},
+    },
+    window::PresentMode,
 };
 use layout::*;
 use piggy_core::extension_ipc::{Message, Peer, Role, Snapshot, VisitorSnapshot};
@@ -286,13 +292,23 @@ pub(crate) fn run() -> io::Result<()> {
     let exit = app
         .add_plugins(
             DefaultPlugins
+                .set(RenderPlugin {
+                    render_creation: RenderCreation::Automatic(Box::new(WgpuSettings {
+                        power_preference: if piggy_core::gpu::integrated_requested() {
+                            PowerPreference::LowPower
+                        } else {
+                            PowerPreference::HighPerformance
+                        },
+                        ..default()
+                    })),
+                    ..default()
+                })
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         title: "小猪的 3D 小屋".into(),
                         name: Some("piggy-3d".into()),
-                        // Budget the initial render in physical pixels even on fractional-DPI desktops.
-                        resolution: bevy::window::WindowResolution::new(resolution.0, resolution.1)
-                            .with_scale_factor_override(1.),
+                        // Start at native DPI. The selected adapter sets the budget before rendering.
+                        resolution: bevy::window::WindowResolution::new(resolution.0, resolution.1),
                         ..default()
                     }),
                     ..default()
@@ -301,7 +317,6 @@ pub(crate) fn run() -> io::Result<()> {
                 .disable::<super::GilrsPlugin>()
                 .disable::<super::AnimationPlugin>(),
         )
-        .insert_resource(bevy::light::DirectionalLightShadowMap { size: 1024 })
         .insert_resource(session)
         .insert_resource(game)
         .init_resource::<model::Library>()
@@ -356,13 +371,81 @@ fn lighting(
     camera.1.global.exposure = if aero { 0.39 } else { 0. };
     camera.1.global.post_saturation = if aero { 1.27 } else { 1. };
 }
-fn camera(mut commands: Commands) {
+
+#[derive(Debug, PartialEq, Eq)]
+struct Quality {
+    shadow_size: usize,
+    native_scale: bool,
+    msaa: Msaa,
+    filtering: bevy::light::ShadowFilteringMethod,
+}
+
+impl Quality {
+    fn present_mode(&self, wayland_vulkan: bool, setting: Option<&str>) -> PresentMode {
+        match setting {
+            Some("fifo") => PresentMode::Fifo,
+            Some("mailbox") => PresentMode::Mailbox,
+            // On discrete Vulkan/Wayland, replace queued frames instead of
+            // blocking on a full FIFO. Keep the battery-friendly cap elsewhere.
+            _ if wayland_vulkan && self.native_scale => PresentMode::Mailbox,
+            _ => PresentMode::Fifo,
+        }
+    }
+
+    fn for_adapter(kind: wgpu_types::DeviceType) -> Self {
+        use bevy::light::ShadowFilteringMethod;
+        if kind == wgpu_types::DeviceType::DiscreteGpu {
+            Self {
+                shadow_size: 2048,
+                native_scale: true,
+                msaa: Msaa::Sample4,
+                filtering: ShadowFilteringMethod::Gaussian,
+            }
+        } else {
+            Self {
+                shadow_size: 1024,
+                native_scale: false,
+                msaa: Msaa::Off,
+                filtering: ShadowFilteringMethod::Hardware2x2,
+            }
+        }
+    }
+}
+
+fn camera(
+    mut commands: Commands,
+    adapter: Res<RenderAdapterInfo>,
+    mut window: Single<&mut Window>,
+    mut shadows: ResMut<bevy::light::DirectionalLightShadowMap>,
+) {
+    let quality = Quality::for_adapter(adapter.device_type);
+    if !quality.native_scale {
+        // winit can already have sized the window using the monitor DPI.
+        // Preserve the intended logical dimensions at one physical pixel per unit.
+        let (width, height) = (window.width(), window.height());
+        window.resolution.set_scale_factor_override(Some(1.));
+        window.resolution.set(width, height);
+    }
+    window.present_mode = quality.present_mode(
+        adapter.backend == wgpu_types::Backend::Vulkan
+            && std::env::var_os("WAYLAND_DISPLAY").is_some(),
+        std::env::var("PIGGY_PRESENT").ok().as_deref(),
+    );
+    shadows.size = quality.shadow_size;
+    info!(
+        "3D quality: {:?}, shadows={}, msaa={:?}, scale={}, present={:?}",
+        adapter.device_type,
+        shadows.size,
+        quality.msaa,
+        window.scale_factor(),
+        window.present_mode
+    );
     commands.spawn((
         Camera3d::default(),
-        Msaa::Off,
+        quality.msaa,
         bevy::camera::Hdr,
         bevy::core_pipeline::prepass::DepthPrepass,
-        bevy::light::ShadowFilteringMethod::Hardware2x2,
+        quality.filtering,
         bevy::render::view::ColorGrading::default(),
         bevy::core_pipeline::tonemapping::Tonemapping::TonyMcMapface,
         bevy::render::view::DebandDither::Disabled,
@@ -465,5 +548,34 @@ fn capture(
         commands
             .spawn(Screenshot::primary_window())
             .observe(save_to_disk(path));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wgpu_types::DeviceType;
+
+    #[test]
+    fn integrated_and_fallback_adapters_share_the_light_budget() {
+        let light = Quality::for_adapter(DeviceType::IntegratedGpu);
+        assert_eq!(light.shadow_size, 1024);
+        assert!(!light.native_scale);
+        assert_eq!(light.msaa, Msaa::Off);
+        assert_eq!(light.present_mode(true, None), PresentMode::Fifo);
+        for kind in [DeviceType::Cpu, DeviceType::VirtualGpu, DeviceType::Other] {
+            assert_eq!(Quality::for_adapter(kind), light);
+        }
+    }
+
+    #[test]
+    fn discrete_quality_and_wayland_presentation_follow_the_actual_adapter() {
+        let high = Quality::for_adapter(DeviceType::DiscreteGpu);
+        assert_eq!(high.shadow_size, 2048);
+        assert!(high.native_scale);
+        assert_eq!(high.msaa, Msaa::Sample4);
+        assert_eq!(high.present_mode(true, None), PresentMode::Mailbox);
+        assert_eq!(high.present_mode(false, None), PresentMode::Fifo);
+        assert_eq!(high.present_mode(true, Some("fifo")), PresentMode::Fifo);
     }
 }

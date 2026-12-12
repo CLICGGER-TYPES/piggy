@@ -25,7 +25,7 @@ impl Preview {
 
 impl gpui::Render for Preview {
     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
+        let preview = div()
             .flex()
             .flex_col()
             .gap(px(4.))
@@ -52,7 +52,8 @@ impl gpui::Render for Preview {
                     .iter()
                     .filter(|line| !line.is_empty())
                     .map(|line| div().w_full().child(line.clone())),
-            )
+            );
+        piggy_ui::juice::pop("hover-preview", preview)
     }
 }
 

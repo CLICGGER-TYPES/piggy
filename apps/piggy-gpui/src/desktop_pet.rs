@@ -58,6 +58,8 @@ pub(crate) struct DesktopPet {
     life: DesktopLife,
     bubble_started: Instant,
     bubble_text: Option<String>,
+    moved_on_wayland: bool,
+    floating_speech: Option<FloatingSpeech>,
     promote_started: Option<Instant>,
     landing: Option<(Instant, f32)>,
     art_keys: [String; Pose::ALL.len()],
@@ -290,6 +292,8 @@ impl DesktopPet {
             life,
             bubble_started: started,
             bubble_text: None,
+            moved_on_wayland: false,
+            floating_speech: None,
             promote_started: None,
             landing: None,
             art_keys: Default::default(),
@@ -548,6 +552,7 @@ impl DesktopPet {
             let (dx, dy) = (current.0 - pointer.0, current.1 - pointer.1);
             self.x11_origin = Some(x11.move_to(x + dx, y + dy, WIDTH, HEIGHT));
         } else if !was_moved {
+            self.moved_on_wayland = self.wayland;
             window.start_window_move();
             self.flight = Some(InteractiveMove {
                 started: Instant::now(),
@@ -741,6 +746,14 @@ fn input_changed<const N: usize>(previous: &[Option<Rect>; N], next: &[Option<Re
             }
             _ => old.is_some() != new.is_some(),
         })
+}
+
+/// The xdg_positioner anchor is geometry-local. Round both edges before
+/// subtraction so fractional pet scales cannot shift the lower edge by a pixel.
+fn popup_geometry(top: f32, bottom: f32) -> (f32, f32) {
+    let inset = (top - desktop_placement::GAP).max(0.).round();
+    let end = (bottom + desktop_placement::GAP).min(HEIGHT).round();
+    (inset, end - inset)
 }
 
 fn input_bounds((x, y, width, height): Rect, window_width: f32) -> Bounds<Pixels> {
@@ -945,7 +958,33 @@ fn pill(bounds: Rect) -> Div {
         .justify_center()
 }
 
-#[derive(Clone, Copy)]
+// Wayland does not expose the toplevel's screen position after a move.
+// Let the compositor flip speech below the pet when headroom is offscreen.
+#[derive(Clone, PartialEq)]
+pub(crate) struct FloatingSpeech {
+    style: SpeechStyle,
+    text: String,
+    size: gpui::Size<Pixels>,
+    alpha: f32,
+}
+
+impl FloatingSpeech {
+    pub(crate) fn size(&self) -> gpui::Size<Pixels> {
+        self.size
+    }
+}
+
+impl Render for FloatingSpeech {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        self.style.render(
+            (0., 0., self.size.width.into(), self.size.height.into()),
+            self.text.clone(),
+            self.alpha,
+        )
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
 struct SpeechStyle {
     font: f32,
     line: f32,
@@ -1472,7 +1511,7 @@ impl Render for DesktopPet {
         }
         let gift = !boxed && !dead && !quiet && !view.needs_name() && view.daily.unclaimed > 0;
         let daily_height = (16. * scale).ceil() + 12.;
-        let bubble = line.map(|text| {
+        let mut bubble = line.map(|text| {
             let bottom = stable_y - 6. - if gift { daily_height + 7. } else { 0. };
             let bounds = speech.measure(window, &text, stable_center, bottom);
             (text, bounds)
@@ -1715,6 +1754,20 @@ impl Render for DesktopPet {
                 )
             })
             .collect();
+        if self.moved_on_wayland {
+            let next = bubble.take().and_then(|(text, (_, _, w, h))| {
+                (self.flight.is_none() && !desktop::pet_panel_open(cx)).then_some(FloatingSpeech {
+                    style: speech,
+                    text,
+                    size: size(px(w), px(h)),
+                    alpha: bubble_alpha,
+                })
+            });
+            if self.floating_speech != next {
+                self.floating_speech.clone_from(&next);
+                cx.defer(move |cx| desktop::sync_speech(next, cx));
+            }
+        }
         if let Some(x11) = &mut self.x11 {
             let overlays = bubble
                 .iter()
@@ -1822,14 +1875,16 @@ impl Render for DesktopPet {
             )
         });
         if screen.is_some() || self.wayland {
-            let gap = desktop_placement::GAP;
-            let native_top = (anchor_top - gap).max(0.);
-            let native_bottom = (anchor_bottom + gap).min(HEIGHT);
+            let (inset, height) = popup_geometry(anchor_top, anchor_bottom);
+            // Use the resting sprite, never the current bounce or speech.
+            if self.wayland {
+                window.set_transparent_top_inset(px(inset));
+            }
             let pet = desktop::PetAttachment {
                 parent: window.window_handle(),
                 anchor: Bounds::new(
-                    point(px(stable_x.round()), px(native_top.round())),
-                    size(px(pig.round()), px((native_bottom - native_top).round())),
+                    point(px(stable_x.round()), px(0.)),
+                    size(px(pig.round()), px(height)),
                 ),
                 screen,
             };
@@ -2216,6 +2271,18 @@ impl PiggyPanel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn speech_headroom_is_outside_window_geometry_at_every_pet_scale() {
+        for percent in 70..=130 {
+            let top = BASELINE - PIG_SIZE * percent as f32 / 100.;
+            let (inset, height) = popup_geometry(top - INPUT_MARGIN, BASELINE);
+            assert!((top - inset - INPUT_MARGIN - desktop_placement::GAP).abs() <= 0.51);
+            assert_eq!(inset + height, BASELINE + desktop_placement::GAP);
+            assert!(height > 0. && inset + height <= HEIGHT);
+        }
+        assert_eq!(popup_geometry(151., BASELINE), (141., 96.));
+    }
 
     #[test]
     fn actual_food_is_preserved_even_when_stats_are_full() {

@@ -114,6 +114,7 @@ pub struct WaylandWindowState {
     in_progress_window_controls: Option<WindowControls>,
     window_controls: WindowControls,
     client_inset: Option<Pixels>,
+    transparent_top: Pixels,
 }
 
 pub(crate) struct Popup {
@@ -178,7 +179,8 @@ fn reposition_popup(state: &mut WaylandWindowState) {
     popup.token = popup.token.wrapping_add(1);
     popup.role.reposition(&positioner, popup.token);
     positioner.destroy();
-    state.surface.commit();
+    // reposition is immediate. A null commit here can consume the initial
+    // configure acknowledgement before the first buffer reaches Mutter.
 }
 
 #[derive(Clone)]
@@ -270,6 +272,7 @@ impl WaylandWindowState {
             in_progress_window_controls: None,
             window_controls: WindowControls::default(),
             client_inset: None,
+            transparent_top: px(0.),
         })
     }
 
@@ -293,6 +296,29 @@ impl WaylandWindowState {
         }
         self.display = current_output;
         scale
+    }
+
+    fn geometry(&self, size: Size<Pixels>) -> Bounds<Pixels> {
+        let mut rect = inset_by_tiling(
+            Bounds::new(Point::default(), size),
+            self.inset(),
+            self.tiling,
+        );
+        let top = self.transparent_top.min((rect.size.height - px(1.)).max(px(0.)));
+        rect.origin.y += top;
+        rect.size.height -= top;
+        rect
+    }
+
+    fn update_window_geometry(&self, size: Size<Pixels>) {
+        // xdg_surface geometry is in logical, surface-local units even at HiDPI.
+        let rect = self.geometry(size).map(|v| v.0 as i32);
+        self.xdg_surface.set_window_geometry(
+            rect.origin.x,
+            rect.origin.y,
+            rect.size.width.max(1),
+            rect.size.height.max(1),
+        );
     }
 
     pub fn inset(&self) -> Pixels {
@@ -564,6 +590,10 @@ impl WaylandWindowStatePtr {
                             Some(state.window_bounds.size)
                         } else {
                             compute_outer_size(state.inset(), configure.size, state.tiling)
+                                .map(|mut size| {
+                                    size.height += state.transparent_top;
+                                    size
+                                })
                         };
                         if let Some(size) = configure.size {
                             state.window_bounds = Bounds {
@@ -581,20 +611,7 @@ impl WaylandWindowStatePtr {
             let mut state = self.state.borrow_mut();
             state.xdg_surface.ack_configure(serial);
 
-            let window_geometry = inset_by_tiling(
-                state.bounds.map_origin(|_| px(0.0)),
-                state.inset(),
-                state.tiling,
-            )
-            .map(|v| v.0 as i32)
-            .map_size(|v| if v <= 0 { 1 } else { v });
-
-            state.xdg_surface.set_window_geometry(
-                window_geometry.origin.x,
-                window_geometry.origin.y,
-                window_geometry.size.width,
-                window_geometry.size.height,
-            );
+            state.update_window_geometry(state.bounds.size);
 
             let request_frame_callback = !state.acknowledged_first_configure;
             if request_frame_callback {
@@ -1001,9 +1018,9 @@ impl PlatformWindow for WaylandWindow {
         } else if state.maximized {
             WindowBounds::Maximized(state.window_bounds)
         } else {
-            let inset = state.inset();
-            drop(state);
-            WindowBounds::Windowed(self.bounds().inset(inset))
+            let mut rect = state.geometry(state.bounds.size);
+            rect.origin += state.bounds.origin;
+            WindowBounds::Windowed(rect)
         }
     }
 
@@ -1021,20 +1038,22 @@ impl PlatformWindow for WaylandWindow {
             return;
         }
         let state_ptr = self.0.clone();
-        let dp_size = size.to_device_pixels(state.scale);
-
-        state.xdg_surface.set_window_geometry(
-            state.bounds.origin.x.0 as i32,
-            state.bounds.origin.y.0 as i32,
-            dp_size.width.0,
-            dp_size.height.0,
-        );
+        state.update_window_geometry(size);
 
         state
             .globals
             .executor
             .spawn(async move { state_ptr.resize(size) })
             .detach();
+    }
+
+    fn set_transparent_top_inset(&self, height: Pixels) {
+        let mut state = self.borrow_mut();
+        let height = height.max(px(0.)).floor();
+        if state.toplevel.is_some() && height != state.transparent_top {
+            state.transparent_top = height;
+            state.update_window_geometry(state.bounds.size);
+        }
     }
 
     fn set_popup_anchor(&self, anchor: Bounds<Pixels>) {

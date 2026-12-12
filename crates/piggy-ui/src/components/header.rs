@@ -89,7 +89,9 @@ pub fn app_header(
         );
 
     if let Some(info) = info {
-        row = row.child(
+        row = row.child(crate::juice::value(
+            "header-info",
+            info.clone(),
             div()
                 .flex_none()
                 .max_w(px(130.))
@@ -98,7 +100,7 @@ pub fn app_header(
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(theme::TEXT_2))
                 .child(emoji_label(info, 10.)),
-        );
+        ));
     }
 
     row

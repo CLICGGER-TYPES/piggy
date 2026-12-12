@@ -299,7 +299,9 @@ pub(crate) fn install_sigterm_cleanup(root: PathBuf) {
                     if let Some(signal) = signals.forever().next() {
                         mark_update_clean_exit();
                         piggy_core::panel_lock::cleanup_if_owned(&root, std::process::id());
-                        std::process::exit(128 + signal);
+                        // Never run Vulkan driver atexit hooks on this worker
+                        // while the UI thread may still be presenting a frame.
+                        signal_hook::low_level::exit(128 + signal);
                     }
                 });
             }

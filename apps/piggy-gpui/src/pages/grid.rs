@@ -81,7 +81,6 @@ impl PiggyPanel {
         self.reset_scroll();
         if key == Grid::Home {
             self.home_page_step(page as isize - self.home_page as isize);
-            self.home_hovered = None;
         } else {
             self.pager.positions.insert(key, page);
             match key {
@@ -114,12 +113,22 @@ impl PiggyPanel {
         }
         // tile_grid always reserves three tracks with 4/2 px top/bottom
         // padding. Sparse pages fill the same slots as a full page.
+        let filter = self.catalogue_filter(key);
+        let scope = gpui::SharedString::from(format!("grid-{key:?}-{filter}-{active}"));
         let grid = tile_grid().min_h(px(NINE_GRID_HEIGHT - 65.)).children(
             tiles
                 .0
                 .into_iter()
                 .skip(active * HOME_PAGE_SIZE)
-                .take(HOME_PAGE_SIZE),
+                .take(HOME_PAGE_SIZE)
+                .enumerate()
+                .map(|(slot, child)| {
+                    piggy_ui::juice::entrance(
+                        gpui::ElementId::named_usize(scope.clone(), slot),
+                        slot,
+                        child,
+                    )
+                }),
         );
         if pages == 1 {
             return grid;
@@ -184,11 +193,13 @@ impl PiggyPanel {
             for (delta, label) in [(-1, "‹"), (1, "›")] {
                 let next = step(delta);
                 if delta == 1 {
-                    controls = controls.child(
+                    controls = controls.child(piggy_ui::juice::value(
+                        "page-number",
+                        format!("{active}/{pages}"),
                         div()
                             .text_size(px(10.))
                             .child(format!("{} / {pages}", active + 1)),
-                    );
+                    ));
                 }
                 controls = controls.child(
                     div()
@@ -214,7 +225,9 @@ impl PiggyPanel {
             }
         } else {
             for page in 0..pages {
-                controls = controls.child(
+                controls = controls.child(piggy_ui::juice::value(
+                    ("page-indicator", page),
+                    if active == page { "on" } else { "off" },
                     div()
                         .id(("grid-dot", page))
                         .size(px(9.))
@@ -227,7 +240,7 @@ impl PiggyPanel {
                             this.play_sound(sound::Effect::Click);
                             this.set_grid_page(key, page, window, cx);
                         })),
-                );
+                ));
             }
         }
         div()

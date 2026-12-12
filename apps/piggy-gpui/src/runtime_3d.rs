@@ -200,7 +200,9 @@ mod child {
             )?;
             let (host, child) = UnixStream::pair()?;
             let peer = Peer::new(host, Role::Host, Instant::now())?;
-            let process = Command::new(executable)
+            let mut command = Command::new(executable);
+            piggy_core::gpu::configure_3d_child_env(&mut command);
+            let process = command
                 .arg("--extension")
                 .env_remove("PIGGY_SAVE_DIR")
                 .stdin(Stdio::from(OwnedFd::from(child)))

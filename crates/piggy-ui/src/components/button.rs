@@ -35,10 +35,9 @@ pub fn button(
         .hover(|style| {
             style
                 .border_color(rgb(0xa89878))
-                .top(px(-1.))
                 .shadow(vec![theme::tile_shadow(3.), theme::soft_shadow()])
         })
-        .active(|style| depth(style, 2., Some(theme::tile_shadow(1.))))
+        .active(|style| depth(style, theme::tile_shadow(1.)))
         .child(emoji_span(leading, 12.))
         .child(div().flex_shrink_0().whitespace_nowrap().child(label))
 }
@@ -103,11 +102,10 @@ pub fn mini_button(
             if primary {
                 depth(
                     style.bg(rgb(theme::PRIMARY_ACTIVE)),
-                    2.,
-                    Some(theme::primary_edge(1.)),
+                    theme::primary_edge(1.),
                 )
             } else {
-                depth(style, 2., Some(theme::tile_shadow(1.)))
+                depth(style, theme::tile_shadow(1.))
             }
         })
         .child(emoji_label(label, 12.).flex_shrink_0().whitespace_nowrap())

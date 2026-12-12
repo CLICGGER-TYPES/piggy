@@ -457,8 +457,10 @@ impl PiggyPanel {
             .flex_col()
             .flex_none()
             .gap(px(9.))
-            .when(!join && !security, |lobby| lobby.child(hero))
-            .child(actions);
+            .when(!join && !security, |lobby| {
+                lobby.child(piggy_ui::juice::entrance("lobby-hero", 0, hero))
+            })
+            .child(piggy_ui::juice::entrance("lobby-actions", 1, actions));
         if join {
             lobby = lobby.child(
                 online_card()
@@ -637,11 +639,31 @@ impl PiggyPanel {
         if let Some(room) = room {
             let me = session.as_ref().map(|me| me.player_id.as_str());
             view = view
-                .child(self.online_room_header(&room, cx))
-                .child(self.room_cast(&room, me, cx))
-                .child(self.online_interactions(&room, joined, cx))
-                .child(self.online_game(&room, joined, cx))
-                .child(self.online_roster(&room, session.as_ref(), cx));
+                .child(piggy_ui::juice::entrance(
+                    "room-header",
+                    0,
+                    self.online_room_header(&room, cx),
+                ))
+                .child(piggy_ui::juice::entrance(
+                    "room-cast",
+                    1,
+                    self.room_cast(&room, me, cx),
+                ))
+                .child(piggy_ui::juice::entrance(
+                    "room-interact",
+                    2,
+                    self.online_interactions(&room, joined, cx),
+                ))
+                .child(piggy_ui::juice::entrance(
+                    "room-game",
+                    3,
+                    self.online_game(&room, joined, cx),
+                ))
+                .child(piggy_ui::juice::entrance(
+                    "room-members",
+                    4,
+                    self.online_roster(&room, session.as_ref(), cx),
+                ));
         }
         view = view.child(
             action_area()
@@ -720,11 +742,11 @@ impl PiggyPanel {
                     .flex()
                     .flex_wrap()
                     .gap(px(4.))
-                    .child(online_chip(format!(
-                        "{}/{} 人",
-                        connected_count(room),
-                        room.max_players
-                    )))
+                    .child(piggy_ui::juice::value(
+                        "room-occupancy",
+                        connected_count(room).to_string(),
+                        online_chip(format!("{}/{} 人", connected_count(room), room.max_players)),
+                    ))
                     .when(tls, |row| row.child(online_chip("🔒 TLS")))
                     .when(room.has_password, |row| row.child(online_chip("🔑 密码"))),
             )

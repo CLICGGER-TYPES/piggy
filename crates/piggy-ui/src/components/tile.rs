@@ -3,7 +3,7 @@
 use gpui::{Div, FontWeight, SharedString, div, prelude::*, px, rgb};
 
 use super::emoji::{emoji_label, emoji_span};
-use super::motion::{pressed_tile, pulse, raised_tile};
+use super::motion::{pressed_tile, raised_tile};
 use crate::theme::{self, TileColor};
 
 #[derive(Default)]
@@ -18,7 +18,6 @@ pub struct TileStyle {
     pub progress_badge: Option<SharedString>,
     pub note: Option<SharedString>,
     pub badge: Option<&'static str>,
-    pub hovered: bool,
 }
 
 pub fn app_tile(
@@ -27,17 +26,6 @@ pub fn app_tile(
     label: impl Into<SharedString>,
     color: TileColor,
     style: TileStyle,
-) -> Div {
-    tile_with_motion(key, emoji, label, color, style, 0.)
-}
-
-fn tile_with_motion(
-    key: &'static str,
-    emoji: impl Into<SharedString>,
-    label: impl Into<SharedString>,
-    color: TileColor,
-    style: TileStyle,
-    strength: f32,
 ) -> Div {
     let group: SharedString = format!("tile-{key}").into();
     let edge = if style.small { 44. } else { 50. };
@@ -66,9 +54,6 @@ fn tile_with_motion(
                 1.
             })
             .group_hover(group.clone(), raised_tile)
-            .when(style.hovered && strength > 0., |face| {
-                face.top(px(-2.)).shadow(vec![theme::tile_shadow(5.)])
-            })
             .group_active(group.clone(), pressed_tile)
             .child(style.art.unwrap_or_else(|| {
                 emoji_span(emoji, if style.small { 21. } else { 24. }).into_any_element()
@@ -96,15 +81,11 @@ fn tile_with_motion(
     if style.locked {
         icon = icon.child(tile_badge(true, 0xf4dc8a, "🔒", true));
     } else if let Some(label) = style.badge {
-        icon = icon.child(pulse(
-            gpui::SharedString::from(format!("tile-alert-{key}")),
-            if key == "settings" {
-                tile_badge(false, 0xfc736d, label, false)
-            } else {
-                tile_badge(true, 0xf2b84b, label, true)
-            },
-            strength,
-        ));
+        icon = icon.child(if key == "settings" {
+            tile_badge(false, theme::CORAL, label, false)
+        } else {
+            tile_badge(true, 0xf2b84b, label, true)
+        });
     }
 
     div()
@@ -146,8 +127,14 @@ fn tile_with_motion(
         })
 }
 
-fn tile_badge(left: bool, background: u32, text: impl Into<SharedString>, warm_text: bool) -> Div {
-    div()
+fn tile_badge(
+    left: bool,
+    background: u32,
+    text: impl Into<SharedString>,
+    warm_text: bool,
+) -> gpui::AnyElement {
+    let text = text.into();
+    let badge = div()
         .absolute()
         .top(px(-5.))
         .when(left, |badge| badge.left(px(-9.)))
@@ -170,7 +157,8 @@ fn tile_badge(left: bool, background: u32, text: impl Into<SharedString>, warm_t
         } else {
             gpui::white()
         })
-        .child(emoji_label(text.into(), 9.))
+        .child(emoji_label(text.clone(), 9.));
+    crate::juice::value(("tile-badge", background as usize), text, badge)
 }
 
 fn blend(color: u32, base: u32, percentage: u32) -> u32 {
@@ -207,29 +195,6 @@ pub fn tile_with_badge(
             badge,
             ..Default::default()
         },
-    )
-}
-
-pub fn tile_with_pulsing_badge(
-    key: &'static str,
-    emoji: &'static str,
-    label: impl Into<SharedString>,
-    color: TileColor,
-    badge: Option<&'static str>,
-    strength: f32,
-    hovered: bool,
-) -> Div {
-    tile_with_motion(
-        key,
-        emoji,
-        label,
-        color,
-        TileStyle {
-            badge,
-            hovered,
-            ..TileStyle::default()
-        },
-        strength,
     )
 }
 

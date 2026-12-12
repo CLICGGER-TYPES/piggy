@@ -42,7 +42,11 @@ impl PiggyPanel {
                             },
                         )),
                     )
-                    .child(div().child(quantity.to_string()))
+                    .child(piggy_ui::juice::value(
+                        "shop-quantity",
+                        quantity.to_string(),
+                        div().child(quantity.to_string()),
+                    ))
                     .child(
                         mini_button("shop-qty-plus", "+", false).on_click(cx.listener(
                             |this, _, _, cx| {
@@ -53,7 +57,11 @@ impl PiggyPanel {
                             },
                         )),
                     )
-                    .child(div().child(format!("{total} 🪙")))
+                    .child(piggy_ui::juice::value(
+                        "shop-total",
+                        total.to_string(),
+                        div().child(format!("{total} 🪙")),
+                    ))
                     .child(
                         mini_button("shop-qty-buy", "买", true).on_click(cx.listener(
                             move |this, _, window, cx| {

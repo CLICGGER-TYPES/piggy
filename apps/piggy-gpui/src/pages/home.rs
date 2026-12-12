@@ -37,31 +37,17 @@ impl PiggyPanel {
         let mut grid = Tiles::default();
         for app in self.home_apps() {
             grid = grid.child(
-                piggy_ui::components::tile_with_pulsing_badge(
+                piggy_ui::components::tile_with_badge(
                     app.key(),
                     app.emoji(),
                     app.label(),
                     app.color(),
                     self.home_tile_badge(app),
-                    f32::from(self.view.anim_intensity) / 100.,
-                    self.home_hovered == Some(app),
                 )
                 .id(gpui::SharedString::from(format!("home-tile-{}", app.key())))
                 .tooltip(app.preview().tooltip())
-                .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                    let previous = this.home_hovered;
-                    if *hovered {
-                        this.home_hovered = Some(app);
-                    } else if previous == Some(app) {
-                        this.home_hovered = None;
-                    }
-                    if previous != this.home_hovered {
-                        cx.notify();
-                    }
-                }))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.play_sound(sound::Effect::Click);
-                    this.home_hovered = None;
                     this.route = Route::App(app);
                     this.notice = None;
                     match app {
@@ -228,15 +214,20 @@ impl PiggyPanel {
         let reply = self.box_reply().map(str::to_owned);
         let intensity = f32::from(self.view.anim_intensity) / 100.;
         let poke = self.box_pokes;
-        let art = crate::desktop_pet::paper_box(88.).with_animation(
-            "box-breathe",
-            Animation::new(Duration::from_secs_f32(3.)).repeat(),
-            move |element, phase| {
-                element
-                    .relative()
-                    .top(px((phase * std::f32::consts::TAU).sin() * 1.5 * intensity))
-            },
-        );
+        let art = crate::desktop_pet::paper_box(88.);
+        let art = if intensity > 0. && poke > 0 {
+            art.with_animation(
+                ("box-shake", usize::from(poke)),
+                Animation::new(Duration::from_millis(480)),
+                move |element, phase| {
+                    let dx = (phase * 29.).sin() * (1. - phase) * f32::from(poke) * 4. * intensity;
+                    element.relative().left(px(dx))
+                },
+            )
+            .into_any_element()
+        } else {
+            art.into_any_element()
+        };
         panel_content()
             .items_center()
             .gap(px(4.))
@@ -255,18 +246,7 @@ impl PiggyPanel {
                 div()
                     .id("box-art")
                     .cursor_pointer()
-                    .child(div().child(art).with_animation(
-                        ("box-shake", usize::from(poke)),
-                        Animation::new(Duration::from_millis(480)),
-                        move |element, phase| {
-                            let dx = (phase * 29.).sin()
-                                * (1. - phase)
-                                * f32::from(poke)
-                                * 4.
-                                * intensity;
-                            element.relative().left(px(dx))
-                        },
-                    ))
+                    .child(piggy_ui::juice::pop("box-open", art))
                     .on_click(cx.listener(|this, _, window, cx| this.poke_from_panel(window, cx))),
             )
             .child(

@@ -1,3 +1,4 @@
+use crate::desktop_pet::FloatingSpeech;
 use crate::desktop_placement::{PanelEdge, Rect, ScreenAnchor};
 use crate::*;
 use std::ffi::OsString;
@@ -72,6 +73,7 @@ impl Launch {
 struct Desktop {
     model: Entity<PiggyPanel>,
     panel: Option<gpui::WindowHandle<PiggyPanel>>,
+    speech: Option<gpui::WindowHandle<FloatingSpeech>>,
     panel_only: bool,
     panel_allowed: bool,
     fonts_loaded: bool,
@@ -100,6 +102,7 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
     cx.set_global(Desktop {
         model: model.clone(),
         panel: None,
+        speech: None,
         panel_only: launch.mode == Mode::Panel,
         panel_allowed: launch.mode != Mode::Pet,
         fonts_loaded: false,
@@ -247,9 +250,62 @@ pub(crate) fn panel_font(cx: &App) -> Option<&'static str> {
     cx.global::<Desktop>().panel_font
 }
 
+/// The menu and speech share one ungrabbed popup slot. Destroy the previous
+/// role before mapping the next one so input always goes to the right window.
+pub(crate) fn sync_speech(next: Option<FloatingSpeech>, cx: &mut App) {
+    let desktop = cx.global::<Desktop>();
+    let Some(pet) = desktop.attachment else {
+        return;
+    };
+    if let Some(handle) = desktop.speech {
+        if let Some(next) = next {
+            let _ = handle.update(cx, |view, window, cx| {
+                if view.size() != next.size() {
+                    window.resize(next.size());
+                }
+                *view = next;
+                cx.notify();
+            });
+        } else {
+            cx.global_mut::<Desktop>().speech = None;
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+        }
+    } else if let Some(next) = next
+        && desktop.panel.is_none()
+        && !desktop.open_pending
+        && !desktop.opening
+    {
+        let options = WindowOptions {
+            anchored_popup: Some(gpui::AnchoredPopup {
+                parent: pet.parent,
+                anchor: pet.anchor,
+            }),
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                Default::default(),
+                next.size(),
+            ))),
+            titlebar: None,
+            focus: false,
+            is_resizable: false,
+            window_background: WindowBackgroundAppearance::Transparent,
+            window_decorations: Some(WindowDecorations::Client),
+            ..Default::default()
+        };
+        match cx.open_window(options, |_, cx| cx.new(|_| next)) {
+            Ok(handle) => cx.global_mut::<Desktop>().speech = Some(handle),
+            Err(error) => eprintln!("打开小猪气泡失败：{error}"),
+        }
+    }
+}
+
 pub(crate) fn show_panel(cx: &mut App) {
     let desktop = cx.global::<Desktop>();
     if !desktop.panel_allowed || desktop.opening {
+        return;
+    }
+    if desktop.speech.is_some() {
+        sync_speech(None, cx);
+        cx.defer(show_panel);
         return;
     }
     let panel_only = desktop.panel_only;
@@ -327,7 +383,6 @@ pub(crate) fn show_panel(cx: &mut App) {
             model.update(cx, |state, cx| {
                 state.focus_lost_hooked = false;
                 state.panel_location = None;
-                state.home_hovered = None;
                 if panel_only {
                     state.watch_window_bounds(window, cx);
                 }
@@ -408,6 +463,10 @@ pub(crate) fn update_attachment(pet: PetAttachment, cx: &mut App) {
             });
         })
         .detach();
+        return;
+    }
+    if let Some(handle) = desktop.speech {
+        let _ = handle.update(cx, |_, window, _| window.set_popup_anchor(pet.anchor));
         return;
     }
     let Some(panel) = desktop.panel else { return };

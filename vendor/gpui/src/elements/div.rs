@@ -1819,7 +1819,15 @@ impl Interactivity {
                     window.next_frame.tab_stops.insert(focus_handle);
                 }
 
-                window.with_element_opacity(style.opacity, |window| {
+                let feedback = window.button_transform.filter(|_| {
+                    style.mouse_cursor == Some(crate::CursorStyle::PointingHand)
+                }).zip(global_id).map(|(transform, id)| {
+                    let pressed = element_state.as_ref()
+                        .and_then(|s| s.clicked_state.as_ref())
+                        .is_some_and(|s| s.borrow().element);
+                    transform(id, bounds.size, self.hovered == Some(true), pressed, window, cx)
+                });
+                let paint = |window: &mut Window| window.with_element_opacity(style.opacity, |window| {
                     style.paint(bounds, window, cx, |window: &mut Window, cx: &mut App| {
                         window.with_text_style(style.text_style().cloned(), |window| {
                             window.with_content_mask(
@@ -1883,6 +1891,11 @@ impl Interactivity {
                         });
                     });
                 });
+                if let Some(effect) = feedback {
+                    window.with_paint_transform(bounds, effect, paint);
+                } else {
+                    paint(window);
+                }
 
                 ((), element_state)
             },

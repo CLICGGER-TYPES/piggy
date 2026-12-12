@@ -75,6 +75,7 @@ pub fn segment_button(
     let label: SharedString = label.into();
     let mut button = div()
         .id(id)
+        .cursor_pointer()
         .flex_1()
         .flex()
         .items_center()

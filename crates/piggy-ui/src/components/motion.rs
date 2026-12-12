@@ -9,12 +9,8 @@ use gpui::{
 
 use crate::theme;
 
-pub(super) fn depth(
-    style: StyleRefinement,
-    shift: f32,
-    shadow: Option<BoxShadow>,
-) -> StyleRefinement {
-    style.top(px(shift)).shadow(shadow.into_iter().collect())
+pub(super) fn depth(style: StyleRefinement, shadow: BoxShadow) -> StyleRefinement {
+    style.shadow(vec![shadow])
 }
 
 fn ease_out(progress: f32) -> f32 {
@@ -39,7 +35,7 @@ pub fn enter(
         return child;
     }
     let (duration, offset, opacity) = match kind {
-        EntryMotion::Open => (180, (0., 6.), 0.),
+        EntryMotion::Open => return child, // The shell already animates on initial mount.
         EntryMotion::Page => (170, (0., 5.), 0.70),
         EntryMotion::Slide { direction } => (250, (direction * 32., 0.), 0.70),
         EntryMotion::Menu => (160, (0., -3.), 0.),
@@ -54,12 +50,12 @@ pub fn enter(
         .child(child)
         .with_animation(
             id,
-            Animation::new(Duration::from_millis(duration)).with_easing(ease_out),
+            Animation::new(Duration::from_millis(duration)).with_easing(crate::juice::spring),
             move |entry, t| {
                 entry
                     .left(px(offset.0 * (1. - t) * strength))
                     .top(px(offset.1 * (1. - t) * strength))
-                    .opacity(opacity + (1. - opacity) * t)
+                    .opacity((opacity + (1. - opacity) * t).clamp(0., 1.))
             },
         )
         .into_any_element()
@@ -110,7 +106,7 @@ pub fn holographic_shine(id: impl Into<ElementId>, strength: f32) -> AnyElement 
                 )))
                 .with_animation(
                     id,
-                    Animation::new(Duration::from_millis(2400)).repeat(),
+                    Animation::new(Duration::from_millis(1600)),
                     move |band, t| {
                         band.left(relative(-0.66 + 2.32 * t))
                             .opacity(strength.min(1.))
@@ -121,27 +117,9 @@ pub fn holographic_shine(id: impl Into<ElementId>, strength: f32) -> AnyElement 
 }
 
 pub(super) fn raised_tile(style: StyleRefinement) -> StyleRefinement {
-    depth(style, -2., Some(theme::tile_shadow(5.)))
+    depth(style, theme::tile_shadow(5.))
 }
 
 pub(super) fn pressed_tile(style: StyleRefinement) -> StyleRefinement {
-    depth(style, 2., Some(theme::tile_shadow(1.)))
-}
-
-pub(super) fn pulse(id: impl Into<ElementId>, badge: Div, strength: f32) -> AnyElement {
-    if strength == 0. {
-        return badge.into_any_element();
-    }
-    badge
-        .with_animation(
-            id,
-            Animation::new(Duration::from_millis(1400)).repeat(),
-            move |badge, t| {
-                let swell = (1. - (t * std::f32::consts::TAU).cos()) * 0.5 * strength;
-                badge
-                    .h(px(16. + 2.88 * swell))
-                    .min_w(px(17. + 3.06 * swell))
-            },
-        )
-        .into_any_element()
+    depth(style, theme::tile_shadow(1.))
 }

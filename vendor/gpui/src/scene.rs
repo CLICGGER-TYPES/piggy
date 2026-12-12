@@ -24,6 +24,7 @@ pub(crate) type DrawOrder = u32;
 pub(crate) struct Scene {
     pub(crate) paint_operations: Vec<PaintOperation>,
     primitive_bounds: BoundsTree<ScaledPixels>,
+    pub(crate) transform: TransformationMatrix,
     layer_stack: Vec<DrawOrder>,
     pub(crate) shadows: Vec<Shadow>,
     pub(crate) quads: Vec<Quad>,
@@ -66,7 +67,11 @@ impl Scene {
 
     pub fn insert_primitive(&mut self, primitive: impl Into<Primitive>) {
         let mut primitive = primitive.into();
+        if self.transform != TransformationMatrix::unit() {
+            primitive.transform(self.transform);
+        }
         let bounds = match &primitive {
+            Primitive::MonochromeSprite(sprite) => sprite.transformation.enclose(sprite.bounds),
             Primitive::PolychromeSprite(sprite) => sprite.transformation.enclose(sprite.bounds),
             _ => *primitive.bounds(),
         };
@@ -209,6 +214,25 @@ pub(crate) enum Primitive {
 }
 
 impl Primitive {
+    // Paint-only translation and scale. Masks are already in window coordinates.
+    fn transform(&mut self, matrix: TransformationMatrix) {
+        match self {
+            Self::Shadow(s) => s.bounds = matrix.enclose(s.bounds),
+            Self::Quad(q) => q.bounds = matrix.enclose(q.bounds),
+            Self::Underline(u) => u.bounds = matrix.enclose(u.bounds),
+            Self::Surface(s) => s.bounds = matrix.enclose(s.bounds),
+            Self::MonochromeSprite(s) => s.transformation = matrix.compose(s.transformation),
+            Self::PolychromeSprite(s) => s.transformation = matrix.compose(s.transformation),
+            Self::Path(path) => {
+                path.bounds = matrix.enclose(path.bounds);
+                for vertex in &mut path.vertices {
+                    vertex.xy_position = matrix.apply(vertex.xy_position.map(|v| Pixels(v.0)))
+                        .map(|v| ScaledPixels(v.0));
+                }
+            }
+        }
+    }
+
     pub fn bounds(&self) -> &Bounds<ScaledPixels> {
         match self {
             Primitive::Shadow(shadow) => &shadow.bounds,
@@ -599,7 +623,7 @@ impl TransformationMatrix {
         }
     }
 
-    fn enclose(self, bounds: Bounds<ScaledPixels>) -> Bounds<ScaledPixels> {
+    pub(crate) fn enclose(self, bounds: Bounds<ScaledPixels>) -> Bounds<ScaledPixels> {
         if self == Self::unit() {
             return bounds;
         }

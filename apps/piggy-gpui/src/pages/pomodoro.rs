@@ -320,7 +320,7 @@ fn pomodoro_option(minutes: u32) -> Div {
                     .px(px(5.))
                     .py(px(1.))
                     .rounded_full()
-                    .bg(rgb(0xfc736d))
+                    .bg(rgb(theme::CORAL))
                     .text_color(gpui::white())
                     .text_size(px(9.))
                     .child("推荐"),
@@ -378,7 +378,7 @@ fn pomo_focus(minutes: u32, remaining: u64) -> Div {
                                 path.line_to(at(ratio * step as f32 / segments as f32));
                             }
                             if let Ok(arc) = path.build() {
-                                window.paint_path(arc, rgb(0xfc736d));
+                                window.paint_path(arc, rgb(theme::CORAL));
                             }
                         },
                     )

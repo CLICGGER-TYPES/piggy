@@ -289,7 +289,9 @@ fn main() {
                 | "--demo-visitors"
         )
     }) {
-        piggy_core::gpu::prefer_integrated_vulkan();
+        if piggy_core::gpu::integrated_requested() {
+            piggy_core::gpu::prefer_integrated_vulkan();
+        }
         if let Err(error) = extension::run() {
             eprintln!("无法打开 3D 小屋：{error}");
             std::process::exit(1);

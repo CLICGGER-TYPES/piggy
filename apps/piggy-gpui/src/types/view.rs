@@ -778,7 +778,6 @@ pub(crate) struct PiggyPanel {
     pub(crate) ext_selected: Option<&'static str>,
     pub(crate) ext_remove: Option<&'static str>,
     pub(crate) extensions_from_settings: bool,
-    pub(crate) home_hovered: Option<AppKey>,
     pub(crate) view: PanelView,
     pub(crate) notice: Option<String>,
     pub(crate) toast: Option<(String, Instant)>,

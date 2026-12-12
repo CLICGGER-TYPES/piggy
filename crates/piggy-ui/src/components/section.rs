@@ -8,6 +8,7 @@ use crate::theme;
 pub fn section_title(title: impl Into<SharedString>, detail: Option<SharedString>) -> Div {
     let title: SharedString = title.into();
 
+    let detail_id = gpui::ElementId::NamedChild(Box::new("section-detail".into()), title.clone());
     let mut row = div()
         .flex()
         .items_baseline()
@@ -27,7 +28,11 @@ pub fn section_title(title: impl Into<SharedString>, detail: Option<SharedString
                 .text_size(px(10.5))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(theme::TEXT_2))
-                .child(detail),
+                .child(crate::juice::value(
+                    detail_id,
+                    detail.clone(),
+                    div().child(detail),
+                )),
         );
     }
 

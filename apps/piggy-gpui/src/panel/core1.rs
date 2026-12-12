@@ -116,7 +116,6 @@ impl PiggyPanel {
             ext_selected: None,
             ext_remove: None,
             extensions_from_settings: false,
-            home_hovered: None,
             view,
             notice,
             toast: None,

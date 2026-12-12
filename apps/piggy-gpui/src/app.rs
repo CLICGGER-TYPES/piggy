@@ -18,6 +18,7 @@ impl Render for PiggyPanel {
             });
         }
         self.benchmark_frame(window, cx);
+        piggy_ui::juice::configure(window, cx, self.view.anim_intensity);
         if !self.focus_lost_hooked {
             self.focus_lost_hooked = true;
             self.focus_lost_subscription =
@@ -74,7 +75,7 @@ impl Render for PiggyPanel {
             Route::App(AppKey::Dev) => self.render_dev(cx).into_any_element(),
         };
         let top = self.top_button(cx);
-        panel_shell_width(self.panel_width())
+        let shell = panel_shell_width(self.panel_width())
             .relative()
             .on_mouse_up(
                 MouseButton::Right,
@@ -123,7 +124,8 @@ impl Render for PiggyPanel {
                     .child(content)
                     .into_any_element(),
             ))
-            .children(top)
+            .children(top);
+        piggy_ui::juice::pop("panel-open", shell)
     }
 }
 

@@ -464,6 +464,7 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn content_size(&self) -> Size<Pixels>;
     fn resize(&mut self, size: Size<Pixels>);
     fn set_popup_anchor(&self, _anchor: Bounds<Pixels>) {}
+    fn set_transparent_top_inset(&self, _height: Pixels) {}
     fn set_input_region(&self, _region: &[Bounds<Pixels>]) {}
     fn scale_factor(&self) -> f32;
     fn appearance(&self) -> WindowAppearance;
@@ -1254,7 +1255,7 @@ impl Default for WindowOptions {
 pub struct AnchoredPopup {
     /// The mapped parent window.
     pub parent: AnyWindowHandle,
-    /// Placement rectangle in the parent's coordinates.
+    /// Placement rectangle relative to the parent’s window geometry (excluding CSD margins).
     pub anchor: Bounds<Pixels>,
 }
 

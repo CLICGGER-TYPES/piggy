@@ -55,6 +55,7 @@ pub struct PanelFrame {
     header: Div,
     viewport: Stateful<Div>,
     body: Div,
+    rows: usize,
 }
 
 impl PanelFrame {
@@ -102,6 +103,7 @@ impl PanelFrame {
             notice: None,
             header,
             viewport,
+            rows: 0,
             body: div()
                 .flex()
                 .flex_col()
@@ -127,7 +129,11 @@ const HEADER_HEIGHT: f32 = theme::CONTENT_PAD_TOP + 26. + 5.;
 
 impl ParentElement for PanelFrame {
     fn extend(&mut self, elements: impl IntoIterator<Item = gpui::AnyElement>) {
-        self.body.extend(elements);
+        self.body.extend(elements.into_iter().map(|row| {
+            let index = self.rows;
+            self.rows += 1;
+            crate::juice::entrance(("panel-row", index), index, row)
+        }));
     }
 }
 

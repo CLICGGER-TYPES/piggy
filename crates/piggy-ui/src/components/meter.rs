@@ -63,6 +63,10 @@ pub fn labelled_bar(
 ) -> Div {
     let label: SharedString = label.into();
     let value: SharedString = value.into();
+    let key =
+        |name: &'static str| gpui::ElementId::NamedChild(Box::new(name.into()), label.clone());
+    let number = key("meter-number");
+    let track = key("meter-track");
 
     div()
         .flex()
@@ -82,8 +86,12 @@ pub fn labelled_bar(
                     div()
                         .font_weight(FontWeight(800.))
                         .text_color(rgb(theme::TEXT))
-                        .child(value),
+                        .child(crate::juice::value(
+                            number,
+                            value.clone(),
+                            div().child(value.clone()),
+                        )),
                 ),
         )
-        .child(meter(percent, color))
+        .child(crate::juice::value(track, value, meter(percent, color)))
 }

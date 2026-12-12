@@ -46,12 +46,13 @@ pub fn filter_chip(
         .child(div().child(label));
 
     if let Some(count) = count {
-        chip = chip.child(
-            div()
-                .text_size(px(9.))
-                .font_weight(FontWeight::BOLD)
-                .child(count.to_string()),
-        );
+        chip = chip.child(div().text_size(px(9.)).font_weight(FontWeight::BOLD).child(
+            crate::juice::value(
+                "chip-count",
+                count.to_string(),
+                div().child(count.to_string()),
+            ),
+        ));
     }
 
     chip

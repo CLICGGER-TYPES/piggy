@@ -1,4 +1,4 @@
-//! Frozen design tokens from the old desktop panel.
+//! Animal Island panel palette and the original desktop panel dimensions.
 //!
 //! Sources: `css-base.js`, `css-tabs.js`, `css-tiles.js` in the archived
 //! client, and `docs/notes/m0.4-component-inventory.md` section 1.
@@ -28,9 +28,9 @@ pub const RADIUS_SM: f32 = 12.0;
 pub const RADIUS_TILE: f32 = 15.0;
 
 /// Primary text (`--ac-text`).
-pub const TEXT: u32 = 0x794f27;
+pub const TEXT: u32 = 0x4e3b2b;
 /// Body text (`--ac-text-body`).
-pub const TEXT_BODY: u32 = 0x725d42;
+pub const TEXT_BODY: u32 = 0x4e3b2b;
 /// Secondary text (`--ac-text-2`).
 pub const TEXT_2: u32 = 0x9f927d;
 /// Muted text.
@@ -39,20 +39,23 @@ pub const TEXT_MUTED: u32 = 0x8a7b66;
 pub const TEXT_DISABLED: u32 = 0xc4b89e;
 
 /// Panel and input backgrounds.
-pub const BG: u32 = 0xf8f8f0;
+pub const BG: u32 = 0xfffbf2;
 pub const BG_CONTENT: u32 = 0xf7f3df;
-pub const BG_INPUT: u32 = 0xfffbe7;
+pub const BG_INPUT: u32 = 0xfffbf2;
 pub const BG_DISABLED: u32 = 0xf0ece2;
 
 /// Borders.
-pub const BORDER: u32 = 0xc4b89e;
-pub const BORDER_LIGHT: u32 = 0xe5dcc6;
+pub const BORDER: u32 = 0xe4d8c1;
+pub const BORDER_LIGHT: u32 = 0xe4d8c1;
 
 /// Primary accent.
-pub const PRIMARY: u32 = 0x19c8b9;
-pub const PRIMARY_HOVER: u32 = 0x3dd4c6;
-pub const PRIMARY_ACTIVE: u32 = 0x11a89b;
+pub const PRIMARY: u32 = 0x18a89a;
+pub const PRIMARY_HOVER: u32 = 0x25bbac;
+pub const PRIMARY_ACTIVE: u32 = 0x108477;
 pub const PRIMARY_SOFT: u32 = 0xe6f9f6;
+
+/// Coral for alerts and warm tiles.
+pub const CORAL: u32 = 0xff7e6b;
 
 /// Shadow base colour with 16% alpha, used by cards and tiles.
 pub const SHADOW: u32 = 0x3d342828;
@@ -121,9 +124,9 @@ impl TileColor {
             Self::Blue => 0x889df0,
             Self::Yellow => 0xf7cd67,
             Self::Orange => 0xe59266,
-            Self::Teal => 0x82d5bb,
+            Self::Teal => PRIMARY,
             Self::Green => 0x8ac68a,
-            Self::Red => 0xfc736d,
+            Self::Red => CORAL,
             Self::Lime => 0xd1da49,
             Self::Peach => 0xe18c6f,
             Self::Brown => 0x9a835a,

@@ -4579,6 +4579,7 @@ dependencies = [
  "piggy-core",
  "serde",
  "serde_json",
+ "wgpu-types",
 ]
 
 [[package]]
