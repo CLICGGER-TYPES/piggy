@@ -209,6 +209,16 @@ fn online_route_back_keeps_a_joined_client_until_disconnected() {
     assert_eq!(panel.online.state(), ConnectionState::Joined);
     let visitor = panel.online.desktop_visitors().pop().unwrap();
     assert_eq!(visitor.player_id, "p2");
+    let snapshot = piggy_core::extension_ipc::Snapshot::from(&panel);
+    assert!(snapshot.has_visitors);
+    assert_eq!(snapshot.visitors[0].player_id, visitor.player_id);
+    panel
+        .online
+        .bubbles
+        .insert("p2".into(), ("来串门啦".into(), Instant::now()));
+    let chat = piggy_core::extension_ipc::Snapshot::from(&panel);
+    assert_ne!(snapshot, chat);
+    assert_eq!(chat.visitors[0].bubble.as_deref(), Some("来串门啦"));
     panel.apply_online_events(vec![interaction_event("p1")]);
     assert!(panel.desktop_feedback.is_some());
     assert_eq!(panel.online.reactions["p1"].0, "❤️ 被摸摸");
@@ -217,6 +227,7 @@ fn online_route_back_keeps_a_joined_client_until_disconnected() {
     assert_eq!(panel.online.state(), ConnectionState::Disconnected);
     assert!(panel.online.client.is_none());
     assert!(panel.online.desktop_visitors().is_empty());
+    assert!(!piggy_core::extension_ipc::Snapshot::from(&panel).has_visitors);
     assert!(panel.online.reactions.is_empty());
     assert_eq!(panel.home_tile_badge(AppKey::Online), None);
     server.join().unwrap();

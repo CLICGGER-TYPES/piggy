@@ -4577,7 +4577,9 @@ version = "0.1.0-alpha.0"
 dependencies = [
  "bevy",
  "piggy-core",
+ "serde",
  "serde_json",
+ "ttf-parser",
 ]
 
 [[package]]

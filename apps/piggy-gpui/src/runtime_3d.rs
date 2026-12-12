@@ -1,5 +1,5 @@
 use crate::*;
-use piggy_core::extension_ipc::Snapshot;
+use piggy_core::extension_ipc::{Snapshot, VisitorSnapshot};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Stage {
@@ -40,11 +40,11 @@ impl Runtime3d {
     }
 
     #[cfg(unix)]
-    fn tick(&mut self, view: &PanelView) {
+    fn tick(&mut self, snapshot: Snapshot) {
         let Some(process) = self.process.as_mut() else {
             return;
         };
-        match process.poll(view) {
+        match process.poll(snapshot) {
             Ok(stage) => {
                 self.stage = stage;
                 if stage == Stage::Closed {
@@ -76,7 +76,8 @@ impl PiggyPanel {
                         if !this
                             .update(cx, |state, cx| {
                                 let previous = state.runtime_3d.stage;
-                                state.runtime_3d.tick(&state.view);
+                                let snapshot = Snapshot::from(&*state);
+                                state.runtime_3d.tick(snapshot);
                                 if previous != state.runtime_3d.stage {
                                     cx.notify();
                                 }
@@ -99,13 +100,40 @@ impl PiggyPanel {
     }
 }
 
-impl From<&PanelView> for Snapshot {
-    fn from(view: &PanelView) -> Self {
+impl From<&PiggyPanel> for Snapshot {
+    fn from(panel: &PiggyPanel) -> Self {
+        let view = &panel.view;
+        let visitors: Vec<_> = panel
+            .online
+            .desktop_visitors()
+            .into_iter()
+            .map(|v| VisitorSnapshot {
+                player_id: v.player_id,
+                name: v.name,
+                skin: v.skin,
+                action: v.action,
+                bubble: v.bubble.or(v.reaction),
+            })
+            .collect();
+        let bubble = panel
+            .online
+            .client
+            .as_ref()
+            .and_then(|client| {
+                panel
+                    .online
+                    .bubble(&client.session_info()?.player_id, Instant::now())
+            })
+            .map(str::to_owned);
         Self {
             name: view.name.chars().take(80).collect(),
             skin: view.current_skin.chars().take(80).collect(),
             happiness: view.happiness,
             satiety: view.satiety,
+            has_visitors: !visitors.is_empty(),
+            visitors,
+            save_dir: save_root().and_then(|p| p.into_os_string().into_string().ok()),
+            bubble,
         }
     }
 }
@@ -190,7 +218,7 @@ mod child {
             self.stopping = Some((Instant::now(), false));
         }
 
-        pub(super) fn poll(&mut self, view: &PanelView) -> io::Result<Stage> {
+        pub(super) fn poll(&mut self, snapshot: Snapshot) -> io::Result<Stage> {
             if let Some(status) = self.child.try_wait()? {
                 return if status.success() || self.stopping.is_some() {
                     Ok(Stage::Closed)
@@ -229,7 +257,6 @@ mod child {
             if !self.peer.connected() {
                 return Ok(Stage::Starting);
             }
-            let snapshot = Snapshot::from(view);
             if self.sent.as_ref() != Some(&snapshot) {
                 self.peer.send(&Message::Snapshot(snapshot.clone()))?;
                 self.sent = Some(snapshot);

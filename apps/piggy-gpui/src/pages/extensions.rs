@@ -66,7 +66,7 @@ impl PiggyPanel {
             key: HOUSE,
             label: "3D 小屋",
             emoji: "🏡",
-            description: "在小屋里看看小猪，外观、心情和饱食度会实时同步。",
+            description: "和小猪逛小屋、小院与河畔，独处时可以装修，联机时好友会来串门。",
             version: piggy_core::VERSION.into(),
             latest: piggy_core::VERSION,
             installed: true,

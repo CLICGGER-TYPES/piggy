@@ -1,265 +1,197 @@
-//! Read-only 3D preview. The inherited Unix socket is the sole state source.
+//! The 3D window owns room layouts only. Player state comes from GPUI's
+//! private socket, or a local fixture in standalone mode.
+mod environment;
+mod furniture;
+mod hud;
+mod layout;
+mod model;
+mod play;
+mod skins;
+mod surface;
 
-use bevy::prelude::*;
-use bevy::text::{Font, FontSize, FontSource};
-use piggy_core::extension_ipc::{Message, Peer, Role, Snapshot};
-use std::io;
-use std::os::fd::AsFd;
-use std::os::unix::net::UnixStream;
-use std::time::Instant;
+use bevy::{
+    camera::ScalingMode,
+    post_process::bloom::Bloom,
+    prelude::*,
+    render::view::screenshot::{Screenshot, save_to_disk},
+};
+use layout::*;
+use piggy_core::extension_ipc::{Message, Peer, Role, Snapshot, VisitorSnapshot};
+use std::{
+    collections::HashSet,
+    io,
+    os::{fd::AsFd, unix::net::UnixStream},
+    path::PathBuf,
+    time::Instant,
+};
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Mood {
+    #[default]
+    Day,
+    Sunset,
+    Night,
+}
 
 #[derive(Resource)]
 struct Connection(Peer);
 
 #[derive(Resource, Default)]
-struct PreviewState(Option<Snapshot>);
-
-#[derive(Component)]
-struct Pig;
-
-#[derive(Component)]
-struct Readout;
+struct Session {
+    captures: Option<PathBuf>,
+    demo: bool,
+}
 
 #[derive(Resource)]
-struct Coat(Handle<StandardMaterial>);
-
-pub(crate) fn run() -> io::Result<()> {
-    // The host inherits a socket as stdin. A manual launch with a terminal or
-    // pipe fails the peer-address check before opening a window.
-    let stdin = io::stdin().as_fd().try_clone_to_owned()?;
-    let stream = UnixStream::from(stdin);
-    stream.peer_addr()?;
-    let mut peer = Peer::new(stream, Role::Extension, Instant::now())?;
-    peer.poll(Instant::now())?;
-
-    let exit = App::new()
-        .add_plugins(
-            DefaultPlugins
-                .set(WindowPlugin {
-                    primary_window: Some(Window {
-                        title: "小猪的 3D 小屋".into(),
-                        name: Some("piggy-3d".into()),
-                        resolution: (680, 500).into(),
-                        ..default()
-                    }),
-                    ..default()
-                })
-                .disable::<super::AudioPlugin>()
-                .disable::<super::GilrsPlugin>()
-                .disable::<super::AnimationPlugin>(),
-        )
-        .insert_resource(ClearColor(Color::srgb_u8(243, 226, 198)))
-        .insert_resource(Connection(peer))
-        .init_resource::<PreviewState>()
-        .add_systems(Startup, setup)
-        .add_systems(Update, (receive, refresh, animate).chain())
-        .run();
-    if exit.is_error() {
-        Err(io::Error::other("3D preview exited with an error"))
-    } else {
-        Ok(())
-    }
+struct Game {
+    snapshot: Snapshot,
+    scene: SceneId,
+    mood: Mood,
+    layouts: Layouts,
+    editor: Editor,
+    grid: Grid,
+    revision: u64,
+    off: HashSet<usize>,
+    actors: Vec<play::Actor>,
+    message: Option<(String, f32)>,
+    ripple: Option<(Vec3, f32)>,
+    ready: bool,
+    invalid_file: bool,
 }
 
-fn setup(
-    mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut fonts: ResMut<Assets<Font>>,
-) {
-    commands.spawn((
-        Camera3d::default(),
-        AmbientLight {
-            brightness: 170.,
-            ..default()
-        },
-        Transform::from_xyz(4.1, 3.4, 7.4).looking_at(Vec3::new(0., 0.85, 0.), Vec3::Y),
-    ));
-    commands.spawn((
-        DirectionalLight {
-            illuminance: 9_000.,
-            shadow_maps_enabled: true,
-            ..default()
-        },
-        Transform::from_xyz(3., 8., 4.).looking_at(Vec3::ZERO, Vec3::Y),
-    ));
-    let sphere = meshes.add(Sphere::new(1.).mesh().uv(32, 18));
-    let cube = meshes.add(Cuboid::new(1., 1., 1.));
-    let cylinder = meshes.add(Cylinder::new(1., 1.).mesh().resolution(48));
-    let coat = materials.add(Color::srgb_u8(246, 173, 157));
-    let snout = materials.add(Color::srgb_u8(243, 135, 141));
-    let eyes = materials.add(Color::srgb_u8(80, 50, 57));
-    let floor = materials.add(Color::srgb_u8(234, 186, 132));
-    let rug = materials.add(Color::srgb_u8(149, 183, 146));
-    let wall = materials.add(Color::srgb_u8(252, 233, 202));
-    let planter = materials.add(Color::srgb_u8(185, 123, 92));
-    let leaf = materials.add(Color::srgb_u8(105, 145, 100));
-
-    let mut room = |mesh: &Handle<Mesh>, mat: &Handle<StandardMaterial>, pos, scale| {
-        commands.spawn((
-            Mesh3d(mesh.clone()),
-            MeshMaterial3d(mat.clone()),
-            Transform::from_translation(pos).with_scale(scale),
-        ));
-    };
-    room(
-        &cube,
-        &floor,
-        Vec3::new(0., -0.13, 0.),
-        Vec3::new(6., 0.25, 5.),
-    );
-    room(
-        &cylinder,
-        &rug,
-        Vec3::new(0., 0.012, 0.15),
-        Vec3::new(2.15, 0.04, 1.58),
-    );
-    room(
-        &cube,
-        &wall,
-        Vec3::new(0., 1.42, -2.44),
-        Vec3::new(6., 2.85, 0.14),
-    );
-    room(
-        &cube,
-        &wall,
-        Vec3::new(-2.94, 1.42, 0.),
-        Vec3::new(0.14, 2.85, 5.),
-    );
-    room(
-        &cube,
-        &floor,
-        Vec3::new(0., 0.12, -2.34),
-        Vec3::new(6., 0.24, 0.08),
-    );
-    room(
-        &cylinder,
-        &planter,
-        Vec3::new(2.05, 0.24, -1.44),
-        Vec3::new(0.28, 0.48, 0.28),
-    );
-    for (x, y, z) in [
-        (1.91, 0.62, -1.44),
-        (2.16, 0.66, -1.40),
-        (2.02, 0.89, -1.46),
-    ] {
-        room(
-            &sphere,
-            &leaf,
-            Vec3::new(x, y, z),
-            Vec3::new(0.17, 0.29, 0.14),
-        );
+impl Default for Game {
+    fn default() -> Self {
+        Self {
+            snapshot: default(),
+            scene: default(),
+            mood: default(),
+            layouts: defaults(),
+            editor: default(),
+            grid: Grid::new(SCENES[0].furniture),
+            revision: 0,
+            off: default(),
+            actors: vec![],
+            message: None,
+            ripple: None,
+            ready: false,
+            invalid_file: false,
+        }
     }
+}
+const LOCK: &str = "有小伙伴在串门，送客后再装修哦～";
 
-    commands
-        .spawn((
-            Pig,
-            Visibility::Inherited,
-            Transform::from_xyz(0., 0.04, 0.),
-        ))
-        .with_children(|parent| {
-            let mut part = |mat: &Handle<StandardMaterial>, pos, scale, roll| {
-                parent.spawn((
-                    Mesh3d(sphere.clone()),
-                    MeshMaterial3d(mat.clone()),
-                    Transform::from_translation(pos)
-                        .with_scale(scale)
-                        .with_rotation(Quat::from_rotation_z(roll)),
-                ));
-            };
-            part(
-                &coat,
-                Vec3::new(0., 0.69, -0.27),
-                Vec3::new(0.86, 0.64, 0.85),
-                0.,
-            );
-            part(
-                &coat,
-                Vec3::new(0., 0.9, 0.48),
-                Vec3::new(0.68, 0.58, 0.61),
-                0.,
-            );
-            part(
-                &snout,
-                Vec3::new(0., 0.79, 1.01),
-                Vec3::new(0.32, 0.21, 0.20),
-                0.,
-            );
-            for side in [-1., 1.] {
-                part(
-                    &coat,
-                    Vec3::new(side * 0.48, 1.41, 0.44),
-                    Vec3::new(0.18, 0.32, 0.12),
-                    -side * 0.38,
-                );
-                part(
-                    &eyes,
-                    Vec3::new(side * 0.31, 1.05, 1.005),
-                    Vec3::new(0.051, 0.073, 0.034),
-                    0.,
-                );
-                part(
-                    &eyes,
-                    Vec3::new(side * 0.09, 0.81, 1.19),
-                    Vec3::new(0.035, 0.043, 0.018),
-                    0.,
-                );
-                for z in [-0.73, 0.26] {
-                    part(
-                        &coat,
-                        Vec3::new(side * 0.48, 0.25, z),
-                        Vec3::new(0.20, 0.25, 0.21),
-                        0.,
-                    );
+impl Game {
+    fn items(&self) -> &[Item] {
+        &self.layouts[&self.scene]
+    }
+    fn hint(&mut self, msg: impl Into<String>) {
+        self.message = Some((msg.into(), 3.6));
+    }
+    fn sync(&mut self, s: Snapshot) {
+        let reload = !self.ready || self.snapshot.save_dir != s.save_dir;
+        let was_active = self.editor.active;
+        self.editor.sync(&s);
+        if was_active && self.editor.locked {
+            self.hint(LOCK);
+            self.revision += 1;
+        }
+        self.snapshot = s;
+        if reload {
+            self.ready = true;
+            self.invalid_file = false;
+            self.layouts = match self.snapshot.save_dir.as_deref().map(|p| load(p.as_ref())) {
+                Some(Ok(data)) => data,
+                Some(Err(err)) => {
+                    self.invalid_file = true;
+                    warn!("Cannot read room_layout.json: {err}");
+                    self.hint("布局读取失败，已保留原文件");
+                    defaults()
                 }
+                None => defaults(),
+            };
+            self.switch(self.scene);
+        }
+        self.sync_actors();
+    }
+    fn switch(&mut self, scene: SceneId) {
+        self.editor.close();
+        self.off.clear();
+        self.scene = scene;
+        self.grid = Grid::new(self.items());
+        self.actors.clear();
+        self.ripple = None;
+        self.sync_actors();
+        self.revision += 1;
+    }
+    fn allowed(&self, id: Option<usize>, t: Item) -> bool {
+        self.ready
+            && self.editor.active
+            && !self.editor.locked
+            && t.fits(self.items(), id)
+            && (t.kind == Kind::Rug || !self.actors.iter().any(|a| t.contains(tile(a.pos))))
+    }
+    fn commit(&mut self, items: Vec<Item>) {
+        if !self.ready || !self.editor.active || self.editor.locked || !valid(&items) {
+            return;
+        }
+        let mut next = self.layouts.clone();
+        next.insert(self.scene, items);
+        if self.invalid_file {
+            self.hint("原布局文件损坏，已暂停写入");
+            return;
+        }
+        if let Some(root) = &self.snapshot.save_dir {
+            if let Err(err) = save(root.as_ref(), &next) {
+                warn!("Cannot write layout: {err}");
+                self.hint("保存失败，家具仍在原位");
+                return;
             }
-        });
-    commands.insert_resource(Coat(coat));
-
-    let fallback_font = fonts.add(Font::from_bytes(
-        include_bytes!("../assets/NotoSansSC-subset.ttf").to_vec(),
-    ));
-    commands
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                left: px(22),
-                bottom: px(22),
-                right: px(22),
-                min_height: px(52),
-                padding: UiRect::axes(px(16), px(12)),
-                align_items: AlignItems::Center,
-                ..default()
-            },
-            BackgroundColor(Color::srgb_u8(255, 249, 229)),
-        ))
-        .with_children(|parent| {
-            parent.spawn((
-                Readout,
-                Text::new("小猪正在进屋…"),
-                TextFont {
-                    font: FontSource::list([
-                        FontSource::families("'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif"),
-                        FontSource::Handle(fallback_font),
-                    ]),
-                    font_size: FontSize::Px(17.),
-                    ..default()
-                },
-                TextColor(Color::srgb_u8(112, 77, 51)),
-            ));
-        });
+        } else {
+            self.hint("未指定存档目录，本次摆放仅在窗口内有效");
+        }
+        self.layouts = next;
+        self.grid = Grid::new(self.items());
+        self.editor.selection = None;
+        self.off.clear();
+        for actor in &mut self.actors {
+            actor.reset(&self.grid);
+        }
+        self.revision += 1;
+    }
 }
-
+fn visit(s: &mut Snapshot) {
+    s.has_visitors = true;
+    s.visitors = [
+        ("薄荷", "mint", "这里好舒服呀"),
+        ("星星", "wizard", "一起看星星！"),
+        ("小麦", "chef", "饼干烤好啦～"),
+    ]
+    .into_iter()
+    .map(|(name, skin, line)| VisitorSnapshot {
+        player_id: skin.into(),
+        name: name.into(),
+        skin: skin.into(),
+        action: "idle".into(),
+        bubble: Some(line.into()),
+    })
+    .collect();
+}
 fn receive(
     mut link: ResMut<Connection>,
-    mut state: ResMut<PreviewState>,
+    session: Res<Session>,
+    mut game: ResMut<Game>,
     mut exit: MessageWriter<AppExit>,
 ) {
     match link.0.poll(Instant::now()) {
         Ok(messages) => {
-            for message in messages {
-                match message {
-                    Message::Snapshot(snapshot) => state.0 = Some(snapshot),
+            for msg in messages {
+                match msg {
+                    Message::Snapshot(mut s) => {
+                        if session.demo {
+                            visit(&mut s)
+                        }
+                        game.sync(s);
+                    }
                     Message::Shutdown => {
                         exit.write(AppExit::Success);
                         break;
@@ -268,78 +200,184 @@ fn receive(
                 }
             }
         }
-        Err(error) => {
-            if error.kind() != io::ErrorKind::UnexpectedEof {
-                eprintln!("3D 预览连接结束：{error}");
+        Err(e) => {
+            if e.kind() != io::ErrorKind::UnexpectedEof {
+                warn!("3D IPC: {e}");
             }
             exit.write(AppExit::Success);
         }
     }
 }
 
-fn refresh(
-    state: Res<PreviewState>,
-    coat: Res<Coat>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut text: Query<&mut Text, With<Readout>>,
-) {
-    if !state.is_changed() {
-        return;
-    }
-    let Some(snapshot) = &state.0 else {
-        return;
+pub(crate) fn run() -> io::Result<()> {
+    let args: Vec<_> = std::env::args_os().collect();
+    let extension = args.iter().any(|s| s == "--extension");
+    let mut app = App::new();
+    let mut game = Game::default();
+    let mut session = Session {
+        demo: args.iter().any(|s| s == "--demo-visitors"),
+        ..default()
     };
-    let (r, g, b) = coat_color(&snapshot.skin);
-    if let Some(mut material) = materials.get_mut(&coat.0) {
-        material.base_color = Color::srgb_u8(r, g, b);
+    if extension {
+        let stream = UnixStream::from(io::stdin().as_fd().try_clone_to_owned()?);
+        stream.peer_addr()?;
+        let mut peer = Peer::new(stream, Role::Extension, Instant::now())?;
+        peer.poll(Instant::now())?;
+        app.insert_resource(Connection(peer))
+            .add_systems(PreUpdate, receive);
+    } else {
+        if let Some(i) = args.iter().position(|s| s == "--screenshot-dir") {
+            let path = PathBuf::from(
+                args.get(i + 1)
+                    .ok_or_else(|| io::Error::other("missing screenshot directory"))?,
+            );
+            std::fs::create_dir_all(&path)?;
+            session.captures = Some(path);
+            app.add_systems(PreUpdate, capture);
+        }
+        let mut snap = Snapshot {
+            name: "团子".into(),
+            skin: "default".into(),
+            happiness: 96,
+            satiety: 82,
+            ..default()
+        };
+        if session.captures.is_none() {
+            snap.save_dir = super::save_root().and_then(|p| p.into_os_string().into_string().ok());
+            if session.demo {
+                visit(&mut snap);
+            }
+        }
+        game.sync(snap);
     }
-    let label = piggy_core::dex_catalog::SKINS
-        .iter()
-        .find(|skin| skin.key == snapshot.skin)
-        .map_or(
-            if snapshot.skin == "default" {
-                "默认小猪"
-            } else {
-                "自选皮肤"
+    let resolution = if session.captures.is_some() {
+        (1680, 1080)
+    } else {
+        (1152, 756)
+    };
+    let exit = app
+        .add_plugins(
+            DefaultPlugins
+                .set(WindowPlugin {
+                    primary_window: Some(Window {
+                        title: "小猪的 3D 小屋".into(),
+                        name: Some("piggy-3d".into()),
+                        resolution: resolution.into(),
+                        ..default()
+                    }),
+                    ..default()
+                })
+                .disable::<super::AudioPlugin>()
+                .disable::<super::GilrsPlugin>()
+                .disable::<super::AnimationPlugin>(),
+        )
+        .insert_resource(session)
+        .insert_resource(game)
+        .init_resource::<model::Library>()
+        .init_resource::<play::Rig>()
+        .add_systems(Startup, (camera, hud::setup))
+        .add_systems(
+            Update,
+            (
+                hud::buttons,
+                play::controls,
+                play::picking,
+                play::walk,
+                model::rebuild,
+                model::preview,
+                model::shimmer,
+                play::cast,
+                play::animate,
+                hud::render,
+            )
+                .chain(),
+        )
+        .add_systems(PostUpdate, hud::project.after(TransformSystems::Propagate))
+        .run();
+    if exit.is_error() {
+        Err(io::Error::other("3D world exited with an error"))
+    } else {
+        Ok(())
+    }
+}
+
+fn camera(mut commands: Commands) {
+    commands.spawn((
+        Camera3d::default(),
+        Msaa::Sample4,
+        bevy::core_pipeline::tonemapping::Tonemapping::None,
+        Projection::from(OrthographicProjection {
+            scaling_mode: ScalingMode::AutoMin {
+                min_width: 12.,
+                min_height: 9.6,
             },
-            |skin| skin.label,
-        );
-    if let Ok(mut text) = text.single_mut() {
-        text.0 = format!(
-            "{}   ·   {}   ·   心情 {}%   ·   饱食 {}%",
-            snapshot.name, label, snapshot.happiness, snapshot.satiety
-        );
-    }
+            ..OrthographicProjection::default_3d()
+        }),
+        Bloom {
+            intensity: 0.105,
+            ..Bloom::NATURAL
+        },
+        Transform::from_xyz(8., 10., 14.).looking_at(Vec3::Y, Vec3::Y),
+    ));
 }
 
-fn coat_color(key: &str) -> (u8, u8, u8) {
-    match key {
-        "mint" => (156, 210, 173),
-        "chef" => (239, 212, 178),
-        "astronaut" => (201, 211, 235),
-        "detective" => (201, 162, 128),
-        "angel" => (253, 222, 213),
-        "pirate" => (208, 143, 149),
-        "wizard" => (195, 160, 218),
-        "postman" => (235, 171, 123),
-        "gardener" => (192, 202, 150),
-        "raincoat" => (246, 215, 118),
-        "painter" => (162, 211, 217),
-        "firefighter" => (233, 143, 120),
-        "musician" => (216, 167, 213),
-        _ => (246, 173, 157),
-    }
-}
-
-fn animate(time: Res<Time>, state: Res<PreviewState>, mut pig: Query<&mut Transform, With<Pig>>) {
-    let Some(snapshot) = &state.0 else {
+fn capture(
+    mut commands: Commands,
+    mut game: ResMut<Game>,
+    session: Res<Session>,
+    mut frame: Local<u32>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    const FILES: [&str; 7] = [
+        "01-loft-day",
+        "02-loft-sunset",
+        "03-loft-night",
+        "04-garden",
+        "05-riverside",
+        "06-build-mode",
+        "07-visitors-locked",
+    ];
+    *frame += 1;
+    if *frame < 35 {
         return;
-    };
-    if let Ok(mut transform) = pig.single_mut() {
-        let t = time.elapsed_secs();
-        let energy = f32::from(snapshot.happiness) / 100.;
-        transform.rotation = Quat::from_rotation_y((t * 0.72).sin() * 0.28);
-        transform.translation.y = 0.04 + (t * 2.8).sin().max(0.) * energy * 0.10;
-        transform.scale.y = 1.0 + (t * 2.).cos() * 0.018;
+    }
+    let n = (*frame - 35) / 22;
+    let phase = (*frame - 35) % 22;
+    if n == 7 {
+        exit.write(AppExit::Success);
+        return;
+    }
+    if phase == 0 {
+        match n {
+            1 => game.mood = Mood::Sunset,
+            2 => game.mood = Mood::Night,
+            3 => {
+                game.mood = Mood::Day;
+                game.switch(SceneId::Garden);
+            }
+            4 => game.switch(SceneId::Riverside),
+            5 => {
+                game.switch(SceneId::Loft);
+                game.editor.toggle();
+                game.editor.selection = Some((None, item(Kind::Bench, 10, 9, 0)));
+            }
+            6 => {
+                let mut s = game.snapshot.clone();
+                visit(&mut s);
+                game.sync(s);
+            }
+            _ => {}
+        }
+        game.revision += 1;
+    }
+    if phase == 15 {
+        let path = session
+            .captures
+            .as_ref()
+            .unwrap()
+            .join(format!("{}.png", FILES[n as usize]));
+        commands
+            .spawn(Screenshot::primary_window())
+            .observe(save_to_disk(path));
     }
 }

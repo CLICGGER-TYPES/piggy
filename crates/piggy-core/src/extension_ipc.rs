@@ -5,11 +5,28 @@ use serde::{Deserialize, Serialize};
 pub const VERSION: u16 = 1;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct VisitorSnapshot {
+    pub player_id: String,
+    pub name: String,
+    pub skin: String,
+    pub action: String,
+    pub bubble: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Snapshot {
     pub name: String,
     pub skin: String,
     pub happiness: u8,
     pub satiety: u8,
+    #[serde(default)]
+    pub visitors: Vec<VisitorSnapshot>,
+    #[serde(default)]
+    pub has_visitors: bool,
+    #[serde(default)]
+    pub save_dir: Option<String>,
+    #[serde(default)]
+    pub bubble: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -28,7 +45,7 @@ mod unix {
     use std::os::unix::net::UnixStream;
     use std::time::{Duration, Instant};
 
-    const MAX_FRAME: usize = 4096;
+    const MAX_FRAME: usize = 16_384;
     const MAX_BUFFER: usize = 4 * MAX_FRAME;
     pub const HEARTBEAT: Duration = Duration::from_secs(2);
     const TIMEOUT: Duration = Duration::from_secs(20);
@@ -187,6 +204,7 @@ mod unix {
                 skin: "mint".into(),
                 happiness: 75,
                 satiety: 40,
+                ..Snapshot::default()
             });
             host.send(&snapshot).unwrap();
             host.poll(now).unwrap();
@@ -203,6 +221,40 @@ mod unix {
                 extension.poll(tick).unwrap_err().kind(),
                 io::ErrorKind::UnexpectedEof
             );
+        }
+
+        #[test]
+        fn legacy_snapshot_and_full_room_roundtrip() {
+            let mut snapshot: Snapshot = serde_json::from_str(
+                r#"{"name":"团子","skin":"mint","happiness":81,"satiety":47}"#,
+            )
+            .unwrap();
+            assert!(
+                !snapshot.has_visitors
+                    && snapshot.visitors.is_empty()
+                    && snapshot.save_dir.is_none()
+            );
+            snapshot.has_visitors = true;
+            snapshot.visitors = (1..=3)
+                .map(|id| VisitorSnapshot {
+                    player_id: id.to_string(),
+                    name: "访客".into(),
+                    action: "play".into(),
+                    skin: "wizard".into(),
+                    bubble: Some("你好".repeat(300)),
+                })
+                .collect();
+            let (host, extension) = UnixStream::pair().unwrap();
+            let now = Instant::now();
+            let mut host = Peer::new(host, Role::Host, now).unwrap();
+            let mut extension = Peer::new(extension, Role::Extension, now).unwrap();
+            host.poll(now).unwrap();
+            extension.poll(now).unwrap();
+            host.poll(now).unwrap();
+            let message = Message::Snapshot(snapshot);
+            host.send(&message).unwrap();
+            host.poll(now).unwrap();
+            assert_eq!(extension.poll(now).unwrap(), [message]);
         }
 
         #[test]

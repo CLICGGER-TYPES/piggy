@@ -279,7 +279,12 @@ struct FrameLog {
 
 fn main() {
     #[cfg(unix)]
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--extension")) {
+    if std::env::args().any(|arg| {
+        matches!(
+            arg.as_str(),
+            "--extension" | "--standalone" | "--screenshot-dir" | "--demo-visitors"
+        )
+    }) {
         piggy_core::gpu::prefer_integrated_vulkan();
         if let Err(error) = extension::run() {
             eprintln!("无法打开 3D 小屋：{error}");
