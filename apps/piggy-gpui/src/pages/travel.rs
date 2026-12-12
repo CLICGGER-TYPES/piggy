@@ -3,15 +3,9 @@ use gpui::prelude::*;
 
 impl PiggyPanel {
     pub(crate) fn render_travel(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let on_back = cx.listener(|this, _, window, cx| {
-            this.notice = None;
-            this.recall_confirm = false;
-            this.route = Route::Home;
-            this.resize_panel(window, cx);
-            cx.notify();
-        });
+        let on_back = cx.listener(Self::back_click);
         let astronaut_unlocked = self.dex_acquired(DexSection::Skins, "astronaut").is_some();
-        let mut destinations = tile_grid();
+        let mut destinations = Tiles::default();
         for trip in TRIPS {
             let color = match trip.key {
                 "park" => TileColor::Green,
@@ -26,6 +20,27 @@ impl PiggyPanel {
                 _ => TileColor::Blue,
             };
             let locked = !trip.requires.is_empty() && !astronaut_unlocked;
+            let preview = super::hover::Preview::new(
+                format!("{} {} · 旅行", trip.emoji, trip.label),
+                vec![
+                    format!(
+                        "{} 分钟 · {} 金币 · 心情 {:+}",
+                        trip.minutes, trip.cost, trip.happiness
+                    ),
+                    format!(
+                        "纪念品 {} 件 · 最高 {}",
+                        trip.souvenirs.len(),
+                        rarity_label(piggy_core::travel::best_rarity(trip))
+                    ),
+                    if locked {
+                        format!("解锁条件 · {}", trip.requires)
+                    } else if self.view.coins < trip.cost {
+                        "金币不足".into()
+                    } else {
+                        "回来会带回纪念品".into()
+                    },
+                ],
+            );
             destinations = destinations.child(
                 app_tile(
                     trip.key,
@@ -35,22 +50,17 @@ impl PiggyPanel {
                     TileStyle {
                         small: true,
                         locked,
-                        dim: self.view.coins < trip.cost,
-                        note: Some(
-                            if locked {
-                                format!("需 {}", trip.requires)
-                            } else {
-                                format!("{} 分 · {} 🪙", trip.minutes, trip.cost)
-                            }
-                            .into(),
-                        ),
+                        dim: locked || self.view.coins < trip.cost,
                         ..Default::default()
                     },
                 )
                 .id(gpui::SharedString::from(format!("travel-{}", trip.key)))
-                .on_click(
-                    cx.listener(move |this, _, window, cx| this.apply_travel(trip, window, cx)),
-                ),
+                .tooltip(preview.tooltip())
+                .when(!locked && self.view.coins >= trip.cost, |tile| {
+                    tile.on_click(
+                        cx.listener(move |this, _, window, cx| this.apply_travel(trip, window, cx)),
+                    )
+                }),
             );
         }
 
@@ -139,8 +149,9 @@ impl PiggyPanel {
         };
         panel_content()
             .child(app_header("🧳", "旅行", None, on_back))
+            .child(self.switch_banner(cx))
             .child(active_banner)
-            .child(destinations)
+            .child(self.paged_tiles(Grid::Travel, destinations, cx))
     }
 }
 
@@ -152,19 +163,8 @@ impl PiggyPanel {
         cx: &mut Context<Self>,
     ) {
         self.recall_confirm = false;
-        if self.view.study_activity.is_some() {
-            self.notice = Some("上课中，不能出发。".to_string());
-            cx.notify();
-            return;
-        }
-        if self.view.work_activity.is_some() {
-            self.notice = Some("打工中，不能出发。".to_string());
-            cx.notify();
-            return;
-        }
-        if self.view.interest_activity.is_some() {
-            self.notice = Some("兴趣课中，不能出发。".to_string());
-            cx.notify();
+        if self.has_activity() {
+            self.request_switch(SwitchTarget::Travel(trip), window, cx);
             return;
         }
         let astronaut_unlocked = self.dex_acquired(DexSection::Skins, "astronaut").is_some();
@@ -305,6 +305,7 @@ impl PiggyPanel {
             "from": trip.key,
             "fromLabel": trip.label,
             "gotAt": now,
+            "price": pick.price,
         }));
         let souvenir_list = Value::Array(souvenirs);
         let mut dex = self.view.dex.clone();

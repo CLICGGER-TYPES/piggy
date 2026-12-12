@@ -362,7 +362,7 @@ impl PiggyPanel {
             Ok(_) => "设置已保存".to_string(),
             Err(error) => format!("设置保存失败，可点重试：{error}"),
         });
-        if key == "fullscreen" && value.as_bool().unwrap_or(false) {
+        if key == "fullscreen" && self.view.fullscreen != window.is_fullscreen() {
             window.toggle_fullscreen();
         }
         self.resize_panel(window, cx);

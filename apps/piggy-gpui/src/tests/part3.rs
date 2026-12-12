@@ -74,7 +74,7 @@ fn bag_confirmation_adds_height() {
 }
 
 #[test]
-fn bag_shelves_cover_the_four_catalog_kinds() {
+fn bag_shelves_cover_the_six_catalog_kinds() {
     let kinds: Vec<_> = BagShelf::ALL
         .iter()
         .filter_map(|shelf| shelf.kind())
@@ -599,9 +599,9 @@ fn home_badges_show_status_alerts() {
         cure_price: 30,
         stage_index: 1,
     });
-    assert_eq!(panel.home_tile_badge(AppKey::Status), Some("🤒"));
+    assert_eq!(panel.home_tile_badge(AppKey::Status), Some("生病"));
     panel.view.dead = true;
-    assert_eq!(panel.home_tile_badge(AppKey::Status), Some("🪦"));
+    assert_eq!(panel.home_tile_badge(AppKey::Status), Some("走了"));
     panel.view.dead = false;
     panel.view.illness = None;
     panel.view.activity = Some(piggy_core::travel::TripActivity::start(
@@ -609,7 +609,7 @@ fn home_badges_show_status_alerts() {
         0,
         60,
     ));
-    assert_eq!(panel.home_tile_badge(AppKey::Status), Some("🚪"));
+    assert_eq!(panel.home_tile_badge(AppKey::Status), Some("在外面"));
     panel.update_manifest =
         Some(serde_json::from_value(serde_json::json!({"version": "9.9.9"})).unwrap());
     assert_eq!(panel.home_tile_badge(AppKey::Settings), Some("!"));
@@ -707,8 +707,8 @@ fn empty_purchasable_bag_shelves_map_to_shop_and_reserve_button_height() {
     assert_eq!(BagShelf::Bath.shop_shelf(), Some(ShopShelf::Bath));
     assert_eq!(BagShelf::Toy.shop_shelf(), Some(ShopShelf::Toy));
     assert_eq!(BagShelf::Medicine.shop_shelf(), Some(ShopShelf::Medicine));
-    assert_eq!(BagShelf::Revive.shop_shelf(), Some(ShopShelf::Medicine));
-    assert_eq!(BagShelf::Dress.shop_shelf(), Some(ShopShelf::Dress));
+    assert_eq!(BagShelf::Promotion.shop_shelf(), Some(ShopShelf::Promotion));
+    assert_eq!(BagShelf::Fish.shop_shelf(), None);
     assert_eq!(BagShelf::Bait.shop_shelf(), Some(ShopShelf::Bait));
     assert_eq!(BagShelf::Overview.shop_shelf(), None);
     assert_eq!(BagShelf::Diary.shop_shelf(), None);

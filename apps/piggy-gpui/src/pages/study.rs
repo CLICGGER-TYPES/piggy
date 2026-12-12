@@ -14,15 +14,7 @@ fn stage_color(key: &str) -> TileColor {
 
 impl PiggyPanel {
     pub(crate) fn render_study(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let on_back = cx.listener(|this, _, window, cx| {
-            this.notice = None;
-            this.switch_ask = None;
-            if this.study_stage.take().is_none() {
-                this.route = Route::Home;
-            }
-            this.resize_panel(window, cx);
-            cx.notify();
-        });
+        let on_back = cx.listener(Self::back_click);
         let stage = self.study_stage.and_then(piggy_core::school::stage_by_key);
         let (icon, title, info) = stage.map_or(("📚", "学习", None), |stage| {
             (
@@ -48,6 +40,15 @@ impl PiggyPanel {
             content = content.child(activity_strip("📚", format!("上课中 · {label} · {left}")));
         }
 
+        if let Some(activity) = &self.view.interest_activity {
+            let left = format_clock(activity.seconds_left(now_ms()));
+            if let Some(course) = piggy_core::interests::interest_by_key(&activity.interest_key) {
+                content = content.child(activity_strip(
+                    course.emoji,
+                    format!("正在学{} · {left}", course.label),
+                ));
+            }
+        }
         let lesson_count = |key: &str| {
             self.view
                 .lessons
@@ -56,7 +57,7 @@ impl PiggyPanel {
                 .unwrap_or(0)
                 .min(u64::from(u32::MAX)) as u32
         };
-        let mut grid = tile_grid();
+        let mut grid = Tiles::default();
         if let Some(stage) = stage {
             for subject in SUBJECTS {
                 let lessons = lesson_count(subject.key);
@@ -68,7 +69,7 @@ impl PiggyPanel {
                     self.view.satiety,
                     self.view.health,
                     false,
-                    self.view.study_activity.is_some(),
+                    false,
                 );
                 let note = match standing {
                     Standing::Done => "✓ 已毕业".to_string(),
@@ -78,6 +79,18 @@ impl PiggyPanel {
                         .map(ToString::to_string)
                         .unwrap_or_else(|| format!("{lessons} 节 · +{}", stage.gain)),
                 };
+                let preview = super::hover::Preview::new(
+                    format!("{} {} · {}", subject.emoji, subject.label, stage.label),
+                    vec![
+                        format!("{} 分钟 · 学费 {} 金币", stage.minutes, stage.tuition),
+                        note,
+                        format!(
+                            "{} +{}",
+                            piggy_core::school::trait_label(subject.primary_trait),
+                            stage.gain
+                        ),
+                    ],
+                );
                 let mut course = app_tile(
                     subject.key,
                     subject.emoji,
@@ -85,15 +98,17 @@ impl PiggyPanel {
                     stage_color(stage.key),
                     TileStyle {
                         small: true,
-                        dim: locked,
-                        note: Some(note.into()),
+                        dim: standing != Standing::Current || blocked.is_some(),
+                        locked,
+                        badge: (standing == Standing::Done).then_some("✓"),
                         ..Default::default()
                     },
                 )
                 .id(gpui::SharedString::from(format!(
                     "study-subject-{}",
                     subject.key
-                )));
+                )))
+                .tooltip(preview.tooltip());
                 if standing == Standing::Current && blocked.is_none() {
                     course = course.on_click(cx.listener(move |this, _, window, cx| {
                         this.apply_study_lesson(subject, window, cx);
@@ -110,6 +125,22 @@ impl PiggyPanel {
                     "college" => "🏛️",
                     _ => stage.emoji,
                 };
+                let done = SUBJECTS
+                    .iter()
+                    .filter(|s| standing_for(lesson_count(s.key), stage) == Standing::Done)
+                    .count();
+                let preview = super::hover::Preview::new(
+                    format!("{emoji} {} · 学段", stage.label),
+                    vec![
+                        format!("{} 分钟 · 学费 {} 金币", stage.minutes, stage.tuition),
+                        format!("每节 +{} · 已毕业 {done}/{} 门", stage.gain, SUBJECTS.len()),
+                        if locked {
+                            "还没到这一学段，可以查看课程".into()
+                        } else {
+                            String::new()
+                        },
+                    ],
+                );
                 grid = grid.child(
                     app_tile(
                         stage.key,
@@ -118,15 +149,7 @@ impl PiggyPanel {
                         stage_color(stage.key),
                         TileStyle {
                             locked,
-                            count: Some(
-                                SUBJECTS
-                                    .iter()
-                                    .filter(|subject| {
-                                        standing_for(lesson_count(subject.key), stage)
-                                            == Standing::Done
-                                    })
-                                    .count() as i64,
-                            ),
+                            quantity: (done > 0).then(|| format!("✓{done}").into()),
                             ..Default::default()
                         },
                     )
@@ -134,6 +157,7 @@ impl PiggyPanel {
                         "study-stage-{}",
                         stage.key
                     )))
+                    .tooltip(preview.tooltip())
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.study_stage = Some(stage.key);
                         this.notice = None;
@@ -142,18 +166,46 @@ impl PiggyPanel {
                     })),
                 );
             }
+            let certified = INTERESTS
+                .iter()
+                .filter(|course| {
+                    self.view.pig_interests[course.key].as_u64().unwrap_or(0)
+                        >= u64::from(CERTIFICATE_AFTER)
+                })
+                .count();
             grid = grid.child(
-                tile("study-interests", "🎯", "兴趣", TileColor::Orange)
-                    .id("study-interests")
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.notice = None;
-                        this.route = Route::Interests;
-                        this.resize_panel(window, cx);
-                        cx.notify();
-                    })),
+                app_tile(
+                    "study-interests",
+                    "🎯",
+                    "兴趣",
+                    TileColor::Orange,
+                    TileStyle {
+                        quantity: (certified > 0).then(|| format!("📜{certified}").into()),
+                        ..Default::default()
+                    },
+                )
+                .id("study-interests")
+                .tooltip(
+                    super::hover::Preview::new(
+                        "🎯 兴趣".into(),
+                        vec![format!(
+                            "{} 门课程 · 已拿证 {certified} 门",
+                            INTERESTS.len()
+                        )],
+                    )
+                    .tooltip(),
+                )
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.notice = None;
+                    this.route = Route::Interests;
+                    this.resize_panel(window, cx);
+                    cx.notify();
+                })),
             );
         }
-        content.child(grid).into_any_element()
+        content
+            .child(self.paged_tiles(Grid::Study(self.study_stage), grid, cx))
+            .into_any_element()
     }
 }
 
@@ -181,10 +233,7 @@ impl PiggyPanel {
         cx: &mut Context<Self>,
     ) {
         if self.has_activity() {
-            self.switch_ask = Some(SwitchTarget::Study(subject));
-            self.notice = Some("猪正在活动，确认是否结束当前活动再上课。".to_string());
-            self.resize_panel(window, cx);
-            cx.notify();
+            self.request_switch(SwitchTarget::Study(subject), window, cx);
             return;
         }
         let count = self

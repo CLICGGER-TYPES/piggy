@@ -18,7 +18,7 @@ mod toggle;
 pub use button::{action_area, button, mini_button};
 pub use card::{card_dots, card_field, themed_card_dots};
 pub use chip::filter_chip;
-pub use emoji::{EMOJI_FONT, emoji_label, emoji_span, icon_label};
+pub use emoji::{EMOJI_FONT, emoji_label, emoji_span, icon_label, use_system_emoji};
 pub use header::app_header;
 pub use meter::{MeterColor, labelled_bar, meter};
 pub use motion::{EntryMotion, TOAST_DURATION, enter, holographic_shine, toast};

@@ -104,6 +104,37 @@ impl PiggyPanel {
                             illness.cure_emoji, illness.cure_label
                         )),
                 );
+            if let Some(item) = item_by_key(illness.cure_key) {
+                let owned = self.view.owned_count(item.key) > 0;
+                if !owned && item.price > self.view.coins {
+                    banner = banner.child(div().mt(px(3.)).text_size(px(10.)).child(format!(
+                        "还差 {} 金币买「{}」",
+                        item.price - self.view.coins,
+                        item.label
+                    )));
+                }
+                banner = banner.child(
+                    mini_button(
+                        "status-cure",
+                        if owned {
+                            "去背包用药"
+                        } else {
+                            "去商店买药"
+                        },
+                        false,
+                    )
+                    .mt(px(5.))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if owned {
+                            this.open_care_shelf(BagShelf::Medicine);
+                        } else {
+                            this.open_shop_shelf(ShopShelf::Medicine);
+                        }
+                        this.resize_panel(window, cx);
+                        cx.notify();
+                    })),
+                );
+            }
             if let Some(fee) = fee {
                 banner = banner.child(
                     div().mt(px(6.)).child(
@@ -129,6 +160,16 @@ impl PiggyPanel {
                             .text_size(px(11.))
                             .font_weight(FontWeight(700.))
                             .child(text),
+                    )
+                    .child(
+                        button("status-calloff", "↩️", "叫它回来")
+                            .mt(px(5.))
+                            .w_full()
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.call_off_current();
+                                this.resize_panel(window, cx);
+                                cx.notify();
+                            })),
                     ),
             );
         }
@@ -141,7 +182,15 @@ impl PiggyPanel {
             ("care-pet", "❤️", "摸摸", None),
         ] {
             let mut care = button(id, icon, label);
-            let count = shelf.map_or(0, |shelf| self.bag_shelf_count(shelf));
+            let count = shelf.map_or(0, |shelf| self.bag_items(shelf).count());
+            if let Some(reason) = self.care_block(shelf) {
+                actions = actions.child(
+                    care.opacity(0.55)
+                        .cursor_default()
+                        .child(div().text_size(px(9.)).child(reason)),
+                );
+                continue;
+            }
             if count > 0 {
                 care = care.child(
                     div()
@@ -157,12 +206,7 @@ impl PiggyPanel {
                 if this.view.dead || !this.view.hatched {
                     this.notice = Some("猪猪现在不能互动".into());
                 } else if let Some(shelf) = shelf {
-                    this.bag_shelf = shelf;
-                    this.bag_back = Route::App(AppKey::Status);
-                    this.bag_confirm = None;
-                    this.bag_souvenir = None;
-                    this.route = Route::App(AppKey::Bag);
-                    this.notice = None;
+                    this.open_care_shelf(shelf);
                 } else {
                     this.apply_pet(window, cx);
                 }
@@ -352,18 +396,58 @@ fn status_row(icon: &'static str, label: impl Into<gpui::SharedString>, value: D
 
 impl PiggyPanel {
     pub(crate) fn activity_banner(&self) -> Option<String> {
-        if let Some(activity) = &self.view.activity {
-            return Some(format!("{} 在外面：{}", activity.emoji, activity.label));
+        let now = now_ms();
+        let left = self
+            .view
+            .activity
+            .as_ref()
+            .map(|a| a.seconds_left(now))
+            .or_else(|| {
+                self.view
+                    .study_activity
+                    .as_ref()
+                    .map(|a| a.seconds_left(now))
+            })
+            .or_else(|| {
+                self.view
+                    .work_activity
+                    .as_ref()
+                    .map(|a| a.seconds_left(now))
+            })
+            .or_else(|| {
+                self.view
+                    .interest_activity
+                    .as_ref()
+                    .map(|a| a.seconds_left(now))
+            })?;
+        Some(format!(
+            "{} · 还有 {}",
+            self.current_activity_label(),
+            format_clock(left)
+        ))
+    }
+
+    pub(crate) fn care_block(&self, shelf: Option<BagShelf>) -> Option<&'static str> {
+        if self.view.dead || !self.view.hatched {
+            Some("—")
+        } else if self.has_activity() {
+            Some("不在家")
+        } else if shelf == Some(BagShelf::Toy) && self.view.satiety == 0 {
+            Some("太饿了")
+        } else {
+            None
         }
-        if let Some(activity) = &self.view.study_activity {
-            return Some(format!("📚 在上课：{}", activity.subject_key));
-        }
-        if let Some(activity) = &self.view.work_activity {
-            return Some(format!("💼 在打工：{}", activity.job_key));
-        }
-        if let Some(activity) = &self.view.interest_activity {
-            return Some(format!("🎯 在学兴趣：{}", activity.interest_key));
-        }
-        None
+    }
+
+    pub(crate) fn open_care_shelf(&mut self, shelf: BagShelf) {
+        self.bag_shelf = shelf;
+        self.bag_back = Route::App(AppKey::Status);
+        self.bag_confirm = None;
+        self.bag_diary_index = None;
+        self.bag_souvenir = None;
+        self.route = Route::App(AppKey::Bag);
+        self.notice = None;
+        self.pager.reset(Grid::Bag(shelf));
+        self.reveal_bag_cure(shelf);
     }
 }

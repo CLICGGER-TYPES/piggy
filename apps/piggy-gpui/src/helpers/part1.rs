@@ -1,24 +1,5 @@
 use crate::*;
 
-pub(crate) fn bag_item_tile(
-    emoji: impl Into<gpui::SharedString>,
-    label: impl Into<gpui::SharedString>,
-    count: i64,
-    color: TileColor,
-) -> Div {
-    app_tile(
-        "bag-item",
-        emoji,
-        label,
-        color,
-        TileStyle {
-            small: true,
-            count: Some(count),
-            ..Default::default()
-        },
-    )
-}
-
 pub(crate) fn activity_duration_seconds(minutes: u32) -> u64 {
     std::env::var("PIGGY_ACTIVITY_TEST_SECONDS")
         .ok()

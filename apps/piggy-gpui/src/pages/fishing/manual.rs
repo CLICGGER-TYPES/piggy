@@ -8,21 +8,7 @@ impl PiggyPanel {
     pub(crate) fn fishing_manual_panel(&self, cx: &mut Context<Self>) -> AnyElement {
         let strength = f32::from(self.view.anim_intensity) / 100.;
         let has_bait = self.selected_fishing_bait().is_some();
-        let bait_note = ["bait_worm", "bait_shrimp", "bait_glow"]
-            .into_iter()
-            .filter_map(|key| {
-                let item = item_by_key(key)?;
-                let count = self
-                    .view
-                    .inventory
-                    .iter()
-                    .find(|(inventory_key, _)| inventory_key == key)
-                    .map(|(_, count)| *count)
-                    .unwrap_or(0);
-                Some(format!("{}{}", item.emoji, count))
-            })
-            .collect::<Vec<_>>()
-            .join(" ");
+        let hungry = self.view.satiety == 0;
         let manual: AnyElement = match self.fishing_phase.clone() {
             FishingPhase::Idle => div()
                 .flex()
@@ -51,24 +37,34 @@ impl PiggyPanel {
                                 .text_size(px(9.5))
                                 .line_height(px(13.))
                                 .text_color(rgb(theme::TEXT_2))
-                                .child(format!("抛竿 → 提竿 → 搏斗 · 鱼饵 {bait_note}")),
+                                .child(if hungry {
+                                    "饱食为 0，先喂食才能抛竿"
+                                } else if has_bait {
+                                    "抛竿 → 提竿 → 搏斗"
+                                } else {
+                                    "没有鱼饵，去商店买一点"
+                                }),
                         ),
                 )
-                .child(if has_bait {
+                .child(if hungry {
+                    mini_button("fish-feed", "去喂食", true)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.route = Route::App(AppKey::Status);
+                            this.resize_panel(window, cx);
+                            cx.notify();
+                        }))
+                        .into_any_element()
+                } else if has_bait {
                     mini_button("fish-cast", "抛竿", true)
                         .on_click(cx.listener(|this, _, window, cx| this.cast_fishing(window, cx)))
                         .into_any_element()
                 } else {
-                    div()
-                        .flex_none()
-                        .px(px(6.))
-                        .py(px(3.))
-                        .rounded(px(50.))
-                        .bg(rgb(theme::BG_DISABLED))
-                        .text_size(px(9.))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(rgb(theme::TEXT_DISABLED))
-                        .child("没鱼饵")
+                    mini_button("fish-shop", "去商店", false)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.open_shop_shelf(ShopShelf::Bait);
+                            this.resize_panel(window, cx);
+                            cx.notify();
+                        }))
                         .into_any_element()
                 })
                 .into_any_element(),

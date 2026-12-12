@@ -13,11 +13,10 @@ const DEFAULT_LOOK: DexEntry = DexEntry {
 };
 
 const ITEM_FILTERS: [&str; 7] = ["已发现", "全部", "食物", "洗浴", "玩具", "药品", "晋升"];
-const MUSEUM_COLORS: [u32; 4] = [0xe9f0e0, 0xe5eff3, 0xf1e8ed, 0xf3eddd];
-
 #[derive(Default)]
 pub(crate) struct DexBrowser {
     item_filter: usize,
+    last_query: String,
     search: Option<Entity<TextField>>,
     list_scroll: ScrollHandle,
     detail_scroll: ScrollHandle,
@@ -25,7 +24,7 @@ pub(crate) struct DexBrowser {
     pub(super) achievement_progress: bool,
 }
 
-pub(super) struct CollectionEntry {
+pub(crate) struct CollectionEntry {
     pub(super) key: String,
     pub(super) name: String,
     pub(super) emoji: String,
@@ -39,22 +38,31 @@ impl PiggyPanel {
     pub(crate) fn render_dex(&mut self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
         let Some(section) = self.dex_section else {
             let on_back = cx.listener(|this, _, window, cx| this.dex_back(window, cx));
-            let grid = DexSection::ALL.into_iter().fold(
-                div()
-                    .flex_none()
-                    .grid()
-                    .grid_cols(3)
-                    .gap(px(10.))
-                    .pt(px(4.)),
-                |grid, candidate| {
+            let grid = DexSection::ALL
+                .into_iter()
+                .fold(Tiles::default(), |grid, candidate| {
                     let (got, total) = self.dex_progress(candidate);
                     grid.child(
-                        dex_section_tile(candidate, got, total)
-                            .id(gpui::SharedString::from(format!(
-                                "dex-section-{}",
-                                candidate.key()
-                            )))
-                            .on_click(cx.listener(move |this, _, window, cx| {
+                        app_tile(
+                            candidate.key(),
+                            candidate.emoji(),
+                            candidate.label(),
+                            candidate.color(),
+                            TileStyle {
+                                note: Some(if total == 0 {
+                                    "等待收录".into()
+                                } else {
+                                    format!("{got}/{total}").into()
+                                }),
+                                ..Default::default()
+                            },
+                        )
+                        .id(gpui::SharedString::from(format!(
+                            "dex-section-{}",
+                            candidate.key()
+                        )))
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
                                 this.dex_section = Some(candidate);
                                 this.dex_detail = None;
                                 this.dex_browser
@@ -63,13 +71,13 @@ impl PiggyPanel {
                                 this.notice = None;
                                 this.resize_panel(window, cx);
                                 cx.notify();
-                            })),
+                            },
+                        )),
                     )
-                },
-            );
+                });
             return panel_content()
                 .child(app_header("📖", "图鉴", None, on_back))
-                .child(grid);
+                .child(self.paged_tiles(Grid::Dex(None), grid, cx));
         };
 
         let detail = self.dex_detail.clone();
@@ -96,33 +104,31 @@ impl PiggyPanel {
         if section == DexSection::Items {
             return self.render_item_catalogue(content, cx);
         }
-        let mut grid = div().flex_none().grid().grid_cols(3).gap(px(8.)).pt(px(4.));
-        let entries = self.collection_entries(section);
-        let card_width = (self.panel_width() - 2. * theme::CONTENT_PAD_X - 4. - 16.) / 3.;
-        for (index, entry) in entries.into_iter().enumerate() {
-            let body = if matches!(section, DexSection::Forms | DexSection::Skins) {
-                look_card(
-                    section,
-                    &entry,
-                    index,
-                    card_width,
-                    f32::from(self.view.anim_intensity) / 100.,
-                )
-            } else {
-                museum_card(section, &entry, index)
-            };
+        let mut grid = Tiles::default();
+        for entry in self.collection_entries(section) {
+            let art = collection_art(section, &entry, 36.);
+            let tile = catalogue_tile(
+                section,
+                &entry.name,
+                entry.unlocked,
+                entry.count,
+                &entry.note,
+                art,
+            );
             grid = grid.child(
-                body.id(gpui::SharedString::from(format!(
+                tile.id(gpui::SharedString::from(format!(
                     "dex-{}-{}",
                     section.key(),
                     entry.key
                 )))
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.open_dex_entry(section, &entry.key, window, cx);
+                    this.open_dex_entry(section, &entry.key, window, cx)
                 })),
             );
         }
-        content.child(grid)
+        content
+            .when(total == 0, |c| c.child(empty_state("这一页还没有收录内容")))
+            .child(self.paged_tiles(Grid::Dex(Some(section)), grid, cx))
     }
 
     pub(super) fn reset_achievement_scroll(&self) {
@@ -173,7 +179,7 @@ impl PiggyPanel {
         }
     }
 
-    pub(super) fn collection_entries(&self, section: DexSection) -> Vec<CollectionEntry> {
+    pub(crate) fn collection_entries(&self, section: DexSection) -> Vec<CollectionEntry> {
         let from_catalogue = |entry: &DexEntry| {
             let count = self.dex_acquired(section, entry.key).unwrap_or(0);
             let available = section == DexSection::Skins && entry.source != "职业解锁";
@@ -270,6 +276,11 @@ impl PiggyPanel {
             })
             .clone();
         let query = search.read(cx).content().trim().to_lowercase();
+        let key = Grid::Dex(Some(DexSection::Items));
+        if query != self.dex_browser.last_query {
+            self.pager.reset(key);
+            self.dex_browser.last_query.clone_from(&query);
+        }
         let active = self.dex_browser.item_filter;
         let filters = ITEM_FILTERS.into_iter().enumerate().fold(
             div()
@@ -297,6 +308,7 @@ impl PiggyPanel {
                     })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.dex_browser.item_filter = index;
+                        this.pager.reset(key);
                         this.dex_browser
                             .list_scroll
                             .set_offset(point(px(0.), px(0.)));
@@ -305,7 +317,7 @@ impl PiggyPanel {
                 )
             },
         );
-        let mut rows = div().flex().flex_col().flex_none().gap(px(5.));
+        let mut rows = Tiles::default();
         let mut count = 0;
         for item in ITEMS.iter().filter(|item| item.kind != ItemKind::Dress) {
             let acquired = self.dex_acquired(DexSection::Items, item.key);
@@ -324,79 +336,66 @@ impl PiggyPanel {
                 continue;
             }
             count += 1;
+            let art = emoji_span(if unlocked { item.emoji } else { "❔" }, 21.).into_any_element();
             rows = rows.child(
-                div()
-                    .id(gpui::SharedString::from(format!(
-                        "catalogue-item-{}",
-                        item.key
-                    )))
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(px(8.))
-                    .px(px(8.))
-                    .py(px(4.))
-                    .rounded(px(8.))
-                    .border_1()
-                    .border_color(rgb(theme::BORDER_LIGHT))
-                    .bg(rgb(if unlocked {
-                        theme::BG_CONTENT
-                    } else {
-                        0xefede6
-                    }))
-                    .cursor_pointer()
-                    .hover(|style| style.border_color(rgb(theme::BORDER)))
-                    .child(if unlocked {
-                        emoji_span(item.emoji, 20.).into_any_element()
-                    } else {
-                        div()
-                            .w(px(20.))
-                            .text_center()
-                            .text_size(px(16.))
-                            .text_color(rgb(theme::TEXT_2))
-                            .child("◆")
-                            .into_any_element()
-                    })
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w_0()
-                            .text_color(rgb(if unlocked {
-                                theme::TEXT_BODY
-                            } else {
-                                theme::TEXT_2
-                            }))
-                            .child(
-                                div()
-                                    .text_size(px(11.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .truncate()
-                                    .child(label),
-                            )
-                            .child(div().text_size(px(9.)).child(kind)),
-                    )
-                    .child(emoji_label(
-                        acquired
-                            .map_or_else(|| "🔒".into(), |quantity| format!("×{quantity}"))
-                            .into(),
-                        10.,
-                    ))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.open_dex_entry(DexSection::Items, item.key, window, cx);
-                    })),
+                catalogue_tile(
+                    DexSection::Items,
+                    label,
+                    unlocked,
+                    acquired.unwrap_or(0),
+                    kind,
+                    art,
+                )
+                .id(gpui::SharedString::from(format!(
+                    "catalogue-item-{}",
+                    item.key
+                )))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.open_dex_entry(DexSection::Items, item.key, window, cx)
+                })),
             );
         }
         content
             .child(div().flex_none().child(search))
             .child(filters)
-            .child(if count == 0 {
-                empty_state("没有符合条件的道具。")
-            } else {
-                rows
-            })
+            .when(count == 0, |c| c.child(empty_state("没有符合条件的道具。")))
+            .child(self.paged_tiles(key, rows, cx))
     }
+}
+
+fn catalogue_tile(
+    section: DexSection,
+    name: &str,
+    unlocked: bool,
+    count: i64,
+    note: &str,
+    art: AnyElement,
+) -> Div {
+    app_tile(
+        section.key(),
+        "",
+        if unlocked {
+            name.to_owned()
+        } else {
+            format!("未知{}", section.label())
+        },
+        section.color(),
+        TileStyle {
+            small: true,
+            art: Some(art),
+            locked: !unlocked,
+            note: Some(
+                if unlocked {
+                    note.to_owned()
+                } else {
+                    "未发现".into()
+                }
+                .into(),
+            ),
+            quantity: (unlocked && count > 1).then(|| format!("×{count}").into()),
+            ..Default::default()
+        },
+    )
 }
 
 pub(super) fn item_kind_label(kind: ItemKind) -> &'static str {
@@ -407,7 +406,7 @@ pub(super) fn item_kind_label(kind: ItemKind) -> &'static str {
         ItemKind::Medicine | ItemKind::Body | ItemKind::Revive => "药品",
         ItemKind::Promotion => "晋升",
         ItemKind::Bait => "鱼饵",
-        ItemKind::Dress => "装扮",
+        ItemKind::Dress => "道具",
     }
 }
 
@@ -483,133 +482,4 @@ pub(super) fn foil(index: usize, acquired: bool) -> Background {
         linear_color_stop(rgb(first), 0.),
         linear_color_stop(rgb(second), 1.),
     )
-}
-
-fn look_card(
-    section: DexSection,
-    entry: &CollectionEntry,
-    index: usize,
-    card_width: f32,
-    strength: f32,
-) -> Div {
-    let art_size = card_width * 0.72;
-    div()
-        .flex()
-        .flex_col()
-        .items_center()
-        .min_w_0()
-        .h(px(card_width * 1.25))
-        .p(px(4.))
-        .rounded(px(14.))
-        .bg(foil(index, entry.unlocked))
-        .shadow(vec![theme::soft_shadow()])
-        .cursor_pointer()
-        .child(
-            div()
-                .relative()
-                .size_full()
-                .flex()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .gap(px(3.))
-                .rounded(px(10.))
-                .overflow_hidden()
-                .bg(rgb(if entry.unlocked { 0xfff9f3 } else { 0xe5e4e0 }))
-                .when(entry.unlocked, |face| {
-                    face.child(piggy_ui::components::holographic_shine(
-                        ("dex-card-shine", index),
-                        strength,
-                    ))
-                })
-                .child(
-                    div()
-                        .relative()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .size(px(art_size))
-                        .child(collection_art(section, entry, art_size))
-                        .when(!entry.unlocked, |art| {
-                            art.child(
-                                div()
-                                    .absolute()
-                                    .inset(px(0.))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .child(lock_badge(20.)),
-                            )
-                        }),
-                )
-                .child(
-                    div()
-                        .px(px(2.))
-                        .max_w_full()
-                        .truncate()
-                        .text_center()
-                        .text_size(px(10.))
-                        .font_weight(FontWeight(800.))
-                        .child(if entry.unlocked {
-                            entry.name.clone()
-                        } else {
-                            format!("未知{}", section.label())
-                        }),
-                ),
-        )
-}
-
-fn museum_card(section: DexSection, entry: &CollectionEntry, index: usize) -> Div {
-    div()
-        .relative()
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_between()
-        .gap(px(4.))
-        .min_w_0()
-        .h(px(84.))
-        .p(px(5.))
-        .rounded(px(10.))
-        .border_2()
-        .border_color(rgb(theme::BORDER_LIGHT))
-        .bg(rgb(MUSEUM_COLORS[index % MUSEUM_COLORS.len()]))
-        .cursor_pointer()
-        .hover(|style| style.border_color(rgb(theme::BORDER)))
-        .child(collection_art(section, entry, 45.))
-        .when(!entry.unlocked, |card| {
-            card.child(
-                div()
-                    .absolute()
-                    .top(px(3.))
-                    .right(px(3.))
-                    .child(emoji_span("🔒", 8.)),
-            )
-        })
-        .child(
-            div()
-                .w_full()
-                .flex_none()
-                .truncate()
-                .text_center()
-                .text_size(px(9.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(rgb(if entry.unlocked {
-                    theme::TEXT
-                } else {
-                    theme::TEXT_2
-                }))
-                .child(if entry.unlocked {
-                    entry.name.clone()
-                } else {
-                    format!("未知{}", section.label())
-                }),
-        )
-        .when(entry.unlocked, |card| {
-            card.child(div().text_size(px(8.)).child(if entry.count > 1 {
-                format!("{} · ×{}", entry.note, entry.count)
-            } else {
-                entry.note.clone()
-            }))
-        })
 }

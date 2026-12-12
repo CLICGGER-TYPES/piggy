@@ -12,18 +12,24 @@ impl PiggyPanel {
     ) -> gpui::Stateful<Div> {
         let section = detail.section;
         let Some(entry) = (if section == DexSection::Items {
-            item_by_key(&detail.key).map(|item| {
-                let count = self.dex_acquired(section, item.key).unwrap_or(0);
-                CollectionEntry {
-                    key: item.key.into(),
-                    name: item.label.into(),
-                    emoji: item.emoji.into(),
-                    description: format!("商店购买 · {} 金币", item.price),
-                    note: item_kind_label(item.kind).into(),
-                    unlocked: count > 0,
-                    count,
-                }
-            })
+            item_by_key(&detail.key)
+                .filter(|item| item.kind != ItemKind::Dress)
+                .map(|item| {
+                    let count = self.dex_acquired(section, item.key).unwrap_or(0);
+                    CollectionEntry {
+                        key: item.key.into(),
+                        name: item.label.into(),
+                        emoji: item.emoji.into(),
+                        description: if item.default {
+                            "默认物品 · 免费使用".into()
+                        } else {
+                            format!("商店购买 · {} 金币", item.price)
+                        },
+                        note: item_kind_label(item.kind).into(),
+                        unlocked: count > 0,
+                        count,
+                    }
+                })
         } else {
             self.collection_entries(section)
                 .into_iter()

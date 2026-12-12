@@ -3,13 +3,8 @@ use gpui::prelude::*;
 
 impl PiggyPanel {
     pub(crate) fn render_extensions(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let on_back = cx.listener(|this, _, window, cx| {
-            this.notice = None;
-            this.route = Route::Home;
-            this.resize_panel(window, cx);
-            cx.notify();
-        });
-        let catalog = self.view.ext_catalog.clone();
+        let on_back = cx.listener(Self::back_click);
+        let mut catalog = self.view.ext_catalog.clone();
         let installed = catalog.iter().filter(|entry| entry.installed).count();
         let mut content = panel_content().child(app_header(
             "🧩",
@@ -25,6 +20,7 @@ impl PiggyPanel {
                 .text_color(rgb(theme::TEXT_2))
                 .child("本地目录安装，不访问外网。"),
         );
+        content = content.child(section_title("本地扩展", None).flex_none());
         use crate::runtime_3d::Stage;
         let (detail, action, enabled) = match self.runtime_3d.stage() {
             Stage::Closed => ("看看小猪的立体小屋。", "打开", true),
@@ -38,6 +34,7 @@ impl PiggyPanel {
             "3D 小屋",
             detail.to_string(),
             matches!(self.runtime_3d.stage(), Stage::Open),
+            true,
             if enabled {
                 mini_button("scene-3d", action, true)
                     .on_click(cx.listener(|this, _, _, cx| {
@@ -52,7 +49,11 @@ impl PiggyPanel {
                     .into_any_element()
             },
         ));
-        for entry in catalog {
+        catalog.sort_by_key(|entry| !entry.installed);
+        for (index, entry) in catalog.into_iter().enumerate() {
+            if index == installed {
+                content = content.child(section_title("可安装扩展", None).flex_none());
+            }
             let key = entry.key;
             let mut controls = div().flex().flex_none().flex_col().items_end().gap(px(3.));
             if entry.installed {
@@ -84,7 +85,8 @@ impl PiggyPanel {
                         false,
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.apply_ext_remove(key, cx);
+                        this.ext_remove = Some(key);
+                        cx.notify();
                     })),
                 );
             } else {
@@ -97,6 +99,35 @@ impl PiggyPanel {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.apply_ext_install(key, cx);
                     })),
+                );
+            }
+            if self.ext_remove == Some(key) {
+                content = content.child(
+                    div()
+                        .flex_none()
+                        .p(px(8.))
+                        .mb(px(6.))
+                        .rounded(px(10.))
+                        .bg(rgb(0xffe7d8))
+                        .child(format!("删除会清空「{}」的扩展数据，确定吗？", entry.label))
+                        .child(
+                            div()
+                                .mt(px(5.))
+                                .flex()
+                                .gap(px(6.))
+                                .child(mini_button("remove-extension", "删除", true).on_click(
+                                    cx.listener(move |this, _, _, cx| {
+                                        this.ext_remove = None;
+                                        this.apply_ext_remove(key, cx);
+                                    }),
+                                ))
+                                .child(mini_button("cancel-remove", "算了", false).on_click(
+                                    cx.listener(|this, _, _, cx| {
+                                        this.ext_remove = None;
+                                        cx.notify();
+                                    }),
+                                )),
+                        ),
                 );
             }
             let copy = format!(
@@ -118,6 +149,7 @@ impl PiggyPanel {
                 entry.label,
                 copy,
                 entry.installed,
+                entry.builtin,
                 controls,
             ));
         }

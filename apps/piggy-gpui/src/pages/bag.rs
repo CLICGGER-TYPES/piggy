@@ -6,53 +6,39 @@ pub(crate) const STAT_STRIP_HEIGHT: f32 = 102.;
 impl PiggyPanel {
     pub(crate) fn render_bag(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let shelf = self.bag_shelf;
-        let on_back = cx.listener(|this, _, window, cx| {
-            if this.bag_shelf != BagShelf::Overview && this.bag_back == Route::Home {
-                this.bag_shelf = BagShelf::Overview;
-            } else {
-                this.route = this.bag_back;
-            }
-            this.bag_confirm = None;
-            this.bag_souvenir = None;
-            this.notice = None;
-            this.resize_panel(window, cx);
-            cx.notify();
-        });
+        let on_back = cx.listener(Self::back_click);
         let subtitle = match shelf {
             BagShelf::Overview => None,
             BagShelf::Diary => Some(format!("{} 篇", self.bag_shelf_count(shelf)).into()),
             BagShelf::Souvenir => Some(format!("{} 件", self.bag_shelf_count(shelf)).into()),
-            BagShelf::Dress => Some("点一下穿 / 脱".into()),
+            BagShelf::Wallet => Some(format!("🪙 {}", self.view.coins).into()),
             _ => Some("点一下就用".into()),
         };
         let mut content =
             panel_content().child(app_header(shelf.emoji(), shelf.label(), subtitle, on_back));
         if shelf == BagShelf::Overview {
-            let mut grid = tile_grid();
-            for candidate in BagShelf::ALL {
-                let count = self.bag_shelf_count(candidate);
-                if candidate == BagShelf::Bait && count == 0 {
-                    continue;
-                }
+            let mut grid = Tiles::default();
+            for candidate in self.bag_categories() {
                 grid = grid.child(
                     app_tile(
                         "bag-shelf",
                         candidate.emoji(),
                         candidate.label(),
                         candidate.color(),
-                        TileStyle {
-                            dim: count == 0,
-                            count: Some(count),
-                            ..Default::default()
-                        },
+                        self.bag_category_style(candidate),
                     )
                     .id(gpui::SharedString::from(format!(
                         "bag-shelf-{}",
                         candidate.label()
                     )))
                     .on_click(cx.listener(move |this, _, window, cx| {
+                        if candidate == BagShelf::Fish {
+                            this.open_fishing_basket(Route::App(AppKey::Bag), window, cx);
+                            return;
+                        }
                         this.bag_shelf = candidate;
-                        this.bag_diary_index = 0;
+                        this.reveal_bag_cure(candidate);
+                        this.bag_diary_index = None;
                         this.bag_confirm = None;
                         this.bag_souvenir = None;
                         this.notice = None;
@@ -61,84 +47,53 @@ impl PiggyPanel {
                     })),
                 );
             }
-            if self.view.fish_bag > 0 {
-                grid = grid.child(
-                    app_tile(
-                        "bag-fish",
-                        "🐟",
-                        "鱼篓",
-                        TileColor::Blue,
-                        TileStyle {
-                            count: Some(self.view.fish_bag),
-                            ..Default::default()
-                        },
-                    )
-                    .id("bag-fish")
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.open_fishing_basket(Route::App(AppKey::Bag), window, cx);
-                    })),
-                );
-            }
-            return content.child(grid).into_any_element();
+            return content
+                .child(self.paged_tiles(Grid::Bag(shelf), grid, cx))
+                .into_any_element();
         }
         if shelf == BagShelf::Diary {
-            let entries = self.bag_diary();
-            if entries.is_empty() {
-                return content
-                    .child(empty_state("日记还空着。"))
-                    .into_any_element();
-            }
-            let selected = self.bag_diary_index.min(entries.len() - 1);
-            let mut books = tile_grid();
-            let mut page = None;
-            for (index, entry) in entries.iter().rev().enumerate() {
-                let (date, text) = entry
-                    .split_once(" · ")
-                    .filter(|(date, _)| date.len() == 10 && date.as_bytes()[4] == b'-')
-                    .unwrap_or(("往事", entry));
-                if index == selected {
-                    page = Some((date, text));
-                }
-                books = books.child(
-                    app_tile(
-                        "diary-entry",
-                        "📔",
-                        date.get(5..).unwrap_or(date).to_owned(),
-                        TileColor::Brown,
-                        TileStyle {
-                            small: true,
-                            selected: index == selected,
-                            ..Default::default()
-                        },
-                    )
-                    .id(("bag-diary", index))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.bag_diary_index = index;
-                        cx.notify();
-                    })),
+            return self.render_diary(content, cx);
+        }
+        if shelf == BagShelf::Wallet {
+            for wallet in self.wallets() {
+                let key = wallet.extension;
+                content = content.child(
+                    div()
+                        .flex_none()
+                        .mb(px(8.))
+                        .p(px(10.))
+                        .rounded(px(12.))
+                        .bg(rgb(theme::BG_INPUT))
+                        .border_2()
+                        .border_color(rgb(theme::BORDER_LIGHT))
+                        .child(emoji_label(
+                            format!(
+                                "{} {}  {}",
+                                wallet.currency_emoji, wallet.balance, wallet.currency_label
+                            )
+                            .into(),
+                            14.,
+                        ))
+                        .child(
+                            mini_button(
+                                gpui::SharedString::from(format!("spend-{key}")),
+                                format!("去{}货架", wallet.label),
+                                false,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, window, cx| {
+                                    this.shop_ext = Some(key.into());
+                                    this.shop_shelf = None;
+                                    this.shop_pick = None;
+                                    this.route = Route::App(AppKey::Shop);
+                                    this.resize_panel(window, cx);
+                                    cx.notify();
+                                },
+                            )),
+                        ),
                 );
             }
-            return content
-                .child(books)
-                .when_some(page, |content, (date, text)| {
-                    content.child(
-                        div()
-                            .flex_none()
-                            .flex()
-                            .flex_col()
-                            .gap(px(5.))
-                            .mt(px(8.))
-                            .p(px(9.))
-                            .rounded(px(11.))
-                            .border_2()
-                            .border_color(rgb(theme::BORDER_LIGHT))
-                            .bg(rgb(theme::BG_CONTENT))
-                            .line_height(px(16.))
-                            .child(div().font_weight(FontWeight::BOLD).child(date.to_owned()))
-                            .child(text.to_owned()),
-                    )
-                })
-                .into_any_element();
+            return content.into_any_element();
         }
         if shelf == BagShelf::Souvenir {
             return self.render_bag_souvenirs(content, cx);
@@ -148,57 +103,74 @@ impl PiggyPanel {
             content = content.child(bag_stat_strip(&self.view));
         }
 
-        let mut grid = tile_grid();
+        let mut grid = Tiles::default();
         let mut count = 0;
-        for (key, quantity) in &self.view.inventory {
-            if *quantity <= 0 {
-                continue;
-            }
-            let Some(item) = item_by_key(key) else {
-                continue;
-            };
-            if !shelf.contains(item.kind) {
-                continue;
-            }
+        for (item, quantity) in self.bag_items(shelf) {
             count += 1;
-            let key = key.clone();
-            if shelf == BagShelf::Dress {
-                let worn = self.view.worn.iter().any(|entry| entry == &key);
-                grid = grid.child(
-                    bag_item_tile(
-                        item.emoji,
-                        if worn {
-                            format!("✓ {}", item.label)
-                        } else {
-                            item.label.to_string()
-                        },
-                        *quantity,
-                        shelf.color(),
-                    )
-                    .id(gpui::SharedString::from(format!("bag-item-{key}")))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.apply_dress_toggle(&key, window, cx);
-                    })),
-                );
-                continue;
-            }
+            let key = item.key;
+            let hungry = item.kind == ItemKind::Toy && self.view.satiety == 0;
+            let tag = self.view.needed_cure.as_deref() == Some(key);
+            let preview = self.view.item_preview(item, false);
             grid = grid.child(
-                bag_item_tile(item.emoji, item.label, *quantity, shelf.color())
-                    .id(gpui::SharedString::from(format!("bag-item-{key}")))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.notice = None;
-                        if item.kind == ItemKind::Bait {
-                            this.notice =
-                                Some(format!("{} {}要在钓鱼页用。", item.emoji, item.label));
-                            this.bag_confirm = None;
+                app_tile(
+                    key,
+                    item.emoji,
+                    item.label,
+                    shelf.color(),
+                    TileStyle {
+                        small: true,
+                        dim: hungry,
+                        quantity: Some(if item.default {
+                            "免费".into()
                         } else {
-                            this.bag_confirm = Some(key.clone());
-                            this.bag_confirm_qty = 1;
-                            this.bag_hold_direction = 0;
-                        }
-                        this.resize_panel(window, cx);
-                        cx.notify();
-                    })),
+                            format!("×{quantity}").into()
+                        }),
+                        badge: tag.then_some("需要"),
+                        note: if hungry {
+                            Some("太饿了，先吃点东西".into())
+                        } else {
+                            matches!(item.kind, ItemKind::Body | ItemKind::Promotion)
+                                .then(|| piggy_core::items::use_label(item).into())
+                        },
+                        ..Default::default()
+                    },
+                )
+                .id(gpui::SharedString::from(format!("bag-item-{key}")))
+                .tooltip(preview.tooltip())
+                .when(!hungry, |tile| {
+                    tile.on_click(
+                        cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                            this.bag_confirm = None;
+                            this.notice = None;
+                            if event.modifiers().shift
+                                && quantity > 1
+                                && matches!(
+                                    item.kind,
+                                    ItemKind::Food | ItemKind::Bath | ItemKind::Toy
+                                )
+                            {
+                                this.bag_confirm = Some(key.into());
+                                this.bag_confirm_qty = 1;
+                                this.bag_hold_direction = 0;
+                            } else {
+                                match item.kind {
+                                    ItemKind::Medicine => {
+                                        return this.apply_use_medicine(key, window, cx);
+                                    }
+                                    ItemKind::Promotion => {
+                                        if let Some(form) = piggy_core::life::form_for_item(key) {
+                                            return this.apply_crown(form.key, window, cx);
+                                        }
+                                    }
+                                    ItemKind::Revive => return this.apply_revive(window, cx),
+                                    _ => this.notice = Some(this.use_bag_item(key)),
+                                }
+                            }
+                            this.resize_panel(window, cx);
+                            cx.notify();
+                        }),
+                    )
+                }),
             );
         }
 
@@ -224,36 +196,13 @@ impl PiggyPanel {
             if item.cleanliness != 0 {
                 effects.push(format!("清洁 {:+}", i64::from(item.cleanliness) * qty));
             }
-            if item.kind == ItemKind::Medicine {
-                effects.push("对症的药吃了病就好，吃错药会加重。".to_string());
-            } else {
-                let label = piggy_core::items::use_label(item);
-                if label != "使用" {
-                    effects.push(label.to_string());
-                }
-            }
             if effects.is_empty() {
                 effects.push("这个物品没有数值效果。".to_string());
             }
-            let needed = self.view.needed_cure.as_deref() == Some(key.as_str());
             let confirm = mini_button("bag-confirm-use", "确认使用", true).on_click(cx.listener(
                 move |this, _, window, cx| {
                     this.bag_confirm = None;
                     this.bag_confirm_qty = 1;
-                    if item.kind == ItemKind::Medicine {
-                        this.apply_use_medicine(&key, window, cx);
-                        return;
-                    }
-                    if item.kind == ItemKind::Promotion {
-                        if let Some(form) = piggy_core::life::form_for_item(&key) {
-                            this.apply_crown(form.key, window, cx);
-                        }
-                        return;
-                    }
-                    if item.kind == ItemKind::Revive {
-                        this.apply_revive(window, cx);
-                        return;
-                    }
                     let message = this.use_bag_items(&key, qty);
                     this.notice = Some(message);
                     this.resize_panel(window, cx);
@@ -302,6 +251,7 @@ impl PiggyPanel {
             ));
             content = content.child(
                 div()
+                    .flex_none()
                     .flex()
                     .flex_col()
                     .gap(px(4.))
@@ -319,11 +269,8 @@ impl PiggyPanel {
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(theme::TEXT))
                             .child(format!(
-                                "{} {}（可用 {}）{}",
-                                item.emoji,
-                                item.label,
-                                available,
-                                if needed { " · 需要" } else { "" }
+                                "{} {}（可用 {}）",
+                                item.emoji, item.label, available
                             ))
                             .child("使用前确认"),
                     )
@@ -353,26 +300,7 @@ impl PiggyPanel {
             );
         }
 
-        let mut header_extra = div().flex().flex_col().gap(px(3.));
-        if let Some(cure) = self.view.needed_cure.as_deref()
-            && item_by_key(cure)
-                .map(|item| shelf.contains(item.kind))
-                .unwrap_or(false)
-        {
-            header_extra = header_extra.child(
-                div()
-                    .px(px(7.))
-                    .py(px(3.))
-                    .rounded(px(8.))
-                    .bg(rgb(theme::PRIMARY_SOFT))
-                    .text_size(px(9.5))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(theme::PRIMARY))
-                    .child("当前疾病需要这一格里的药"),
-            );
-        }
         content
-            .child(header_extra)
             .child(if count == 0 {
                 let mut empty = div()
                     .flex()
@@ -385,10 +313,7 @@ impl PiggyPanel {
                         button("bag-empty-shop", "🛒", "去商店买一点")
                             .w_full()
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                this.route = Route::App(AppKey::Shop);
-                                this.shop_shelf = Some(target_shelf);
-                                this.shop_ext = None;
-                                this.shop_pick = None;
+                                this.open_shop_shelf(target_shelf);
                                 this.bag_back = Route::Home;
                                 this.bag_confirm = None;
                                 this.notice = None;
@@ -399,7 +324,8 @@ impl PiggyPanel {
                 }
                 empty.into_any_element()
             } else {
-                grid.into_any_element()
+                self.paged_tiles(Grid::Bag(shelf), grid, cx)
+                    .into_any_element()
             })
             .into_any_element()
     }
@@ -415,7 +341,7 @@ impl PiggyPanel {
             .as_array()
             .cloned()
             .unwrap_or_default();
-        let mut grid = tile_grid();
+        let mut grid = Tiles::default();
         for (index, entry) in list.iter().enumerate() {
             let emoji = entry
                 .get("emoji")
@@ -428,14 +354,25 @@ impl PiggyPanel {
                 .unwrap_or("纪念品")
                 .to_string();
             grid = grid.child(
-                bag_item_tile(emoji, label, 1, TileColor::Blue)
-                    .id(gpui::SharedString::from(format!("bag-souvenir-{index}")))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.bag_souvenir = Some(index);
-                        this.notice = None;
-                        this.resize_panel(window, cx);
-                        cx.notify();
-                    })),
+                app_tile(
+                    "souvenir",
+                    emoji,
+                    label,
+                    TileColor::Blue,
+                    TileStyle {
+                        selected: self.bag_souvenir == Some(index),
+                        small: true,
+                        note: entry["rarity"].as_str().map(|r| rarity_label(r).into()),
+                        ..Default::default()
+                    },
+                )
+                .id(gpui::SharedString::from(format!("bag-souvenir-{index}")))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.bag_souvenir = (this.bag_souvenir != Some(index)).then_some(index);
+                    this.notice = None;
+                    this.resize_panel(window, cx);
+                    cx.notify();
+                })),
             );
         }
         let mut detail = div().flex().flex_col();
@@ -452,7 +389,16 @@ impl PiggyPanel {
                 .get("story")
                 .and_then(Value::as_str)
                 .unwrap_or("从远方带回来的记忆。");
-            let price = entry.get("price").and_then(Value::as_i64).unwrap_or(0);
+            let price = entry
+                .get("price")
+                .and_then(Value::as_i64)
+                .or_else(|| {
+                    entry["key"]
+                        .as_str()
+                        .and_then(souvenir_by_key)
+                        .map(|(_, s)| s.price)
+                })
+                .unwrap_or(0);
             let sell = mini_button("bag-souvenir-sell", format!("卖掉 +{price}🪙"), true).on_click(
                 cx.listener(move |this, _, window, cx| {
                     this.bag_souvenir = None;
@@ -490,14 +436,15 @@ impl PiggyPanel {
                             .text_color(rgb(theme::TEXT_BODY))
                             .child(format!("「{story}」")),
                     )
-                    .child(div().mt(px(5.)).child(sell)),
+                    .when(price > 0, |card| card.child(div().mt(px(5.)).child(sell))),
             );
         }
         content
             .child(if list.is_empty() {
                 empty_state("收藏册还空着。").into_any_element()
             } else {
-                grid.into_any_element()
+                self.paged_tiles(Grid::Bag(BagShelf::Souvenir), grid, cx)
+                    .into_any_element()
             })
             .child(detail)
             .into_any_element()
@@ -550,4 +497,298 @@ fn bag_stat_strip(view: &PanelView) -> Div {
             format!("⚖️ 体重 {:.1} kg", f64::from(view.weight_g) / 1000.).into(),
             11.,
         ))
+}
+
+pub(crate) struct DiaryEntry {
+    day: String,
+    body: String,
+    notes: Vec<String>,
+}
+
+impl PiggyPanel {
+    pub(crate) fn reveal_bag_cure(&mut self, shelf: BagShelf) {
+        let index = self
+            .bag_items(shelf)
+            .position(|(item, _)| self.view.needed_cure.as_deref() == Some(item.key));
+        if let Some(index) = index {
+            self.pager.reveal(Grid::Bag(shelf), index);
+        }
+    }
+
+    fn bag_category_style(&self, shelf: BagShelf) -> TileStyle {
+        let count = self.bag_shelf_count(shelf);
+        let needed = shelf
+            .shop_shelf()
+            .is_some_and(|s| s.needs_cure(&self.view, true));
+        TileStyle {
+            dim: count == 0 && !self.bag_items(shelf).any(|(item, _)| item.default),
+            count: (count > 0).then_some(count),
+            badge: needed.then_some("需要"),
+            ..Default::default()
+        }
+    }
+
+    pub(crate) fn bag_items(
+        &self,
+        shelf: BagShelf,
+    ) -> impl Iterator<Item = (&'static piggy_core::items::Item, i64)> + '_ {
+        ITEMS
+            .iter()
+            .filter(move |item| shelf.contains(item.kind))
+            .filter_map(|item| {
+                let n = self.view.owned_count(item.key);
+                (item.default || n > 0).then_some((item, n))
+            })
+    }
+
+    pub(crate) fn wallets(&self) -> impl Iterator<Item = &piggy_core::extensions::ExtShelfView> {
+        self.view
+            .ext_shelves
+            .iter()
+            .filter(|s| s.currency_label != "金币")
+    }
+
+    pub(crate) fn bag_categories(&self) -> impl Iterator<Item = BagShelf> {
+        BagShelf::ALL
+            .into_iter()
+            .chain(self.wallets().next().map(|_| BagShelf::Wallet))
+    }
+
+    pub(crate) fn bag_diary(&self) -> Vec<DiaryEntry> {
+        let mut entries: Vec<_> = self
+            .save
+            .as_ref()
+            .and_then(|s| s.pig["diary"].as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(|row| {
+                let body = row
+                    .as_str()
+                    .or_else(|| row["body"].as_str())
+                    .or_else(|| row["text"].as_str())
+                    .unwrap_or_default();
+                let notes: Vec<_> = row["careNotes"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .filter(|line| !line.is_empty())
+                    .map(String::from)
+                    .collect();
+                (!body.is_empty() || !notes.is_empty()).then(|| DiaryEntry {
+                    day: row["day"].as_str().unwrap_or("往事").into(),
+                    body: body.into(),
+                    notes,
+                })
+            })
+            .collect();
+        entries.sort_by(|a, b| b.day.cmp(&a.day));
+        entries
+    }
+
+    fn render_diary(&self, content: gpui::Stateful<Div>, cx: &mut Context<Self>) -> AnyElement {
+        let entries = self.bag_diary();
+        if entries.is_empty() {
+            return content.child(empty_state("还没有日记")).into_any_element();
+        }
+        let mut grid = Tiles::default();
+        for (index, entry) in entries.iter().enumerate() {
+            let selected = self.bag_diary_index == Some(index);
+            grid = grid.child(
+                app_tile(
+                    "diary-entry",
+                    "📔",
+                    entry.day.get(5..).unwrap_or(&entry.day).to_owned(),
+                    TileColor::Brown,
+                    TileStyle {
+                        small: true,
+                        selected,
+                        ..Default::default()
+                    },
+                )
+                .id(("bag-diary", index))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.bag_diary_index = (!selected).then_some(index);
+                    this.resize_panel(window, cx);
+                    cx.notify();
+                })),
+            );
+        }
+        let mut content = content.child(self.paged_tiles(Grid::Bag(BagShelf::Diary), grid, cx));
+        if let Some(entry) = self.bag_diary_index.and_then(|i| entries.get(i)) {
+            let day = entry.day.clone();
+            let open = self.diary_care.contains(&day);
+            let mut card = div()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .gap(px(5.))
+                .mt(px(8.))
+                .p(px(9.))
+                .rounded(px(11.))
+                .border_2()
+                .border_color(rgb(theme::BORDER_LIGHT))
+                .bg(rgb(theme::BG_CONTENT))
+                .line_height(px(16.))
+                .child(div().font_weight(FontWeight::BOLD).child(day.clone()))
+                .child(if entry.body.is_empty() {
+                    "这页只有照料记录。".to_owned()
+                } else {
+                    entry.body.clone()
+                });
+            if !entry.notes.is_empty() {
+                card = card.child(
+                    mini_button(
+                        "diary-care",
+                        format!(
+                            "照料记录（{} 条） {}",
+                            entry.notes.len(),
+                            if open { "▴" } else { "▾" }
+                        ),
+                        false,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if !this.diary_care.remove(&day) {
+                            this.diary_care.insert(day.clone());
+                        }
+                        cx.notify();
+                    })),
+                );
+                if open {
+                    card = card.children(entry.notes.iter().cloned().map(|line| div().child(line)));
+                }
+            }
+            content = content.child(card);
+        }
+        content.into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn empty_shelves_are_still_reachable_and_only_the_free_ball_is_lit() {
+        let mut panel = PiggyPanel::new();
+        panel.save = None;
+        panel.view.inventory.clear();
+        panel.view.fish_bag = 0;
+        panel.view.souvenir_list = json!([]);
+        panel.view.ext_shelves.clear();
+        let shelves = panel.bag_categories().collect::<Vec<_>>();
+        assert_eq!(shelves, BagShelf::ALL);
+        assert_eq!(
+            BagShelf::ALL.map(BagShelf::label),
+            [
+                "食物",
+                "洗浴",
+                "玩具",
+                "鱼饵",
+                "药品",
+                "晋升",
+                "日记",
+                "纪念品",
+                "鱼篓"
+            ]
+        );
+        for shelf in shelves {
+            let style = panel.bag_category_style(shelf);
+            assert_eq!(style.count, None);
+            assert_eq!(style.dim, shelf != BagShelf::Toy);
+            if let Some(shop) = shelf.shop_shelf() {
+                assert_eq!((shelf.label(), shelf.emoji()), (shop.label(), shop.emoji()));
+                assert!(shop.items().next().is_some());
+                panel.open_shop_shelf(shop);
+                assert_eq!(panel.shop_shelf, Some(shop));
+                assert_eq!(panel.route, Route::App(AppKey::Shop));
+            }
+        }
+        let (ball, n) = panel.bag_items(BagShelf::Toy).next().unwrap();
+        assert!(ball.default);
+        assert_eq!(n, 0);
+        panel.view.hatched = true;
+        panel.view.dead = false;
+        panel.view.satiety = 0;
+        panel.view.happiness = 30;
+        assert!(panel.use_bag_item(ball.key).contains("太饿"));
+        assert_eq!(panel.view.happiness, 30);
+        panel.view.satiety = 100;
+        panel.use_bag_item(ball.key);
+        assert_eq!(panel.view.happiness, 42);
+        assert!(panel.view.inventory.is_empty());
+    }
+
+    #[test]
+    fn prescribed_medication_has_a_tag_only_when_owned_in_bag() {
+        let mut panel = PiggyPanel::new();
+        let promotion = ShopShelf::Promotion.items().next().unwrap();
+        panel.view.inventory = vec![
+            ("soul".into(), 2),
+            ("body-fat".into(), 3),
+            (promotion.key.into(), 1),
+            ("scarf".into(), 8),
+        ];
+        panel.view.needed_cure = Some("banlangen".into());
+        assert!(ShopShelf::Medicine.needs_cure(&panel.view, false));
+        assert_eq!(panel.bag_category_style(BagShelf::Medicine).badge, None);
+        panel.view.inventory.push(("banlangen".into(), 1));
+        let style = panel.bag_category_style(BagShelf::Medicine);
+        assert_eq!(style.count, Some(6));
+        assert_eq!(style.badge, Some("需要"));
+        assert_eq!(panel.bag_shelf_count(BagShelf::Promotion), 1);
+        for item in ITEMS.iter() {
+            let shelves = BagShelf::ALL
+                .into_iter()
+                .filter(|s| s.contains(item.kind))
+                .count();
+            assert_eq!(
+                shelves,
+                usize::from(item.kind != ItemKind::Dress),
+                "{}",
+                item.key
+            );
+        }
+    }
+
+    #[test]
+    fn wallets_are_an_extra_page_without_displacing_the_fish_basket() {
+        let mut save = NativeSave::empty();
+        piggy_core::extensions::install(&mut save, "piggybank").unwrap();
+        let mut panel = PiggyPanel::new();
+        panel.view = PanelView::from_native(&save);
+        assert_eq!(panel.bag_categories().nth(8), Some(BagShelf::Fish));
+        assert_eq!(panel.bag_categories().nth(9), Some(BagShelf::Wallet));
+        assert_eq!(panel.bag_shelf_count(BagShelf::Wallet), 1);
+        assert_eq!(panel.bag_height(), NINE_GRID_HEIGHT + pager_height(10));
+        panel.shop_ext = Some("piggybank".into());
+        assert!(panel.shop_height() >= NINE_GRID_HEIGHT);
+        panel.view.ext_shelves[0].items = &[];
+        assert!(panel.shop_height() >= NINE_GRID_HEIGHT);
+    }
+
+    #[test]
+    fn diary_sorts_dates_and_keeps_care_only_pages_separate() {
+        let mut save = NativeSave::empty();
+        save.pig["diary"] = json!([
+            {"day":"2026-01-02","text":"旧日记"},
+            {"day":"2026-01-03","body":"","text":"不要重复","careNotes":["洗澡",null,""]},
+            {"day":"2026-01-01","body":""}
+        ]);
+        let mut panel = PiggyPanel::new();
+        panel.save = Some(save);
+        let entries = panel.bag_diary();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].day, "2026-01-03");
+        assert!(entries[0].body.is_empty());
+        assert_eq!(entries[0].notes, ["洗澡"]);
+        assert_eq!(entries[1].body, "旧日记");
+        panel.route = Route::App(AppKey::Bag);
+        panel.bag_shelf = BagShelf::Diary;
+        panel.bag_diary_index = Some(0);
+        assert!(panel.back_one_level());
+        assert_eq!(panel.bag_shelf, BagShelf::Diary);
+        assert_eq!(panel.bag_diary_index, None);
+    }
 }

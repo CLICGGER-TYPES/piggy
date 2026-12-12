@@ -1,111 +1,79 @@
 use crate::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum BagShelf {
     Overview,
     Food,
     Bath,
     Toy,
+    Bait,
     Medicine,
-    Revive,
-    Dress,
+    Promotion,
     Diary,
     Souvenir,
-    Bait,
+    Fish,
+    Wallet,
 }
 
 impl BagShelf {
+    pub(crate) const ALL: [Self; 9] = [
+        Self::Food,
+        Self::Bath,
+        Self::Toy,
+        Self::Bait,
+        Self::Medicine,
+        Self::Promotion,
+        Self::Diary,
+        Self::Souvenir,
+        Self::Fish,
+    ];
+
     pub(crate) fn shop_shelf(self) -> Option<ShopShelf> {
         match self {
             Self::Food => Some(ShopShelf::Food),
             Self::Bath => Some(ShopShelf::Bath),
             Self::Toy => Some(ShopShelf::Toy),
-            Self::Medicine => Some(ShopShelf::Medicine),
-            Self::Revive => Some(ShopShelf::Medicine),
-            Self::Dress => Some(ShopShelf::Dress),
             Self::Bait => Some(ShopShelf::Bait),
-            Self::Overview | Self::Diary | Self::Souvenir => None,
+            Self::Medicine => Some(ShopShelf::Medicine),
+            Self::Promotion => Some(ShopShelf::Promotion),
+            _ => None,
         }
     }
 
-    pub(crate) const ALL: [Self; 8] = [
-        Self::Food,
-        Self::Bath,
-        Self::Toy,
-        Self::Medicine,
-        Self::Revive,
-        Self::Diary,
-        Self::Souvenir,
-        Self::Bait,
-    ];
-
     pub(crate) fn kind(self) -> Option<ItemKind> {
-        match self {
-            Self::Food => Some(ItemKind::Food),
-            Self::Bath => Some(ItemKind::Bath),
-            Self::Toy => Some(ItemKind::Toy),
-            Self::Bait => Some(ItemKind::Bait),
-            Self::Medicine => Some(ItemKind::Medicine),
-            Self::Revive => Some(ItemKind::Revive),
-            Self::Dress => Some(ItemKind::Dress),
-            Self::Overview | Self::Diary | Self::Souvenir => None,
-        }
+        self.shop_shelf().map(ShopShelf::kind)
     }
 
     pub(crate) fn contains(self, kind: ItemKind) -> bool {
-        let shelf = match kind {
-            ItemKind::Revive => ItemKind::Revive,
-            ItemKind::Promotion => ItemKind::Medicine,
-            other => piggy_core::items::shelf_of(other),
-        };
-        self.kind() == Some(shelf)
+        self.kind() == Some(piggy_core::items::shelf_of(kind))
     }
 
     pub(crate) fn shows_stats(self) -> bool {
         matches!(self, Self::Food | Self::Bath | Self::Toy | Self::Medicine)
     }
 
-    pub(crate) fn label(self) -> &'static str {
+    fn presentation(self) -> (&'static str, &'static str, TileColor) {
         match self {
-            Self::Overview => "背包",
-            Self::Food => "食物",
-            Self::Bath => "洗浴",
-            Self::Toy => "玩具",
-            Self::Bait => "鱼饵",
-            Self::Medicine => "药品",
-            Self::Revive => "复活",
-            Self::Dress => "装扮",
-            Self::Diary => "日记",
-            Self::Souvenir => "纪念品",
+            Self::Overview => ("🎒", "背包", TileColor::Teal),
+            Self::Diary => ("📔", "日记", TileColor::Brown),
+            Self::Souvenir => ("🎁", "纪念品", TileColor::Blue),
+            Self::Fish => ("🐟", "鱼篓", TileColor::Teal),
+            Self::Wallet => ("👛", "钱包", TileColor::Yellow),
+            _ => {
+                let shelf = self.shop_shelf().expect("consumable");
+                (shelf.emoji(), shelf.label(), shelf.color())
+            }
         }
     }
 
     pub(crate) fn emoji(self) -> &'static str {
-        match self {
-            Self::Overview => "🎒",
-            Self::Food => "🍎",
-            Self::Bath => "🧼",
-            Self::Toy => "🪀",
-            Self::Bait => "🪱",
-            Self::Medicine => "💊",
-            Self::Revive => "✨",
-            Self::Dress => "👕",
-            Self::Diary => "📔",
-            Self::Souvenir => "🎁",
-        }
+        self.presentation().0
     }
-
+    pub(crate) fn label(self) -> &'static str {
+        self.presentation().1
+    }
     pub(crate) fn color(self) -> TileColor {
-        match self {
-            Self::Food => TileColor::Red,
-            Self::Bath => TileColor::Teal,
-            Self::Toy => TileColor::Yellow,
-            Self::Medicine => TileColor::Green,
-            Self::Revive => TileColor::Purple,
-            Self::Dress => TileColor::Pink,
-            Self::Diary => TileColor::Brown,
-            Self::Overview | Self::Bait | Self::Souvenir => TileColor::Blue,
-        }
+        self.presentation().2
     }
 }
 
@@ -376,14 +344,13 @@ impl FrameBench {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum ShopShelf {
     Food,
     Bath,
     Toy,
     Bait,
     Medicine,
-    Dress,
     Promotion,
 }
 
@@ -408,7 +375,6 @@ impl ShopShelf {
             Self::Toy => ItemKind::Toy,
             Self::Bait => ItemKind::Bait,
             Self::Medicine => ItemKind::Medicine,
-            Self::Dress => ItemKind::Dress,
             Self::Promotion => ItemKind::Promotion,
         }
     }
@@ -420,7 +386,6 @@ impl ShopShelf {
             Self::Toy => "玩具",
             Self::Bait => "鱼饵",
             Self::Medicine => "药品",
-            Self::Dress => "装扮",
             Self::Promotion => "晋升",
         }
     }
@@ -430,10 +395,9 @@ impl ShopShelf {
             Self::Food => "🍎",
             Self::Bath => "🧼",
             Self::Toy => "🪀",
-            Self::Bait => "🪱",
+            Self::Bait => "🎣",
             Self::Medicine => "💊",
-            Self::Dress => "👕",
-            Self::Promotion => "👑",
+            Self::Promotion => "✨",
         }
     }
 
@@ -444,8 +408,7 @@ impl ShopShelf {
             Self::Toy => TileColor::Yellow,
             Self::Bait => TileColor::Blue,
             Self::Medicine => TileColor::Green,
-            Self::Dress => TileColor::Pink,
-            Self::Promotion => TileColor::Purple,
+            Self::Promotion => TileColor::Blue,
         }
     }
 }
@@ -456,7 +419,7 @@ pub(crate) struct ShopPick {
     pub(crate) quantity: u32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum DexSection {
     Achievements,
     Forms,
@@ -524,6 +487,10 @@ impl DexSection {
 #[derive(Clone, Copy)]
 pub(crate) enum SwitchTarget {
     Study(&'static Subject),
+    Travel(&'static Trip),
+    Interest(&'static Interest),
+    Fishing,
+    AutoFishing(i64),
     Work(&'static Job, bool),
 }
 

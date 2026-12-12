@@ -24,6 +24,10 @@ impl PiggyPanel {
             cx.notify();
             return;
         };
+        if self.has_activity() {
+            self.request_switch(SwitchTarget::Fishing, window, cx);
+            return;
+        }
         let bait_key = bait_key.to_string();
         let fight_mode = match std::env::var("PIGGY_FIGHT_MODE").as_deref() {
             Ok("ring") => piggy_core::fishing::fight::FightMode::Ring,
@@ -64,6 +68,7 @@ impl PiggyPanel {
                 .entry("fishing")
                 .or_insert_with(|| serde_json::json!({}));
             if let Some(fishing) = fishing.as_object_mut() {
+                fishing.insert("bait".to_string(), Value::from(bait_key.clone()));
                 fishing.insert("lastFightMode".to_string(), Value::from(fight_mode.key()));
                 fishing.insert("lastFightAt".to_string(), Value::from(now_ms()));
             }
@@ -81,6 +86,8 @@ impl PiggyPanel {
             }
             None => self.apply_change(change),
         }
+        self.view.fishing_bait.clone_from(&bait_key);
+        self.fishing_gear = None;
         let preview = FishingPreview {
             key: fish.key.to_string(),
             label: fish.label.to_string(),
@@ -128,6 +135,7 @@ impl PiggyPanel {
     }
 
     pub(crate) fn leave_fishing(&mut self) {
+        self.fishing_gear = None;
         if !self.dev.enabled
             || !matches!(
                 self.fishing_phase,

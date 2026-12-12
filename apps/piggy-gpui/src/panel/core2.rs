@@ -291,6 +291,7 @@ impl PiggyPanel {
                 self.update_early_life_route(was_hatched);
                 let saved = self.save.as_ref().expect("save was just written");
                 self.view.achievements = piggy_core::achievements::view(saved);
+                self.view.dex = saved.owner["dex"].clone();
                 self.view.needed_cure = piggy_core::life::current_illness(saved)
                     .map(|illness| illness.cure_key.to_string());
                 let (class, locked) =
@@ -353,6 +354,9 @@ impl PiggyPanel {
                 let dev_lifecycle = matches!(&pending.change, PendingChange::DevLifecycle { .. });
                 self.save = Some(pending.candidate);
                 self.apply_change(pending.change);
+                if let Some(saved) = &self.save {
+                    self.view.dex = saved.owner["dex"].clone();
+                }
                 self.update_early_life_route(was_hatched);
                 if dev_lifecycle {
                     if self.dev.enabled {
@@ -513,56 +517,6 @@ impl PiggyPanel {
             Ok(_) => "摸摸头，心情 +10".to_string(),
             Err(error) => format!("摸摸保存失败，可点重试：{error}"),
         }
-    }
-
-    pub(crate) fn apply_dress_toggle(
-        &mut self,
-        key: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(item) = item_by_key(key) else {
-            return;
-        };
-        if item.kind != ItemKind::Dress {
-            return;
-        }
-        let worn = self.view.worn.iter().any(|entry| entry == key);
-        let mut worn_list = self.view.worn.clone();
-        if worn {
-            worn_list.retain(|entry| entry != key);
-        } else {
-            worn_list.push(key.to_string());
-        }
-        let mut candidate = self.save.clone();
-        if let Some(save) = candidate.as_mut()
-            && let Some(pig) = save.pig.as_object_mut()
-        {
-            pig.insert("worn".to_string(), Value::from(worn_list.clone()));
-        }
-        let view = candidate
-            .as_ref()
-            .map(PanelView::from_native)
-            .unwrap_or_else(|| self.view.clone());
-        let result = match candidate {
-            Some(candidate) => self.save_change(candidate, PendingChange::View(view)),
-            None => {
-                self.view.worn = worn_list.clone();
-                Ok(false)
-            }
-        };
-        self.notice = Some(match result {
-            Ok(_) => {
-                if worn {
-                    format!("{} 收进衣柜了。", item.label)
-                } else {
-                    format!("穿上了 {}。", item.label)
-                }
-            }
-            Err(error) => format!("家当保存失败，可点重试：{error}"),
-        });
-        self.resize_panel(window, cx);
-        cx.notify();
     }
 
     pub(crate) fn apply_pet(&mut self, window: &mut Window, cx: &mut Context<Self>) {

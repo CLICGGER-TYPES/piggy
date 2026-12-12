@@ -21,12 +21,21 @@ fn edit_row(label: &'static str, editor: Div) -> Div {
 }
 
 impl PiggyPanel {
+    pub(crate) fn close_card_editors(&mut self) {
+        self.card_edit = None;
+        self.birthday_edit = None;
+        self.owner_edit = None;
+        self.personality_picker = false;
+        self.avatar_edit = false;
+    }
+
     pub(crate) fn start_card_edit(
         &mut self,
         field: CardField,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.close_card_editors();
         let value = match field {
             CardField::Name => self.view.name.clone(),
             CardField::Catchphrase => self.view.catchphrase.clone(),
@@ -48,6 +57,7 @@ impl PiggyPanel {
     }
 
     pub(crate) fn start_owner_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_card_editors();
         let input =
             cx.new(|cx| TextField::new(self.view.owner_name.clone(), "猪怎么称呼你", Some(12), cx));
         let focus = input.read(cx).focus_handle(cx);
@@ -97,6 +107,7 @@ impl PiggyPanel {
     }
 
     pub(crate) fn start_birthday_edit(&mut self, cx: &mut Context<Self>) {
+        self.close_card_editors();
         let (month, day) = self.view.birthday.unwrap_or((1, 1));
         let month = cx.new(|cx| TextField::new(month.to_string(), "月", Some(2), cx));
         let day = cx.new(|cx| TextField::new(day.to_string(), "日", Some(2), cx));
@@ -121,6 +132,12 @@ impl PiggyPanel {
             cx.notify();
             return;
         };
+        if !valid_birthday(month, day) {
+            self.notice = Some("请输入有效的月和日".into());
+            self.resize_panel(window, cx);
+            cx.notify();
+            return;
+        }
         self.birthday_edit = None;
         self.apply_profile_edit(None, Some(month), Some(day), window, cx);
     }
@@ -133,9 +150,10 @@ impl PiggyPanel {
             .flex()
             .items_center()
             .gap(px(3.))
-            .child(div().w(px(46.)).child(month))
+            .flex_wrap()
+            .child(div().w(px(38.)).child(month))
             .child(div().text_size(px(10.)).child("月"))
-            .child(div().w(px(46.)).child(day))
+            .child(div().w(px(38.)).child(day))
             .child(div().text_size(px(10.)).child("日"))
             .child(
                 mini_button("birthday-save", "好", true).on_click(
@@ -220,7 +238,7 @@ impl PiggyPanel {
                     needs.push(format!("魅力 {}", form.charm));
                 }
                 if form.strong > 0 {
-                    needs.push(format!("强壮 {}", form.strong));
+                    needs.push(format!("武力 {}", form.strong));
                 }
                 if form.jobs > 0 {
                     needs.push(format!("打工 {}", form.jobs));
@@ -378,15 +396,7 @@ impl PiggyPanel {
     }
 
     pub(crate) fn render_card(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let on_back = cx.listener(|this, _, window, cx| {
-            this.card_edit = None;
-            this.owner_edit = None;
-            this.avatar_edit = false;
-            this.route = Route::Home;
-            this.notice = None;
-            this.resize_panel(window, cx);
-            cx.notify();
-        });
+        let on_back = cx.listener(Self::back_click);
 
         let progress = level_progress(self.view.xp);
         let (title, title_emoji) = piggy_core::growth::title_for(progress.level);
@@ -440,7 +450,9 @@ impl PiggyPanel {
                     .opacity(0.)
                     .group_hover("resident-avatar", |style| style.opacity(1.))
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.avatar_edit = !this.avatar_edit;
+                        let open = !this.avatar_edit;
+                        this.close_card_editors();
+                        this.avatar_edit = open;
                         this.resize_panel(window, cx);
                         cx.notify();
                     })),
@@ -539,6 +551,7 @@ impl PiggyPanel {
                             .opacity(0.)
                             .group_hover("card-personality", |style| style.opacity(1.))
                             .on_click(cx.listener(|this, _, window, cx| {
+                                this.close_card_editors();
                                 this.personality_picker = true;
                                 this.resize_panel(window, cx);
                                 cx.notify();

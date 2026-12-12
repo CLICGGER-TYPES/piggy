@@ -1,5 +1,4 @@
 use crate::*;
-use gpui::relative;
 
 pub(crate) fn pomodoro_break_seconds_with(override_seconds: Option<u64>) -> u64 {
     override_seconds
@@ -15,100 +14,6 @@ pub(crate) fn rarity_label(rarity: &str) -> &'static str {
         "legend" => "传说",
         _ => "未知",
     }
-}
-
-pub(crate) fn dex_section_tile(section: DexSection, got: usize, total: usize) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(px(3.))
-        .min_w_0()
-        .cursor_pointer()
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_center()
-                .size(px(56.))
-                .rounded(px(15.))
-                .bg(rgb(section.color().hex()))
-                .shadow(vec![theme::tile_shadow(3.)])
-                .child(
-                    div()
-                        .text_size(px(26.))
-                        .line_height(px(28.))
-                        .child(section.emoji()),
-                ),
-        )
-        .child(
-            div()
-                .w_full()
-                .truncate()
-                .text_center()
-                .text_size(px(10.5))
-                .font_weight(FontWeight::BOLD)
-                .text_color(rgb(theme::TEXT))
-                .child(section.label()),
-        )
-        .child(
-            div()
-                .text_size(px(9.5))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(theme::TEXT_2))
-                .child(if total == 0 {
-                    "等待收录".to_string()
-                } else {
-                    format!("{got}/{total}")
-                }),
-        )
-        .child(
-            div()
-                .w(px(52.))
-                .h(px(5.))
-                .rounded(px(3.))
-                .bg(rgb(theme::BG_DISABLED))
-                .overflow_hidden()
-                .child(
-                    div()
-                        .h_full()
-                        .w(relative(if total == 0 {
-                            0.
-                        } else {
-                            (got as f32 / total as f32).clamp(0., 1.)
-                        }))
-                        .rounded(px(3.))
-                        .bg(rgb(section.color().hex())),
-                ),
-        )
-}
-
-pub(crate) fn shop_item_tile(
-    item: &'static piggy_core::items::Item,
-    owned: i64,
-    color: TileColor,
-    note: &str,
-    needed: bool,
-) -> Div {
-    app_tile(
-        item.key,
-        item.emoji,
-        item.label,
-        color,
-        TileStyle {
-            small: true,
-            count: Some(owned),
-            note: Some(
-                if needed {
-                    format!("需要 · {note}")
-                } else {
-                    note.to_owned()
-                }
-                .into(),
-            ),
-            ..Default::default()
-        },
-    )
 }
 
 pub(crate) fn birthday_from_born_at(born_at_ms: i64) -> Option<(u8, u8)> {

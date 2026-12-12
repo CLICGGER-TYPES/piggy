@@ -1,3 +1,4 @@
+use super::Gear;
 use crate::*;
 use gpui::prelude::*;
 
@@ -31,16 +32,9 @@ impl PiggyPanel {
                 ends_at: Instant::now() + Duration::from_secs(60),
             };
         }
-        let on_back = cx.listener(|this, _, window, cx| {
-            this.notice = None;
-            this.leave_fishing();
-            this.route = Route::Home;
-            this.resize_panel(window, cx);
-            cx.notify();
-        });
-
+        let on_back = cx.listener(Self::back_click);
         let manual = self.fishing_manual_panel(cx);
-        let mut spots = div().flex().flex_col();
+        let mut spots = div().flex_none().flex().flex_col();
         for (index, spot) in SPOTS.iter().enumerate() {
             let current = self.view.fishing_spot == spot.key;
             let owned = self.view.owned_spots.iter().any(|owned| owned == spot.key);
@@ -120,21 +114,15 @@ impl PiggyPanel {
                     )
                     .child(
                         div()
-                            .flex_none()
                             .text_size(px(9.5))
-                            .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(theme::TEXT_2))
-                            .child(if spot.price == 0 {
-                                "免费".to_string()
-                            } else {
-                                format!("{}🪙 解锁", spot.price)
-                            }),
+                            .child(format!("{} 种鱼", spot_kinds(spot.key))),
                     )
                     .child(spot_control),
             );
         }
 
-        let mut rods = div().flex().flex_col();
+        let mut rods = div().flex_none().flex().flex_col();
         for rod in RODS {
             let current = self.view.fishing_rod == rod.level;
             let owned = self.view.owned_rods.contains(&rod.level);
@@ -225,23 +213,17 @@ impl PiggyPanel {
                                     )),
                             ),
                     )
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_size(px(9.5))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::TEXT_2))
-                            .child(if rod.price == 0 {
-                                "自带".to_string()
-                            } else {
-                                format!("{}🪙", rod.price)
-                            }),
-                    )
                     .child(rod_control),
             );
         }
 
-        let mut bait_chips = div().flex().gap(px(4.)).mb(px(4.));
+        let mut bait_chips = div()
+            .flex_none()
+            .flex()
+            .justify_between()
+            .gap(px(4.))
+            .mb(px(4.));
+        let selected = self.selected_fishing_bait().map(|(key, _)| key);
         for (key, emoji, label) in [
             ("bait_worm", "🪱", "蚯蚓"),
             ("bait_shrimp", "🦐", "鲜虾"),
@@ -260,11 +242,14 @@ impl PiggyPanel {
                     emoji,
                     label,
                     Some(count),
-                    self.view.fishing_bait == key,
+                    selected == Some(key),
                 )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.apply_fishing_bait(key, window, cx);
-                })),
+                .opacity(if count == 0 { 0.55 } else { 1. })
+                .when(count > 0, |button| {
+                    button.on_click(cx.listener(move |this, _, window, cx| {
+                        this.apply_fishing_bait(key, window, cx);
+                    }))
+                }),
             );
         }
         let mut bait_buy = div().flex().gap(px(4.)).mb(px(4.));
@@ -289,6 +274,22 @@ impl PiggyPanel {
             .as_ref()
             .map(piggy_core::fishing::automation::view)
             .unwrap_or_default();
+        let mut gears = segmented_control().mt(px(8.)).flex_none();
+        for (gear, id, label) in [
+            (Gear::Spots, "spots", "钓点"),
+            (Gear::Rods, "rods", "鱼竿"),
+            (Gear::Auto, "auto", "自动"),
+        ] {
+            let open = self.fishing_gear == Some(gear);
+            gears = gears.child(segment_button(id, label, open).on_click(cx.listener(
+                move |this, _, window, cx| {
+                    this.fishing_gear = (!open).then_some(gear);
+                    this.resize_panel(window, cx);
+                    cx.notify();
+                },
+            )));
+        }
+        let idle = matches!(self.fishing_phase, FishingPhase::Idle);
         let content = panel_content();
         content
             .child(app_header(
@@ -333,124 +334,137 @@ impl PiggyPanel {
                 matches!(self.fishing_phase, FishingPhase::Idle),
                 |content| content.child(self.fishing_hero()),
             )
-            .child(bait_chips)
-            .child(bait_buy)
+            .child(self.switch_banner(cx))
+            .when(idle, |c| c.child(bait_chips).child(bait_buy))
             .child(manual)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(8.))
-                    .py(px(7.))
-                    .border_b(px(1.5))
-                    .border_color(rgb(theme::BORDER_LIGHT))
-                    .border_dashed()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.))
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .text_size(px(12.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(theme::TEXT))
-                                    .child("自动钓鱼"),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(9.5))
-                                    .line_height(px(13.))
-                                    .text_color(rgb(theme::TEXT_2))
-                                    .child(if self.view.auto_fish {
-                                        if self.view.auto_fish_at > 0 {
-                                            format!(
-                                                "下一次收竿 · {}",
-                                                format_clock(
-                                                    ((self.view.auto_fish_at - now_ms()).max(0)
-                                                        / 1_000)
-                                                        as u64
-                                                )
-                                            )
-                                        } else {
-                                            "自动钓鱼中…".to_string()
-                                        }
-                                    } else {
-                                        "开启后按间隔自动收竿，离线也会结算。".to_string()
-                                    }),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .items_end()
-                            .gap(px(3.))
-                            .child(div().flex().gap(px(3.)).children(auto.choices.iter().map(
-                                |minutes| {
-                                    let minutes = *minutes;
-                                    mini_button(
-                                        gpui::SharedString::from(format!("auto-{minutes}")),
-                                        format!("{minutes} 分"),
-                                        self.view.auto_fish_every == minutes * 60_000,
-                                    )
-                                    .on_click(cx.listener(
-                                        move |this, _, window, cx| {
-                                            this.apply_auto_fish(true, minutes, window, cx);
-                                        },
-                                    ))
-                                },
-                            )))
-                            .child(
-                                div()
-                                    .text_size(px(8.8))
-                                    .text_color(rgb(theme::TEXT_2))
-                                    .child(format!("等待 {} / {} 条", auto.stock, auto.capacity)),
-                            )
-                            .child(div().flex().gap(px(3.)).children(auto.upgrades.iter().map(
-                                |upgrade| {
-                                    let key = upgrade.key;
-                                    mini_button(
-                                        gpui::SharedString::from(format!("auto-upgrade-{key}")),
-                                        format!("{} {}", upgrade.label, upgrade.price),
-                                        false,
-                                    )
-                                    .on_click(cx.listener(
-                                        move |this, _, window, cx| {
-                                            this.apply_auto_upgrade(key, window, cx);
-                                        },
-                                    ))
-                                },
-                            )))
-                            .when(auto.stock > 0, |row| {
-                                row.child(
-                                    mini_button(
-                                        "auto-collect",
-                                        format!("收取 {} 条", auto.stock),
-                                        true,
-                                    )
-                                    .on_click(cx.listener(
-                                        |this, _, window, cx| {
-                                            this.apply_collect_auto_fish(window, cx);
-                                        },
-                                    )),
+            .when(idle, |c| c.child(gears))
+            .when(idle && self.fishing_gear == Some(Gear::Auto), |c| {
+                c.child(
+                    div()
+                        .flex_none()
+                        .flex_col()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(8.))
+                        .py(px(7.))
+                        .border_b(px(1.5))
+                        .border_color(rgb(theme::BORDER_LIGHT))
+                        .border_dashed()
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(2.))
+                                .min_w_0()
+                                .child(
+                                    div()
+                                        .text_size(px(12.))
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(rgb(theme::TEXT))
+                                        .child("自动钓鱼"),
                                 )
-                            })
-                            .child(
-                                switch("auto-fish", self.view.auto_fish).on_click(cx.listener(
-                                    |this, _, window, cx| {
-                                        this.apply_auto_fish(!this.view.auto_fish, 30, window, cx);
+                                .child(
+                                    div()
+                                        .text_size(px(9.5))
+                                        .line_height(px(13.))
+                                        .text_color(rgb(theme::TEXT_2))
+                                        .child(if self.view.auto_fish {
+                                            if self.view.auto_fish_at > 0 {
+                                                format!(
+                                                    "下一次收竿 · {}",
+                                                    format_clock(
+                                                        ((self.view.auto_fish_at - now_ms()).max(0)
+                                                            / 1_000)
+                                                            as u64
+                                                    )
+                                                )
+                                            } else {
+                                                "自动钓鱼中…".to_string()
+                                            }
+                                        } else {
+                                            "开启后按间隔自动收竿，离线也会结算。".to_string()
+                                        }),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .items_start()
+                                .gap(px(5.))
+                                .child(div().flex().gap(px(3.)).children(auto.choices.iter().map(
+                                    |minutes| {
+                                        let minutes = *minutes;
+                                        mini_button(
+                                            gpui::SharedString::from(format!("auto-{minutes}")),
+                                            format!("{minutes} 分"),
+                                            self.view.auto_fish_every == minutes * 60_000,
+                                        )
+                                        .on_click(
+                                            cx.listener(move |this, _, window, cx| {
+                                                this.apply_auto_fish(true, minutes, window, cx);
+                                            }),
+                                        )
                                     },
+                                )))
+                                .child(
+                                    div()
+                                        .text_size(px(8.8))
+                                        .text_color(rgb(theme::TEXT_2))
+                                        .child(format!(
+                                            "等待 {} / {} 条",
+                                            auto.stock, auto.capacity
+                                        )),
+                                )
+                                .child(div().flex().gap(px(3.)).flex_wrap().children(
+                                    auto.upgrades.iter().map(|upgrade| {
+                                        let key = upgrade.key;
+                                        mini_button(
+                                            gpui::SharedString::from(format!("auto-upgrade-{key}")),
+                                            format!("{} {}", upgrade.label, upgrade.price),
+                                            false,
+                                        )
+                                        .on_click(
+                                            cx.listener(move |this, _, window, cx| {
+                                                this.apply_auto_upgrade(key, window, cx);
+                                            }),
+                                        )
+                                    }),
+                                ))
+                                .when(auto.stock > 0, |row| {
+                                    row.child(
+                                        mini_button(
+                                            "auto-collect",
+                                            format!("收取 {} 条", auto.stock),
+                                            true,
+                                        )
+                                        .on_click(
+                                            cx.listener(|this, _, window, cx| {
+                                                this.apply_collect_auto_fish(window, cx);
+                                            }),
+                                        ),
+                                    )
+                                })
+                                .child(switch("auto-fish", self.view.auto_fish).on_click(
+                                    cx.listener(|this, _, window, cx| {
+                                        this.apply_auto_fish(!this.view.auto_fish, 30, window, cx);
+                                    }),
                                 )),
-                            ),
-                    ),
-            )
-            .child(div().mt(px(6.)).child(section_title("钓点", None)))
-            .child(spots)
-            .child(div().mt(px(8.)).child(section_title("鱼竿", None)))
-            .child(rods)
+                        ),
+                )
+            })
+            .when(idle && self.fishing_gear == Some(Gear::Spots), |c| {
+                c.child(spots)
+            })
+            .when(idle && self.fishing_gear == Some(Gear::Rods), |c| {
+                c.child(rods).child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(rgb(theme::TEXT_2))
+                        .child("好竿咬钩更快、绿区更宽、更耐拉，稀有鱼更多"),
+                )
+            })
     }
 
     fn fishing_hero(&self) -> Div {
@@ -458,22 +472,15 @@ impl PiggyPanel {
             .iter()
             .find(|spot| spot.key == self.view.fishing_spot)
             .unwrap_or(&SPOTS[0]);
-        let kinds = FISH
-            .iter()
-            .filter(|fish| {
-                fish.source
-                    == match spot.key {
-                        "river" => "河流",
-                        "lake" => "湖泊",
-                        "sea" => "海边",
-                        _ => "夜钓",
-                    }
-            })
-            .count();
+        let kinds = spot_kinds(spot.key);
         div()
             .relative()
             .flex_none()
-            .h(px(190.))
+            .h(px(if self.fishing_gear.is_some() {
+                100.
+            } else {
+                176.
+            }))
             .mb(px(9.))
             .rounded(px(18.))
             .overflow_hidden()
@@ -482,6 +489,7 @@ impl PiggyPanel {
             .bg(rgb(0xc9e8df))
             .child(
                 gpui::img(format!("piggy-fishing/{}", spot.key))
+                    .rounded(px(16.))
                     .size_full()
                     .object_fit(gpui::ObjectFit::Cover),
             )
@@ -543,7 +551,12 @@ impl PiggyPanel {
             cx.notify();
         });
         let fish_entries = self.view.fish_list.as_array().cloned().unwrap_or_default();
-        let mut fish_rows = div().flex().flex_col();
+        let total: i64 = fish_entries
+            .iter()
+            .enumerate()
+            .map(|(index, entry)| fish_entry_measure(entry, index as u64).1)
+            .sum();
+        let mut fish_rows = div().flex_none().flex().flex_col();
         if fish_entries.is_empty() {
             fish_rows = fish_rows.child(
                 div()
@@ -551,13 +564,10 @@ impl PiggyPanel {
                     .text_size(px(9.5))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(theme::TEXT_2))
-                    .child("鱼篓是空的，先钓一条。"),
+                    .child("鱼篓还是空的"),
             );
         } else {
             for (index, entry) in fish_entries.iter().enumerate() {
-                if index >= FISH_ROWS_SHOWN {
-                    break;
-                }
                 let icon = entry
                     .get("key")
                     .and_then(Value::as_str)
@@ -591,7 +601,26 @@ impl PiggyPanel {
                     .and_then(Value::as_str)
                     .unwrap_or("common");
                 let (size_cm, price) = fish_entry_measure(entry, index as u64);
-                let (satiety_gain, _) = fish_feed_gain(rarity);
+                let (satiety_gain, _) = fish_feed_gain(price);
+                let size = entry["sizeCm"].as_f64().unwrap_or(size_cm as f64);
+                let max = entry["maxCm"]
+                    .as_f64()
+                    .or_else(|| {
+                        piggy_core::fishing::fish_spec(entry["key"].as_str()?)
+                            .map(|s| f64::from(s.max_cm))
+                    })
+                    .unwrap_or_default();
+                let big = if max > 0. && size >= max * 0.85 {
+                    " · 大个的！"
+                } else {
+                    ""
+                };
+                let stars = match rarity {
+                    "legend" => "★★★★",
+                    "rare" => "★★★☆",
+                    "uncommon" => "★★☆☆",
+                    _ => "★☆☆☆",
+                };
                 fish_rows = fish_rows.child(
                     div()
                         .flex()
@@ -662,18 +691,13 @@ impl PiggyPanel {
                                         .text_size(px(9.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(rgb(theme::TEXT_2))
-                                        .child(format!(
-                                            "{} · {} cm · 值{}🪙",
-                                            rarity_label(rarity),
-                                            size_cm,
-                                            price
-                                        )),
+                                        .child(format!("{stars}  {size:.1} cm{big}")),
                                 ),
                         )
                         .child(
                             mini_button(
                                 gpui::SharedString::from(format!("sell-fish-{index}")),
-                                format!("卖{price}🪙"),
+                                format!("卖 +{price}"),
                                 false,
                             )
                             .on_click(cx.listener(
@@ -685,7 +709,7 @@ impl PiggyPanel {
                         .child(
                             mini_button(
                                 gpui::SharedString::from(format!("feed-fish-{index}")),
-                                format!("喂+{satiety_gain}"),
+                                format!("喂 +{satiety_gain}"),
                                 true,
                             )
                             .on_click(cx.listener(
@@ -696,19 +720,6 @@ impl PiggyPanel {
                         ),
                 );
             }
-        }
-        if fish_entries.len() > FISH_ROWS_SHOWN {
-            fish_rows = fish_rows.child(
-                div()
-                    .py(px(4.))
-                    .text_size(px(9.5))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::TEXT_2))
-                    .child(format!(
-                        "还有 {} 条未展开；可使用「全部卖出」",
-                        fish_entries.len() - FISH_ROWS_SHOWN
-                    )),
-            );
         }
         let fish_detail: AnyElement = match self.selected_fish {
             Some(index) => self
@@ -724,6 +735,7 @@ impl PiggyPanel {
                         .and_then(Value::as_str)
                         .unwrap_or("common");
                     let (size, price) = fish_entry_measure(entry, index as u64);
+                    let size = entry["sizeCm"].as_f64().unwrap_or(size as f64);
                     let caught = entry
                         .get("caughtAt")
                         .and_then(Value::as_i64)
@@ -741,7 +753,7 @@ impl PiggyPanel {
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(theme::TEXT_BODY))
                         .child(format!(
-                            "📋 {emoji} {label} · {} · {size}cm · 值{price}🪙 · 钓于 {caught}",
+                            "📋 {emoji} {label} · {} · {size:.1} cm · 值{price}🪙 · 钓于 {caught}",
                             rarity_label(rarity)
                         ))
                         .into_any_element()
@@ -890,7 +902,11 @@ impl PiggyPanel {
             .child(app_header(
                 "🐟",
                 "鱼篓",
-                Some(format!("{} / {} 条", self.view.fish_bag, self.view.fish_bag_cap).into()),
+                Some(if fish_entries.is_empty() {
+                    "0 条".into()
+                } else {
+                    format!("{} 条 · 🪙 {total}", fish_entries.len()).into()
+                }),
                 on_back,
             ))
             .child(selection_tools)
@@ -898,11 +914,6 @@ impl PiggyPanel {
             .child(if fish_entries.is_empty() {
                 div().into_any_element()
             } else {
-                let total: i64 = fish_entries
-                    .iter()
-                    .enumerate()
-                    .map(|(index, entry)| fish_entry_measure(entry, index as u64).1)
-                    .sum();
                 let all_indices: Vec<usize> = (0..fish_entries.len()).collect();
                 let batch = mini_button("sell-all-fish", format!("全部卖出 {total}🪙"), false)
                     .on_click(cx.listener(move |this, _, window, cx| {
@@ -965,4 +976,18 @@ impl PiggyPanel {
             .child(fish_detail)
             .child(fish_rows)
     }
+}
+
+fn spot_kinds(key: &str) -> usize {
+    FISH.iter()
+        .filter(|fish| {
+            fish.source
+                == match key {
+                    "river" => "河流",
+                    "lake" => "湖泊",
+                    "sea" => "海边",
+                    _ => "夜钓",
+                }
+        })
+        .count()
 }

@@ -9,15 +9,7 @@ const JOB_TRAITS: [(&str, &str, &str, TileColor); 3] = [
 
 impl PiggyPanel {
     pub(crate) fn render_work(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let on_back = cx.listener(|this, _, window, cx| {
-            this.notice = None;
-            this.switch_ask = None;
-            if this.work_pick.take().is_none() && this.work_trait.take().is_none() {
-                this.route = Route::Home;
-            }
-            this.resize_panel(window, cx);
-            cx.notify();
-        });
+        let on_back = cx.listener(Self::back_click);
         let category = JOB_TRAITS
             .iter()
             .find(|(key, _, _, _)| Some(*key) == self.work_trait);
@@ -37,12 +29,26 @@ impl PiggyPanel {
             ));
         }
 
-        let mut grid = tile_grid();
+        let mut grid = Tiles::default();
         if let Some(&(key, _, _, color)) = category {
             let jobs = JOBS.iter().filter(|job| job.trait_key == key);
             let selected = jobs.clone().find(|job| self.work_pick == Some(job.key));
             for job in jobs {
                 let locked = self.work_requirement(job).is_some();
+                let preview = super::hover::Preview::new(
+                    format!(
+                        "{} {} · {}",
+                        job.emoji,
+                        job.label,
+                        piggy_core::jobs::trait_label(key)
+                    ),
+                    vec![
+                        format!("{} 分钟 · 报酬 +{} 金币", job.minutes, job.coins),
+                        format!("饱食 {:+} · 清洁 {:+}", job.satiety, job.cleanliness),
+                        self.work_blocker(job)
+                            .unwrap_or_else(|| "条件都够了，点一下查看班次".into()),
+                    ],
+                );
                 grid = grid.child(
                     app_tile(
                         job.key,
@@ -53,11 +59,12 @@ impl PiggyPanel {
                             small: true,
                             locked,
                             selected: selected == Some(job),
-                            note: Some(format!("{}分·{}🪙", job.minutes, job.coins).into()),
+
                             ..Default::default()
                         },
                     )
                     .id(gpui::SharedString::from(format!("work-job-{}", job.key)))
+                    .tooltip(preview.tooltip())
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.work_pick = (this.work_pick != Some(job.key)).then_some(job.key);
                         this.notice = None;
@@ -66,7 +73,7 @@ impl PiggyPanel {
                     })),
                 );
             }
-            content = content.child(grid);
+            content = content.child(self.paged_tiles(Grid::Work(self.work_trait), grid, cx));
             if let Some(job) = selected {
                 content = content.child(self.work_detail(job, cx));
             }
@@ -97,7 +104,7 @@ impl PiggyPanel {
                     })),
                 );
             }
-            content = content.child(grid);
+            content = content.child(self.paged_tiles(Grid::Work(self.work_trait), grid, cx));
         }
         content
     }
@@ -220,10 +227,7 @@ impl PiggyPanel {
         cx: &mut Context<Self>,
     ) {
         if self.has_activity() {
-            self.switch_ask = Some(SwitchTarget::Work(job, short));
-            self.notice = Some("猪正在活动，确认是否结束当前活动再上工。".to_string());
-            self.resize_panel(window, cx);
-            cx.notify();
+            self.request_switch(SwitchTarget::Work(job, short), window, cx);
             return;
         }
         let level = piggy_core::growth::level_for(self.view.xp);

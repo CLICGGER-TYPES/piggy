@@ -2,12 +2,22 @@ use gpui::{Div, FontWeight, SharedString, div, prelude::*, px};
 
 pub const EMOJI_FONT: &str = "Noto Color Emoji";
 
+// GPUI builds a view on the UI thread. Reset this at the start of each
+// surface render so a changed preference also applies to the other window.
+thread_local! {
+    static SYSTEM_EMOJI: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub fn use_system_emoji(enabled: bool) {
+    SYSTEM_EMOJI.set(enabled);
+}
+
 /// Keep emoji in its own font run so text-presentation symbols cannot fall
 /// back to a monochrome character before the color font is consulted.
 pub fn emoji_span(glyph: impl Into<SharedString>, size: f32) -> Div {
     div()
         .flex_none()
-        .font_family(EMOJI_FONT)
+        .when(!SYSTEM_EMOJI.get(), |span| span.font_family(EMOJI_FONT))
         .font_weight(FontWeight::NORMAL)
         .text_size(px(size))
         .line_height(px(size * 1.2))

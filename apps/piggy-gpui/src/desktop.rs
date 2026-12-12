@@ -450,12 +450,24 @@ impl PiggyPanel {
     }
 }
 
-pub(crate) fn sync_panel_size(window: &Window, state: &PiggyPanel, cx: &mut Context<PiggyPanel>) {
+pub(crate) fn sync_panel_size(
+    window: &mut Window,
+    state: &PiggyPanel,
+    cx: &mut Context<PiggyPanel>,
+) {
     let desktop = cx.global_mut::<Desktop>();
+    let requested = size(px(state.panel_width()), px(state.height_for()));
     if desktop.panel_only || desktop.attachment.is_none_or(|pet| pet.screen.is_none()) {
+        // A background settlement or timer may change page height without a click.
+        // Request each size once: a compositor can legitimately constrain a popup.
+        if desktop.last_requested_size.replace(requested) != Some(requested)
+            && window.viewport_size() != requested
+            && !window.is_fullscreen()
+        {
+            window.resize(requested);
+        }
         return;
     }
-    let requested = size(px(state.panel_width()), px(state.height_for()));
     if desktop.last_requested_size != Some(requested) {
         desktop.last_requested_size = Some(requested);
         let handle = window.window_handle();

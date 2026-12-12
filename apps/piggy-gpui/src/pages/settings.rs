@@ -67,7 +67,7 @@ impl PiggyPanel {
         }
 
         let mut scene_control = segmented_control();
-        for scale in [70u8, 100, 130] {
+        for scale in [70u8, 80, 100, 120, 130] {
             scene_control = scene_control.child(
                 segment_button(
                     gpui::SharedString::from(format!("scene-scale-{scale}")),
@@ -107,7 +107,7 @@ impl PiggyPanel {
             );
         }
         let mut emoji_control = segmented_control();
-        for (key, label) in [("color", "默认"), ("text", "简洁")] {
+        for (key, label) in [("color", "内置"), ("text", "系统自带")] {
             emoji_control = emoji_control.child(
                 segment_button(
                     gpui::SharedString::from(format!("emoji-{key}")),
@@ -139,6 +139,12 @@ impl PiggyPanel {
                 );
             }),
         );
+        let nicknames = switch("setting-nicknames", self.device.show_names).on_click(cx.listener(
+            |this, _, _, cx| {
+                this.device.show_names = !this.device.show_names;
+                this.save_device_preferences(cx);
+            },
+        ));
         let pet_hand = switch("setting-pet-hand", self.view.pet_hand_enabled).on_click(
             cx.listener(|this, _, window, cx| {
                 this.apply_setting(
@@ -520,12 +526,12 @@ impl PiggyPanel {
         content
             .child(setting_body_block(
                 "音量",
-                "0% 静音；拖动即生效",
+                "选择音量，0% 静音",
                 volume_control,
             ))
             .child(setting_body_block(
                 "手感 / 动画强度",
-                "影响滑动阈值与操作反馈",
+                "调整拖动、落地和摸摸时的回弹",
                 anim_control,
             ))
             .child(setting_body_block(
@@ -554,9 +560,26 @@ impl PiggyPanel {
             ))
             .child(setting_switch_block("全屏", "切换窗口全屏", fullscreen))
             .child(setting_switch_block(
+                "显示昵称",
+                "联机时显示自己和访客的名字，只影响这台设备",
+                nicknames,
+            ))
+            .child(setting_switch_block(
                 "摸摸小手",
                 "按住小猪时显示摸摸的手",
                 pet_hand,
+            ))
+            .child(setting_body_block(
+                "扩展",
+                "管理已安装的玩法和本地扩展",
+                mini_button("settings-extensions", "🧩 扩展", false).on_click(cx.listener(
+                    |this, _, window, cx| {
+                        this.extensions_from_settings = true;
+                        this.route = Route::App(AppKey::Extensions);
+                        this.resize_panel(window, cx);
+                        cx.notify();
+                    },
+                )),
             ))
             .child(setting_body_block(
                 "存档包",
@@ -603,11 +626,11 @@ impl PiggyPanel {
             ))
             .child(setting_body_block(
                 "气泡大小",
-                "各页气泡字号",
+                "一起调整桌宠气泡的文字和内边距",
                 bubble_control,
             ))
             .child(setting_body_block(
-                "小猪尺寸",
+                "小猪大小",
                 "桌面小猪立即调整",
                 scene_control,
             ))

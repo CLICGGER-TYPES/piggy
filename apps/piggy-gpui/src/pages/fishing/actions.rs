@@ -3,13 +3,13 @@ use gpui::prelude::*;
 
 impl PiggyPanel {
     pub(crate) fn selected_fishing_bait(&self) -> Option<(&str, i64)> {
-        let key = self.view.fishing_bait.as_str();
-        self.view
-            .inventory
-            .iter()
-            .find(|(inventory_key, _)| inventory_key == key)
-            .filter(|(_, count)| *count > 0)
-            .map(|(_, count)| (key, *count))
+        std::iter::once(self.view.fishing_bait.as_str())
+            .chain(ShopShelf::Bait.items().map(|item| item.key))
+            .filter(|key| item_by_key(key).is_some_and(|item| item.kind == ItemKind::Bait))
+            .find_map(|key| {
+                let n = self.view.owned_count(key);
+                (n > 0).then_some((key, n))
+            })
     }
 
     pub(crate) fn buy_fishing_bait(

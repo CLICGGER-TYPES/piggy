@@ -3,13 +3,7 @@ use gpui::prelude::*;
 
 impl PiggyPanel {
     pub(crate) fn render_interests(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let on_back = cx.listener(|this, _, window, cx| {
-            this.notice = None;
-            this.switch_ask = None;
-            this.route = Route::App(AppKey::Study);
-            this.resize_panel(window, cx);
-            cx.notify();
-        });
+        let on_back = cx.listener(Self::back_click);
         let mut content = panel_content().child(app_header(
             "🎯",
             "兴趣",
@@ -28,7 +22,7 @@ impl PiggyPanel {
                 format!("正在学{label} · {left}"),
             ));
         }
-        let mut grid = tile_grid();
+        let mut grid = Tiles::default();
         for interest in INTERESTS {
             let times = self
                 .view
@@ -41,13 +35,25 @@ impl PiggyPanel {
                 interest.cost,
                 self.view.satiety,
                 self.view.health,
-                self.view.interest_activity.is_some(),
+                false,
             );
             let badge = if times >= u64::from(CERTIFICATE_AFTER) {
                 "📜".to_string()
             } else {
                 format!("{times}/{CERTIFICATE_AFTER}")
             };
+            let preview = super::hover::Preview::new(
+                format!("{} {} · 兴趣课", interest.emoji, interest.label),
+                vec![
+                    format!("{} 分钟 · {} 金币", interest.minutes, interest.cost),
+                    format!(
+                        "{} +{} · 已上 {times}/{CERTIFICATE_AFTER} 次",
+                        piggy_core::school::trait_label(interest.trait_key),
+                        interest.gain
+                    ),
+                    blocked.unwrap_or_default().into(),
+                ],
+            );
             let tile = app_tile(
                 interest.key,
                 interest.emoji,
@@ -57,7 +63,7 @@ impl PiggyPanel {
                     small: true,
                     dim: blocked == Some("金币不足"),
                     progress_badge: Some(badge.into()),
-                    note: Some(format!("{} 分 · {} 🪙", interest.minutes, interest.cost).into()),
+
                     ..Default::default()
                 },
             )
@@ -65,12 +71,13 @@ impl PiggyPanel {
                 "interest-course-{}",
                 interest.key
             )))
+            .tooltip(preview.tooltip())
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.apply_interest_course(interest, window, cx)
             }));
             grid = grid.child(tile);
         }
-        content.child(grid)
+        content.child(self.paged_tiles(Grid::Interests, grid, cx))
     }
 }
 
@@ -81,14 +88,8 @@ impl PiggyPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.view.activity.is_some()
-            || self.view.study_activity.is_some()
-            || self.view.work_activity.is_some()
-            || self.view.interest_activity.is_some()
-        {
-            self.notice = Some("活动中，先结束当前活动。".to_string());
-            self.resize_panel(window, cx);
-            cx.notify();
+        if self.has_activity() {
+            self.request_switch(SwitchTarget::Interest(interest), window, cx);
             return;
         }
         if let Some(reason) = interest_block_reason(

@@ -10,7 +10,9 @@ impl PiggyPanel {
             let total = item.price * i64::from(quantity);
             Some(
                 div()
+                    .flex_none()
                     .flex()
+                    .flex_wrap()
                     .items_center()
                     .gap(px(4.))
                     .px(px(7.))
@@ -25,6 +27,7 @@ impl PiggyPanel {
                     .text_color(rgb(theme::TEXT))
                     .child(
                         div()
+                            .w_full()
                             .min_w_0()
                             .truncate()
                             .child(format!("{} {}", item.emoji, item.label)),

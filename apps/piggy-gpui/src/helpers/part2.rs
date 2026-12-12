@@ -17,12 +17,14 @@ pub(crate) fn extension_card(
     label: impl Into<gpui::SharedString>,
     description: impl Into<gpui::SharedString>,
     installed: bool,
+    builtin: bool,
     control: impl IntoElement,
 ) -> Div {
     let emoji: gpui::SharedString = emoji.into();
     let label: gpui::SharedString = label.into();
     let description: gpui::SharedString = description.into();
     div()
+        .flex_none()
         .flex()
         .items_center()
         .gap(px(8.))
@@ -64,17 +66,18 @@ pub(crate) fn extension_card(
                                 .text_color(rgb(theme::TEXT))
                                 .child(label),
                         )
-                        .child(
-                            div()
-                                .text_size(px(9.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(theme::TEXT_2))
-                                .child("内置"),
-                        ),
+                        .when(builtin, |row| {
+                            row.child(
+                                div()
+                                    .text_size(px(9.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::TEXT_2))
+                                    .child("内置"),
+                            )
+                        }),
                 )
                 .child(
                     div()
-                        .truncate()
                         .text_size(px(9.5))
                         .line_height(px(13.))
                         .font_weight(FontWeight::SEMIBOLD)

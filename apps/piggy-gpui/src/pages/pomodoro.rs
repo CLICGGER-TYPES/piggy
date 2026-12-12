@@ -4,13 +4,7 @@ use gpui::{PathBuilder, canvas, linear_color_stop, linear_gradient, prelude::*};
 impl PiggyPanel {
     pub(crate) fn render_pomodoro(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         self.refresh_pomodoro_day();
-        let on_back = cx.listener(|this, _, window, cx| {
-            this.notice = None;
-            this.pomodoro_custom = None;
-            this.route = Route::Home;
-            this.resize_panel(window, cx);
-            cx.notify();
-        });
+        let on_back = cx.listener(Self::back_click);
         let seconds = |end: Instant| {
             end.saturating_duration_since(Instant::now())
                 .as_millis()
@@ -166,6 +160,7 @@ impl PiggyPanel {
                     .on_click(cx.listener(|this, _, window, cx| {
                         if this.pomodoro_custom.take().is_none() {
                             let input = cx.new(|cx| TextField::new("30", "分钟", Some(3), cx));
+                            cx.observe(&input, |_, _, cx| cx.notify()).detach();
                             window.focus(&input.read(cx).focus_handle(cx));
                             this.pomodoro_custom = Some(input);
                         }
@@ -188,6 +183,7 @@ impl PiggyPanel {
     }
 
     fn pomo_custom_editor(&self, input: Entity<TextField>, cx: &mut Context<Self>) -> Div {
+        let minutes = custom_minutes(input.read(cx).content());
         let controls = [(-5, "−"), (5, "＋")].map(|(delta, label)| {
             let input = input.clone();
             mini_button(("pomodoro-step", delta as u64), label, false).on_click(move |_, _, cx| {
@@ -198,6 +194,7 @@ impl PiggyPanel {
             })
         });
         let [minus, plus] = controls;
+        let keyboard = input.clone();
         div()
             .flex()
             .flex_col()
@@ -214,26 +211,43 @@ impl PiggyPanel {
                     .flex()
                     .items_center()
                     .gap(px(6.))
+                    .on_key_down(cx.listener(
+                        move |this, event: &gpui::KeyDownEvent, window, cx| {
+                            let field = keyboard.read(cx);
+                            if event.keystroke.key == "enter"
+                                && !event.is_held
+                                && field.focus_handle(cx).is_focused(window)
+                                && !field.is_composing()
+                            {
+                                let minutes = custom_minutes(field.content());
+                                cx.stop_propagation();
+                                this.pomodoro_custom = None;
+                                this.start_pomodoro(minutes, cx);
+                            }
+                        },
+                    ))
                     .child(minus)
                     .child(div().flex_1().min_w_0().child(input.clone()))
                     .child("分钟")
                     .child(plus),
             )
             .child(
-                mini_button("pomodoro-custom-start", "开始专注", true).on_click(cx.listener(
-                    move |this, _, _, cx| {
-                        let minutes = input
-                            .read(cx)
-                            .content()
-                            .parse::<u32>()
-                            .unwrap_or(30)
-                            .clamp(1, 180);
-                        this.pomodoro_custom = None;
-                        this.start_pomodoro(minutes, cx);
-                    },
-                )),
+                mini_button(
+                    "pomodoro-custom-start",
+                    format!("开始 {minutes} 分钟"),
+                    true,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let minutes = custom_minutes(input.read(cx).content());
+                    this.pomodoro_custom = None;
+                    this.start_pomodoro(minutes, cx);
+                })),
             )
     }
+}
+
+fn custom_minutes(value: &str) -> u32 {
+    value.trim().parse::<u32>().unwrap_or(30).clamp(1, 180)
 }
 
 fn clock_text(seconds: u64) -> String {
@@ -680,7 +694,15 @@ impl PiggyPanel {
 
 #[cfg(test)]
 mod tests {
-    use super::clock_text;
+    use super::{clock_text, custom_minutes};
+
+    #[test]
+    fn custom_start_label_and_action_use_the_same_clamped_minutes() {
+        assert_eq!(
+            ["0", " 15 ", "180", "181", ""].map(custom_minutes),
+            [1, 15, 180, 180, 30]
+        );
+    }
 
     #[test]
     fn pomodoro_clock_formats_minutes_and_seconds() {

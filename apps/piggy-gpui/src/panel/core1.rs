@@ -110,8 +110,10 @@ impl PiggyPanel {
             route,
             dev: crate::dev::DevMode::default(),
             home_page: 0,
-            home_drag_start: None,
-            home_drag_moved: false,
+            pager: Pager::default(),
+            device: pages::skins::DevicePreferences::load(),
+            ext_remove: None,
+            extensions_from_settings: false,
             home_hovered: None,
             view,
             notice,
@@ -120,7 +122,8 @@ impl PiggyPanel {
             panel_location: None,
             panel_transition: (0, piggy_ui::components::EntryMotion::Open),
             bag_shelf: BagShelf::Overview,
-            bag_diary_index: 0,
+            bag_diary_index: None,
+            diary_care: Default::default(),
             bag_back: Route::Home,
             card_edit: None,
             owner_edit: None,
@@ -163,6 +166,7 @@ impl PiggyPanel {
             interest_generation: 0,
             auto_fish_generation: 0,
             fishing_phase: FishingPhase::Idle,
+            fishing_gear: None,
             fishing_fight_generation: 0,
             selected_fish: None,
             fishing_basket_back: None,
@@ -216,28 +220,31 @@ impl PiggyPanel {
     }
 
     pub(crate) fn shop_height(&self) -> f32 {
-        if let Some(ext) = self.shop_ext.as_deref() {
-            let count = self
-                .view
-                .ext_shelves
-                .iter()
-                .find(|shelf| shelf.extension == ext)
-                .map_or(0, |shelf| shelf.items.len());
-            return (110. + count.div_ceil(3) as f32 * 75.)
-                .clamp(NINE_GRID_HEIGHT, theme::PANEL_HEIGHT);
-        }
-        let Some(shelf) = self.shop_shelf else {
-            let count = ShopShelf::ALL.len() + self.view.ext_shelves.len();
-            return (91. + count.div_ceil(3) as f32 * 80.)
-                .clamp(NINE_GRID_HEIGHT, theme::PANEL_HEIGHT);
+        let (count, extra) = if let Some(ext) = self.shop_ext.as_deref() {
+            (
+                self.view
+                    .ext_shelves
+                    .iter()
+                    .find(|s| s.extension == ext)
+                    .map_or(0, |s| s.items.len()),
+                44.,
+            )
+        } else if let Some(shelf) = self.shop_shelf {
+            (
+                shelf.items().count(),
+                18. + if self.shop_pick.is_some() { 76. } else { 0. },
+            )
+        } else {
+            (
+                ShopShelf::ALL.len() + self.view.ext_shelves.len(),
+                if self.view.ext_shelves.is_empty() {
+                    0.
+                } else {
+                    40.
+                },
+            )
         };
-        let rows = ITEMS
-            .iter()
-            .filter(|item| shelf.contains(item.kind) && item.price > 0)
-            .count()
-            .div_ceil(3);
-        let picker = if self.shop_pick.is_some() { 43. } else { 0. };
-        (63. + rows.max(1) as f32 * 75. + picker).clamp(NINE_GRID_HEIGHT, theme::PANEL_HEIGHT)
+        NINE_GRID_HEIGHT + extra + pager_height(count)
     }
 
     pub(crate) fn notice_height(&self) -> f32 {
@@ -272,9 +279,13 @@ impl PiggyPanel {
                 STATUS_HEIGHT
                     + if !self.view.hatched { 62. } else { 0. }
                     + if self.view.dead { 92. } else { 0. }
-                    + if self.view.illness.is_some() { 72. } else { 0. }
+                    + if self.view.illness.is_some() {
+                        124.
+                    } else {
+                        0.
+                    }
                     + if self.activity_banner().is_some() {
-                        46.
+                        82.
                     } else {
                         0.
                     }
@@ -374,6 +385,7 @@ impl PiggyPanel {
             }
             Route::App(AppKey::Travel) => {
                 TRAVEL_HEIGHT
+                    + if self.switch_ask.is_some() { 92. } else { 0. }
                     + if self.view.activity.is_some() {
                         30.
                     } else {
@@ -390,11 +402,7 @@ impl PiggyPanel {
             }
             Route::App(AppKey::Work) => {
                 self.work_trait.map_or(NINE_GRID_HEIGHT, |key| {
-                    let rows = JOBS
-                        .iter()
-                        .filter(|job| job.trait_key == key)
-                        .count()
-                        .div_ceil(3);
+                    let jobs = JOBS.iter().filter(|job| job.trait_key == key).count();
                     let detail = self
                         .work_pick
                         .and_then(piggy_core::jobs::job_by_key)
@@ -406,12 +414,12 @@ impl PiggyPanel {
                                 + usize::from(job.certificate.is_some());
                             104. + requirements as f32 * 18.
                         });
-                    (59. + 75. * rows as f32 + detail).max(NINE_GRID_HEIGHT)
+                    NINE_GRID_HEIGHT + pager_height(jobs) + detail
                 }) + if self.view.work_activity.is_some() {
                     30.
                 } else {
                     0.
-                } + if self.switch_ask.is_some() { 72. } else { 0. }
+                } + if self.switch_ask.is_some() { 92. } else { 0. }
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -419,8 +427,9 @@ impl PiggyPanel {
                     }
             }
             Route::Interests => {
-                (63. + INTERESTS.len().div_ceil(3) as f32 * 75.)
-                    .clamp(NINE_GRID_HEIGHT, theme::PANEL_HEIGHT)
+                NINE_GRID_HEIGHT
+                    + pager_height(INTERESTS.len())
+                    + if self.switch_ask.is_some() { 92. } else { 0. }
                     + if self.view.interest_activity.is_some() {
                         30.
                     } else {
@@ -434,12 +443,13 @@ impl PiggyPanel {
             }
             Route::App(AppKey::Study) => {
                 NINE_GRID_HEIGHT
-                    + if self.view.study_activity.is_some() {
+                    + if self.view.study_activity.is_some() || self.view.interest_activity.is_some()
+                    {
                         30.
                     } else {
                         0.
                     }
-                    + if self.switch_ask.is_some() { 72. } else { 0. }
+                    + if self.switch_ask.is_some() { 92. } else { 0. }
                     + if self.notice.is_some() {
                         self.notice_height()
                     } else {
@@ -451,9 +461,14 @@ impl PiggyPanel {
                     (Some(_), Some(DexSection::Achievements)) => 392.,
                     (Some(_), Some(DexSection::Skins)) => 368.,
                     (Some(_), _) => 340.,
-                    (_, Some(DexSection::Forms)) => NINE_GRID_HEIGHT,
-                    (_, Some(_)) => theme::PANEL_HEIGHT,
-                    (_, None) => NINE_GRID_HEIGHT,
+                    (_, Some(DexSection::Achievements)) => theme::PANEL_HEIGHT,
+                    (_, Some(DexSection::Items)) => NINE_GRID_HEIGHT + 125.,
+                    (_, Some(section)) => {
+                        NINE_GRID_HEIGHT
+                            + 18.
+                            + pager_height(self.collection_entries(section).len())
+                    }
+                    (_, None) => NINE_GRID_HEIGHT + 40.,
                 };
                 base + if self.notice.is_some() {
                     self.notice_height()
@@ -505,7 +520,7 @@ impl PiggyPanel {
                 } else {
                     0.
                 })
-            .min(theme::PANEL_HEIGHT),
+            .min(theme::PANEL_HEIGHT + BAG_CONFIRM_HEIGHT),
         }
     }
 
@@ -576,6 +591,9 @@ impl PiggyPanel {
         let Some(item) = item_by_key(key) else {
             return "这个物品不在目录里。".to_string();
         };
+        if item.kind == ItemKind::Toy && self.view.satiety == 0 {
+            return "太饿了，先吃点东西".into();
+        }
         if item.kind == ItemKind::Bait {
             return format!("{} {}要在钓鱼页用。", item.emoji, item.label);
         }
@@ -620,6 +638,9 @@ impl PiggyPanel {
                 pig.insert("happiness".to_string(), Value::from(happiness as u8));
                 pig.insert("cleanliness".to_string(), Value::from(cleanliness as u8));
                 if item.kind == ItemKind::Body {
+                    if !pig.get("bodyWeight").is_some_and(Value::is_object) {
+                        pig.insert("bodyWeight".into(), serde_json::json!({}));
+                    }
                     let body = pig
                         .entry("bodyWeight")
                         .or_insert_with(|| serde_json::json!({}));
@@ -629,10 +650,15 @@ impl PiggyPanel {
                         }
                         match key {
                             "body-lock" => {
-                                body.insert("locked".to_string(), Value::Bool(true));
+                                body.insert(
+                                    "lockedClass".into(),
+                                    Value::from(self.view.body_class.clone()),
+                                );
+                                body.remove("locked");
                             }
                             "body-reset" => {
-                                body.insert("locked".to_string(), Value::Bool(false));
+                                body.remove("lockedClass");
+                                body.remove("locked");
                             }
                             _ => {}
                         }

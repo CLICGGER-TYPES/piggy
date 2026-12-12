@@ -14,15 +14,16 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 const WIDTH: f32 = 174.0;
-const DAILY_WIDTH: f32 = 69.;
-const DAILY_HEIGHT: f32 = 26.;
-const HEIGHT: f32 = 160.0;
+// The transparent margins accommodate five lines above the largest sprite and
+// both a timer and a name below it. The persisted position stays sprite-relative.
+const HEADROOM: f32 = 90.;
+const HEIGHT: f32 = BASELINE + 56.;
 const VISITOR_SLOT: f32 = 82.0;
 const VISITOR_SIZE: f32 = 68.0;
 const PIG_SIZE: f32 = 72.0;
 const SPRITE_PIVOT: (f32, f32) = (0.5, 0.85);
 const BOX_SIZE: f32 = 64.0;
-const BASELINE: f32 = 137.0;
+const BASELINE: f32 = 137.0 + HEADROOM;
 const INPUT_MARGIN: f32 = 4.0;
 const INITIAL_POSITION: (i32, i32) = (455, 135);
 const REACTION_TIME: Duration = Duration::from_secs(3);
@@ -286,7 +287,8 @@ impl DesktopPet {
                 x11.pixels(INITIAL_POSITION.0 as f32),
                 x11.pixels(INITIAL_POSITION.1 as f32),
             ));
-            self.x11_origin = Some(x11.move_to(x, y, WIDTH, HEIGHT));
+            self.x11_origin =
+                Some(x11.move_to(x, y.saturating_sub(x11.pixels(HEADROOM)), WIDTH, HEIGHT));
             self.x11 = Some(x11);
             let model = self.model.clone();
             let state = model.read(cx);
@@ -508,7 +510,10 @@ impl DesktopPet {
             && let Some((x, y)) = self.x11_origin
         {
             self.model.update(cx, |state, cx| {
-                state.persist_pet_position(x, y);
+                state.persist_pet_position(
+                    x,
+                    y + self.x11.as_ref().map_or(0, |x11| x11.pixels(HEADROOM)),
+                );
                 cx.notify();
             });
         }
@@ -708,7 +713,8 @@ struct VisitorFrame<'a> {
     visitor: &'a DesktopVisitor,
     art: &'a SkinMask,
     sprite: Rect,
-    name: Rect,
+    name: Option<Rect>,
+    scale: f32,
     bubble: Rect,
     reaction: Rect,
     motion: Transform,
@@ -721,8 +727,11 @@ impl<'a> VisitorFrame<'a> {
         index: usize,
         now: Duration,
         intensity: f32,
+        scale: f32,
+        names: bool,
     ) -> Self {
         let left = WIDTH + index as f32 * VISITOR_SLOT;
+        let [name, bubble, reaction] = visitor_bounds(left, scale);
         let (y, sx, sy) = breathing(
             now + Duration::from_millis(index as u64 * 450),
             Duration::from_millis(2400),
@@ -748,9 +757,10 @@ impl<'a> VisitorFrame<'a> {
                 VISITOR_SIZE,
                 VISITOR_SIZE,
             ),
-            name: (left + 3., BASELINE + 3., 76., 16.),
-            bubble: (left + 2., 18., 78., 27.),
-            reaction: (left + 4., 48., 74., 18.),
+            name: names.then_some(name),
+            scale,
+            bubble,
+            reaction,
             motion,
         }
     }
@@ -769,7 +779,7 @@ impl<'a> VisitorFrame<'a> {
 
     fn overlays(&self) -> impl Iterator<Item = Rect> {
         [
-            Some(self.name),
+            self.name,
             self.visitor.bubble.as_ref().map(|_| self.bubble),
             self.status().map(|_| self.reaction),
         ]
@@ -804,58 +814,158 @@ impl<'a> VisitorFrame<'a> {
                         .size_full(),
                     ),
             )
-            .child(visitor_pill(self.name, &self.visitor.name, 1));
+            .when_some(self.name, |root, name| {
+                root.child(visitor_pill(name, &self.visitor.name, 1, self.scale))
+            });
         root.when_some(self.visitor.bubble.as_deref(), |root, line| {
-            root.child(visitor_pill(self.bubble, line, 2))
+            root.child(visitor_pill(self.bubble, line, 3, self.scale))
         })
         .when_some(self.status(), |root, line| {
-            root.child(visitor_pill(self.reaction, line, 1))
+            root.child(visitor_pill(self.reaction, line, 1, self.scale))
         })
     }
 }
 
-fn visitor_pill(rect: Rect, text: &str, lines: usize) -> Div {
+fn centered_pill(center: f32, y: f32, width: f32, height: f32) -> Rect {
+    (
+        (center - width / 2.).clamp(3., WIDTH - 3. - width).round(),
+        y.round(),
+        width,
+        height,
+    )
+}
+
+fn visitor_bounds(left: f32, scale: f32) -> [Rect; 3] {
+    let line = (12. * scale).ceil();
+    let h = line + 10.;
+    let top = BASELINE - VISITOR_SIZE;
+    let reaction_y = top - h - 6.;
+    let chat_height = line * 3. + 10.;
+    [
+        (left + 3., BASELINE + 3., 76., h),
+        (left + 2., reaction_y - 4. - chat_height, 78., chat_height),
+        (left + 4., reaction_y, 74., h),
+    ]
+}
+
+fn visitor_pill(rect: Rect, text: &str, lines: usize, scale: f32) -> Div {
+    let font = if lines == 1 {
+        let units = text
+            .chars()
+            .map(|ch| if ch.is_ascii() { 0.65 } else { 1. })
+            .sum::<f32>();
+        (9.5 * scale).min((rect.2 - 18.) / units.max(1.)).max(8.)
+    } else {
+        9.5 * scale
+    };
     pill(rect)
-        .rounded(px(10.))
-        .px(px(8.))
-        .py(px(2.))
-        .overflow_hidden()
-        .text_size(px(9.5))
-        .line_height(px(12.))
+        .px(px(7.))
+        .py(px(4.))
+        .text_size(px(font))
+        .line_height(px((12. * scale).ceil()))
         .text_center()
         .child(
             div()
                 .w_full()
                 .min_w_0()
-                .line_clamp(lines)
-                .child(emoji_label(text.to_owned().into(), 9.5)),
+                .overflow_hidden()
+                .when(lines == 1, |d| d.truncate())
+                .when(lines > 1, |d| d.line_clamp(lines))
+                .child(text.to_owned()),
         )
 }
 
 fn pill(bounds: Rect) -> Div {
     placed(bounds)
-        .rounded(px(16.))
+        .rounded(px((bounds.3 / 2.).min(15.)))
         .border_1()
-        .border_color(rgb(0xe5d2b7))
-        .bg(rgb(0xfaf7f0))
-        .text_color(rgb(0x7b6b58))
+        .border_color(rgb(theme::BORDER_LIGHT))
+        .bg(rgb(theme::BG_INPUT))
+        .text_color(rgb(theme::TEXT_BODY))
         .flex()
         .items_center()
         .justify_center()
 }
 
-fn speech_bubble(bounds: Rect) -> Div {
-    placed(bounds)
-        .rounded(px(12.))
-        .border_1()
-        .border_color(rgb(0xe5d2b7))
-        .bg(rgb(0xfaf7f0))
-        .text_color(rgb(0x7b6b58))
-        .px(px(12.))
-        .py(px(6.))
-        .flex()
-        .items_center()
-        .justify_center()
+#[derive(Clone, Copy)]
+struct SpeechStyle {
+    font: f32,
+    line: f32,
+    x: f32,
+    y: f32,
+    limit: f32,
+}
+
+impl SpeechStyle {
+    fn new(scale: f32) -> Self {
+        Self {
+            font: 10.5 * scale,
+            line: (10.5 * scale * 1.45).ceil(),
+            x: (11. * scale).ceil(),
+            y: (6. * scale).ceil(),
+            limit: 104. * scale,
+        }
+    }
+
+    fn bounds(self, text_width: f32, lines: usize, center: f32, bottom: f32) -> Rect {
+        let width = (text_width.ceil() + 2. * self.x + 6.).clamp(76., WIDTH - 6.);
+        let inset = 2. * self.y + 4.;
+        let max_lines = ((self.limit.min(bottom - 3.) - inset) / self.line)
+            .floor()
+            .max(1.);
+        let height = (lines.max(1) as f32).min(max_lines) * self.line + inset;
+        centered_pill(center, bottom - height, width, height)
+    }
+
+    fn measure(self, window: &Window, text: &str, center: f32, bottom: f32) -> Rect {
+        let mut font = window.text_style().font();
+        font.weight = FontWeight::SEMIBOLD;
+        let run = gpui::TextRun {
+            len: text.len(),
+            font,
+            color: rgb(theme::TEXT_BODY).into(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let inner = WIDTH - 6. - 2. * self.x - 6.;
+        let lines = window
+            .text_system()
+            .shape_text(
+                text.to_owned().into(),
+                px(self.font),
+                &[run],
+                Some(px(inner)),
+                None,
+            )
+            .unwrap_or_default();
+        let width = lines
+            .iter()
+            .map(|l| f32::from(l.width()))
+            .fold(0., f32::max);
+        let count = lines.iter().map(|l| l.wrap_boundaries.len() + 1).sum();
+        self.bounds(width, count, center, bottom)
+    }
+
+    fn render(self, bounds: Rect, text: String, alpha: f32) -> Div {
+        pill(bounds)
+            .opacity(alpha)
+            .border_2()
+            .px(px(self.x))
+            .py(px(self.y))
+            .text_size(px(self.font))
+            .line_height(px(self.line))
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(
+                div()
+                    .id(gpui::SharedString::from(format!("speech-{text}")))
+                    .size_full()
+                    .min_w_0()
+                    .overflow_y_scroll()
+                    .text_center()
+                    .child(text),
+            )
+    }
 }
 
 pub(crate) fn paper_box(edge: f32) -> Div {
@@ -883,27 +993,6 @@ fn box_shadow(edge: f32) -> Div {
             blur_radius: px(edge * 0.12),
             spread_radius: px(0.),
         }])
-}
-
-fn bubble_bounds(text: &str, center: f32, bottom: f32, text_size: f32) -> Rect {
-    let text_width = text
-        .chars()
-        .map(|ch| if ch.is_ascii() { 0.68 } else { 1.12 })
-        .sum::<f32>()
-        * text_size;
-    let pad_x = 28.;
-    let pad_y = 14.;
-    let max_width = WIDTH - 6.;
-    let width = (text_width + pad_x).clamp(76., max_width);
-    let inner = (width - pad_x).max(40.);
-    let lines = (text_width / inner).ceil().max(1.);
-    let height = (lines * text_size * 1.42 + pad_y).ceil();
-    (
-        (center - width / 2.).clamp(3., WIDTH - 3. - width),
-        (bottom - height).max(3.),
-        width,
-        height,
-    )
 }
 
 fn particles(
@@ -1034,6 +1123,7 @@ impl Render for DesktopPet {
         self.prepare_visitor_art(&visitors, window);
         let model = self.model.read(cx);
         let view = &model.view;
+        piggy_ui::components::use_system_emoji(view.emoji_style == "text");
         let boxed = !view.hatched;
         let dead = view.dead;
         let quiet = view.quiet;
@@ -1085,7 +1175,18 @@ impl Render for DesktopPet {
         {
             self.snap.cancel();
         }
-        let snap = self.snap.sample(now, intensity);
+        let preview = model
+            .device
+            .preview
+            .filter(|start| start.elapsed() < Duration::from_secs(2))
+            .filter(|_| model.route == Route::App(AppKey::Skins) && desktop::pet_panel_open(cx));
+        let snap = if let Some(start) = preview {
+            let mut sample = PetSnap::default();
+            sample.press(Duration::ZERO);
+            sample.sample(start.elapsed(), intensity.max(0.5))
+        } else {
+            self.snap.sample(now, intensity)
+        };
         let direct_pat = feedback.is_some_and(|feedback| feedback.contact.is_some());
         let home_idle = !boxed
             && !dead
@@ -1255,7 +1356,12 @@ impl Render for DesktopPet {
         };
         let hand = snap.filter(|_| view.pet_hand_enabled).map(|pose| {
             let frames = self.hand_frames.get_or_insert_with(load_hand_frames);
-            let (rect, pivot) = hand_geometry(pose, (left, top, right, bottom));
+            let (mut rect, pivot) = hand_geometry(pose, (left, top, right, bottom));
+            if let Some((u, v)) = model.device.contact(skin_art::look(view).0) {
+                let u = if mirrored { 1. - u } else { u };
+                rect.0 += x + u * pig - center;
+                rect.1 += y + v * pig - top;
+            }
             let frame = &mut frames[pose.frame];
             if let Some(x11) = &self.x11 {
                 frame.resize_mask(x11.pixels(rect.2).max(1) as u32);
@@ -1263,11 +1369,17 @@ impl Render for DesktopPet {
             (frame, rect, pivot, pose.degrees)
         });
         let stable_center = stable_x + pig / 2.;
+        let scale = f32::from(view.bubble_scale.clamp(80, 120)) / 100.;
+        let speech = SpeechStyle::new(scale);
         let hint = boxed.then(|| {
-            let width = if model.box_pokes == 0 { 68. } else { 78. };
             (
                 model.box_prompt(),
-                (stable_center - width / 2., stable_y + pig + 3., width, 18.),
+                centered_pill(
+                    stable_center,
+                    stable_y + pig + 4.,
+                    (87. * scale).ceil(),
+                    (14. * scale).ceil() + 10.,
+                ),
             )
         });
         let line = feedback.map(|reaction| reaction.line.clone()).or_else(|| {
@@ -1291,9 +1403,11 @@ impl Render for DesktopPet {
             self.bubble_text.clone_from(&line);
             self.bubble_started = instant;
         }
-        let text_size = 11. * f32::from(view.bubble_scale.clamp(80, 120)) / 100.;
+        let gift = !boxed && !dead && !quiet && !view.needs_name() && view.daily.unclaimed > 0;
+        let daily_height = (16. * scale).ceil() + 12.;
         let bubble = line.map(|text| {
-            let bounds = bubble_bounds(&text, stable_center, stable_y - 3., text_size);
+            let bottom = stable_y - 6. - if gift { daily_height + 7. } else { 0. };
+            let bounds = speech.measure(window, &text, stable_center, bottom);
             (text, bounds)
         });
         let bubble_alpha = if intensity > 0. {
@@ -1324,19 +1438,14 @@ impl Render for DesktopPet {
             None
         };
         let daily = daily.map(|reward| {
-            let daily_x = if stable_center < WIDTH * 0.5 {
-                WIDTH - DAILY_WIDTH - 3.
-            } else {
-                3.
-            };
-            let daily_y = if bubble.is_some() {
-                stable_y + 13.
-            } else {
-                stable_y - 10.
-            };
             (
                 reward,
-                (daily_x, daily_y.max(4.), DAILY_WIDTH, DAILY_HEIGHT),
+                centered_pill(
+                    stable_center,
+                    stable_y - daily_height - 5.,
+                    (44. * scale).ceil() + 24.,
+                    daily_height,
+                ),
             )
         });
         let prop = progress.filter(|_| !royal).map(|progress| {
@@ -1384,9 +1493,37 @@ impl Render for DesktopPet {
         let progress = progress.map(|progress| {
             (
                 progress,
-                (stable_center - 46., stable_y + pig + 2., 92., 17.),
+                centered_pill(
+                    stable_center,
+                    BASELINE + 2.,
+                    (68. * scale).ceil() + 26.,
+                    (12. * scale).ceil() + 10.,
+                ),
             )
         });
+        let show_names = model.device.show_names
+            && !boxed
+            && model.online.state() == piggy_room_client::client::ConnectionState::Joined;
+        let nickname = show_names.then(|| {
+            centered_pill(
+                stable_center,
+                progress.map_or(BASELINE + 3., |(_, r)| r.1 + r.3 + 3.),
+                (pig + 44.).ceil(),
+                (12. * scale).ceil() + 10.,
+            )
+        });
+        let name = model
+            .online
+            .client
+            .as_ref()
+            .and_then(|client| {
+                client
+                    .room()?
+                    .player(&client.session_info()?.player_id)
+                    .map(online_player_name)
+            })
+            .unwrap_or(&view.name)
+            .to_owned();
         let mut sparks = if quiet {
             Vec::new()
         } else {
@@ -1496,6 +1633,8 @@ impl Render for DesktopPet {
                     index,
                     now,
                     intensity,
+                    scale,
+                    show_names,
                 )
             })
             .collect();
@@ -1503,6 +1642,7 @@ impl Render for DesktopPet {
             let overlays = bubble
                 .iter()
                 .map(|(_, rect)| *rect)
+                .chain(nickname)
                 .chain(hint.iter().map(|(_, rect)| *rect))
                 .chain(dress.iter().map(|(_, rect)| *rect))
                 .chain(progress.iter().map(|(_, rect)| *rect))
@@ -1518,7 +1658,10 @@ impl Render for DesktopPet {
                     motion: transform,
                 },
                 (stable_x, stable_y),
-                daily.map(|(_, rect)| rect),
+                daily
+                    .map(|(_, rect)| rect)
+                    .into_iter()
+                    .chain(bubble.as_ref().map(|(_, r)| *r)),
                 overlays,
                 hand.as_ref()
                     .map(|(frame, rect, pivot, degrees)| desktop_x11::ShapeSprite {
@@ -1582,8 +1725,8 @@ impl Render for DesktopPet {
             }
         }
         let anchor_top = (stable_y - INPUT_MARGIN).max(0.);
-        let anchor_bottom = hint
-            .map(|(_, rect)| rect)
+        let anchor_bottom = nickname
+            .or_else(|| hint.map(|(_, rect)| rect))
             .or_else(|| progress.map(|(_, rect)| rect))
             .map_or(stable_y + pig, |(_, y, _, h)| y + h);
         let screen = self.x11.as_ref().zip(self.x11_origin).map(|(x11, origin)| {
@@ -1733,30 +1876,30 @@ impl Render for DesktopPet {
                         bounds.2,
                         bounds.3,
                     ))
-                    .text_size(px(10.))
+                    .px(px(9.))
+                    .py(px(4.))
+                    .whitespace_nowrap()
+                    .text_size(px(10. * scale))
+                    .line_height(px((14. * scale).ceil()))
                     .font_weight(FontWeight::BOLD)
-                    .child(emoji_label(line.into(), 10.)),
+                    .child(emoji_label(line.into(), 10. * scale)),
                 )
             })
+            .when_some(nickname, |root, rect| {
+                root.child(visitor_pill(rect, &name, 1, scale))
+            })
             .when_some(bubble, |root, (line, bounds)| {
-                root.child(
-                    speech_bubble((
-                        bounds.0,
-                        bounds.1 + (1. - bubble_alpha) * 3.,
-                        bounds.2,
-                        bounds.3,
-                    ))
-                    .opacity(bubble_alpha)
-                    .text_size(px(text_size))
-                    .line_height(gpui::relative(1.42))
-                    .child(div().w_full().min_w_0().text_center().child(line)),
-                )
+                root.child(speech.render(bounds, line, bubble_alpha))
             })
             .when_some(progress, |root, (progress, rect)| {
                 root.child(
                     pill(rect)
+                        .px(px(9.))
+                        .py(px(4.))
+                        .whitespace_nowrap()
                         .gap(px(5.))
-                        .text_size(px(9.))
+                        .line_height(px((12. * scale).ceil()))
+                        .text_size(px(9. * scale))
                         .child(if royal || prop.is_some() {
                             progress
                                 .label()
@@ -1785,10 +1928,10 @@ impl Render for DesktopPet {
             .when_some(nap, |root, motion| {
                 root.child(
                     pill((
-                        stable_center - 16.,
-                        stable_y - 21. + motion.y,
-                        32. * motion.sx,
-                        16. * motion.sy,
+                        stable_center - 20.,
+                        stable_y - 26. + motion.y,
+                        40. * motion.sx,
+                        21. * motion.sy,
                     ))
                     .opacity(motion.opacity)
                     .text_size(px(10.))
@@ -1821,9 +1964,12 @@ impl Render for DesktopPet {
                         .border_2()
                         .bg(rgb(theme::BG_INPUT))
                         .shadow(vec![theme::soft_shadow()])
+                        .px(px(9.))
+                        .py(px(4.))
+                        .whitespace_nowrap()
                         .gap(px(4.))
-                        .text_size(px(11.))
-                        .line_height(px(14.))
+                        .text_size(px(11. * scale))
+                        .line_height(px((16. * scale).ceil()))
                         .font_weight(FontWeight::BOLD)
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -1833,7 +1979,7 @@ impl Render for DesktopPet {
                                 cx.notify();
                             });
                         }))
-                        .child(emoji_span(icon, 13.))
+                        .child(emoji_span(icon, 13. * scale))
                         .child(label),
                 )
             })
@@ -2031,5 +2177,49 @@ mod tests {
         bubble[1] = Some((35., 4., 92., 20.));
         assert!(input_changed(&resting, &bubble));
         assert!(input_changed(&bubble, &resting));
+    }
+}
+
+#[cfg(test)]
+mod overlay_tests {
+    use super::*;
+    #[test]
+    fn speech_reserves_whole_lines_and_padding_at_all_scales() {
+        for scale in [0.8, 1., 1.2] {
+            let style = SpeechStyle::new(scale);
+            let bottom = BASELINE - PIG_SIZE * 1.3 - 6. - ((16. * scale).ceil() + 19.);
+            for center in [25., WIDTH / 2., WIDTH - 25.] {
+                for (w, n) in [(20., 1), (120., 2), (2200., 40)] {
+                    let (x, y, width, height) = style.bounds(w, n, center, bottom);
+                    assert!(x >= 3. && x + width <= WIDTH - 3.);
+                    assert!(y >= 3. && (y + height - bottom).abs() <= 0.51);
+                    assert!(height <= style.limit);
+                    assert_eq!((height - 2. * style.y - 4.) % style.line, 0.);
+                    assert!(width >= 2. * style.x + 4. + 20.);
+                    if n <= 2 {
+                        assert_eq!(height, n as f32 * style.line + 2. * style.y + 4.);
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn visitor_pills_and_timer_fit_without_spilling_into_neighboring_slots() {
+        for scale in [0.8_f32, 1., 1.2] {
+            for slot in 0..3 {
+                let left = WIDTH + slot as f32 * VISITOR_SLOT;
+                let [name, chat, reaction] = visitor_bounds(left, scale);
+                for r in [name, chat, reaction] {
+                    assert!(r.0 > left && r.0 + r.2 < left + VISITOR_SLOT);
+                    assert!(r.1 >= 0. && r.1 + r.3 < HEIGHT);
+                }
+                assert!(chat.1 + chat.3 < reaction.1);
+                assert!(reaction.1 + reaction.3 < BASELINE - VISITOR_SIZE);
+                assert!(name.1 > BASELINE);
+                assert_eq!(chat.3 - 10., 3. * (12. * scale).ceil());
+            }
+            let h = (12. * scale).ceil() + 10.;
+            assert!(BASELINE + 2. * h + 5. <= HEIGHT);
+        }
     }
 }

@@ -43,11 +43,15 @@ impl Render for PiggyPanel {
                     }
                 }));
         }
+        if self.switch_ask.is_some() && !self.has_activity() {
+            self.switch_ask = None;
+        }
         self.maintain_toast(window, cx);
         self.update_panel_transition();
         desktop::shape_panel_input(window, cx);
         self.maintain_care(cx);
         desktop::sync_panel_size(window, self, cx);
+        piggy_ui::components::use_system_emoji(self.view.emoji_style == "text");
         let content = match self.route {
             Route::Home => self.render_home(cx).into_any_element(),
             Route::Onboarding => self.render_onboarding(window, cx).into_any_element(),
@@ -91,7 +95,14 @@ impl Render for PiggyPanel {
                 ("panel-route", self.panel_transition.0),
                 self.panel_transition.1,
                 f32::from(self.view.anim_intensity) / 100.,
-                content,
+                div()
+                    .id(("page-scroll-scope", self.panel_transition.0))
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .child(content)
+                    .into_any_element(),
             ))
     }
 }
@@ -110,6 +121,7 @@ impl PiggyPanel {
                 u8::from(self.shop_shelf.is_some() || self.shop_ext.is_some())
             }
             Route::App(AppKey::Study) => u8::from(self.study_stage.is_some()),
+            Route::App(AppKey::Fishing) => u8::from(self.fishing_basket_back.is_some()),
             Route::App(AppKey::Work) => {
                 u8::from(self.work_trait.is_some()) + u8::from(self.work_pick.is_some())
             }
@@ -164,6 +176,19 @@ impl PiggyPanel {
         }
     }
 
+    pub(crate) fn back_click(
+        &mut self,
+        _: &gpui::ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.back_one_level() {
+            self.stop_bag_hold(cx);
+            self.resize_panel(window, cx);
+            cx.notify();
+        }
+    }
+
     pub(crate) fn back_one_level(&mut self) -> bool {
         match self.route {
             Route::Home | Route::Onboarding => return false,
@@ -172,6 +197,7 @@ impl PiggyPanel {
             Route::App(AppKey::Bag) if self.bag_confirm.take().is_some() => {
                 self.bag_confirm_qty = 1;
             }
+            Route::App(AppKey::Bag) if self.bag_diary_index.take().is_some() => {}
             Route::App(AppKey::Bag) if self.bag_souvenir.take().is_some() => {}
             Route::App(AppKey::Bag) if self.bag_back != Route::Home => {
                 self.route = std::mem::replace(&mut self.bag_back, Route::Home);
@@ -183,7 +209,7 @@ impl PiggyPanel {
             Route::App(AppKey::Shop) if self.shop_pick.take().is_some() => {}
             Route::App(AppKey::Shop) if self.shop_ext.take().is_some() => {}
             Route::App(AppKey::Shop) if self.shop_shelf.take().is_some() => {}
-            Route::App(AppKey::Study | AppKey::Work | AppKey::Fishing)
+            Route::App(AppKey::Study | AppKey::Work | AppKey::Fishing | AppKey::Travel)
                 if self.switch_ask.take().is_some() => {}
             Route::App(AppKey::Study) if self.study_stage.take().is_some() => {}
             Route::App(AppKey::Work) if self.work_pick.take().is_some() => {}
@@ -192,21 +218,27 @@ impl PiggyPanel {
             Route::App(AppKey::Dex) if self.dex_section.take().is_some() => {}
             Route::App(AppKey::Card) if std::mem::take(&mut self.avatar_edit) => {}
             Route::App(AppKey::Card) if std::mem::take(&mut self.personality_picker) => {}
-            Route::App(AppKey::Card) => {
-                self.card_edit = None;
-                self.owner_edit = None;
-                self.birthday_edit = None;
-                self.route = Route::Home;
-            }
+            Route::App(AppKey::Card) if self.card_edit.take().is_some() => {}
+            Route::App(AppKey::Card) if self.owner_edit.take().is_some() => {}
+            Route::App(AppKey::Card) if self.birthday_edit.take().is_some() => {}
+            Route::App(AppKey::Travel) if std::mem::take(&mut self.recall_confirm) => {}
             Route::App(AppKey::Fishing) if self.fish_sell_confirm.take().is_some() => {}
             Route::App(AppKey::Fishing) if self.selected_fish.take().is_some() => {}
             Route::App(AppKey::Fishing) if self.fishing_basket_back.is_some() => {
                 self.route = self.fishing_basket_back.take().unwrap_or(Route::Home);
                 self.fish_selected.clear();
             }
+            Route::App(AppKey::Fishing) if self.fishing_gear.take().is_some() => {}
             Route::App(AppKey::Fishing) => {
                 self.leave_fishing();
                 self.route = Route::Home;
+            }
+            Route::App(AppKey::Pomodoro) if self.pomodoro_custom.take().is_some() => {}
+            Route::App(AppKey::Extensions) if self.ext_remove.take().is_some() => {}
+            Route::App(AppKey::Extensions)
+                if std::mem::take(&mut self.extensions_from_settings) =>
+            {
+                self.route = Route::App(AppKey::Settings);
             }
             Route::App(_) => self.route = Route::Home,
         }

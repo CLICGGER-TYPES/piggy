@@ -221,7 +221,7 @@ impl PetX11 {
         &mut self,
         pig: ShapeSprite<'_>,
         (input_x, input_y): (f32, f32),
-        daily: Option<crate::desktop_visuals::Rect>,
+        interactive: impl Iterator<Item = crate::desktop_visuals::Rect> + Clone,
         overlays: impl IntoIterator<Item = crate::desktop_visuals::Rect>,
         hand: Option<ShapeSprite<'_>>,
         visitors: impl Iterator<Item = ShapeSprite<'a>> + Clone,
@@ -250,7 +250,7 @@ impl PetX11 {
                 y: row.y + input_y,
                 ..*row
             })
-            .chain(daily.into_iter().flat_map(overlay_rows))
+            .chain(interactive.flat_map(overlay_rows))
             .chain(visitors.clone().map(|visitor| {
                 let (x, y, width, height) = visitor.rect;
                 Rectangle {

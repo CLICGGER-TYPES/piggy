@@ -115,7 +115,10 @@ impl PanelView {
                     "normal"
                 }
             });
-        (class, locked.is_some())
+        (
+            class,
+            locked.is_some() || body["locked"].as_bool() == Some(true),
+        )
     }
 
     /// Read the native save once at startup; fall back to demo data when the
@@ -770,8 +773,10 @@ pub(crate) struct PiggyPanel {
     pub(crate) route: Route,
     pub(crate) dev: crate::dev::DevMode,
     pub(crate) home_page: usize,
-    pub(crate) home_drag_start: Option<f32>,
-    pub(crate) home_drag_moved: bool,
+    pub(crate) pager: Pager,
+    pub(crate) device: pages::skins::DevicePreferences,
+    pub(crate) ext_remove: Option<&'static str>,
+    pub(crate) extensions_from_settings: bool,
     pub(crate) home_hovered: Option<AppKey>,
     pub(crate) view: PanelView,
     pub(crate) notice: Option<String>,
@@ -780,7 +785,8 @@ pub(crate) struct PiggyPanel {
     pub(crate) panel_location: Option<(Route, usize, u8)>,
     pub(crate) panel_transition: (u64, piggy_ui::components::EntryMotion),
     pub(crate) bag_shelf: BagShelf,
-    pub(crate) bag_diary_index: usize,
+    pub(crate) bag_diary_index: Option<usize>,
+    pub(crate) diary_care: std::collections::HashSet<String>,
     pub(crate) bag_back: Route,
     pub(crate) card_edit: Option<CardEdit>,
     pub(crate) owner_edit: Option<Entity<TextField>>,
@@ -821,6 +827,7 @@ pub(crate) struct PiggyPanel {
     pub(crate) interest_generation: u64,
     pub(crate) auto_fish_generation: u64,
     pub(crate) fishing_phase: FishingPhase,
+    pub(crate) fishing_gear: Option<pages::fishing::Gear>,
     pub(crate) fishing_fight_generation: u64,
     pub(crate) fishing_seed: u64,
     pub(crate) fishing_basket_back: Option<Route>,

@@ -9,6 +9,10 @@ impl PiggyPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if on && self.has_activity() {
+            self.request_switch(SwitchTarget::AutoFishing(minutes), window, cx);
+            return;
+        }
         let minutes = minutes.clamp(30, 240);
         let every = if on { minutes * 60_000 } else { 0 };
         let at = if on { now_ms() + every } else { 0 };

@@ -1,6 +1,6 @@
 use crate::*;
 use gpui::prelude::*;
-use gpui::{Animation, AnimationExt, MouseButton};
+use gpui::{Animation, AnimationExt};
 
 impl PiggyPanel {
     pub(crate) fn render_home(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -10,13 +10,8 @@ impl PiggyPanel {
         if !self.fish_sale_undo.is_empty() {
             self.ensure_undo_timer(cx);
         }
-        let mut grid = tile_grid();
-        let page = self.home_page.min(self.home_pages().saturating_sub(1));
-        for app in self
-            .home_apps()
-            .skip(page * HOME_PAGE_SIZE)
-            .take(HOME_PAGE_SIZE)
-        {
+        let mut grid = Tiles::default();
+        for app in self.home_apps() {
             grid = grid.child(
                 piggy_ui::components::tile_with_pulsing_badge(
                     app.key(),
@@ -40,19 +35,21 @@ impl PiggyPanel {
                     }
                 }))
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    if this.home_drag_moved {
-                        this.home_drag_moved = false;
-                        return;
-                    }
                     this.play_sound(sound::Effect::Click);
                     this.home_hovered = None;
                     this.route = Route::App(app);
                     this.notice = None;
                     match app {
+                        AppKey::Card => this.close_card_editors(),
+                        AppKey::Extensions => {
+                            this.ext_remove = None;
+                            this.extensions_from_settings = false;
+                        }
                         AppKey::Bag => {
                             this.bag_back = Route::Home;
                             this.bag_shelf = BagShelf::Overview;
                             this.bag_confirm = None;
+                            this.bag_diary_index = None;
                             this.bag_souvenir = None;
                         }
                         AppKey::Shop => {
@@ -77,49 +74,16 @@ impl PiggyPanel {
             );
         }
 
-        let mut dots = div()
-            .flex()
-            .justify_center()
-            .gap(px(8.))
-            .mt(px(9.))
-            .mb(px(2.));
-        for dot_page in 0..self.home_pages() {
-            let active = dot_page == page;
-            dots = dots.child(
-                div()
-                    .id(("home-dot", dot_page))
-                    .size(px(9.))
-                    .rounded(px(5.))
-                    .border(px(1.5))
-                    .border_color(rgb(theme::PRIMARY))
-                    .bg(if active {
-                        gpui::Hsla::from(rgb(theme::PRIMARY))
-                    } else {
-                        gpui::transparent_black()
-                    })
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.play_sound(sound::Effect::Click);
-                        this.home_page = dot_page;
-                        cx.notify();
-                    })),
-            );
-        }
-
-        let sex = if self
-            .save
-            .as_ref()
-            .is_some_and(|save| piggy_core::life::resident_sex(save) == "male")
-        {
-            "♂"
-        } else {
-            "♀"
-        };
+        grid = grid.child(
+            app_tile("quit", "👋", "退出", TileColor::Peach, TileStyle::default())
+                .id("home-quit")
+                .on_click(cx.listener(|_, _, _, cx| cx.quit())),
+        );
         panel_content()
             .child(
                 section_title(
                     format!(
-                        "{} {sex} Lv.{}",
+                        "{} Lv.{}",
                         self.view.name,
                         level_progress(self.view.xp).level
                     ),
@@ -127,44 +91,7 @@ impl PiggyPanel {
                 )
                 .flex_none(),
             )
-            .child(
-                div()
-                    .on_scroll_wheel(cx.listener(|this, event: &gpui::ScrollWheelEvent, _, cx| {
-                        let delta = f32::from(event.delta.pixel_delta(gpui::px(20.)).y);
-                        if delta.abs() < 4.0 {
-                            return;
-                        }
-                        this.step_home_page(if delta < 0.0 { 1 } else { -1 }, cx);
-                        cx.stop_propagation();
-                    }))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, event: &gpui::MouseDownEvent, _, _| {
-                            this.home_drag_start = Some(f32::from(event.position.x));
-                            this.home_drag_moved = false;
-                        }),
-                    )
-                    .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
-                        let Some(start) = this.home_drag_start else {
-                            return;
-                        };
-                        let dx = f32::from(event.position.x) - start;
-                        let threshold = 40.;
-                        if dx.abs() > threshold {
-                            this.home_drag_start = None;
-                            this.home_drag_moved = true;
-                            this.step_home_page(if dx < 0.0 { 1 } else { -1 }, cx);
-                        }
-                    }))
-                    .on_mouse_up(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, _| {
-                            this.home_drag_start = None;
-                        }),
-                    )
-                    .child(grid),
-            )
-            .child(dots)
+            .child(self.paged_tiles(Grid::Home, grid, cx))
             .child(self.version_row(cx))
             .into_any_element()
     }
@@ -192,19 +119,26 @@ impl PiggyPanel {
     pub(crate) fn home_tile_badge(&self, app: AppKey) -> Option<&'static str> {
         if app == AppKey::Status {
             if self.view.dead {
-                Some("🪦")
+                Some("走了")
             } else if self.view.illness.is_some() {
-                Some("🤒")
+                Some("生病")
             } else if self.view.activity.is_some()
                 || self.view.study_activity.is_some()
                 || self.view.work_activity.is_some()
                 || self.view.interest_activity.is_some()
             {
-                Some("🚪")
+                Some("在外面")
             } else {
                 None
             }
-        } else if app == AppKey::Settings && self.update_badge() {
+        } else if app == AppKey::Settings
+            && (self.update_badge()
+                || self
+                    .view
+                    .ext_catalog
+                    .iter()
+                    .any(|e| e.installed && e.update_available))
+        {
             Some(if self.dev.fake_update { "🔴" } else { "!" })
         } else if app == AppKey::Online {
             use piggy_room_client::client::ConnectionState;
@@ -241,12 +175,6 @@ impl PiggyPanel {
         let changed = next as usize != self.home_page;
         self.home_page = next as usize;
         changed
-    }
-
-    fn step_home_page(&mut self, delta: isize, cx: &mut Context<Self>) {
-        if self.home_page_step(delta) {
-            cx.notify();
-        }
     }
 
     fn version_row(&self, cx: &mut Context<Self>) -> impl IntoElement {

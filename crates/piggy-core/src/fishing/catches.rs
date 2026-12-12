@@ -55,8 +55,10 @@ pub fn fish_price(rarity: &str) -> i64 {
     }
 }
 
-pub fn fish_feed_gain(rarity: &str) -> (i64, i64) {
-    let price = fish_price(rarity);
+/// Use the actual value of the catch, including the size bonus. Native stats
+/// are whole points, so the preview and settlement round down together.
+pub fn fish_feed_gain(price: i64) -> (i64, i64) {
+    let price = price.max(0);
     ((price / 2).min(60), (price / 10).min(30))
 }
 
@@ -274,8 +276,8 @@ pub fn sell_fish_selected(
 }
 
 pub fn feed_fish(save: &mut NativeSave, index: usize, _now_ms: i64) -> Result<FishFeed, String> {
-    let (_key, label, rarity, _price) = take_fish(save, index)?;
-    let (satiety_gain, happiness_gain) = fish_feed_gain(&rarity);
+    let (_key, label, _, price) = take_fish(save, index)?;
+    let (satiety_gain, happiness_gain) = fish_feed_gain(price);
     if let Some(pig) = save.pig.as_object_mut() {
         let satiety = pig.get("satiety").and_then(Value::as_i64).unwrap_or(0);
         let happiness = pig.get("happiness").and_then(Value::as_i64).unwrap_or(0);

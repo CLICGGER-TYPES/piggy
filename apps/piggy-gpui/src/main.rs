@@ -49,7 +49,7 @@ use piggy_core::profile::{
 };
 use piggy_core::save::{NativeSave, SaveStore};
 use piggy_core::school::{SUBJECTS, StudyActivity, Subject, stage_for_next_lesson};
-use piggy_core::travel::{TRIPS, TripActivity, pick_souvenir, souvenir_by_key, trip_by_key};
+use piggy_core::travel::{TRIPS, Trip, TripActivity, pick_souvenir, souvenir_by_key, trip_by_key};
 use piggy_ui::components::text_field::{
     Backspace, Copy, Cut, Delete, End, Home, Left, Paste, Right, SelectAll, SelectLeft, SelectRight,
 };
@@ -57,12 +57,13 @@ use piggy_ui::components::{
     MeterColor, NoticeKind, TextField, TileStyle, action_area, app_header, app_tile, button,
     emoji_label, emoji_span, empty_state, filter_chip, icon_label, key_value_row, labelled_bar,
     mini_button, notice, panel_content, panel_shell_width, section_title, segment_button,
-    segmented_control, switch, tile, tile_grid,
+    segmented_control, switch, tile_grid,
 };
 use piggy_ui::theme::{self, TileColor};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use pages::{Grid, Pager, Tiles, pager_height};
 mod helpers;
 mod log_rotate;
 mod panel;
@@ -76,8 +77,6 @@ const HOME_PAGE_SIZE: usize = 9;
 const HOME_HEIGHT: f32 = 336.0;
 const BOX_HEIGHT: f32 = 192.0;
 const NAMING_HEIGHT: f32 = 222.0;
-/// Old panel minimum height.
-const APP_HEIGHT: f32 = 120.0;
 /// Minimum 3x3 grid panel height (mirrors dsh-piggy `.dp-nine-grid`).
 const NINE_GRID_HEIGHT: f32 = 305.0;
 /// Status page content height before optional notices and memories.
@@ -91,8 +90,8 @@ const STATS_HEIGHT: f32 = 700.0;
 const POMODORO_HEIGHT: f32 = 420.0;
 /// Rest after a finished pomodoro.
 const POMODORO_BREAK_MINUTES: u32 = 5;
-/// Travel page height with a scrolling destination list.
-const TRAVEL_HEIGHT: f32 = 500.0;
+/// Destinations occupy three rows plus the page dots.
+const TRAVEL_HEIGHT: f32 = NINE_GRID_HEIGHT + 20.;
 /// Fishing page height (spots + rods).
 const FISHING_HEIGHT: f32 = 520.0;
 const FISH_CONFIRM_HEIGHT: f32 = 78.0;
