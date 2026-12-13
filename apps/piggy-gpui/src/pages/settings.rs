@@ -185,9 +185,12 @@ impl PiggyPanel {
             },
         ));
         let pin_note = match platform::PlatformKind::detect() {
-            platform::PlatformKind::X11 => "让桌宠和随身面板保持在其他窗口上方，立即生效",
+            platform::PlatformKind::X11 if self.view.always_on_top => {
+                "已开启绝对置顶（部分独占全屏窗口可能由系统合成器优先）"
+            }
+            platform::PlatformKind::X11 => "已关闭。开启后桌宠和随身面板会请求跨工作区置顶。",
             platform::PlatformKind::Wayland => {
-                "Wayland 由系统管理置顶。GNOME 可按 Alt+Space 选「总在最前」，或以 X11 启动自动生效。"
+                "GNOME Wayland 禁止应用强制盖过全屏窗口。可按 Alt+Space → 总在最前，或用 PIGGY_BACKEND=x11 启动，通过 XWayland 实时切换置顶。"
             }
         };
         let mut panel_control = segmented_control();
@@ -856,11 +859,148 @@ impl PiggyPanel {
                 ));
         }
 
-        content.child(setting_body_block(
-            "更新",
-            format!("当前 v{} · {update_status}", piggy_core::VERSION),
-            update_actions,
-        ))
+        let (url, label) = self.update_sources.fallback(self.update_manifest.as_ref());
+        let copy_url = url.clone();
+        let content_width = self.panel_width() - 2. * theme::CONTENT_PAD_X - 4.;
+        let mut links = div()
+            .w(px(content_width))
+            .flex()
+            .flex_col()
+            .gap(px(7.))
+            .mt(px(8.))
+            .child(
+                mini_button("open-releases", "🌐 打开 GitHub Releases", false)
+                    .h(px(31.))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.open_download_link(piggy_core::update::RELEASES, cx)
+                    })),
+            )
+            .child(
+                mini_button("open-pan", "☁️ 国内网盘备用下载（夸克网盘等）", true)
+                    .h(px(31.))
+                    .on_click(cx.listener(move |this, _, _, cx| this.open_download_link(&url, cx))),
+            )
+            .child(
+                div()
+                    .text_size(px(10.5))
+                    .text_color(rgb(theme::TEXT_2))
+                    .child(label),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(5.))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .text_size(px(10.))
+                            .line_height(px(14.))
+                            .text_color(rgb(theme::TEXT_BODY))
+                            .child(copy_url.replace('/', "/\u{200b}")),
+                    )
+                    .child(mini_button("copy-pan", "复制", false).on_click(cx.listener(
+                        move |this, _, _, cx| {
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                                copy_url.clone(),
+                            ));
+                            this.notice = Some("备用链接已复制".into());
+                            cx.notify();
+                        },
+                    ))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .justify_between()
+                    .gap(px(5.))
+                    .child(
+                        mini_button(
+                            "update-mirrors",
+                            if self.source_editor.is_some() {
+                                "收起配置"
+                            } else {
+                                "配置镜像与网盘"
+                            },
+                            false,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if this.source_editor.take().is_none() {
+                                this.source_editor = Some((
+                                    cx.new(|cx| {
+                                        TextField::new(
+                                            this.update_sources.mirrors.join(", "),
+                                            "镜像目录或 latest.json 网址",
+                                            Some(2048),
+                                            cx,
+                                        )
+                                    }),
+                                    cx.new(|cx| {
+                                        TextField::new(
+                                            this.update_sources.pan_url.clone(),
+                                            "夸克分享链接或备用下载页",
+                                            Some(1024),
+                                            cx,
+                                        )
+                                    }),
+                                ));
+                            }
+                            cx.notify();
+                        })),
+                    )
+                    .child(
+                        mini_button("update-proxy", "网络代理", false).on_click(cx.listener(
+                            |this, _, window, cx| {
+                                this.settings_section = Some(SettingsSection::SystemNet);
+                                this.reset_scroll();
+                                this.resize_panel(window, cx);
+                                cx.notify();
+                            },
+                        )),
+                    ),
+            );
+        if let Some((mirror, pan)) = self.source_editor.clone() {
+            // Give the nested GPUI text view a definite width on its first
+            // layout, even while the panel is measuring its intrinsic height.
+            let field = |label: &'static str, input: Entity<TextField>| {
+                div()
+                    .flex()
+                    .w(px(content_width))
+                    .items_center()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::TEXT_BODY))
+                            .child(label),
+                    )
+                    .child(div().flex().w(px(content_width - 32.)).child(input))
+            };
+            links = links
+                .child(
+                    div()
+                        .text_size(px(10.))
+                        .child("多个镜像用逗号分隔，代理模板可用 {url}"),
+                )
+                .child(field("镜像", mirror))
+                .child(field("网盘", pan))
+                .child(
+                    mini_button("save-mirrors", "保存并重新检查", true)
+                        .on_click(cx.listener(|this, _, _, cx| this.save_update_sources(cx))),
+                );
+        }
+        content
+            .child(setting_body_block(
+                "更新来源",
+                format!("当前 v{} · {update_status}", piggy_core::VERSION),
+                update_actions,
+            ))
+            .child(setting_body_block(
+                "备用下载",
+                "自动更新会依次尝试可用镜像。网盘需手动下载。",
+                links,
+            ))
     }
 }
 

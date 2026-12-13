@@ -89,15 +89,47 @@ pub struct SessionInfo {
 /// Invite link shared between players.
 ///
 /// Uses `piggy-room://` for TCP and `piggy-room+tls://` for TLS.
-/// Both schemes carry `<addr>/<code>[?token=<64 hex>]`.
+/// Guest links may carry a URL-encoded password. Seat tokens are private.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RoomInvite {
     pub addr: String,
     pub code: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
+    #[serde(skip)]
+    pub password: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tls: bool,
+}
+
+/// Public services may use six alphanumeric symbols, including digits
+/// omitted by the local generator. The server validates its own alphabet.
+pub fn normalize_join_code(code: &str) -> Option<String> {
+    if code.len() > 32 {
+        return None;
+    }
+    let compact: String = code
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '-')
+        .map(|c| c.to_ascii_uppercase())
+        .collect();
+    (compact.len() == piggy_room::room_code::CODE_LEN
+        && compact.bytes().all(|c| c.is_ascii_alphanumeric()))
+    .then_some(compact)
+}
+
+pub fn valid_address(addr: &str) -> bool {
+    addr.rsplit_once(':').is_some_and(|(host, port)| {
+        !host.is_empty()
+            && (host
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b".-_".contains(&c))
+                || host
+                    .strip_prefix('[')
+                    .and_then(|s| s.strip_suffix(']'))
+                    .is_some_and(|ip| ip.parse::<std::net::Ipv6Addr>().is_ok()))
+            && port.parse::<u16>().is_ok_and(|port| port != 0)
+    })
 }
 
 impl RoomInvite {
@@ -111,13 +143,14 @@ impl RoomInvite {
         token: Option<&str>,
         tls: bool,
     ) -> Result<Self, ClientError> {
-        let code = piggy_room::room_code::normalize(code)
+        let code = normalize_join_code(code)
             .ok_or_else(|| ClientError::new(ClientErrorCode::InviteInvalid))?;
-        if addr.trim().is_empty() {
+        if !valid_address(addr.trim()) {
             return Err(ClientError::new(ClientErrorCode::InviteInvalid));
         }
         Ok(Self {
             addr: addr.trim().to_string(),
+            password: None,
             code,
             token: token
                 .map(|token| token.trim().to_string())
@@ -139,15 +172,17 @@ impl RoomInvite {
             Some((code, query)) => (code, Some(query)),
             None => (tail, None),
         };
-        let mut token = None;
-        if let Some(query) = query {
-            for pair in query.split('&') {
-                if let Some(value) = pair.strip_prefix("token=") {
-                    token = Some(value.to_string());
+        let mut invite = Self::new_with_tls(addr, code, None, tls)?;
+        for (key, value) in form_urlencoded::parse(query.unwrap_or_default().as_bytes()) {
+            if !value.is_empty() {
+                match key.as_ref() {
+                    "token" => invite.token = Some(value.into_owned()),
+                    "password" | "pwd" => invite.password = Some(value.into_owned()),
+                    _ => {}
                 }
             }
         }
-        Self::new_with_tls(addr, code, token.as_deref(), tls)
+        Ok(invite)
     }
 
     pub fn render(&self) -> String {
@@ -158,7 +193,18 @@ impl RoomInvite {
         };
         match &self.token {
             Some(token) => format!("{scheme}://{}/{}?token={token}", self.addr, self.code),
-            None => format!("{scheme}://{}/{}", self.addr, self.code),
+            None => {
+                let mut url = format!("{scheme}://{}/{}", self.addr, self.code);
+                if let Some(password) = &self.password {
+                    url.push('?');
+                    url.push_str(
+                        &form_urlencoded::Serializer::new(String::new())
+                            .append_pair("password", password)
+                            .finish(),
+                    );
+                }
+                url
+            }
         }
     }
 }

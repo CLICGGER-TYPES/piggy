@@ -3942,6 +3942,7 @@ dependencies = [
  "ksni",
  "libc",
  "piggy-core",
+ "piggy-room",
  "piggy-room-client",
  "piggy-ui",
  "serde",
@@ -3951,6 +3952,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "ureq",
+ "url",
  "x11rb",
 ]
 
@@ -3965,6 +3967,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "socket2",
  "subtle",
 ]
 
@@ -3972,6 +3975,7 @@ dependencies = [
 name = "piggy-room-client"
 version = "0.1.0-alpha.0"
 dependencies = [
+ "form_urlencoded",
  "piggy-room",
  "rustls",
  "rustls-pemfile",

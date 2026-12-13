@@ -20,7 +20,28 @@ impl PiggyPanel {
                 PendingChange::FishAction { food, .. } => food.as_deref(),
                 _ => None,
             };
+            let kind = match &change {
+                PendingChange::Travel {
+                    activity: Some(_), ..
+                } => "tripStart",
+                _ => kind,
+            };
             self.react_to_care(kind, food);
+        } else {
+            match &change {
+                PendingChange::StudyStart { .. } => self.react_to_care("studyStart", None),
+                PendingChange::WorkStart { .. } => self.react_to_care("workStart", None),
+                PendingChange::Offline { activity: None, .. } if !self.view.quiet => {
+                    if self.view.work_activity.is_some() {
+                        self.react_to_care("workDone", None);
+                    } else if self.view.study_activity.is_some() {
+                        self.react_to_care("study", None);
+                    } else if self.view.activity.is_some() {
+                        self.react_to_care("traveled", None);
+                    }
+                }
+                _ => {}
+            }
         }
         match change {
             PendingChange::Card { field, text } => match field {
@@ -326,7 +347,7 @@ impl PiggyPanel {
                     && ((was_hatched && next_level > previous_level) || !achievements.is_empty())
                 {
                     self.play_sound(sound::Effect::LevelUp);
-                    self.pet_celebration();
+                    self.pet_celebration(was_hatched && next_level > previous_level);
                 } else if coins_changed {
                     self.play_sound(sound::Effect::Coin);
                 }

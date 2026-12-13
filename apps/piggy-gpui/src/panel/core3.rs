@@ -191,10 +191,6 @@ impl PiggyPanel {
         }
         let change = self.offline_change_from_candidate(&candidate);
         let message = offline_notice(&report);
-        self.pet_line(
-            piggy_core::motion::PetMotionState::Speak,
-            "你回来啦，我一直在这儿。".into(),
-        );
         self.notice = Some(match self.save_change(candidate, change) {
             Ok(_) => format!("{message}（已保存）"),
             Err(error) => format!("{message}；保存失败，可点重试：{error}"),

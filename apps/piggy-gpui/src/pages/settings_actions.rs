@@ -373,18 +373,6 @@ impl PiggyPanel {
         } else if let Some(pig) = candidate.pig.as_object_mut() {
             pig.insert(key.to_string(), value.clone());
         }
-        if key == "proxy" {
-            let proxy = value.as_str().unwrap_or("").trim().to_string();
-            // The update/download path reads HTTPS_PROXY; setting it here makes
-            // the proxy choice effective without introducing a second HTTP stack.
-            unsafe {
-                if proxy.is_empty() {
-                    std::env::remove_var("HTTPS_PROXY");
-                } else {
-                    std::env::set_var("HTTPS_PROXY", proxy);
-                }
-            }
-        }
         let view = PanelView::from_native(&candidate);
         let result = self.save_change(candidate, PendingChange::View(view));
         self.notice = Some(match result {
@@ -505,5 +493,60 @@ impl PiggyPanel {
         }
         self.resize_panel(window, cx);
         cx.notify();
+    }
+}
+
+impl PiggyPanel {
+    pub(super) fn save_update_sources(&mut self, cx: &mut Context<Self>) {
+        let Some((mirrors, pan)) = &self.source_editor else {
+            return;
+        };
+        let config = update_helpers::Sources {
+            mirrors: update_helpers::parse_mirrors(mirrors.read(cx).content()),
+            pan_url: pan.read(cx).content().trim().to_owned(),
+            ..Default::default()
+        };
+        match config.save() {
+            Ok(()) => {
+                self.update_sources = config;
+                self.source_editor = None;
+                self.notice = Some("更新来源已保存".into());
+                self.start_update_check(cx);
+            }
+            Err(message) => self.notice = Some(message),
+        }
+        cx.notify();
+    }
+
+    pub(super) fn open_download_link(&mut self, link: &str, cx: &mut Context<Self>) {
+        if !update_helpers::web_link(link) {
+            self.notice = Some("下载链接无效，请检查设置".into());
+            cx.notify();
+            return;
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let link = link.to_owned();
+            cx.spawn(async move |this, cx| {
+                let opened = cx
+                    .background_executor()
+                    .spawn(async move {
+                        std::process::Command::new("xdg-open")
+                            .arg(link)
+                            .status()
+                            .is_ok_and(|status| status.success())
+                    })
+                    .await;
+                if !opened {
+                    let _ = this.update(cx, |state, cx| {
+                        state.notice = Some("无法启动浏览器，请复制链接手动打开".into());
+                        cx.notify();
+                    });
+                }
+            })
+            .detach();
+        }
+        #[cfg(not(target_os = "linux"))]
+        cx.open_url(link);
     }
 }

@@ -74,6 +74,11 @@ impl PetX11 {
             width,
             height,
         });
+        // This private X connection tracks remaps without consuming GPUI events.
+        let _ = connection.change_window_attributes(
+            id,
+            &ChangeWindowAttributesAux::new().event_mask(EventMask::STRUCTURE_NOTIFY),
+        );
         let window = Self {
             connection,
             root,
@@ -92,18 +97,23 @@ impl PetX11 {
     }
 
     pub(crate) fn sync_level(&mut self, on: bool) {
-        if self.above.replace(on) != Some(on) {
+        let mut restored = false;
+        while let Ok(Some(event)) = self.connection.poll_for_event() {
+            restored |= matches!(event, x11rb::protocol::Event::MapNotify(_));
+        }
+        if self.above.replace(on) != Some(on) || (on && restored) {
             self.set_keep_above(on);
         }
     }
 
     pub(crate) fn set_keep_above(&self, on: bool) {
-        if let (Some(state), Some(above)) = (
+        if let (Some(state), Some(above), Some(sticky)) = (
             atom(&self.connection, b"_NET_WM_STATE"),
             atom(&self.connection, b"_NET_WM_STATE_ABOVE"),
+            atom(&self.connection, b"_NET_WM_STATE_STICKY"),
         ) {
             let event =
-                ClientMessageEvent::new(32, self.id, state, [u32::from(on), above, 0, 1, 0]);
+                ClientMessageEvent::new(32, self.id, state, [u32::from(on), above, sticky, 1, 0]);
             let _ = self.connection.send_event(
                 false,
                 self.root,

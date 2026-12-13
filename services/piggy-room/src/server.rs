@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use crate::discovery::{DISCOVERY_FORMAT, DISCOVERY_VERSION, DiscoveryPacket, RoomAd, parse_query};
+use crate::discovery::{DISCOVERY_FORMAT, DISCOVERY_VERSION, DiscoveryPacket, parse_query};
 
 use serde_json::{Value, json};
 
@@ -161,6 +161,7 @@ pub(crate) struct Shared {
     admin_policy_file: Option<PathBuf>,
     game_addr: SocketAddr,
     discovery_instance: String,
+    embedded: bool,
     log: bool,
 }
 
@@ -250,6 +251,10 @@ pub struct Server {
 
 impl Server {
     pub fn bind(cfg: ServerConfig) -> io::Result<Self> {
+        Self::bind_inner(cfg, false)
+    }
+
+    fn bind_inner(cfg: ServerConfig, embedded: bool) -> io::Result<Self> {
         let tls = match (&cfg.tls_cert, &cfg.tls_key) {
             (Some(cert), Some(key)) => Some(connection_io::tls_config(cert, key)?),
             (None, None) => None,
@@ -294,8 +299,12 @@ impl Server {
         let admin_path = cfg.admin_socket.clone();
         let discovery_listener = match cfg.discovery_port {
             Some(port) => {
+                // Multiple pets on one machine must all receive broadcast queries.
                 let socket =
-                    UdpSocket::bind(SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), port))?;
+                    socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::DGRAM, None)?;
+                socket.set_reuse_address(true)?;
+                socket.bind(&SocketAddr::from((Ipv4Addr::UNSPECIFIED, port)).into())?;
+                let socket = UdpSocket::from(socket);
                 socket.set_broadcast(true)?;
                 socket.set_nonblocking(true)?;
                 Some(socket)
@@ -326,6 +335,7 @@ impl Server {
             admin_policy_file: policy_file,
             game_addr,
             discovery_instance,
+            embedded,
             hub,
             cfg,
             log,
@@ -557,7 +567,10 @@ pub struct RunningServer {
 
 impl RunningServer {
     pub fn start(cfg: ServerConfig) -> io::Result<Self> {
-        let server = Server::bind(cfg)?;
+        Self::spawn(Server::bind(cfg)?)
+    }
+
+    fn spawn(server: Server) -> io::Result<Self> {
         let addr = server.local_addr()?;
         let health_addr = server.health_local_addr()?;
         let admin_http_addr = server.admin_http_local_addr()?;
@@ -821,16 +834,7 @@ fn send_json_line(writer: &mut UnixStream, value: &Value) -> io::Result<()> {
 }
 
 fn discovery_packet(shared: &Shared, advertise: IpAddr) -> DiscoveryPacket {
-    let rooms = shared
-        .hub
-        .room_ads()
-        .into_iter()
-        .map(|(code, players, max_players)| RoomAd {
-            code,
-            players: players.min(u8::MAX as usize) as u8,
-            max_players,
-        })
-        .collect();
+    let rooms = shared.hub.room_ads();
     DiscoveryPacket {
         format: DISCOVERY_FORMAT.to_string(),
         version: DISCOVERY_VERSION,
@@ -1548,6 +1552,9 @@ fn dispatch(
         "hello" => Err(RoomError::new(ErrorCode::AlreadyHello)),
         "ping" => Ok(json!({"pong": true, "now_ms": ts})),
         "create" => {
+            if shared.embedded && shared.hub.peer_ip(conn_id) != "127.0.0.1" {
+                return Err(ErrorCode::Unauthorized.into());
+            }
             let create = protocol::parse_create(req)?;
             let (issued, more) = shared.hub.create_with_options(
                 &create.player.name,
@@ -1567,7 +1574,16 @@ fn dispatch(
             serde_json::to_value(&issued).map_err(|_| RoomError::new(ErrorCode::Internal))
         }
         "join" => {
-            let join = protocol::parse_join(req)?;
+            let mut join = protocol::parse_join(req)?;
+            // Only a dedicated single-room host can resolve an address-only join.
+            if shared.embedded && join.code.is_empty() {
+                join.code = shared
+                    .hub
+                    .room_ads()
+                    .pop()
+                    .ok_or(ErrorCode::UnknownRoom)?
+                    .code;
+            }
             let name = join.player.as_ref().map(|p| p.name.trim());
             let (issued, more) = shared.hub.join_with_password(
                 &join.code,
@@ -1689,6 +1705,56 @@ fn sanitize(input: &str) -> String {
         "-".to_string()
     } else {
         cleaned.replace(' ', "_")
+    }
+}
+
+/// One in-memory LAN room. The owner connects over loopback and shares the
+/// routable address. Dropping the handle stops and joins all network workers.
+pub struct EmbeddedHost {
+    server: RunningServer,
+    shared: Arc<Shared>,
+    pub lan_addr: SocketAddr,
+}
+
+impl EmbeddedHost {
+    pub fn start(discovery_port: u16) -> io::Result<Self> {
+        let ip = detect_lan_ip();
+        let mut cfg = ServerConfig {
+            listen: (Ipv4Addr::UNSPECIFIED, 0).into(),
+            advertise_addr: Some(ip),
+            discovery_port: Some(discovery_port),
+            max_connections: 16,
+            log: false,
+            ..Default::default()
+        };
+        cfg.hub.max_rooms = 1;
+        let bound = match Server::bind_inner(cfg.clone(), true) {
+            // A legacy exclusive UDP listener must not prevent direct invites.
+            Err(e) if e.kind() == io::ErrorKind::AddrInUse => {
+                cfg.discovery_port = None;
+                Server::bind_inner(cfg, true)?
+            }
+            other => other?,
+        };
+        let shared = bound.shared.clone();
+        let server = RunningServer::spawn(bound)?;
+        Ok(Self {
+            lan_addr: SocketAddr::new(ip, server.addr.port()),
+            server,
+            shared,
+        })
+    }
+
+    pub fn loopback(&self) -> SocketAddr {
+        (Ipv4Addr::LOCALHOST, self.lan_addr.port()).into()
+    }
+
+    pub fn discovery_addr(&self) -> Option<SocketAddr> {
+        self.server.discovery_addr
+    }
+
+    pub fn set_password(&self, code: &str, password: Option<&str>) -> Result<(), RoomError> {
+        self.shared.hub.local_password(code, password)
     }
 }
 

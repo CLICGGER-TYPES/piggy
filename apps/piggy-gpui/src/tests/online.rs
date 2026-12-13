@@ -169,6 +169,9 @@ fn discovery_results_update_online_state() {
         port: 47824,
         rooms: vec![RoomAd {
             code: "ABC234".to_string(),
+            room_name: "团子的房间".into(),
+            host_name: "团子".into(),
+            has_password: false,
             players: 1,
             max_players: 2,
         }],
@@ -618,4 +621,141 @@ fn scene_dispatches_valid_chat_and_interactions_through_the_joined_client() {
     );
     panel.online.disconnect();
     server.join().unwrap();
+}
+
+#[test]
+fn smart_join_distinguishes_invites_addresses_and_short_codes() {
+    let mut state = OnlineUiState::new("甲", "");
+    let request = state
+        .smart_join(
+            "piggy-room+tls://[::1]:47824/abc234?password=a%26b%20%2B",
+            "甲".into(),
+        )
+        .unwrap();
+    let (addr, invite) = request.destination(false).unwrap();
+    assert_eq!(addr, "tls://[::1]:47824");
+    let invite = invite.unwrap();
+    assert_eq!(invite.password.as_deref(), Some("a&b +"));
+    assert_eq!(
+        piggy_room_client::model::RoomInvite::parse(&invite.render()).unwrap(),
+        invite
+    );
+    assert!(
+        matches!(state.smart_join("localhost:47824","甲".into()),Ok(OnlineRequest::Join{code,..}) if code.is_empty())
+    );
+    for invalid in [
+        "",
+        "localhost:0",
+        "host:99999",
+        "host:/ABC234",
+        "ABC123",
+        "https://bad/ABC234",
+    ] {
+        assert!(state.smart_join(invalid, "甲".into()).is_err(), "{invalid}");
+    }
+    state.mode = OnlineMode::Server;
+    state.addr_seed = "example.org:47824".into();
+    let short = state.smart_join("abc123", "甲".into()).unwrap();
+    assert!(
+        matches!(short,OnlineRequest::Join{addr,code,..} if addr=="example.org:47824" && code=="ABC123")
+    );
+}
+
+fn poll_until(state: &mut OnlineUiState, ready: impl Fn(&OnlineUiState) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while !ready(state) {
+        assert!(
+            Instant::now() < deadline,
+            "timeout {:?} {:?}",
+            state.state(),
+            state.error()
+        );
+        let events = state.client.as_mut().unwrap().poll();
+        if state.apply_events(events) {
+            state.disconnect();
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn embedded_lan_invite_direct_join_presence_chat_and_shutdown() {
+    use std::net::{TcpStream, UdpSocket};
+    let mut host = OnlineUiState::new("桃桃", "");
+    host.discovery_port = 0;
+    host.password_seed = "小猪 + &?".into();
+    host.host_local("桃桃".into()).unwrap();
+    finish_handshake(&mut host);
+    let server = host.host.as_ref().unwrap();
+    let addr = server.loopback();
+    let udp = server.discovery_addr().unwrap();
+    let mut guest = OnlineUiState::new("乙", "");
+    guest.discovered = piggy_room_client::discovery::discover_from(
+        ("127.0.0.1".parse::<std::net::IpAddr>().unwrap(), udp.port()).into(),
+        Duration::from_millis(350),
+    )
+    .unwrap();
+    let room = &guest.discovered[0].rooms[0];
+    assert_eq!(room.host_name, "桃桃");
+    assert_eq!(room.room_name, "桃桃的房间");
+    assert!(room.has_password);
+    let code = room.code.clone();
+    let mut invite = host.share_invite().unwrap();
+    assert_eq!(
+        guest
+            .smart_join(&code, "乙".into())
+            .unwrap()
+            .destination(false)
+            .unwrap()
+            .0,
+        invite.addr
+    );
+    assert!(invite.token.is_none());
+    assert_eq!(invite.password, Some(host.password_seed.clone()));
+    invite.addr = addr.to_string();
+    let request = guest.smart_join(&invite.render(), "乙".into()).unwrap();
+    guest.start(request).unwrap();
+    finish_handshake(&mut guest);
+    let mut third = OnlineUiState::new("丙", "");
+    let req = third
+        .smart_join(&format!("{addr}/{code}"), "丙".into())
+        .unwrap();
+    third.start(req).unwrap();
+    poll_until(&mut third, |s| s.password_prompt);
+    assert_eq!(third.state(), ConnectionState::Fatal);
+    third.password_seed = host.password_seed.clone();
+    third.retry().unwrap();
+    finish_handshake(&mut third);
+    server.set_password(&code, None).unwrap();
+    let mut fourth = OnlineUiState::new("丁", "");
+    fourth
+        .start(fourth.smart_join(&addr.to_string(), "丁".into()).unwrap())
+        .unwrap();
+    finish_handshake(&mut fourth);
+    host.client.as_mut().unwrap().request_state().unwrap();
+    poll_until(&mut host, |s| {
+        s.client
+            .as_ref()
+            .unwrap()
+            .room()
+            .is_some_and(|room| room.players.len() == 4 && !room.has_password)
+    });
+    guest
+        .client
+        .as_mut()
+        .unwrap()
+        .send_chat(Some("一起去家园！"), None)
+        .unwrap();
+    for client in [&mut host, &mut third, &mut fourth] {
+        poll_until(client, |s| {
+            s.chat_log
+                .back()
+                .is_some_and(|m| m.text.as_deref() == Some("一起去家园！"))
+        });
+    }
+    host.client.as_mut().unwrap().leave().unwrap();
+    poll_until(&mut host, |s| s.host.is_none());
+    assert!(TcpStream::connect_timeout(&addr, Duration::from_millis(250)).is_err());
+    let _reuse = UdpSocket::bind(udp).expect("beacon stopped");
+    poll_until(&mut guest, |s| s.state() != ConnectionState::Joined);
 }

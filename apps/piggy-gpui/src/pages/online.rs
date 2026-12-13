@@ -110,6 +110,12 @@ impl PiggyPanel {
             .and_then(RoomClient::session_info)
         {
             for event in &events {
+                if let ClientEvent::PlayerJoined { player } = event
+                    && player.player_id != me.player_id
+                    && !self.view.quiet
+                {
+                    self.react_to_care("visitor", None);
+                }
                 if let ClientEvent::Interaction { interaction } = event
                     && interaction.target_player_id == me.player_id
                 {
@@ -283,35 +289,41 @@ impl PiggyPanel {
     }
 
     fn start_online_from_form(&mut self, create: bool, cx: &mut Context<Self>) {
-        let name = online_text(&self.online.name_input, cx);
-        let addr = online_text(&self.online.addr_input, cx);
-        let code = online_text(&self.online.code_input, cx);
-        let invite = online_text(&self.online.invite_input, cx);
-        let needs_name =
-            create || !RoomInvite::parse(&invite).is_ok_and(|invite| invite.token.is_some());
-        let request = if name.is_empty() && needs_name {
-            self.online.notice = Some("请先填写名字".to_owned());
-            cx.notify();
-            return;
-        } else if create {
-            OnlineRequest::Create { addr, name }
-        } else if !invite.is_empty() {
-            OnlineRequest::Invite {
-                addr,
-                text: invite,
-                name,
-            }
-        } else if !code.is_empty() {
-            OnlineRequest::Join { addr, code, name }
+        let name = if self.online.name_input.is_some() {
+            online_text(&self.online.name_input, cx)
         } else {
-            self.online.notice = Some("请填写房间码或粘贴邀请串".to_owned());
+            self.online.name_seed.clone()
+        };
+        let text = online_text(&self.online.invite_input, cx);
+        if name.is_empty()
+            && (create || !RoomInvite::parse(&text).is_ok_and(|invite| invite.token.is_some()))
+        {
+            self.online.notice = Some("请在可选设置中填写名字".into());
             cx.notify();
             return;
-        };
-        self.online.password_seed = online_text(&self.online.password_input, cx);
-        self.online.access_key_seed = online_text(&self.online.access_key_input, cx);
-        self.online.ca_path_seed = online_text(&self.online.ca_path_input, cx);
-        let _ = self.online.start(request);
+        }
+        if self.online.password_input.is_some() {
+            self.online.password_seed = online_text(&self.online.password_input, cx);
+        }
+        if self.online.addr_input.is_some() {
+            self.online.addr_seed = online_text(&self.online.addr_input, cx);
+            self.online.access_key_seed = online_text(&self.online.access_key_input, cx);
+            self.online.ca_path_seed = online_text(&self.online.ca_path_input, cx);
+        }
+        if !create {
+            match self.online.smart_join(&text, name) {
+                Ok(request) => {
+                    let _ = self.online.start(request);
+                }
+                Err(message) => self.online.notice = Some(message.into()),
+            }
+        } else if self.online.mode == OnlineMode::Local {
+            let _ = self.online.host_local(name);
+        } else {
+            let addr = self.online.addr_seed.clone();
+            let _ = self.online.start(OnlineRequest::Create { addr, name });
+        }
+        self.reset_scroll();
         self.ensure_online_ticker(cx);
         cx.notify();
     }
@@ -329,7 +341,14 @@ impl PiggyPanel {
             .header(app_header(
                 "🌐",
                 "联机",
-                (state == ConnectionState::Disconnected).then(|| "大厅".into()),
+                (state == ConnectionState::Disconnected).then(|| {
+                    if self.online.show_join {
+                        "加入房间"
+                    } else {
+                        "大厅"
+                    }
+                    .into()
+                }),
                 on_back,
             ))
             .when(state != ConnectionState::Disconnected, |frame| {
@@ -369,24 +388,125 @@ impl PiggyPanel {
     }
 
     fn render_online_entry(&mut self, cx: &mut Context<Self>) -> Div {
+        if self.online.name_input.is_none() && std::env::var_os("PIGGY_ONLINE_NAME").is_none() {
+            self.online.name_seed.clone_from(&self.view.name);
+        }
+        let join = self.online.show_join;
+        let advanced = self.online.show_security_opts;
+        let mut view = div().flex().flex_col().flex_none().gap(px(10.));
+        if join {
+            let input = entry_input(
+                &mut self.online.invite_input,
+                &self.online.invite_seed,
+                "粘贴邀请码、输入 IP:端口 或房间号",
+                None,
+                cx,
+            );
+            view =
+                view.child(self.online_discovery(cx)).child(
+                    online_card()
+                        .child(section_title("通过邀请加入", None))
+                        .child(input)
+                        .child(
+                            mini_button("online-connect", "🚪 加入房间", true)
+                                .h(px(32.))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.start_online_from_form(false, cx)
+                                })),
+                        ),
+                );
+        } else {
+            let hero = div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(8.))
+                .flex_none()
+                .rounded(px(18.))
+                .border_2()
+                .border_color(rgb(theme::BORDER_LIGHT))
+                .bg(gpui::linear_gradient(
+                    180.,
+                    gpui::linear_color_stop(rgb(0xfffaf0), 0.),
+                    gpui::linear_color_stop(rgb(0xeef6df), 1.),
+                ))
+                .py(px(14.))
+                .child(
+                    gpui::img("piggy-room/lobby")
+                        .w(px(220.))
+                        .h(px(106.))
+                        .object_fit(gpui::ObjectFit::Contain),
+                )
+                .child(online_caption("邀请朋友的小猪来桌面串门吧！"));
+            let actions = div()
+                .grid()
+                .grid_cols(2)
+                .gap(px(10.))
+                .child(
+                    mini_button("online-create", "🏠 创建房间", true)
+                        .h(px(39.))
+                        .text_size(px(13.))
+                        .on_click(
+                            cx.listener(|this, _, _, cx| this.start_online_from_form(true, cx)),
+                        ),
+                )
+                .child(
+                    mini_button("online-join", "🚪 加入房间", false)
+                        .h(px(39.))
+                        .text_size(px(13.))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.reset_scroll();
+                            this.online.show_join = true;
+                            this.online.show_security_opts = false;
+                            this.online.start_discovery();
+                            this.ensure_online_ticker(cx);
+                            cx.notify();
+                        })),
+                );
+            view = view
+                .when(!advanced, |v| {
+                    v.child(piggy_ui::juice::entrance("lobby-hero", 0, hero))
+                })
+                .child(actions);
+        }
+        // Juice scales identified pointer targets. Keep the pointer on its
+        // own transparent layer so the text only changes color on hover.
+        view = view.child(
+            div()
+                .id("online-security")
+                .relative()
+                .w_full()
+                .h(px(25.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(10.5))
+                .text_color(rgb(0x218d80))
+                .hover(|s| s.text_color(rgb(theme::PRIMARY_ACTIVE)))
+                .child(emoji_label(
+                    if advanced {
+                        "收起设置  ⌃"
+                    } else {
+                        "⚙️ 使用公网服务器 / 房间密码（可选）"
+                    }
+                    .into(),
+                    11.,
+                ))
+                .child(div().absolute().inset_0().cursor_pointer())
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.online.show_security_opts = !this.online.show_security_opts;
+                    this.reset_scroll();
+                    cx.notify();
+                })),
+        );
+        if !advanced {
+            return view;
+        }
+        let mode = self.online.mode;
         let name = entry_input(
             &mut self.online.name_input,
             &self.online.name_seed,
             "猪猪名字",
-            Some(12),
-            cx,
-        );
-        let addr = entry_input(
-            &mut self.online.addr_input,
-            &self.online.addr_seed,
-            "主机:端口",
-            None,
-            cx,
-        );
-        let code = entry_input(
-            &mut self.online.code_input,
-            &self.online.code_seed,
-            "6 位房间码",
             Some(12),
             cx,
         );
@@ -397,29 +517,6 @@ impl PiggyPanel {
             Some(32),
             cx,
         );
-        let invite = entry_input(
-            &mut self.online.invite_input,
-            &self.online.invite_seed,
-            "粘贴房间邀请串",
-            None,
-            cx,
-        );
-        let access_key = entry_input(
-            &mut self.online.access_key_input,
-            &self.online.access_key_seed,
-            "服务器要求时填写",
-            None,
-            cx,
-        );
-        let ca_path = entry_input(
-            &mut self.online.ca_path_input,
-            &self.online.ca_path_seed,
-            "本机的 CA 证书 PEM 文件",
-            None,
-            cx,
-        );
-
-        let mode = self.online.mode;
         let tabs =
             segmented_control().children([OnlineMode::Local, OnlineMode::Server].map(|choice| {
                 segment_button(
@@ -433,219 +530,144 @@ impl PiggyPanel {
                     cx.notify();
                 }))
             }));
-        let capacity = segmented_control().children((2..=4).map(|count| {
-            segment_button(
-                ("online-capacity", usize::from(count)),
-                format!("{count} 人"),
-                self.online.max_players == count,
-            )
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.online.max_players = count;
-                cx.notify();
-            }))
-        }));
-        let hero = div()
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap(px(6.))
-            .flex_none()
-            .rounded(px(18.))
-            .border_2()
-            .border_color(rgb(theme::BORDER_LIGHT))
-            .bg(gpui::linear_gradient(
-                180.,
-                gpui::linear_color_stop(rgb(0xfffaf0), 0.),
-                gpui::linear_color_stop(rgb(0xeef6df), 1.),
-            ))
-            .py(px(10.))
-            .child(
-                gpui::img("piggy-room/lobby")
-                    .w(px(212.))
-                    .h(px(96.))
-                    .object_fit(gpui::ObjectFit::Contain),
-            )
-            .child(
-                div()
-                    .text_size(px(11.))
-                    .text_center()
-                    .text_color(rgb(theme::TEXT_BODY))
-                    .child("联机后，朋友的猪会直接出现在你的桌面上。"),
-            );
-        let join = self.online.show_join;
-        let security = self.online.show_security_opts;
-        let actions = div()
-            .grid()
-            .grid_cols(2)
-            .gap(px(8.))
-            .child(
-                mini_button("online-create", "创建房间", true)
-                    .h(px(34.))
-                    .text_size(px(12.))
-                    .on_click(cx.listener(|this, _, _, cx| this.start_online_from_form(true, cx))),
-            )
-            .child(
-                mini_button(
-                    "online-join",
-                    if join { "收起加入" } else { "加入房间" },
-                    false,
+        let mut options = online_card()
+            .child(tabs)
+            .child(online_caption(mode.hint()))
+            .child(online_field("名字", name))
+            .child(online_field("房间密码", password));
+        if !join {
+            let capacity = segmented_control().children((2..=4).map(|count| {
+                segment_button(
+                    ("online-capacity", usize::from(count)),
+                    format!("{count} 人"),
+                    self.online.max_players == count,
                 )
-                .h(px(34.))
-                .text_size(px(12.))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.reset_scroll();
-                    this.online.show_join = !this.online.show_join;
-                    this.online.notice = None;
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.online.max_players = count;
                     cx.notify();
-                })),
-            );
-        let mut lobby = div()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .gap(px(9.))
-            .when(!join && !security, |lobby| {
-                lobby.child(piggy_ui::juice::entrance("lobby-hero", 0, hero))
-            })
-            .child(piggy_ui::juice::entrance("lobby-actions", 1, actions));
-        if join {
-            lobby = lobby.child(
-                online_card()
-                    .child(online_field("邀请串（或填写地址和房间码）", invite))
-                    .child(online_field("地址", addr.clone()))
-                    .child(online_field("房间码", code))
-                    .child(online_field("房间密码", password.clone()))
-                    .child(mini_button("online-connect", "确认加入", true).on_click(
-                        cx.listener(|this, _, _, cx| this.start_online_from_form(false, cx)),
-                    )),
-            );
-        }
-        lobby = lobby.child(
-            div()
-                .id("online-security")
-                .cursor_pointer()
-                .text_center()
-                .text_size(px(11.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(0x218d80))
-                .hover(|s| s.text_color(rgb(theme::PRIMARY_ACTIVE)))
-                .child(if security {
-                    "收起服务器与安全设置  ⌃"
-                } else {
-                    "公网服务器 / 安全设置（可选）  ﹀"
-                })
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.reset_scroll();
-                    this.online.show_security_opts = !this.online.show_security_opts;
-                    cx.notify();
-                })),
-        );
-        if security {
-            let mut options = online_card()
-                .gap(px(4.))
-                .child(tabs)
-                .child(online_caption(mode.hint()))
-                .child(online_field("名字", name));
-            if !join {
-                options = options
-                    .child(online_field("地址", addr))
-                    .child(online_field("房间密码", password));
-            }
+                }))
+            }));
             options = options.child(online_field("建房人数", capacity));
-            if mode == OnlineMode::Server {
-                options = options
-                    .child(
-                        mini_button("online-tls", "🔒 TLS 加密", self.online.tls_enabled).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.online.tls_enabled = !this.online.tls_enabled;
-                                cx.notify();
-                            }),
-                        ),
-                    )
-                    .child(online_field("接入密钥", access_key))
-                    .child(online_field("自签 CA 路径", ca_path));
-            }
-            lobby = lobby.child(options);
         }
-        lobby.child(self.online_discovery(cx))
+        if mode == OnlineMode::Server {
+            let addr = entry_input(
+                &mut self.online.addr_input,
+                &self.online.addr_seed,
+                "主机:端口",
+                None,
+                cx,
+            );
+            let key = entry_input(
+                &mut self.online.access_key_input,
+                &self.online.access_key_seed,
+                "服务器要求时填写",
+                None,
+                cx,
+            );
+            let ca = entry_input(
+                &mut self.online.ca_path_input,
+                &self.online.ca_path_seed,
+                "本机的 CA 证书 PEM 文件",
+                None,
+                cx,
+            );
+            options = options
+                .child(online_field("自建公网服务器", addr))
+                .child(
+                    mini_button("online-tls", "🔒 TLS 加密", self.online.tls_enabled).on_click(
+                        cx.listener(|this, _, _, cx| {
+                            this.online.tls_enabled = !this.online.tls_enabled;
+                            cx.notify();
+                        }),
+                    ),
+                )
+                .child(online_field("接入密钥", key))
+                .child(online_field("自签 CA 路径", ca));
+        }
+        view.child(options)
     }
 
     fn online_discovery(&self, cx: &mut Context<Self>) -> Div {
-        let mut list = div().flex().flex_col().gap(px(5.)).child(
-            div().flex().justify_center().child(
-                mini_button(
-                    "online-discovery",
-                    if self.online.discovery_busy {
-                        "正在发现…"
-                    } else {
-                        "🔎 发现附近房间"
-                    },
-                    false,
-                )
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.online.start_discovery();
-                    this.ensure_online_ticker(cx);
-                    cx.notify();
-                })),
-            ),
-        );
-        for (index, packet) in self.online.discovered.iter().enumerate() {
-            let addr = if packet.addr.contains(':') && !packet.addr.starts_with('[') {
-                format!("[{}]:{}", packet.addr, packet.port)
-            } else {
-                format!("{}:{}", packet.addr, packet.port)
-            };
-            let tls = packet.tls;
-            let mut server = online_card().child(online_caption(format!(
-                "{addr}{}",
-                if tls { " 🔒" } else { "" }
-            )));
-            for (code, label) in packet
-                .rooms
-                .iter()
-                .map(|room| {
-                    (
-                        room.code.clone(),
-                        format!("{} · {}/{} 人", room.code, room.players, room.max_players),
-                    )
-                })
-                .chain(
-                    packet
-                        .rooms
-                        .is_empty()
-                        .then(|| (String::new(), "使用此地址建房".to_owned())),
-                )
-            {
-                let addr = addr.clone();
-                server = server.child(
+        let mut list = online_card().child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(section_title("附近局域网房间", None))
+                .child(
                     mini_button(
-                        gpui::SharedString::from(format!("online-found-{index}-{code}")),
-                        label,
+                        "online-discovery",
+                        if self.online.discovery_busy {
+                            "…"
+                        } else {
+                            "↻"
+                        },
                         false,
                     )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        for (input, value) in [
-                            (&this.online.addr_input, addr.as_str()),
-                            (&this.online.code_input, code.as_str()),
-                            (&this.online.invite_input, ""),
-                        ] {
-                            if let Some(input) = input {
-                                input.update(cx, |field, cx| {
-                                    field.set_content(value.to_owned(), cx)
-                                });
-                            }
-                        }
-                        this.online.show_join = !code.is_empty();
-                        this.online.tls_enabled = tls;
-                        if tls {
-                            this.online.mode = OnlineMode::Server;
-                        }
-                        this.online.notice = Some("已填好房间地址".to_owned());
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.online.start_discovery();
+                        this.ensure_online_ticker(cx);
                         cx.notify();
                     })),
+                ),
+        );
+        if self
+            .online
+            .discovered
+            .iter()
+            .all(|packet| packet.rooms.is_empty())
+        {
+            list = list.child(online_caption(if self.online.discovery_busy {
+                "正在寻找附近的小猪…"
+            } else if self.online.discovery_error.is_some() {
+                "无法扫描，可直接粘贴邀请码。"
+            } else {
+                "暂时没找到房间，确认连着同一个网络再刷新。"
+            }));
+        }
+        for (index, packet) in self.online.discovered.iter().enumerate() {
+            for room in &packet.rooms {
+                let text = packet_invite(packet, &room.code);
+                let title = if room.room_name.is_empty() {
+                    room.code.clone()
+                } else {
+                    room.room_name.clone()
+                };
+                let lock = if room.has_password { "🔒 " } else { "" };
+                list = list.child(
+                    div()
+                        .id(gpui::SharedString::from(format!(
+                            "found-{index}-{}",
+                            room.code
+                        )))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(6.))
+                        .cursor_pointer()
+                        .rounded(px(11.))
+                        .p(px(7.))
+                        .bg(rgb(0xe7f5e8))
+                        .hover(|s| s.bg(rgb(0xd7efdb)))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .child(div().truncate().font_weight(FontWeight::BOLD).child(title))
+                                .child(online_caption(format!(
+                                    "{lock}{} · {}/{} 人",
+                                    room.code, room.players, room.max_players
+                                ))),
+                        )
+                        .child(online_chip("加入  ›"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(input) = &this.online.invite_input {
+                                input.update(cx, |field, cx| field.set_content(text.clone(), cx));
+                            }
+                            this.start_online_from_form(false, cx);
+                        })),
                 );
             }
-            list = list.child(server);
         }
         list
     }
@@ -749,82 +771,190 @@ impl PiggyPanel {
         view
     }
 
-    fn online_room_header(&self, room: &RoomSnapshot, cx: &mut Context<Self>) -> Div {
-        let invite = self
-            .online
-            .client
-            .as_ref()
-            .and_then(RoomClient::room_invite);
+    fn online_room_header(&mut self, room: &RoomSnapshot, cx: &mut Context<Self>) -> Div {
+        let invite = self.online.share_invite();
+        let local = self.online.host.is_some();
         let tls = invite.as_ref().is_some_and(|invite| invite.tls);
-        online_card()
+        let mut card = online_card()
             .child(
                 div()
                     .flex()
-                    .flex_wrap()
-                    .gap(px(6.))
                     .items_center()
                     .justify_between()
                     .child(
                         div()
-                            .text_size(px(23.))
+                            .text_size(px(22.))
                             .font_weight(FontWeight::BOLD)
                             .child(room.code.clone()),
                     )
-                    .when_some(invite, |row, invite| {
+                    .when_some(invite.clone(), |row, invite| {
                         row.child(
-                            mini_button("online-copy-invite", "复制邀请串", false).on_click(
+                            mini_button("online-copy-invite", "复制邀请码", true).on_click(
                                 cx.listener(move |this, _, _, cx| {
                                     cx.write_to_clipboard(gpui::ClipboardItem::new_string(
                                         invite.render(),
                                     ));
-                                    this.online.notice = Some("邀请串已复制".to_owned());
+                                    this.online.notice = Some(
+                                        if invite.password.is_some() {
+                                            "已复制邀请码（含房间密码）"
+                                        } else {
+                                            "已复制邀请码"
+                                        }
+                                        .into(),
+                                    );
                                     cx.notify();
                                 }),
                             ),
                         )
                     }),
             )
+            .when_some(invite, |card, invite| {
+                card.child(online_caption(format!(
+                    "{} · {}",
+                    if local {
+                        "局域网"
+                    } else if tls {
+                        "TLS"
+                    } else {
+                        "地址"
+                    },
+                    invite.addr
+                )))
+            })
             .child(
                 div()
                     .flex()
                     .flex_wrap()
                     .gap(px(4.))
+                    .items_center()
                     .child(piggy_ui::juice::value(
                         "room-occupancy",
                         connected_count(room).to_string(),
                         online_chip(format!("{}/{} 人", connected_count(room), room.max_players)),
                     ))
-                    .when(tls, |row| row.child(online_chip("🔒 TLS")))
-                    .when(room.has_password, |row| row.child(online_chip("🔑 密码"))),
+                    .when(!local && room.has_password, |row| {
+                        row.child(online_chip("🔑 密码"))
+                    })
+                    .when(local, |row| {
+                        row.child(
+                            mini_button(
+                                "room-password",
+                                if room.has_password {
+                                    "🔒 修改密码"
+                                } else {
+                                    "设置密码"
+                                },
+                                false,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.online.edit_password = !this.online.edit_password;
+                                cx.notify();
+                            })),
+                        )
+                    }),
+            );
+        if self
+            .online
+            .host
+            .as_ref()
+            .is_some_and(|h| h.discovery_addr().is_none())
+        {
+            card = card.child(online_caption("扫描端口被占用，请分享邀请码。"));
+        }
+        if local && self.online.edit_password {
+            let password = entry_input(
+                &mut self.online.password_input,
+                &self.online.password_seed,
+                "留空并保存可关闭密码",
+                Some(32),
+                cx,
+            );
+            let code = room.code.clone();
+            card = card.child(password).child(
+                mini_button("room-save-password", "保存密码", true).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        let password = online_text(&this.online.password_input, cx);
+                        if let Some(host) = &this.online.host
+                            && host.set_password(&code, Some(&password)).is_ok()
+                        {
+                            this.online.password_seed = password;
+                            this.online.edit_password = false;
+                            this.online.notice = Some("房间密码已更新，请重新分享邀请码".into());
+                            if let Some(client) = this.online.client.as_mut() {
+                                let _ = client.request_state();
+                            }
+                        } else {
+                            this.online.notice = Some("密码未能保存，请重试".into());
+                        }
+                        cx.notify();
+                    },
+                )),
+            );
+        }
+        let can_open = matches!(
+            self.runtime_3d.stage(),
+            runtime_3d::Stage::Closed | runtime_3d::Stage::Failed
+        );
+        card.child(
+            mini_button(
+                "room-house",
+                if can_open {
+                    "🏡 一起打开我的家园"
+                } else {
+                    "🏡 我的家园已启动"
+                },
+                false,
             )
+            .on_click(cx.listener(|this, _, _, cx| {
+                if matches!(
+                    this.runtime_3d.stage(),
+                    runtime_3d::Stage::Closed | runtime_3d::Stage::Failed
+                ) {
+                    this.toggle_3d(cx);
+                }
+            })),
+        )
     }
 
     fn render_online_fatal(&mut self, cx: &mut Context<Self>) -> Div {
-        online_card()
-            .when(self.online.notice.is_none(), |card| {
-                card.child(self.online.error().map_or("连接失败", |error| error.zh()))
-            })
-            .child(online_caption("可以重试，或返回入口换一个房间"))
-            .child(
-                action_area()
-                    .child(
-                        button("online-fatal-retry", "↻", "重试").on_click(cx.listener(
-                            |this, _, _, cx| {
-                                let _ = this.online.retry();
-                                this.ensure_online_ticker(cx);
-                                cx.notify();
-                            },
-                        )),
-                    )
-                    .child(
-                        button("online-fatal-entry", "↩", "返回入口").on_click(cx.listener(
-                            |this, _, _, cx| {
-                                this.online.reset_to_entry();
-                                cx.notify();
-                            },
-                        )),
-                    ),
-            )
+        let mut card = online_card();
+        if self.online.password_prompt {
+            card = card.child(entry_input(
+                &mut self.online.password_input,
+                "",
+                "请输入房间密码",
+                Some(32),
+                cx,
+            ));
+        }
+        card.when(self.online.notice.is_none(), |card| {
+            card.child(self.online.error().map_or("连接失败", |error| error.zh()))
+        })
+        .child(online_caption("可以重试，或返回入口换一个房间"))
+        .child(
+            action_area()
+                .child(
+                    button("online-fatal-retry", "↻", "重试").on_click(cx.listener(
+                        |this, _, _, cx| {
+                            if this.online.password_prompt {
+                                this.online.password_seed =
+                                    online_text(&this.online.password_input, cx);
+                            }
+                            let _ = this.online.retry();
+                            this.ensure_online_ticker(cx);
+                            cx.notify();
+                        },
+                    )),
+                )
+                .child(
+                    button("online-fatal-entry", "↩", "返回入口").on_click(cx.listener(
+                        |this, _, _, cx| {
+                            this.online.reset_to_entry();
+                            cx.notify();
+                        },
+                    )),
+                ),
+        )
     }
 
     fn room_cast(&self, room: &RoomSnapshot, me: Option<&str>, cx: &mut Context<Self>) -> Div {

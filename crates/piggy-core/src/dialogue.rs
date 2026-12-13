@@ -1,6 +1,151 @@
-//! A tiny dialogue table used by the home speech bubble. This is deliberately
-//! a skeleton: the future dialogue system can swap the source without changing
-//! the panel call site.
+//! Desktop dialogue. The compact [text, personality keys] rows retain all 1,008
+//! lines and their original tags from dsh-piggy cee4545, data/lines.js. Empty
+//! tags are shared. The desktop also has happy, visitor and in-progress scenes.
+//! The older mood-only API below remains available to the standalone scene.
+use crate::profile::Personality;
+use std::collections::{HashMap, VecDeque};
+use std::sync::LazyLock;
+
+type Lines = HashMap<&'static str, Vec<(&'static str, Vec<&'static str>)>>;
+static SCRIPT: LazyLock<Lines> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("dialogue.json")).expect("bundled dialogue")
+});
+
+/// Short-term memory uses the original wording, before owner substitution.
+#[derive(Default)]
+pub struct Dialogue {
+    recent: VecDeque<&'static str>,
+}
+
+impl Dialogue {
+    pub fn say(
+        &mut self,
+        scene: &str,
+        personality: Option<&Personality>,
+        owner: &str,
+        roll: usize,
+    ) -> String {
+        let lines = SCRIPT.get(scene).unwrap_or(&SCRIPT["idle"]);
+        let mut personal = Vec::new();
+        let mut common = Vec::new();
+        for (text, keys) in lines {
+            if keys.is_empty() {
+                common.push(*text);
+            } else if personality.is_some_and(|p| keys.contains(&p.key)) {
+                personal.push(*text);
+            }
+        }
+        // Prefer a personal line, occasionally giving shared lines a turn.
+        // Exhaust fresh lines before reusing even the preferred ones.
+        let mut pools = [&personal, &common];
+        if roll % 4 == 3 {
+            pools.reverse();
+        }
+        let text = pools
+            .iter()
+            .find_map(|pool| {
+                let fresh: Vec<_> = pool
+                    .iter()
+                    .copied()
+                    .filter(|t| !self.recent.contains(t))
+                    .collect();
+                (!fresh.is_empty()).then(|| fresh[roll % fresh.len()])
+            })
+            .or_else(|| {
+                self.recent
+                    .iter()
+                    .find(|t| personal.contains(t) || common.contains(t))
+                    .copied()
+            })
+            .unwrap_or("我在这儿陪你。");
+        self.recent.push_back(text);
+        if self.recent.len() > 3 {
+            self.recent.pop_front();
+        }
+        text.replace("[主人]", if owner.is_empty() { "主人" } else { owner })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Activity {
+    Work,
+    Study,
+    Travel,
+    Rest,
+}
+
+pub struct Situation {
+    pub satiety: u8,
+    pub happiness: u8,
+    pub cleanliness: u8,
+    pub health: u8,
+    pub activity: Option<Activity>,
+    pub hour: u8,
+}
+
+impl Situation {
+    pub fn scene(&self, turn: usize) -> &'static str {
+        if self.health <= 1 {
+            return "sick";
+        }
+        if self.satiety < 30 {
+            return "hungry";
+        }
+        if self.cleanliness < 30 {
+            return "dirty";
+        }
+        if self.happiness < 30 {
+            return "lonely";
+        }
+        if let Some(activity) = self.activity {
+            return match activity {
+                Activity::Work => "working",
+                Activity::Study => "studying",
+                Activity::Travel => "traveling",
+                Activity::Rest => "tired",
+            };
+        }
+        // A greeting on the first turn, then mix in mood and idle chatter.
+        match turn % 4 {
+            0 => match self.hour {
+                5..=10 => "morning",
+                11..=13 => "noon",
+                14..=17 => "afternoon",
+                18..=21 => "evening",
+                22..=23 => "lateNight",
+                _ => "deepNight",
+            },
+            2 if self.happiness >= 70 => "happy",
+            _ => "idle",
+        }
+    }
+}
+
+pub fn event_scene(kind: &str) -> Option<&'static str> {
+    Some(match kind {
+        "fed" => "eat",
+        "bathed" => "bathe",
+        "played" => "play",
+        "petted" => "pet",
+        "fished" => "fishCatch",
+        "traveled" => "tripBack",
+        "focused" => "pomodoroDone",
+        "dressed" => "skin",
+        "levelup" => "levelup",
+        "visitor" => "visitor",
+        "signIn" => "signIn",
+        "gift" => "gift",
+        "pigBirthday" => "pigBirthday",
+        "workStart" => "workStart",
+        "studyStart" => "studyStart",
+        "tripStart" => "tripStart",
+        "workDone" => "workDone",
+        "study" => "study",
+        "enter" => "enter",
+        "poke" => "wake",
+        _ => return None,
+    })
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mood {
@@ -135,5 +280,80 @@ mod tests {
             assert_eq!(line_for(mood, 0), lines(mood)[0]);
             assert_eq!(line_for(mood, 7), lines(mood)[1]);
         }
+    }
+}
+
+#[cfg(test)]
+mod selection_tests {
+    use super::*;
+    use crate::profile::{PERSONALITIES, personality_by_key};
+
+    #[test]
+    fn original_personality_tags_and_shared_lines_are_respected() {
+        assert_eq!(SCRIPT.values().map(Vec::len).sum::<usize>(), 1049);
+        for (_, tags) in SCRIPT.values().flatten() {
+            assert!(tags.iter().all(|k| personality_by_key(k).is_some()));
+        }
+        for p in PERSONALITIES {
+            let mut dialogue = Dialogue::default();
+            let first = dialogue.say("idle", Some(p), "小明", 0);
+            assert!(
+                SCRIPT["idle"]
+                    .iter()
+                    .any(|(t, keys)| keys.contains(&p.key) && t.replace("[主人]", "小明") == first),
+                "{}",
+                p.key
+            );
+            assert_ne!(first, dialogue.say("idle", Some(p), "小明", 0));
+            for scene in [
+                "hungry", "pet", "eat", "bathe", "play", "signIn", "levelup", "visitor", "morning",
+                "dirty", "sick", "enter",
+            ] {
+                for roll in 0..10 {
+                    let text = dialogue.say(scene, Some(p), "小明", roll);
+                    assert!(
+                        SCRIPT[scene]
+                            .iter()
+                            .any(|(t, keys)| (keys.is_empty() || keys.contains(&p.key))
+                                && t.replace("[主人]", "小明") == text),
+                        "{} {scene} {text}",
+                        p.key
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn care_precedes_activity_time_and_happy_chatter() {
+        let mut s = Situation {
+            satiety: 15,
+            happiness: 90,
+            cleanliness: 15,
+            health: 1,
+            activity: None,
+            hour: 7,
+        };
+        assert_eq!(s.scene(0), "sick");
+        s.health = 4;
+        assert_eq!(s.scene(1), "hungry");
+        s.satiety = 99;
+        assert_eq!(s.scene(2), "dirty");
+        s.cleanliness = 99;
+        assert_eq!(s.scene(0), "morning");
+        assert_eq!(s.scene(2), "happy");
+        s.hour = 23;
+        assert_eq!(s.scene(0), "lateNight");
+        for (activity, scene) in [
+            (Activity::Travel, "traveling"),
+            (Activity::Study, "studying"),
+            (Activity::Work, "working"),
+            (Activity::Rest, "tired"),
+        ] {
+            s.activity = Some(activity);
+            assert_eq!(s.scene(1), scene);
+        }
+        s.happiness = 10;
+        assert_eq!(s.scene(0), "lonely");
     }
 }

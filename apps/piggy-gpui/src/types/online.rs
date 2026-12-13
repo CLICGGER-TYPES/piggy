@@ -16,7 +16,7 @@ use piggy_room_client::error::{ClientError, ClientErrorCode};
 use piggy_room_client::event::ClientEvent;
 use piggy_room_client::model::{
     InteractionKind, PlayerSnapshot, RoomChatEvent, RoomGameSnapshot, RoomInteractEvent,
-    RoomInvite, RoomSnapshot,
+    RoomInvite, RoomSnapshot, normalize_join_code, valid_address,
 };
 use piggy_room_client::transport::{TlsOptions, TlsTransport};
 use piggy_ui::components::TextField;
@@ -37,7 +37,7 @@ impl OnlineMode {
 
     pub(crate) fn hint(self) -> &'static str {
         match self {
-            OnlineMode::Local => "同一局域网（LAN）内，填写主机地址",
+            OnlineMode::Local => "本机自动建房，同一局域网（LAN）可加入",
             OnlineMode::Server => "填写服务器地址，也可以粘贴邀请串加入",
         }
     }
@@ -171,7 +171,9 @@ pub(crate) struct OnlineUiState {
     pub(crate) event_log: VecDeque<String>,
     pub(crate) name_input: Option<Entity<TextField>>,
     pub(crate) addr_input: Option<Entity<TextField>>,
-    pub(crate) code_input: Option<Entity<TextField>>,
+    pub(crate) host: Option<piggy_room::server::EmbeddedHost>,
+    pub(crate) password_prompt: bool,
+    pub(crate) edit_password: bool,
     pub(crate) invite_input: Option<Entity<TextField>>,
     pub(crate) password_input: Option<Entity<TextField>>,
     pub(crate) access_key_input: Option<Entity<TextField>>,
@@ -179,7 +181,7 @@ pub(crate) struct OnlineUiState {
     pub(crate) chat_input: Option<Entity<TextField>>,
     pub(crate) name_seed: String,
     pub(crate) addr_seed: String,
-    pub(crate) code_seed: String,
+
     pub(crate) invite_seed: String,
     pub(crate) password_seed: String,
     pub(crate) access_key_seed: String,
@@ -232,9 +234,7 @@ impl OnlineUiState {
         let access_key_seed = std::env::var("PIGGY_ONLINE_ACCESS_KEY").unwrap_or_default();
         let ca_path_seed = std::env::var("PIGGY_ONLINE_CA").unwrap_or_default();
         let mode = if std::env::var("PIGGY_ONLINE_MODE").as_deref() == Ok("server")
-            || tls_enabled
-            || !access_key_seed.is_empty()
-            || !ca_path_seed.is_empty()
+            || (!addr_seed.is_empty() && addr_seed != default_addr)
         {
             OnlineMode::Server
         } else {
@@ -248,7 +248,9 @@ impl OnlineUiState {
             event_log: VecDeque::new(),
             name_input: None,
             addr_input: None,
-            code_input: None,
+            host: None,
+            password_prompt: false,
+            edit_password: false,
             invite_input: None,
             password_input: None,
             access_key_input: None,
@@ -256,8 +258,11 @@ impl OnlineUiState {
             chat_input: None,
             name_seed,
             addr_seed,
-            code_seed,
-            invite_seed,
+            invite_seed: if invite_seed.is_empty() {
+                code_seed
+            } else {
+                invite_seed
+            },
             password_seed: std::env::var("PIGGY_ONLINE_PASSWORD").unwrap_or_default(),
             access_key_seed,
             ca_path_seed,
@@ -309,7 +314,7 @@ impl OnlineUiState {
         });
         self.discovery_busy = true;
         self.discovery_error = None;
-        self.notice = Some("正在发现附近房间…".to_string());
+        self.notice = None;
         self.discovery_rx = Some(rx);
     }
 
@@ -323,7 +328,9 @@ impl OnlineUiState {
                 self.discovered = found;
                 self.discovery_busy = false;
                 self.discovery_rx = None;
-                self.notice = Some(format!("发现 {count} 个附近服务"));
+                if !self.show_join {
+                    self.notice = Some(format!("发现 {count} 个附近服务"));
+                }
                 true
             }
             Ok(Err(error)) => {
@@ -361,16 +368,103 @@ impl OnlineUiState {
         }
     }
 
-    pub(crate) fn start(&mut self, request: OnlineRequest) -> Result<(), ClientError> {
-        let (addr, invite) = request.destination(self.tls_enabled).inspect_err(|error| {
-            self.notice = Some(
-                error
-                    .detail
-                    .as_deref()
-                    .unwrap_or_else(|| error.zh())
-                    .to_owned(),
-            );
+    pub(crate) fn host_local(&mut self, name: String) -> Result<(), ClientError> {
+        let host = piggy_room::server::EmbeddedHost::start(self.discovery_port).map_err(|_| {
+            self.notice = Some("本机无法监听局域网端口，请检查网络权限".into());
+            ClientError::new(ClientErrorCode::Network)
         })?;
+        let addr = host.loopback().to_string();
+        self.host = Some(host);
+        self.start(OnlineRequest::Create { addr, name })
+            .inspect_err(|_| self.host = None)
+    }
+
+    pub(crate) fn share_invite(&self) -> Option<RoomInvite> {
+        let client = self.client.as_ref()?;
+        let mut invite = client.room_invite()?;
+        if let Some(host) = &self.host {
+            invite.addr = host.lan_addr.to_string();
+        }
+        if client.room()?.has_password && client.session_info()?.role == "host" {
+            invite.password = nonempty(&self.password_seed);
+        }
+        Some(invite)
+    }
+
+    pub(crate) fn smart_join(
+        &self,
+        text: &str,
+        name: String,
+    ) -> Result<OnlineRequest, &'static str> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err("粘贴邀请码，或输入地址、房间号");
+        }
+        if text.starts_with("piggy-room") {
+            let invite = RoomInvite::parse(text).map_err(|_| "邀请码格式不正确")?;
+            return Ok(OnlineRequest::Invite {
+                addr: String::new(),
+                text: invite.render(),
+                name,
+            });
+        }
+        if text.contains(':') {
+            let raw = text.strip_prefix(TLS_PREFIX).unwrap_or(text);
+            let (addr, code) = raw.split_once('/').unwrap_or((raw, ""));
+            if !valid_address(addr) {
+                return Err("请检查地址，例如 127.0.0.1:47824");
+            }
+            let addr = if text.starts_with(TLS_PREFIX) {
+                format!("{TLS_PREFIX}{addr}")
+            } else {
+                addr.to_owned()
+            };
+            return Ok(OnlineRequest::Join {
+                addr,
+                code: code.to_string(),
+                name,
+            });
+        }
+        let code = normalize_join_code(text).ok_or("请输入 6 位房间号")?;
+        let mut matches = self
+            .discovered
+            .iter()
+            .filter(|packet| packet.rooms.iter().any(|r| r.code == code));
+        if let Some(packet) = matches.next() {
+            if matches.next().is_some() {
+                return Err("发现多个同号房间，请直接选择附近房间");
+            }
+            return Ok(OnlineRequest::Invite {
+                addr: String::new(),
+                text: packet_invite(packet, &code),
+                name,
+            });
+        }
+        if self.mode == OnlineMode::Server && !self.addr_seed.trim().is_empty() {
+            return Ok(OnlineRequest::Join {
+                addr: self.addr_seed.clone(),
+                code,
+                name,
+            });
+        }
+        Err("附近未找到该房间，请刷新或向朋友要邀请码")
+    }
+
+    pub(crate) fn start(&mut self, request: OnlineRequest) -> Result<(), ClientError> {
+        let server = self.host.is_none() && self.mode == OnlineMode::Server;
+        let (addr, invite) = request
+            .destination(
+                server && self.tls_enabled && !matches!(request, OnlineRequest::Invite { .. }),
+            )
+            .inspect_err(|error| {
+                self.notice = Some(
+                    error
+                        .detail
+                        .as_deref()
+                        .unwrap_or_else(|| error.zh())
+                        .to_owned(),
+                );
+            })?;
         let reconnect_base_ms = std::env::var("PIGGY_ONLINE_RECONNECT_BASE_MS")
             .ok()
             .and_then(|value| value.parse::<i64>().ok())
@@ -381,6 +475,14 @@ impl OnlineUiState {
             .and_then(|value| value.parse::<i64>().ok())
             .filter(|value| *value > 0)
             .unwrap_or(8_000);
+        let same_server =
+            addr.trim_start_matches(TLS_PREFIX) == self.addr_seed.trim_start_matches(TLS_PREFIX);
+        // Never forward a configured server key to an unrelated LAN advert.
+        let send_key = self.host.is_none()
+            && (same_server
+                || self.addr_input.is_none()
+                    && self.mode == OnlineMode::Local
+                    && self.discovered.is_empty());
         let mut transport = TlsTransport::new(self.transport_options(&addr));
         // Polling runs on GPUI's event loop. Leave frame time for the desktop
         // pig when there is nothing waiting on the socket.
@@ -391,7 +493,7 @@ impl OnlineUiState {
                 connect_timeout_ms: 3_000,
                 reconnect_base_ms,
                 reconnect_max_ms,
-                access_key: nonempty(&self.access_key_seed),
+                access_key: nonempty(&self.access_key_seed).filter(|_| send_key),
                 ..ClientConfig::default()
             },
             Box::new(transport),
@@ -403,17 +505,30 @@ impl OnlineUiState {
                 client.connect_create_with(&addr, name, Some(self.max_players), password)
             }
             (OnlineRequest::Join { code, name, .. }, _) => {
-                client.connect_join_with(&addr, code, name, password)
+                if code.is_empty() {
+                    client.connect_host(&addr, name, password)
+                } else {
+                    client.connect_join_with(&addr, code, name, password)
+                }
             }
             (OnlineRequest::Invite { name, .. }, Some(invite)) => match invite.token {
                 Some(token) => client.connect_resume(&addr, &invite.code, &token),
-                None => client.connect_join_with(&addr, &invite.code, name, password),
+                None => {
+                    let password = if self.password_prompt {
+                        password
+                    } else {
+                        invite.password.or(password)
+                    };
+                    client.connect_join_with(&addr, &invite.code, name, password)
+                }
             },
             (OnlineRequest::Invite { .. }, None) => unreachable!("invite was resolved"),
         };
         match result {
             Ok(()) => {
                 self.request = Some(request);
+                self.discovery_rx = None;
+                self.discovery_busy = false;
                 self.client = Some(client);
                 self.notice = Some(format!("正在连接 {addr} …"));
                 self.event_log.clear();
@@ -446,7 +561,16 @@ impl OnlineUiState {
             let _ = client.disconnect();
         }
         self.client = None;
+        self.host = None;
+        self.edit_password = false;
+        self.password_prompt = false;
+        self.password_input = None;
+        self.password_seed.clear();
         self.request = None;
+        self.show_security_opts = false;
+        self.show_join = false;
+        self.discovered.clear();
+        self.invite_input = None;
         self.last_state = ConnectionState::Disconnected;
         self.clear_room_activity();
         online_log("ui disconnect");
@@ -496,12 +620,17 @@ impl OnlineUiState {
                     {
                         self.notice = Some("已回到房间".to_owned());
                     }
+                    if state == ConnectionState::Joined {
+                        self.password_prompt = false;
+                    }
                     self.last_state = state;
                 }
                 ClientEvent::RoomState { room } => {
                     if room.players.len() != self.room_player_count {
                         self.room_player_count = room.players.len();
-                        self.notice = Some(format!("房间更新：{} 人", self.room_player_count));
+                        // Occupancy is already visible in the joined room header.
+                        self.notice = (self.state() != ConnectionState::Joined)
+                            .then(|| format!("房间更新：{} 人", self.room_player_count));
                     }
                     self.update_game(room.game);
                 }
@@ -531,6 +660,11 @@ impl OnlineUiState {
                 ClientEvent::Interaction { interaction } => self.record_reaction(&interaction),
                 ClientEvent::GameUpdated { game } => self.update_game(game),
                 ClientEvent::Escalation { error } => {
+                    if error.code == ClientErrorCode::BadPassword {
+                        self.password_prompt = true;
+                        self.password_input = None;
+                        self.password_seed.clear();
+                    }
                     self.notice = Some(error.zh().to_string());
                 }
                 ClientEvent::Left { room_code } => {
@@ -721,6 +855,23 @@ impl OnlineUiState {
             .map(RoomClient::retry_attempt)
             .unwrap_or(0)
     }
+}
+
+pub(crate) fn packet_invite(
+    packet: &piggy_room_client::discovery::DiscoveryPacket,
+    code: &str,
+) -> String {
+    let addr = if packet.addr.contains(':') && !packet.addr.starts_with('[') {
+        format!("[{}]", packet.addr)
+    } else {
+        packet.addr.clone()
+    };
+    let scheme = if packet.tls {
+        "piggy-room+tls"
+    } else {
+        "piggy-room"
+    };
+    format!("{scheme}://{addr}:{}/{code}", packet.port)
 }
 
 fn nonempty(text: &str) -> Option<String> {

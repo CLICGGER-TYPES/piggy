@@ -102,7 +102,7 @@ impl PiggyPanel {
         } else {
             route
         };
-        let online = OnlineUiState::new(&view.name, "127.0.0.1:47824");
+        let online = OnlineUiState::new(&view.name, "");
         let pomodoro = pomodoro_from_save(save.as_ref(), now_ms());
         let platform = crate::platform::Platform::detect();
         let autostart_enabled = platform.autostart.enabled();
@@ -176,6 +176,9 @@ impl PiggyPanel {
             fishing_fight_generation: 0,
             selected_fish: None,
             fishing_basket_back: None,
+            update_sources: update_helpers::Sources::load(),
+            update_check_id: 0,
+            source_editor: None,
             update_status: None,
             update_manifest: None,
             update_installed: None,
@@ -189,6 +192,7 @@ impl PiggyPanel {
             retry_running: false,
             retry_watch_started: false,
             scene_ping_seq: 0,
+            talk: Default::default(),
             desktop_feedback: None,
             desktop_celebration: None,
             work_events: Default::default(),

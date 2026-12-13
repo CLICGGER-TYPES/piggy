@@ -11,6 +11,35 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+pub const RELEASE_API: &str = "https://api.github.com/repos/CLICGGER-TYPES/piggy/releases/latest";
+pub const RELEASES: &str = "https://github.com/CLICGGER-TYPES/piggy/releases";
+
+/// GitHub's releases endpoint is an index, never a trusted manifest.
+#[derive(Deserialize)]
+pub struct GithubRelease {
+    pub tag_name: String,
+    assets: Vec<ReleaseAsset>,
+}
+
+#[derive(Deserialize)]
+struct ReleaseAsset {
+    name: String,
+    browser_download_url: String,
+}
+
+impl GithubRelease {
+    pub fn manifest_url(&self) -> Option<&str> {
+        ["latest.json", "piggy.update.json"]
+            .into_iter()
+            .find_map(|name| {
+                self.assets
+                    .iter()
+                    .find(|a| a.name == name)
+                    .map(|a| a.browser_download_url.as_str())
+            })
+    }
+}
+
 /// Update manifest written by a release job or a local test fixture.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct UpdateManifest {
@@ -34,6 +63,14 @@ pub struct UpdateManifest {
     /// Release tag, e.g. `v0.1.1`; must match `version`.
     #[serde(default)]
     pub tag: Option<String>,
+    /// Alternative artifact URLs, in priority order. All must verify against
+    /// the same signed digest and size. Browser links are never installed.
+    #[serde(default)]
+    pub mirrors: Vec<String>,
+    #[serde(default)]
+    pub pan_url: Option<String>,
+    #[serde(default)]
+    pub pan_label: Option<String>,
 }
 
 /// Canonical bytes signed by a release manifest.
@@ -152,6 +189,9 @@ pub fn check_manifest(
     current: &str,
 ) -> Result<Option<UpdateManifest>, serde_json::Error> {
     let manifest: UpdateManifest = serde_json::from_slice(bytes)?;
+    if split_version(&manifest.version).is_none() {
+        return Err(serde::de::Error::custom("invalid update version"));
+    }
     Ok(is_newer(&manifest.version, current).then_some(manifest))
 }
 

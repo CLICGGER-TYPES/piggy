@@ -4,7 +4,20 @@ use gpui::prelude::*;
 
 impl PiggyPanel {
     pub(crate) fn start_update_check(&mut self, cx: &mut Context<Self>) {
-        self.update_status = Some("检查中…".to_string());
+        if self.update_progress.is_some() {
+            return;
+        }
+        self.update_check_id = self.update_check_id.wrapping_add(1);
+        let check_id = self.update_check_id;
+        let sources = self.update_sources();
+        self.update_status = Some(
+            if update_source() == piggy_core::update::RELEASE_API {
+                "正在检查 GitHub…"
+            } else {
+                "正在检查自定义源…"
+            }
+            .to_string(),
+        );
         if !self.dev.fake_update {
             self.dev.update_read = false;
         }
@@ -12,7 +25,7 @@ impl PiggyPanel {
         self.update_error = None;
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let _ = tx.send(fetch_update_manifest());
+            let _ = tx.send(sources.check());
         });
         cx.spawn(async move |this, cx| {
             loop {
@@ -20,18 +33,23 @@ impl PiggyPanel {
                 match rx.try_recv() {
                     Ok(result) => {
                         let _ = this.update(cx, |state, cx| {
+                            if check_id != state.update_check_id {
+                                return;
+                            }
                             match result {
-                                Ok(Some(manifest)) => {
-                                    state.update_status =
-                                        Some(format!("发现新版本 v{}", manifest.version));
+                                Ok((source, Some(manifest))) => {
+                                    state.update_status = Some(format!(
+                                        "{source} · 发现新版本 v{}",
+                                        manifest.version
+                                    ));
                                     state.update_manifest = Some(manifest);
                                 }
-                                Ok(None) => {
-                                    state.update_status = Some("已是最新".to_string());
+                                Ok((source, None)) => {
+                                    state.update_status = Some(format!("{source} · 已是最新"));
                                     state.update_manifest = None;
                                 }
                                 Err(error) => {
-                                    state.update_status = Some(format!("更新检查失败：{error}"));
+                                    state.update_status = Some(error);
                                     state.update_manifest = None;
                                 }
                             }
@@ -70,9 +88,11 @@ impl PiggyPanel {
         self.update_cancel = Some(cancel.clone());
         cleanup_update_temps();
         let version = manifest.version.clone();
+        let sources = self.update_sources();
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let result = download_update_with_progress(&manifest, Some(cancel), Some(tx.clone()));
+            let result =
+                download_update_with_progress(&sources, &manifest, Some(cancel), Some(tx.clone()));
             let event = match result {
                 Ok(path) => DownloadEvent::Finished(path),
                 Err(error) if error == DOWNLOAD_CANCELLED => DownloadEvent::Cancelled,
@@ -169,7 +189,7 @@ impl PiggyPanel {
                                 let _ = write_update_failure(&root, count, &version, &error);
                             }
                             state.update_status =
-                                Some(format!("下载失败（第 {count} 次）：{error}"));
+                                Some(format!("第 {count} 次下载未完成，请重试或使用下方备用下载"));
                             cx.notify();
                         });
                         break;
@@ -298,8 +318,9 @@ impl PiggyPanel {
                     "等待后台重试".to_string()
                 },
             });
+            let sources = self.update_sources();
             std::thread::spawn(move || {
-                run_update_retry(root, failed_version, attempts, next_at);
+                run_update_retry(root, failed_version, attempts, next_at, sources);
             });
         }
         if self.retry_watch_started {

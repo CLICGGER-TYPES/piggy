@@ -93,6 +93,7 @@ struct Desktop {
 pub(crate) struct PetAttachment {
     pub parent: gpui::AnyWindowHandle,
     pub anchor: Bounds<gpui::Pixels>,
+    pub speech_anchor: Bounds<gpui::Pixels>,
     pub screen: Option<ScreenAnchor>,
 }
 
@@ -131,6 +132,7 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
     cx.on_app_quit(move |cx| {
         mark_update_clean_exit();
         model.update(cx, |state, _| {
+            state.online.disconnect();
             state.work_events = Default::default();
             state.runtime_3d = Default::default();
         });
@@ -150,7 +152,10 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
                 let desktop = cx.global_mut::<Desktop>();
                 if desktop.panel == Some(panel) {
                     desktop.panel = None;
-                    if desktop.open_pending {
+                    let pending = desktop.open_pending;
+                    let model = desktop.model.clone();
+                    model.update(cx, |_, cx| cx.notify());
+                    if pending {
                         show_panel(cx);
                     }
                 }
@@ -270,7 +275,10 @@ pub(crate) fn sync_speech(next: Option<FloatingSpeech>, cx: &mut App) {
         return;
     };
     if let Some(handle) = desktop.speech {
-        if let Some(next) = next {
+        if !cx.windows().contains(&handle.into()) {
+            cx.global_mut::<Desktop>().speech = None;
+            sync_speech(next, cx);
+        } else if let Some(next) = next {
             let _ = handle.update(cx, |view, window, cx| {
                 if view.size() != next.size() {
                     window.resize(next.size());
@@ -290,7 +298,7 @@ pub(crate) fn sync_speech(next: Option<FloatingSpeech>, cx: &mut App) {
         let options = WindowOptions {
             anchored_popup: Some(gpui::AnchoredPopup {
                 parent: pet.parent,
-                anchor: pet.anchor,
+                anchor: pet.speech_anchor,
             }),
             window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                 Default::default(),
@@ -413,6 +421,9 @@ pub(crate) fn show_panel(cx: &mut App) {
             desktop.last_requested_size = None;
             desktop.panel_input_size = None;
             if !panel_only {
+                // A static pet also needs to swap popup speech for inline text.
+                let model = desktop.model.clone();
+                model.update(cx, |_, cx| cx.notify());
                 if platform == platform::PlatformKind::X11 {
                     cx.spawn(async move |cx| {
                         // X11 window managers may reparent the panel after it maps.
@@ -478,7 +489,9 @@ pub(crate) fn update_attachment(pet: PetAttachment, cx: &mut App) {
         return;
     }
     if let Some(handle) = desktop.speech {
-        let _ = handle.update(cx, |_, window, _| window.set_popup_anchor(pet.anchor));
+        let _ = handle.update(cx, |_, window, _| {
+            window.set_popup_anchor(pet.speech_anchor)
+        });
         return;
     }
     let Some(panel) = desktop.panel else { return };
@@ -545,8 +558,15 @@ impl PiggyPanel {
     }
 }
 
-pub(crate) fn sync_panel_level(above: bool, cx: &mut App) {
-    if let Some(panel) = &mut cx.global_mut::<Desktop>().panel_x11 {
+pub(crate) fn sync_panel_level(above: bool, scale: f32, cx: &mut App) {
+    let desktop = cx.global_mut::<Desktop>();
+    if desktop.panel_only
+        && desktop.panel_x11.is_none()
+        && platform::PlatformKind::detect() == platform::PlatformKind::X11
+    {
+        desktop.panel_x11 = desktop_x11::PetX11::find("piggy-panel", scale);
+    }
+    if let Some(panel) = &mut desktop.panel_x11 {
         panel.sync_level(above);
     }
 }

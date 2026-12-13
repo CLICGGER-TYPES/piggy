@@ -32,7 +32,6 @@ use gpui::{
     point, prelude::*, px, rgb, size,
 };
 use piggy_core::dex_catalog::{DexEntry, FISH, FORMS, SKINS};
-use piggy_core::dialogue::{line_for, mood_for};
 use piggy_core::extensions::EXTENSIONS;
 use piggy_core::fishing::{
     FISH_BAG_CAP, RODS, SPOTS, award_manual_fish, bait_boost, buy_bait, buy_rod, buy_spot,
@@ -160,9 +159,6 @@ fn main() {
     maybe_exec_installed_update();
     let mut model = PiggyPanel::from_lock(Some(root.clone()), lock);
     model.work_events.default_profile = default_profile;
-    if !model.view.proxy.trim().is_empty() {
-        unsafe { std::env::set_var("HTTPS_PROXY", model.view.proxy.trim()) };
-    }
     install_sigterm_cleanup(root);
     tray::spawn();
     Application::new()

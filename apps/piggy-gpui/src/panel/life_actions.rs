@@ -45,7 +45,15 @@ impl PiggyPanel {
         let _ = life::remember(&mut candidate, &message, now);
         let view = PanelView::from_native(&candidate);
         match self.save_change(candidate, PendingChange::View(view)) {
-            Ok(_) => message,
+            Ok(_) => {
+                let kind = match reward {
+                    DailyReward::SignIn => "signIn",
+                    DailyReward::Gift => "gift",
+                    DailyReward::Cake => "pigBirthday",
+                };
+                self.react_to_care(kind, None);
+                message
+            }
             Err(error) => format!("保存失败，可点重试：{error}"),
         }
     }

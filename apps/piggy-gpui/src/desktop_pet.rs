@@ -1,26 +1,30 @@
 mod eat;
+mod speech;
 use crate::desktop_visuals::{ActivityKind, Rect, activity_progress, burst, dress_overlays};
 use crate::pages::skin_art::{self, Pose};
 use crate::panel::DailyReward;
 use crate::*;
+use chrono::Timelike;
 use eat::EatFx;
 use gpui::{MouseButton, ObjectFit, Pixels, Point, Render, Subscription};
 use piggy_core::animalese::Typewriter;
-use piggy_core::dialogue::event_line;
+use piggy_core::dialogue::{self, Activity, Dialogue, Situation};
 use piggy_core::motion::desktop::{
     DesktopLife, DesktopMotion as Clip, Transform, hold_transform, release_transform,
 };
 use piggy_core::motion::pet_snap::{PetSnap, SnapPose};
 use piggy_core::motion::{PetMotion, PetMotionState, breathing, pose_blend};
 use piggy_core::voice::VoiceEvent;
+use speech::{Bubble, SPEECH_TIME};
 use std::collections::HashMap;
 use std::sync::Arc;
 
 const WIDTH: f32 = 174.0;
 // The transparent margins accommodate five lines above the largest sprite and
-// both a timer and a name below it. The persisted position stays sprite-relative.
+// either a timer and nickname or panel-adjacent speech below it. The persisted
+// position stays sprite-relative.
 const HEADROOM: f32 = 90.;
-const HEIGHT: f32 = BASELINE + 56.;
+const HEIGHT: f32 = BASELINE + 136.;
 const VISITOR_SLOT: f32 = 82.0;
 const VISITOR_SIZE: f32 = 68.0;
 const PIG_SIZE: f32 = 72.0;
@@ -30,6 +34,16 @@ const BASELINE: f32 = 137.0 + HEADROOM;
 const INPUT_MARGIN: f32 = 4.0;
 const INITIAL_POSITION: (i32, i32) = (455, 135);
 const REACTION_TIME: Duration = Duration::from_secs(3);
+const TALK_INTERVAL: Duration = Duration::from_secs(60);
+
+#[derive(Default)]
+pub(crate) struct Talk {
+    script: Dialogue,
+    next: Option<Instant>,
+    turn: usize,
+    contact: Option<&'static str>,
+}
+
 const MOTION_TIME: Duration = Duration::from_millis(1500);
 
 pub(crate) struct PetFeedback {
@@ -57,8 +71,7 @@ pub(crate) struct DesktopPet {
     initial_position: Option<(i32, i32)>,
     motion: PetMotion,
     life: DesktopLife,
-    bubble_started: Instant,
-    speech: Typewriter,
+    speech: Bubble,
     visitor_speech: HashMap<String, Typewriter>,
     moved_on_wayland: bool,
     floating_speech: Option<FloatingSpeech>,
@@ -292,8 +305,7 @@ impl DesktopPet {
             initial_position,
             motion: PetMotion::default(),
             life,
-            bubble_started: started,
-            speech: Typewriter::default(),
+            speech: Bubble::new(started),
             visitor_speech: HashMap::new(),
             moved_on_wayland: false,
             floating_speech: None,
@@ -504,7 +516,10 @@ impl DesktopPet {
         self.flight = None;
         self.landing = None;
         self.snap.press(self.started.elapsed());
-        self.model.update(cx, |state, _| state.touch_desktop_pet());
+        self.model.update(cx, |state, _| {
+            state.talk.next = Some(Instant::now() + TALK_INTERVAL);
+            state.touch_desktop_pet();
+        });
         self.press = Some(Press {
             local: position,
             pointer: self.x11.as_ref().and_then(|x11| x11.pointer()),
@@ -1494,40 +1509,26 @@ impl Render for DesktopPet {
                 ),
             )
         });
-        let line = model
+        let chat = model
             .online
             .host_bubble()
-            .map(str::to_owned)
-            .or_else(|| feedback.map(|reaction| reaction.line.clone()))
-            .or_else(|| {
-                if boxed || quiet || view.needs_name() {
-                    return None;
-                }
-                if dead {
-                    return Some("小猪化作了小小的灵魂".into());
-                }
-                if progress.is_none() && (now < Duration::from_secs(5) || sick) {
-                    let mood = mood_for(
-                        view.satiety,
-                        view.happiness,
-                        if sick { 1 } else { view.health },
-                    );
-                    return Some(line_for(mood, 0).into());
-                }
-                None
-            });
+            .filter(|line| !line.trim().is_empty());
         // The same chat appears in both windows. When the scene is open
         // its actor timeline owns chat audio, including panel-only launches.
         let scene_open = model.runtime_3d.stage() == runtime_3d::Stage::Open;
-        let mirrored = scene_open && model.online.host_bubble().is_some();
-        if self.speech.update(line.as_deref(), instant, |sound| {
-            if !mirrored {
-                model.chirp(sound);
-            }
-        }) {
-            self.bubble_started = instant;
-        }
-        let mut typing = self.speech.typing();
+        let scene_voices_chat = scene_open && chat.is_some();
+        let line = self.speech.advance(
+            instant,
+            chat,
+            model.desktop_feedback.as_ref(),
+            dead && !quiet,
+            |sound| {
+                if !scene_voices_chat {
+                    model.chirp(sound);
+                }
+            },
+        );
+        let mut typing = false;
         self.visitor_speech
             .retain(|id, _| visitors.iter().any(|v| &v.player_id == id));
         for visitor in &mut visitors {
@@ -1545,28 +1546,28 @@ impl Render for DesktopPet {
                 }
             });
             typing |= speech.typing();
-            speech.visible_tail(15).unwrap_or_default().clone_into(text);
+            if let Some(visible) = speech.visible_tail(15) {
+                visible.clone_into(text);
+            } else {
+                visitor.bubble = None;
+            }
         }
         let gift = !boxed && !dead && !quiet && !view.needs_name() && view.daily.unclaimed > 0;
         let daily_height = (16. * scale).ceil() + 12.;
-        let mut bubble = line.map(|text| {
+        let panel_open = desktop::pet_panel_open(cx);
+        let mut bubble = line.map(|(text, visible)| {
             let bottom = stable_y - 6. - if gift { daily_height + 7. } else { 0. };
-            let bounds = speech.measure(window, &text, stable_center, bottom);
+            let mut bounds = speech.measure(window, text, stable_center, bottom);
+            if panel_open && !boxed {
+                // An xdg menu already occupies the popup slot and may cover
+                // the headroom. Use the strip between sprite and menu instead.
+                bounds.1 = BASELINE + 3.;
+            }
             // Reserve the final bounds, so the anchored popup stays put.
-            (
-                self.speech.visible_tail(40).unwrap_or_default().to_owned(),
-                bounds,
-            )
+            (visible.to_owned(), bounds)
         });
-        let bubble_alpha = if intensity > 0. {
-            let gain = pose_blend(self.bubble_started.elapsed() / 2);
-            let tail = feedback.map_or(1., |reaction| {
-                pose_blend(REACTION_TIME.saturating_sub(reaction.started.elapsed()) / 2)
-            });
-            gain.min(tail)
-        } else {
-            1.
-        };
+        typing |= self.speech.typing();
+        let bubble_alpha = self.speech.opacity(instant, intensity > 0.);
         let daily = if !boxed && !dead && !quiet && !view.needs_name() {
             match (
                 view.birthday_today && !view.cake_taken,
@@ -1648,7 +1649,8 @@ impl Render for DesktopPet {
                 mirrored,
             )
         };
-        let progress = progress.map(|progress| {
+        let below = panel_open && !boxed && bubble.is_some();
+        let progress = progress.filter(|_| !below).map(|progress| {
             (
                 progress,
                 centered_pill(
@@ -1662,7 +1664,7 @@ impl Render for DesktopPet {
         let show_names = model.device.show_names
             && !boxed
             && model.online.state() == piggy_room_client::client::ConnectionState::Joined;
-        let nickname = show_names.then(|| {
+        let nickname = (show_names && !below).then(|| {
             centered_pill(
                 stable_center,
                 progress.map_or(BASELINE + 3., |(_, r)| r.1 + r.3 + 3.),
@@ -1796,15 +1798,24 @@ impl Render for DesktopPet {
                 )
             })
             .collect();
+        // The panel can replace the speech popup before the next render. Its
+        // first xdg_positioner must already reserve the inline line, because
+        // reposition requests before the initial configure are ignored.
+        let inline_bottom = bubble
+            .as_ref()
+            .filter(|_| !boxed)
+            .map(|(_, rect)| BASELINE + 3. + rect.3);
         if self.moved_on_wayland {
-            let next = bubble.take().and_then(|(text, (_, _, w, h))| {
-                (self.flight.is_none() && !desktop::pet_panel_open(cx)).then_some(FloatingSpeech {
+            let next = if !panel_open && self.flight.is_none() {
+                bubble.take().map(|(text, (_, _, w, h))| FloatingSpeech {
                     style: speech,
                     text,
                     size: size(px(w), px(h)),
                     alpha: bubble_alpha,
                 })
-            });
+            } else {
+                None
+            };
             if self.floating_speech != next {
                 self.floating_speech.clone_from(&next);
                 cx.defer(move |cx| desktop::sync_speech(next, cx));
@@ -1903,10 +1914,11 @@ impl Render for DesktopPet {
             }
         }
         let anchor_top = (stable_y - INPUT_MARGIN).max(0.);
-        let anchor_bottom = nickname
+        let speech_bottom = nickname
             .or_else(|| hint.map(|(_, rect)| rect))
             .or_else(|| progress.map(|(_, rect)| rect))
             .map_or(stable_y + pig, |(_, y, _, h)| y + h);
+        let anchor_bottom = inline_bottom.unwrap_or(speech_bottom);
         let screen = self.x11.as_ref().zip(self.x11_origin).map(|(x11, origin)| {
             x11.screen_anchor(
                 origin,
@@ -1918,7 +1930,8 @@ impl Render for DesktopPet {
         });
         if screen.is_some() || self.wayland {
             let (inset, height) = popup_geometry(anchor_top, anchor_bottom);
-            // Use the resting sprite, never the current bounce or speech.
+            let (_, speech_height) = popup_geometry(anchor_top, speech_bottom);
+            // Use the resting sprite for the inset, independent of speech.
             if self.wayland {
                 window.set_transparent_top_inset(px(inset));
             }
@@ -1927,6 +1940,10 @@ impl Render for DesktopPet {
                 anchor: Bounds::new(
                     point(px(stable_x.round()), px(0.)),
                     size(px(pig.round()), px(height)),
+                ),
+                speech_anchor: Bounds::new(
+                    point(px(stable_x.round()), px(0.)),
+                    size(px(pig.round()), px(speech_height)),
                 ),
                 screen,
             };
@@ -2152,8 +2169,11 @@ impl Render for DesktopPet {
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.model.update(cx, |model, cx| {
+                                let last = model.desktop_feedback.as_ref().map(|f| f.started);
                                 let message = model.claim_daily(reward);
-                                model.pet_line(PetMotionState::Speak, message);
+                                if last == model.desktop_feedback.as_ref().map(|f| f.started) {
+                                    model.pet_line(PetMotionState::Speak, message);
+                                }
                                 cx.notify();
                             });
                         }))
@@ -2215,7 +2235,9 @@ impl PiggyPanel {
         if self.view.dead || !self.view.hatched || self.view.needs_name() {
             return;
         }
+        self.talk.contact = Some(contact);
         self.pet_from_scene();
+        self.talk.contact = None;
         if let Some(feedback) = &mut self.desktop_feedback
             && feedback.effect == Some(sound::Effect::Pet)
         {
@@ -2236,28 +2258,115 @@ impl PiggyPanel {
         }
     }
 
+    fn dialogue_line(&mut self, scene: &str) -> String {
+        self.talk.script.say(
+            scene,
+            self.view.personality,
+            &self.view.owner_name,
+            now_ms() as usize,
+        )
+    }
+
+    pub(crate) fn try_idle_talk(&mut self, now: Instant, panel_open: bool) -> bool {
+        let view = &self.view;
+        if self.talk.next.is_some_and(|deadline| now < deadline)
+            || !view.hatched
+            || view.dead
+            || view.needs_name()
+            || view.quiet
+            || panel_open
+            || self.pomodoro.active
+            || self.online.host_bubble().is_some()
+            || self
+                .desktop_feedback
+                .as_ref()
+                .is_some_and(|f| now.saturating_duration_since(f.started) < SPEECH_TIME)
+        {
+            return false;
+        }
+        let activity = if self
+            .save
+            .as_ref()
+            .is_some_and(|save| save.pig["sleeping"] == true)
+        {
+            Some(Activity::Rest)
+        } else if view.work_activity.is_some() {
+            Some(Activity::Work)
+        } else if view.study_activity.is_some() || view.interest_activity.is_some() {
+            Some(Activity::Study)
+        } else {
+            view.activity.as_ref().map(|_| Activity::Travel)
+        };
+        let scene = Situation {
+            satiety: view.satiety,
+            happiness: view.happiness,
+            cleanliness: view.cleanliness,
+            health: if view.needed_cure.is_some() {
+                1
+            } else {
+                view.health
+            },
+            activity,
+            hour: chrono::Local::now().hour() as u8,
+        }
+        .scene(self.talk.turn);
+        let line = self.dialogue_line(scene);
+        self.talk.turn = self.talk.turn.wrapping_add(1);
+        self.pet_line(PetMotionState::Speak, line);
+        self.talk.next = Some(now + TALK_INTERVAL);
+        true
+    }
+
     pub(crate) fn react_to_care(&mut self, kind: &str, food: Option<&str>) {
-        let Some(line) = event_line(kind) else { return };
+        let scene = match (kind, self.talk.contact) {
+            ("petted", Some("🐾")) => Some("petFeet"),
+            ("petted", Some("🌀")) => Some("petTail"),
+            ("petted", Some("💦")) => Some("petNose"),
+            ("petted", Some("〰️")) => Some("petEars"),
+            ("petted", Some("❤️")) => Some("petHead"),
+            ("petted", Some("😆")) => Some("petBelly"),
+            ("petted", Some(_)) => Some("petBack"),
+            _ => dialogue::event_scene(kind),
+        };
+        let line = if let Some(scene) = scene {
+            self.dialogue_line(scene)
+        } else if let Some(line) = dialogue::event_line(kind) {
+            line.to_owned()
+        } else {
+            return;
+        };
         let (state, effect) = match kind {
             "fed" => (PetMotionState::Eat, sound::Effect::Feed),
             "bathed" => (PetMotionState::Bathe, sound::Effect::Bathe),
             "petted" => (PetMotionState::Play, sound::Effect::Pet),
             "played" => (PetMotionState::Play, sound::Effect::Play),
             _ => {
-                self.pet_line(PetMotionState::Speak, line.into());
+                self.pet_line(PetMotionState::Speak, line);
                 return;
             }
         };
         self.play_sound(effect);
-        self.pet_reaction(state, line, Some(effect));
+        self.pet_reaction(state, &line, Some(effect));
         if let Some(feedback) = &mut self.desktop_feedback {
             feedback.food = food.map(str::to_owned);
         }
     }
 
-    pub(crate) fn pet_celebration(&mut self) {
+    pub(crate) fn pet_celebration(&mut self, leveled: bool) {
         self.desktop_celebration = Some(Instant::now());
-        if self
+        if leveled {
+            // Keep the action (and its exact food sprite) that earned the level.
+            let line = self.dialogue_line("levelup");
+            if let Some(f) = self
+                .desktop_feedback
+                .as_mut()
+                .filter(|f| f.started.elapsed() < MOTION_TIME)
+            {
+                f.line = line;
+            } else {
+                self.pet_line(PetMotionState::Speak, line);
+            }
+        } else if self
             .desktop_feedback
             .as_ref()
             .is_none_or(|reaction| reaction.started.elapsed() > MOTION_TIME)
@@ -2281,6 +2390,7 @@ impl PiggyPanel {
         {
             sink.on_voice_event(&VoiceEvent::PetLine(line.to_owned()));
         }
+        self.talk.next = Some(Instant::now() + TALK_INTERVAL);
         self.desktop_feedback = Some(PetFeedback {
             state,
             line: line.to_owned(),
@@ -2325,6 +2435,32 @@ mod tests {
             assert!(height > 0. && inset + height <= HEIGHT);
         }
         assert_eq!(popup_geometry(151., BASELINE), (141., 96.));
+    }
+
+    #[test]
+    fn idle_talk_repeats_and_yields_to_quiet_care_and_chat() {
+        let mut p = PiggyPanel::new();
+        p.view.hatched = true;
+        p.view.onboarding_done = true;
+        p.view.dead = false;
+        p.view.quiet = false;
+        let now = Instant::now();
+        assert!(p.try_idle_talk(now, false));
+        assert!(!p.try_idle_talk(now + TALK_INTERVAL - Duration::from_secs(1), false));
+        let next = now + TALK_INTERVAL;
+        p.view.quiet = true;
+        assert!(!p.try_idle_talk(next, false));
+        p.view.quiet = false;
+        p.view.dead = true;
+        assert!(!p.try_idle_talk(next, false));
+        p.view.dead = false;
+        p.view.hatched = false;
+        assert!(!p.try_idle_talk(next, false));
+        p.view.hatched = true;
+        assert!(!p.try_idle_talk(next, true));
+        assert!(p.try_idle_talk(next, false));
+        p.online.speak_locally("我", "在吗".into());
+        assert!(!p.try_idle_talk(next + TALK_INTERVAL, false));
     }
 
     #[test]

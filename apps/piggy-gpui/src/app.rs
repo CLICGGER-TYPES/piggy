@@ -49,7 +49,7 @@ impl Render for PiggyPanel {
         }
         self.maintain_toast(window, cx);
         self.update_panel_transition();
-        desktop::sync_panel_level(self.view.always_on_top, cx);
+        desktop::sync_panel_level(self.view.always_on_top, window.scale_factor(), cx);
         desktop::shape_panel_input(window, cx);
         self.maintain_care(cx);
         desktop::sync_panel_size(window, self, cx);
@@ -492,6 +492,11 @@ impl PiggyPanel {
     }
 
     fn maintain_care(&mut self, cx: &mut Context<Self>) {
+        if desktop::has_desktop_pet(cx)
+            && self.try_idle_talk(Instant::now(), desktop::pet_panel_open(cx))
+        {
+            cx.notify();
+        }
         self.check_status_notifications(cx);
         self.ensure_travel_timer(cx);
         self.ensure_study_timer(cx);

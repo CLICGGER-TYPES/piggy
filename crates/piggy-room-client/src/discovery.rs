@@ -79,6 +79,9 @@ mod tests {
             port: 47824,
             rooms: vec![RoomAd {
                 code: "ABC234".to_string(),
+                room_name: "团子的房间".into(),
+                host_name: "团子".into(),
+                has_password: false,
                 players: 2,
                 max_players: 2,
             }],

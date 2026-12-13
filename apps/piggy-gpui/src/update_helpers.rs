@@ -1,23 +1,15 @@
 use crate::*;
 
-pub(crate) fn fetch_update_manifest() -> Result<Option<piggy_core::update::UpdateManifest>, String>
-{
-    let source = update_source()?;
-    let bytes = read_update_source(&source)?;
-    let manifest = piggy_core::update::check_manifest(&bytes, piggy_core::VERSION)
-        .map_err(|_| "更新源格式错误".to_string())?;
-    if let Some(manifest) = &manifest {
-        let key = update_public_key()?;
-        piggy_core::update::verify_manifest_signature(manifest, &key)?;
-        if manifest.channel.as_deref() != Some("stable") {
-            return Err("更新清单不是稳定发布通道，已忽略".to_string());
-        }
-        let expected_tag = format!("v{}", version_key(&manifest.version));
-        if manifest.tag.as_deref() != Some(expected_tag.as_str()) {
-            return Err("更新清单 tag 与版本不一致".to_string());
+mod sources;
+pub(crate) use sources::{Sources, parse_mirrors, update_source, web_link};
+
+impl PiggyPanel {
+    pub(crate) fn update_sources(&self) -> Sources {
+        Sources {
+            proxy: self.view.proxy.clone(),
+            ..self.update_sources.clone()
         }
     }
-    Ok(manifest)
 }
 
 /// Trusted Ed25519 key for update manifests.
@@ -182,6 +174,7 @@ pub(crate) fn run_update_retry(
     failed_version: String,
     mut attempts: u32,
     mut next_at: i64,
+    sources: Sources,
 ) {
     let base_ms = std::env::var("PIGGY_UPDATE_RETRY_MS")
         .ok()
@@ -206,24 +199,26 @@ pub(crate) fn run_update_retry(
         if sleep_retry(&root, delay) {
             return;
         }
-        let result = match fetch_update_manifest() {
+        let result = match sources.check().map(|(_, m)| m) {
             Ok(Some(manifest)) if version_key(&manifest.version) != failed_version => {
                 if retry_cancel_path(&root).exists() {
                     let _ = std::fs::remove_file(retry_cancel_path(&root));
                     return;
                 }
-                match download_update(&manifest).and_then(|path| {
-                    if retry_cancel_path(&root).exists() {
-                        let _ = std::fs::remove_file(retry_cancel_path(&root));
-                        return Err("已取消后台重试".to_string());
-                    }
-                    piggy_core::update::install_panel_binary(
-                        &root,
-                        &path,
-                        &manifest.version,
-                        now_ms(),
-                    )
-                }) {
+                match download_update_with_progress(&sources, &manifest, None, None).and_then(
+                    |path| {
+                        if retry_cancel_path(&root).exists() {
+                            let _ = std::fs::remove_file(retry_cancel_path(&root));
+                            return Err("已取消后台重试".to_string());
+                        }
+                        piggy_core::update::install_panel_binary(
+                            &root,
+                            &path,
+                            &manifest.version,
+                            now_ms(),
+                        )
+                    },
+                ) {
                     Ok(installed) => {
                         let _ = std::fs::remove_file(retry_state_path(&root));
                         let _ = write_update_json(
@@ -392,29 +387,47 @@ pub(crate) fn cleanup_update_temps() {
     }
 }
 
-pub(crate) fn download_update(
-    manifest: &piggy_core::update::UpdateManifest,
-) -> Result<PathBuf, String> {
-    download_update_with_progress(manifest, None, None)
-}
-
 pub(crate) fn download_update_with_progress(
+    sources: &Sources,
     manifest: &piggy_core::update::UpdateManifest,
     cancel: Option<Arc<AtomicBool>>,
     progress: Option<Sender<DownloadEvent>>,
 ) -> Result<PathBuf, String> {
-    let url = manifest
-        .url
-        .as_deref()
-        .ok_or_else(|| "清单未提供下载地址".to_string())?;
+    sources::verify_stable(manifest)?;
+    let mut error = String::new();
+    for (index, url) in sources.downloads(manifest)?.iter().enumerate() {
+        if cancel.as_ref().is_some_and(|c| c.load(Ordering::SeqCst)) {
+            return Err(DOWNLOAD_CANCELLED.into());
+        }
+        if index > 0
+            && let Some(tx) = &progress
+        {
+            let _ = tx.send(DownloadEvent::Restarted(format!(
+                "正在尝试下载镜像 {index}"
+            )));
+        }
+        match download_from(sources, url, manifest, cancel.clone(), progress.clone()) {
+            Ok(path) => return Ok(path),
+            Err(e) if e == DOWNLOAD_CANCELLED => return Err(e),
+            Err(e) => error = e,
+        }
+    }
+    Err(error)
+}
+
+fn download_from(
+    sources: &Sources,
+    url: &str,
+    manifest: &piggy_core::update::UpdateManifest,
+    cancel: Option<Arc<AtomicBool>>,
+    progress: Option<Sender<DownloadEvent>>,
+) -> Result<PathBuf, String> {
     let expected = manifest
         .sha256
         .as_deref()
         .ok_or_else(|| "清单未提供 SHA-256".to_string())?;
     let expected_size = manifest.size.ok_or_else(|| "清单未提供大小".to_string())?;
     let version = safe_version_name(manifest.version.trim_start_matches('v'));
-    let key = update_public_key()?;
-    piggy_core::update::verify_manifest_signature(manifest, &key)?;
     let root = save_root().ok_or_else(|| "没有可写入的存档目录".to_string())?;
     let dir = root.join("updates");
     std::fs::create_dir_all(&dir).map_err(|error| format!("创建更新目录失败：{error}"))?;
@@ -442,10 +455,7 @@ pub(crate) fn download_update_with_progress(
     }
 
     if url.starts_with("http://") || url.starts_with("https://") {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(120)))
-            .build()
-            .into();
+        let agent = sources.agent(120)?;
         if resume > 0 {
             let validators = meta
                 .as_ref()
@@ -658,6 +668,9 @@ pub(crate) fn make_copy_reader(
                 .map_err(|error| format!("读取更新包失败：{error}"))?;
             if read == 0 {
                 break;
+            }
+            if downloaded.saturating_add(read as u64) > expected_size {
+                return Err("更新包超过签名大小，已中止".into());
             }
             out.write_all(&buffer[..read])
                 .map_err(|error| format!("写入更新包失败：{error}"))?;

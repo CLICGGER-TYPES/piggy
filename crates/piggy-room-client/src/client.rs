@@ -285,6 +285,23 @@ impl RoomClient {
         self.connect_join_with(addr, code, name, None)
     }
 
+    /// Direct address for a dedicated, single-room host.
+    pub fn connect_host(
+        &mut self,
+        addr: &str,
+        name: &str,
+        password: Option<String>,
+    ) -> Result<(), ClientError> {
+        self.begin(
+            addr,
+            Action::Join {
+                code: String::new(),
+                name: name.trim().to_owned(),
+                password,
+            },
+        )
+    }
+
     pub fn connect_join_with(
         &mut self,
         addr: &str,
@@ -292,7 +309,7 @@ impl RoomClient {
         name: &str,
         password: Option<String>,
     ) -> Result<(), ClientError> {
-        let code = piggy_room::room_code::normalize(code)
+        let code = crate::model::normalize_join_code(code)
             .ok_or_else(|| ClientError::new(ClientErrorCode::InviteInvalid))?;
         self.begin(
             addr,
@@ -310,7 +327,7 @@ impl RoomClient {
         code: &str,
         token: &str,
     ) -> Result<(), ClientError> {
-        let code = piggy_room::room_code::normalize(code)
+        let code = crate::model::normalize_join_code(code)
             .ok_or_else(|| ClientError::new(ClientErrorCode::InviteInvalid))?;
         if token.trim().is_empty() {
             return Err(ClientError::new(ClientErrorCode::TokenInvalid));
@@ -340,7 +357,7 @@ impl RoomClient {
                 let name = name.ok_or_else(|| {
                     ClientError::new(ClientErrorCode::InviteInvalid).with_detail("name required")
                 })?;
-                self.connect_join(addr, &invite.code, name)
+                self.connect_join_with(addr, &invite.code, name, invite.password.clone())
             }
         }
     }

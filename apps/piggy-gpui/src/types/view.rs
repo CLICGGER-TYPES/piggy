@@ -230,7 +230,11 @@ impl PanelView {
             .unwrap_or(100);
         let window_x = pig.get("windowX").and_then(Value::as_i64).unwrap_or(0) as i32;
         let window_y = pig.get("windowY").and_then(Value::as_i64).unwrap_or(0) as i32;
-        let quiet = pig.get("quiet").and_then(Value::as_bool).unwrap_or(false);
+        let quiet = pig
+            .get("quiet")
+            .or_else(|| pig.get("dialogue")?.get("quiet"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         let raw_notify_enabled = pig
             .get("notifyEnabled")
             .and_then(Value::as_bool)
@@ -849,6 +853,9 @@ pub(crate) struct PiggyPanel {
     pub(crate) fishing_seed: u64,
     pub(crate) fishing_basket_back: Option<Route>,
     pub(crate) selected_fish: Option<usize>,
+    pub(crate) update_sources: update_helpers::Sources,
+    pub(crate) update_check_id: u64,
+    pub(crate) source_editor: Option<(Entity<TextField>, Entity<TextField>)>,
     pub(crate) update_status: Option<String>,
     pub(crate) update_manifest: Option<piggy_core::update::UpdateManifest>,
     pub(crate) update_installed: Option<piggy_core::update::InstalledUpdate>,
@@ -862,6 +869,7 @@ pub(crate) struct PiggyPanel {
     pub(crate) retry_running: bool,
     pub(crate) retry_watch_started: bool,
     pub(crate) scene_ping_seq: i64,
+    pub(crate) talk: crate::desktop_pet::Talk,
     pub(crate) desktop_feedback: Option<crate::desktop_pet::PetFeedback>,
     pub(crate) desktop_celebration: Option<Instant>,
     pub(crate) work_events: crate::work_events_server::WorkService,

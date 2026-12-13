@@ -191,49 +191,6 @@ pub(crate) fn write_diagnostics(
     Ok(path)
 }
 
-/// Update source: HTTP(S) URL or a local manifest path.
-pub(crate) fn update_source() -> Result<String, String> {
-    if let Ok(url) = std::env::var("PIGGY_UPDATE_URL") {
-        return Ok(url);
-    }
-    if let Some(path) = std::env::var_os("PIGGY_UPDATE_MANIFEST") {
-        return Ok(PathBuf::from(path).display().to_string());
-    }
-    save_root()
-        .map(|root| root.join("piggy.update.json").display().to_string())
-        .ok_or_else(|| "未找到存档目录，无法检查更新".to_string())
-}
-
-pub(crate) fn http_get_bytes(url: &str) -> Result<Vec<u8>, String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(15)))
-        .build()
-        .into();
-    let mut response = agent
-        .get(url)
-        .call()
-        .map_err(|error| format!("HTTP 请求失败：{error}"))?;
-    response
-        .body_mut()
-        .read_to_vec()
-        .map_err(|error| format!("读取响应失败：{error}"))
-}
-
-pub(crate) fn read_update_source(source: &str) -> Result<Vec<u8>, String> {
-    if source.starts_with("http://") || source.starts_with("https://") {
-        http_get_bytes(source)
-    } else {
-        std::fs::read(source).map_err(|error| {
-            if error.kind() == std::io::ErrorKind::NotFound {
-                "更新源未配置".to_string()
-            } else {
-                format!("读取更新源失败：{error}")
-            }
-        })
-    }
-}
-
-/// Fetch and parse the manifest; `None` means up to date.
 pub(crate) fn event_window_ms() -> i64 {
     std::env::var("PIGGY_EVENT_WINDOW_SECS")
         .ok()

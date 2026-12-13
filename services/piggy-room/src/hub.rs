@@ -1180,12 +1180,9 @@ impl Hub {
                 RoomError::new(ErrorCode::BadRequest).with_message("max_players must be 2..=4")
             );
         }
-        let password = bounded_text(password, 32)?;
         let options = RoomOptions {
             max_players: max_players.unwrap_or(self.cfg.max_players.clamp(1, 8) as u8),
-            password_hash: password
-                .map(|password| token::PasswordHash::new(&password).ok_or(ErrorCode::Internal))
-                .transpose()?,
+            password_hash: password_hash(password)?,
         };
         let mut inner = self.lock();
         let mut events = inner.sweep(now_ms, &self.cfg);
@@ -1531,24 +1528,46 @@ impl Hub {
     pub fn room_summaries(&self) -> Vec<(String, usize)> {
         self.room_ads()
             .into_iter()
-            .map(|(code, count, _)| (code, count))
+            .map(|room| (room.code, usize::from(room.players)))
             .collect()
     }
 
-    pub(crate) fn room_ads(&self) -> Vec<(String, usize, u8)> {
+    pub(crate) fn local_password(
+        &self,
+        code: &str,
+        password: Option<&str>,
+    ) -> Result<(), RoomError> {
+        let hash = password_hash(password)?;
+        let mut inner = self.lock();
+        let room = inner.rooms.get_mut(code).ok_or(ErrorCode::UnknownRoom)?;
+        room.options.password_hash = hash;
+        room.seq += 1;
+        Ok(())
+    }
+
+    pub(crate) fn room_ads(&self) -> Vec<crate::discovery::RoomAd> {
         let inner = self.lock();
         let mut rooms: Vec<_> = inner
             .rooms
             .values()
             .map(|room| {
-                (
-                    room.code.clone(),
-                    room.players.len(),
-                    room.options.max_players,
-                )
+                let host_name = room
+                    .players
+                    .iter()
+                    .find(|p| p.role == Role::Host)
+                    .map(|p| p.name.clone())
+                    .unwrap_or_default();
+                crate::discovery::RoomAd {
+                    code: room.code.clone(),
+                    room_name: format!("{host_name}的房间"),
+                    host_name,
+                    has_password: room.options.password_hash.is_some(),
+                    players: room.players.len().min(u8::MAX as usize) as u8,
+                    max_players: room.options.max_players,
+                }
             })
             .collect();
-        rooms.sort_unstable();
+        rooms.sort_unstable_by(|a, b| a.code.cmp(&b.code));
         rooms
     }
 
@@ -1559,6 +1578,14 @@ impl Hub {
             players: inner.rooms.values().map(|r| r.players.len()).sum(),
         }
     }
+}
+
+fn password_hash(password: Option<&str>) -> Result<Option<token::PasswordHash>, RoomError> {
+    bounded_text(password, 32)?
+        .map(|password| {
+            token::PasswordHash::new(&password).ok_or_else(|| RoomError::new(ErrorCode::Internal))
+        })
+        .transpose()
 }
 
 fn bounded_text(value: Option<&str>, max_chars: usize) -> Result<Option<String>, RoomError> {
