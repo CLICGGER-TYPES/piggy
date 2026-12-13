@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -101,9 +101,10 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let result = (|| {
         file.write_all(bytes)?;
         file.sync_all()?;
+        drop(file);
         fs::rename(&tmp, path)?;
         #[cfg(unix)]
-        File::open(parent)?.sync_all()?;
+        fs::File::open(parent)?.sync_all()?;
         Ok(())
     })();
     if result.is_err() {

@@ -14,7 +14,6 @@ pub(crate) enum Stage {
 #[derive(Default)]
 pub(crate) struct Runtime3d {
     stage: Stage,
-    #[cfg(unix)]
     process: Option<child::Process>,
 }
 
@@ -23,7 +22,6 @@ impl Runtime3d {
         self.stage
     }
 
-    #[cfg(unix)]
     fn start(&mut self) -> bool {
         match child::Process::spawn() {
             Ok(process) => {
@@ -39,7 +37,6 @@ impl Runtime3d {
         }
     }
 
-    #[cfg(unix)]
     fn tick(&mut self, snapshot: Snapshot) -> Vec<Message> {
         let mut commands = Vec::new();
         let Some(process) = self.process.as_mut() else {
@@ -64,70 +61,63 @@ impl Runtime3d {
 
 impl PiggyPanel {
     pub(crate) fn toggle_3d(&mut self, cx: &mut Context<Self>) {
-        #[cfg(unix)]
-        {
-            if let Some(process) = self.runtime_3d.process.as_mut() {
-                if self.runtime_3d.stage != Stage::Stopping {
-                    process.stop();
-                    self.runtime_3d.stage = Stage::Stopping;
-                    self.notice = Some("正在关闭我的家园".into());
-                }
-            } else if self.runtime_3d.start() {
-                cx.spawn(async move |this, cx| {
-                    loop {
-                        Timer::after(Duration::from_millis(28)).await;
-                        if !this
-                            .update(cx, |state, cx| {
-                                let previous = state.runtime_3d.stage;
-                                let snapshot = Snapshot::from(&*state);
-                                let commands = state.runtime_3d.tick(snapshot);
-                                let mut changed = false;
-                                for message in commands {
-                                    if let Message::Chirp {
-                                        profile,
-                                        pitch_hz,
-                                        duration_ms,
-                                        soft,
-                                    } = message
-                                    {
-                                        state.chirp(piggy_core::animalese::Syllable {
-                                            profile: profile.min(24),
-                                            pitch_hz: pitch_hz.clamp(420, 680) as f32,
-                                            duration_ms: u32::from(duration_ms.clamp(45, 62)),
-                                            gain: if soft { 0.68 } else { 1. },
-                                        });
-                                    } else {
-                                        state.handle_room_command(message);
-                                        changed = true;
-                                    }
-                                }
-                                if previous != state.runtime_3d.stage {
-                                    state.notice = match state.runtime_3d.stage {
-                                        Stage::Failed => {
-                                            Some("我的家园启动异常，请检查运行时后重试".into())
-                                        }
-                                        Stage::Closed => Some("已关闭我的家园".into()),
-                                        Stage::Open => Some("已打开我的家园".into()),
-                                        _ => None,
-                                    };
-                                }
-                                if changed || previous != state.runtime_3d.stage {
-                                    cx.notify();
-                                }
-                                state.runtime_3d.process.is_some()
-                            })
-                            .unwrap_or(false)
-                        {
-                            break;
-                        }
-                    }
-                })
-                .detach();
+        if let Some(process) = self.runtime_3d.process.as_mut() {
+            if self.runtime_3d.stage != Stage::Stopping {
+                process.stop();
+                self.runtime_3d.stage = Stage::Stopping;
+                self.notice = Some("正在关闭我的家园".into());
             }
-        }
-        #[cfg(not(unix))]
-        {
-            self.runtime_3d.stage = Stage::Failed;
+        } else if self.runtime_3d.start() {
+            cx.spawn(async move |this, cx| {
+                loop {
+                    Timer::after(Duration::from_millis(28)).await;
+                    if !this
+                        .update(cx, |state, cx| {
+                            let previous = state.runtime_3d.stage;
+                            let snapshot = Snapshot::from(&*state);
+                            let commands = state.runtime_3d.tick(snapshot);
+                            let mut changed = false;
+                            for message in commands {
+                                if let Message::Chirp {
+                                    profile,
+                                    pitch_hz,
+                                    duration_ms,
+                                    soft,
+                                } = message
+                                {
+                                    state.chirp(piggy_core::animalese::Syllable {
+                                        profile: profile.min(24),
+                                        pitch_hz: pitch_hz.clamp(420, 680) as f32,
+                                        duration_ms: u32::from(duration_ms.clamp(45, 62)),
+                                        gain: if soft { 0.68 } else { 1. },
+                                    });
+                                } else {
+                                    state.handle_room_command(message);
+                                    changed = true;
+                                }
+                            }
+                            if previous != state.runtime_3d.stage {
+                                state.notice = match state.runtime_3d.stage {
+                                    Stage::Failed => {
+                                        Some("我的家园启动异常，请检查运行时后重试".into())
+                                    }
+                                    Stage::Closed => Some("已关闭我的家园".into()),
+                                    Stage::Open => Some("已打开我的家园".into()),
+                                    _ => None,
+                                };
+                            }
+                            if changed || previous != state.runtime_3d.stage {
+                                cx.notify();
+                            }
+                            state.runtime_3d.process.is_some()
+                        })
+                        .unwrap_or(false)
+                    {
+                        break;
+                    }
+                }
+            })
+            .detach();
         }
         if self.runtime_3d.stage == Stage::Failed {
             self.notice = Some("无法打开我的家园，请检查是否已安装 piggy-scene".into());
@@ -171,19 +161,25 @@ impl From<&PiggyPanel> for Snapshot {
     }
 }
 
-#[cfg(unix)]
 mod child {
     use super::*;
+    #[cfg(windows)]
+    use piggy_core::extension_ipc::loopback::Listener;
     use piggy_core::extension_ipc::{Message, Peer, Role};
     use std::io;
-    use std::os::fd::OwnedFd;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
-    use std::os::unix::net::UnixStream;
     use std::process::{Child, Command, Stdio};
+
+    enum Connection {
+        #[cfg(windows)]
+        Waiting(Listener),
+        Ready(Peer),
+    }
 
     pub(super) struct Process {
         child: Child,
-        peer: Peer,
+        connection: Connection,
         sent: Option<Snapshot>,
         stopping: Option<(Instant, bool)>,
         disconnected_at: Option<Instant>,
@@ -198,11 +194,27 @@ mod child {
             "../apps/piggy-scene/target/release/piggy-scene",
         ];
         let runnable = |path: &PathBuf| {
-            path.metadata()
-                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+            #[cfg(unix)]
+            {
+                path.metadata()
+                    .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+            }
+            #[cfg(windows)]
+            {
+                path.is_file()
+                    && path
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+            }
         };
         // Preserve Command's PATH lookup for an explicit bare program name.
         let override_path = override_path.and_then(|path| {
+            #[cfg(windows)]
+            let path = if path.extension().is_none() {
+                path.with_extension("exe")
+            } else {
+                path
+            };
             if path.parent() == Some(Path::new("")) {
                 std::env::split_paths(&std::env::var_os("PATH")?)
                     .map(|dir| dir.join(&path))
@@ -213,7 +225,10 @@ mod child {
         });
         override_path
             .into_iter()
-            .chain(candidates.map(|path| exe_dir.join(path)))
+            .chain(
+                candidates
+                    .map(|path| exe_dir.join(format!("{path}{}", std::env::consts::EXE_SUFFIX))),
+            )
             .find(runnable)
             .ok_or_else(|| {
                 io::Error::new(
@@ -231,21 +246,33 @@ mod child {
                     .ok_or_else(|| io::Error::other("无法确定主程序目录"))?,
                 std::env::var_os("PIGGY_3D_RUNTIME").map(PathBuf::from),
             )?;
-            let (host, child) = UnixStream::pair()?;
-            let peer = Peer::new(host, Role::Host, Instant::now())?;
             let mut command = Command::new(executable);
+            command.arg("--extension").env_remove("PIGGY_SAVE_DIR");
             piggy_core::gpu::configure_3d_child_env(&mut command);
-            if let Some(display) = std::env::var_os("PIGGY_3D_WAYLAND_DISPLAY") {
-                command.env("WAYLAND_DISPLAY", display);
-            }
-            let process = command
-                .arg("--extension")
-                .env_remove("PIGGY_SAVE_DIR")
-                .stdin(Stdio::from(OwnedFd::from(child)))
-                .spawn()?;
+            #[cfg(unix)]
+            let connection = {
+                use std::os::{fd::OwnedFd, unix::net::UnixStream};
+                if let Some(display) = std::env::var_os("PIGGY_3D_WAYLAND_DISPLAY") {
+                    command.env("WAYLAND_DISPLAY", display);
+                }
+                let (host, child) = UnixStream::pair()?;
+                command.stdin(Stdio::from(OwnedFd::from(child)));
+                Connection::Ready(Peer::new(host, Role::Host, Instant::now())?)
+            };
+            #[cfg(windows)]
+            let connection = {
+                let socket = std::net::TcpListener::bind("127.0.0.1:0")?;
+                let addr = socket.local_addr()?;
+                let listener = Listener::new(socket)?;
+                command
+                    .stdin(Stdio::null())
+                    .env("PIGGY_3D_IPC_ADDR", addr.to_string())
+                    .env("PIGGY_3D_IPC_TOKEN", listener.token());
+                Connection::Waiting(listener)
+            };
             Ok(Self {
-                child: process,
-                peer,
+                child: command.spawn()?,
+                connection,
                 sent: None,
                 stopping: None,
                 disconnected_at: None,
@@ -279,7 +306,23 @@ mod child {
                 self.child.wait()?;
                 return Ok(Stage::Closed);
             }
-            match self.peer.poll(now) {
+            #[cfg(windows)]
+            if let Connection::Waiting(listener) = &mut self.connection
+                && let Some(stream) = listener.poll(now)?
+            {
+                self.connection = Connection::Ready(Peer::new(stream, Role::Host, now)?);
+            }
+            #[cfg(unix)]
+            let Connection::Ready(peer) = &mut self.connection;
+            #[cfg(windows)]
+            let Connection::Ready(peer) = &mut self.connection else {
+                return Ok(if self.stopping.is_some() {
+                    Stage::Stopping
+                } else {
+                    Stage::Starting
+                });
+            };
+            match peer.poll(now) {
                 Ok(messages) => commands.extend(messages),
                 // The window can close between try_wait() and reading EOF.
                 // Let it finish teardown before reading the final status.
@@ -290,17 +333,17 @@ mod child {
                 Err(error) => return Err(error),
             }
             if let Some((_, sent)) = &mut self.stopping {
-                if !*sent && self.peer.connected() {
-                    self.peer.send(&Message::Shutdown)?;
+                if !*sent && peer.connected() {
+                    peer.send(&Message::Shutdown)?;
                     *sent = true;
                 }
                 return Ok(Stage::Stopping);
             }
-            if !self.peer.connected() {
+            if !peer.connected() {
                 return Ok(Stage::Starting);
             }
             if self.sent.as_ref() != Some(&snapshot) {
-                self.peer.send(&Message::Snapshot(snapshot.clone()))?;
+                peer.send(&Message::Snapshot(snapshot.clone()))?;
                 self.sent = Some(snapshot);
             }
             Ok(Stage::Open)
@@ -316,7 +359,19 @@ mod child {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, windows))]
+    #[test]
+    fn packaged_windows_scene_takes_priority() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path();
+        std::fs::create_dir(dir.join("libexec")).unwrap();
+        for name in ["piggy-scene.exe", "libexec/piggy-scene.exe"] {
+            std::fs::write(dir.join(name), []).unwrap();
+            assert_eq!(resolve_executable(dir, None).unwrap(), dir.join(name));
+        }
+    }
+
+    #[cfg(all(test, unix))]
     mod tests {
         use super::*;
         use std::{fs, os::unix::fs::symlink};

@@ -1,5 +1,8 @@
-//! Linux XDG autostart entry for the panel.
+//! Per-user autostart, via XDG or the Windows Run key.
+#[cfg(windows)]
+const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
+#[cfg(target_os = "linux")]
 use std::path::PathBuf;
 
 #[cfg(target_os = "linux")]
@@ -13,9 +16,12 @@ pub fn enabled() -> bool {
     {
         desktop_path().is_some_and(|path| path.exists())
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
     {
-        false
+        windows_registry::CURRENT_USER
+            .open(RUN_KEY)
+            .and_then(|key| key.get_string("Piggy"))
+            .is_ok_and(|value| !value.trim().is_empty())
     }
 }
 
@@ -39,10 +45,22 @@ pub fn set_enabled(on: bool) -> Result<(), String> {
             }
         }
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
     {
-        let _ = on;
-        Err("当前平台暂不支持开机自启".to_string())
+        let key = windows_registry::CURRENT_USER
+            .create(RUN_KEY)
+            .map_err(|e| e.to_string())?;
+        if on {
+            let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+            key.set_string("Piggy", format!("\"{}\"", exe.display()))
+        } else {
+            match key.remove_value("Piggy") {
+                // HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND) means already disabled.
+                Err(error) if error.code().0 == 0x80070002u32 as i32 => Ok(()),
+                result => result,
+            }
+        }
+        .map_err(|e| e.to_string())
     }
 }
 
@@ -54,7 +72,7 @@ fn desktop_entry(exe: &std::path::Path) -> String {
     )
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
 

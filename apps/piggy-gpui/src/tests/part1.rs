@@ -144,8 +144,6 @@ fn souvenir_sale_rejects_missing_entry() {
 
 #[test]
 fn souvenir_sale_write_failure_keeps_a_retry_candidate() {
-    use std::os::unix::fs::PermissionsExt;
-
     let root = std::env::temp_dir().join(format!("piggy-sale-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let store = SaveStore::new(&root);
@@ -163,7 +161,10 @@ fn souvenir_sale_write_failure_keeps_a_retry_candidate() {
     panel.view.coins = 4286;
     panel.view.souvenir_list = original.owner["souvenirs"].clone();
     panel.view.souvenirs = 1;
-    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o555)).unwrap();
+    // A regular file in place of the profile directory fails on both platforms.
+    let backup = root.with_extension("backup");
+    std::fs::rename(&root, &backup).unwrap();
+    std::fs::write(&root, []).unwrap();
     let mut candidate = original;
     candidate.owner["coins"] = serde_json::json!(4316);
     candidate.owner["souvenirs"] = serde_json::json!([]);
@@ -175,7 +176,8 @@ fn souvenir_sale_write_failure_keeps_a_retry_candidate() {
             souvenirs: serde_json::json!([]),
         },
     );
-    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::remove_file(&root).unwrap();
+    std::fs::rename(backup, &root).unwrap();
 
     assert!(result.is_err());
     assert!(panel.retry_save.is_some());

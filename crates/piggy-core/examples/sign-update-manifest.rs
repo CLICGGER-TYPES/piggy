@@ -15,6 +15,12 @@ fn main() {
         .try_into()
         .expect("PIGGY_RELEASE_KEY_HEX must be 32 bytes");
     let key = SigningKey::from_bytes(&key);
+    if let Ok(public) = std::env::var("PIGGY_RELEASE_PUBKEY_HEX") {
+        assert!(
+            to_hex(key.verifying_key().as_bytes()).eq_ignore_ascii_case(public.trim()),
+            "release signing seed does not match the packaged public key"
+        );
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.len() != 5 {
         eprintln!("usage: sign-update-manifest <version> <size> <sha256> <channel> <tag>");

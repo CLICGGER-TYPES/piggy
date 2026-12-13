@@ -1,4 +1,4 @@
-//! Scene-window policy shared by the X11 and Wayland backends.
+//! Scene-window policy shared by the Windows, X11 and Wayland backends.
 //!
 //! Wayland's `xdg-toplevel` has no generic always-on-top request; winit maps
 //! `WindowLevel::AlwaysOnTop` to a no-op there. We therefore request normal
@@ -12,11 +12,15 @@ use bevy::window::{CompositeAlphaMode, WindowLevel, WindowPosition};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ScenePlatform {
+    #[cfg(any(unix, test))]
     X11,
+    #[cfg(windows)]
+    Windows,
     Wayland,
 }
 
 impl ScenePlatform {
+    #[cfg(any(unix, test))]
     pub(crate) fn from_env(wayland_display: bool) -> Self {
         if wayland_display {
             Self::Wayland
@@ -26,11 +30,16 @@ impl ScenePlatform {
     }
 
     pub(crate) fn detect() -> Self {
+        #[cfg(windows)]
+        {
+            Self::Windows
+        }
+        #[cfg(unix)]
         Self::from_env(std::env::var_os("WAYLAND_DISPLAY").is_some())
     }
 
     pub(crate) fn supports_always_on_top(self) -> bool {
-        matches!(self, Self::X11)
+        self != Self::Wayland
     }
 
     pub(crate) fn window_level(self) -> WindowLevel {
@@ -64,6 +73,18 @@ impl ScenePlatform {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_uses_native_window_level_and_origin() {
+        let platform = ScenePlatform::detect();
+        assert_eq!(platform, ScenePlatform::Windows);
+        assert_eq!(platform.window_level(), WindowLevel::AlwaysOnTop);
+        assert_eq!(
+            platform.window_position(35, 70),
+            WindowPosition::At(IVec2::new(35, 70))
+        );
+    }
 
     #[test]
     fn x11_keeps_always_on_top_and_absolute_position() {

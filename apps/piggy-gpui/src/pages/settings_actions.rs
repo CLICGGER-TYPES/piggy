@@ -205,11 +205,15 @@ impl PiggyPanel {
         match self.platform.autostart.set_enabled(on) {
             Ok(()) => {
                 self.autostart_enabled = on;
-                self.notice = Some(if on {
-                    "开机自启已开启（已写入 XDG autostart）".to_string()
-                } else {
-                    "开机自启已关闭（已删除 autostart 文件）".to_string()
-                });
+                self.notice = Some(
+                    match (cfg!(windows), on) {
+                        (true, true) => "开机自启已开启（已写入 Windows 注册表）",
+                        (true, false) => "开机自启已关闭（已移除注册表启动项）",
+                        (false, true) => "开机自启已开启（已写入 XDG autostart）",
+                        (false, false) => "开机自启已关闭（已删除 autostart 文件）",
+                    }
+                    .into(),
+                );
             }
             Err(error) => {
                 self.notice = Some(format!("开机自启设置失败：{error}"));
@@ -543,29 +547,19 @@ impl PiggyPanel {
             cx.notify();
             return;
         }
-        #[cfg(target_os = "linux")]
-        {
-            let link = link.to_owned();
-            cx.spawn(async move |this, cx| {
-                let opened = cx
-                    .background_executor()
-                    .spawn(async move {
-                        std::process::Command::new("xdg-open")
-                            .arg(link)
-                            .status()
-                            .is_ok_and(|status| status.success())
-                    })
-                    .await;
-                if !opened {
-                    let _ = this.update(cx, |state, cx| {
-                        state.notice = Some("无法启动浏览器，请复制链接手动打开".into());
-                        cx.notify();
-                    });
-                }
-            })
-            .detach();
-        }
-        #[cfg(not(target_os = "linux"))]
-        cx.open_url(link);
+        let link = link.to_owned();
+        cx.spawn(async move |this, cx| {
+            let opened = cx
+                .background_executor()
+                .spawn(async move { open_web_link(&link) })
+                .await;
+            if !opened {
+                let _ = this.update(cx, |state, cx| {
+                    state.notice = Some("无法启动浏览器，请复制链接手动打开".into());
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 }

@@ -1,3 +1,5 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 //! M0.5 scene checkpoint: transparent Bevy window, pig sprite, idle bob,
 //! hover response, click bounce, and optional frame-interval report.
 
@@ -22,7 +24,6 @@ use std::fs;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-#[cfg(unix)]
 mod extension;
 mod platform;
 
@@ -94,13 +95,7 @@ struct DialogueState {
 }
 
 fn save_root() -> Option<std::path::PathBuf> {
-    if let Some(dir) = std::env::var_os("PIGGY_SAVE_DIR") {
-        Some(std::path::PathBuf::from(dir))
-    } else if let Some(dir) = std::env::var_os("XDG_DATA_HOME") {
-        Some(std::path::PathBuf::from(dir).join("piggy"))
-    } else {
-        Some(std::path::PathBuf::from(std::env::var_os("HOME")?).join(".local/share/piggy"))
-    }
+    piggy_core::save::save_root()
 }
 
 fn scene_event_from_save(
@@ -278,7 +273,6 @@ struct FrameLog {
 }
 
 fn main() {
-    #[cfg(unix)]
     if std::env::args().any(|arg| {
         matches!(
             arg.as_str(),

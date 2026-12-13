@@ -3,6 +3,16 @@ use crate::desktop_placement::{PanelEdge, Rect, ScreenAnchor};
 use crate::*;
 use std::ffi::OsString;
 
+#[cfg(target_os = "linux")]
+pub(crate) fn native_window(window: &Window, _cx: &App, class: &str) -> Option<NativeWindow> {
+    NativeWindow::find(class, window.platform_scale_factor())
+}
+
+#[cfg(windows)]
+pub(crate) fn native_window(window: &Window, cx: &App, _class: &str) -> Option<NativeWindow> {
+    NativeWindow::new(window, cx)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
     Desktop,
@@ -81,9 +91,9 @@ struct Desktop {
     attachment: Option<PetAttachment>,
     open_pending: bool,
     opening: bool,
-    panel_x11: Option<desktop_x11::PetX11>,
-    last_x11_layout: Option<Rect>,
-    panel_x11_edge: Option<PanelEdge>,
+    native_panel: Option<NativeWindow>,
+    last_panel_layout: Option<Rect>,
+    panel_edge: Option<PanelEdge>,
     last_requested_size: Option<gpui::Size<gpui::Pixels>>,
     menu_grab: bool,
     dragging_slider: bool,
@@ -113,9 +123,9 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
         attachment: None,
         open_pending: false,
         opening: false,
-        panel_x11: None,
-        last_x11_layout: None,
-        panel_x11_edge: None,
+        native_panel: None,
+        last_panel_layout: None,
+        panel_edge: None,
         last_requested_size: None,
         menu_grab: false,
         dragging_slider: false,
@@ -134,8 +144,12 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
         show_panel(cx);
     }
     cx.on_app_quit(move |cx| {
+        #[cfg(windows)]
+        tray::shutdown();
         mark_update_clean_exit();
         model.update(cx, |state, _| {
+            #[cfg(windows)]
+            state.panel_lock.cleanup();
             state.online.disconnect();
             state.work_events = Default::default();
             state.runtime_3d = Default::default();
@@ -161,7 +175,7 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
                 let desktop = cx.global_mut::<Desktop>();
                 if desktop.panel == Some(panel) {
                     desktop.panel = None;
-                    desktop.panel_x11 = None;
+                    desktop.native_panel = None;
                     let pending = desktop.open_pending;
                     let model = desktop.model.clone();
                     model.update(cx, |_, cx| cx.notify());
@@ -246,9 +260,9 @@ fn hide_panel(cx: &mut App) {
     let desktop = cx.global_mut::<Desktop>();
     desktop.open_pending = false;
     desktop.dragging_slider = false;
-    desktop.panel_x11 = None;
-    desktop.last_x11_layout = None;
-    desktop.panel_x11_edge = None;
+    desktop.native_panel = None;
+    desktop.last_panel_layout = None;
+    desktop.panel_edge = None;
     desktop.last_requested_size = None;
     desktop.panel_input_size = None;
     let Some(panel) = desktop.panel else { return };
@@ -277,6 +291,10 @@ fn load_fonts(cx: &mut App) {
         let names = cx.text_system().all_font_names();
         cx.global_mut::<Desktop>().panel_font = [
             "Noto Sans CJK SC",
+            #[cfg(windows)]
+            "Microsoft YaHei UI",
+            #[cfg(windows)]
+            "Microsoft YaHei",
             "PingFang SC",
             "Source Han Sans SC",
             "WenQuanYi Micro Hei",
@@ -366,7 +384,7 @@ pub(crate) fn show_panel(cx: &mut App) {
             model.resize_panel(window, cx);
             if panel_only {
                 model.platform.window.show(window);
-            } else if platform::PlatformKind::detect() == platform::PlatformKind::X11 {
+            } else if platform::PlatformKind::detect() != platform::PlatformKind::Wayland {
                 window.activate_window();
             }
         });
@@ -411,6 +429,12 @@ pub(crate) fn show_panel(cx: &mut App) {
     let result = cx.open_window(
         WindowOptions {
             anchored_popup,
+            #[cfg(windows)]
+            kind: if panel_only {
+                gpui::WindowKind::Normal
+            } else {
+                gpui::WindowKind::PopUp
+            },
             window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                 point(px(x), px(y)),
                 size(px(width), px(height)),
@@ -442,9 +466,9 @@ pub(crate) fn show_panel(cx: &mut App) {
         Ok(panel) => {
             let desktop = cx.global_mut::<Desktop>();
             desktop.panel = Some(panel);
-            desktop.panel_x11 = None;
-            desktop.last_x11_layout = None;
-            desktop.panel_x11_edge = None;
+            desktop.native_panel = None;
+            desktop.last_panel_layout = None;
+            desktop.panel_edge = None;
             desktop.last_requested_size = None;
             desktop.menu_grab = false;
             desktop.dragging_slider = false;
@@ -453,26 +477,24 @@ pub(crate) fn show_panel(cx: &mut App) {
                 // A static pet also needs to swap popup speech for inline text.
                 let model = desktop.model.clone();
                 model.update(cx, |_, cx| cx.notify());
-                if platform == platform::PlatformKind::X11 {
+                if platform != platform::PlatformKind::Wayland {
                     cx.spawn(async move |cx| {
                         // X11 window managers may reparent the panel after it maps.
                         Timer::after(Duration::from_millis(80)).await;
                         let _ = cx.update(|cx| {
                             if cx.global::<Desktop>().panel == Some(panel) {
-                                layout_x11_panel(cx);
+                                layout_native_panel(cx);
                             }
                         });
                     })
                     .detach();
                 }
-            } else if platform == platform::PlatformKind::X11 {
+            } else if platform != platform::PlatformKind::Wayland {
                 cx.spawn(async move |cx| {
                     Timer::after(Duration::from_millis(120)).await;
-                    let _ = panel.update(cx, |_, window, _| {
-                        if let Some(x11) =
-                            desktop_x11::PetX11::find("piggy-panel", window.platform_scale_factor())
-                        {
-                            x11.move_to(x11.pixels(x), x11.pixels(y), width, height);
+                    let _ = panel.update(cx, |_, window, cx| {
+                        if let Some(native) = native_window(window, cx, "piggy-panel") {
+                            native.move_to(native.pixels(x), native.pixels(y), width, height);
                         }
                     });
                 })
@@ -495,7 +517,7 @@ pub(crate) fn update_attachment(pet: PetAttachment, cx: &mut App) {
     }
     let previous = desktop.attachment.replace(pet);
     if previous.and_then(|pet| pet.screen) != pet.screen {
-        desktop.last_x11_layout = None;
+        desktop.last_panel_layout = None;
     }
     let first_attachment = previous.is_none();
     if first_attachment && desktop.open_pending {
@@ -523,20 +545,23 @@ pub(crate) fn update_attachment(pet: PetAttachment, cx: &mut App) {
         return;
     }
     if pet.screen.is_some() {
-        layout_x11_panel(cx);
+        layout_native_panel(cx);
     } else {
         let _ = panel.update(cx, |_, window, _| window.set_popup_anchor(pet.anchor));
     }
 }
 
-fn layout_x11_panel(cx: &mut App) {
+fn layout_native_panel(cx: &mut App) {
     let desktop = cx.global::<Desktop>();
     if let (Some(panel), Some(anchor)) =
         (desktop.panel, desktop.attachment.and_then(|pet| pet.screen))
     {
-        let Ok((scale, requested, above, radius)) = panel.update(cx, |state, window, _| {
+        let needs_window = desktop.native_panel.is_none();
+        let Ok((native, requested, above, radius)) = panel.update(cx, |state, window, cx| {
             (
-                window.platform_scale_factor(),
+                needs_window
+                    .then(|| native_window(window, cx, "piggy-panel"))
+                    .flatten(),
                 state.panel_size(),
                 state.view.always_on_top,
                 theme::RADIUS_CARD * state.panel_zoom(),
@@ -545,24 +570,25 @@ fn layout_x11_panel(cx: &mut App) {
             return;
         };
         let desktop = cx.global_mut::<Desktop>();
-        if desktop.panel_x11.is_none() {
-            desktop.panel_x11 = desktop_x11::PetX11::find("piggy-panel", scale);
+        if native.is_some() {
+            desktop.native_panel = native;
         }
-        let Some(x11) = desktop.panel_x11.as_mut() else {
+        let Some(native) = desktop.native_panel.as_mut() else {
             return;
         };
-        x11.sync_level(above);
+        native.sync_level(above);
         let (layout, edge) = anchor.panel(
-            x11.pixels(f32::from(requested.width)),
-            x11.pixels(f32::from(requested.height)),
-            desktop.panel_x11_edge,
+            native.pixels(f32::from(requested.width)),
+            native.pixels(f32::from(requested.height)),
+            desktop.panel_edge,
         );
-        desktop.panel_x11_edge = Some(edge);
-        if desktop.last_x11_layout != Some(layout) {
-            x11.place_panel(layout);
-            x11.shape_panel(layout.width, layout.height, x11.pixels(radius));
-            x11.menu_backdrop(desktop.menu_grab, layout, anchor.pet);
-            desktop.last_x11_layout = Some(layout);
+        desktop.panel_edge = Some(edge);
+        if desktop.last_panel_layout != Some(layout) {
+            native.place_panel(layout);
+            native.shape_panel(layout.width, layout.height, native.pixels(radius));
+            #[cfg(target_os = "linux")]
+            native.menu_backdrop(desktop.menu_grab, layout, anchor.pet);
+            desktop.last_panel_layout = Some(layout);
         }
     }
 }
@@ -601,20 +627,27 @@ pub(crate) fn sync_menu_grab(window: &Window, state: &PiggyPanel, cx: &mut App) 
         && window.set_menu_grab(state.dismiss_on_outside())
     {
         desktop.menu_grab = state.dismiss_on_outside();
-        desktop.last_x11_layout = None;
+        desktop.last_panel_layout = None;
         desktop.last_requested_size = None;
     }
 }
 
-pub(crate) fn sync_panel_level(above: bool, scale: f32, cx: &mut App) {
-    let desktop = cx.global_mut::<Desktop>();
+pub(crate) fn sync_panel_level(above: bool, window: &Window, cx: &mut App) {
+    let desktop = cx.global::<Desktop>();
     if desktop.panel_only
-        && desktop.panel_x11.is_none()
-        && platform::PlatformKind::detect() == platform::PlatformKind::X11
+        && desktop.native_panel.is_none()
+        && platform::PlatformKind::detect() != platform::PlatformKind::Wayland
     {
-        desktop.panel_x11 = desktop_x11::PetX11::find("piggy-panel", scale);
+        let native = native_window(window, cx, "piggy-panel");
+        cx.global_mut::<Desktop>().native_panel = native;
     }
-    if let Some(panel) = &mut desktop.panel_x11 {
+    let desktop = cx.global_mut::<Desktop>();
+    if let Some(panel) = &mut desktop.native_panel {
+        #[cfg(windows)]
+        if panel.update_scale(window) {
+            desktop.last_panel_layout = None;
+            desktop.last_requested_size = None;
+        }
         panel.sync_level(above);
     }
 }
@@ -644,7 +677,7 @@ pub(crate) fn sync_panel_size(
         let handle = window.window_handle();
         cx.defer(move |cx| {
             if cx.global::<Desktop>().panel.map(Into::into) == Some(handle) {
-                layout_x11_panel(cx);
+                layout_native_panel(cx);
             }
         });
     }
@@ -682,7 +715,7 @@ pub(crate) fn shape_panel_input(window: &Window, cx: &mut App) {
         return;
     }
     desktop.panel_input_size = Some(size);
-    let regions: Vec<_> = desktop_x11::rounded_rows(
+    let regions: Vec<_> = desktop_shape::rounded_rows(
         f32::from(size.width).round() as i32,
         f32::from(size.height).round() as i32,
         (theme::RADIUS_CARD * window.scale_factor() / window.platform_scale_factor()).round()

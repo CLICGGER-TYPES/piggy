@@ -370,49 +370,36 @@ impl PiggyPanel {
             cx.notify();
             return;
         };
-        if let Some(root) = save_root() {
-            let _ = piggy_core::update::write_attempt(&root, &installed, now_ms());
-            if let Ok(current) = std::env::current_exe() {
-                spawn_update_watchdog(&root, &installed, &current);
-            }
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            let error = std::process::Command::new(&installed.binary).exec();
-            let rollback = save_root().map(|root| {
-                piggy_core::update::rollback_installed(
-                    &root,
-                    &installed,
-                    now_ms(),
-                    "新二进制无法启动",
-                )
-            });
+        let Some(root) = save_root() else {
+            self.notice = Some("没有可写入的存档目录".into());
+            cx.notify();
+            return;
+        };
+        let _ = piggy_core::update::write_attempt(&root, &installed, now_ms());
+        if let Err(error) = launch_update(&root, &installed) {
+            let rollback = piggy_core::update::rollback_installed(
+                &root,
+                &installed,
+                now_ms(),
+                "新二进制无法启动",
+            );
             self.update_installed = None;
             self.update_status = Some(format!("v{} 启动失败，已回滚", installed.version));
             self.notice = Some(match rollback {
-                Some(Ok(_)) => format!(
+                Ok(_) => format!(
                     "更新 v{} 启动失败，已回滚到 v{}",
                     installed.version,
                     piggy_core::VERSION
                 ),
-                Some(Err(rollback_error)) => {
+                Err(rollback_error) => {
                     format!(
                         "重启到 v{} 失败：{error}；回滚失败：{rollback_error}",
                         installed.version
                     )
                 }
-                None => format!("重启到 v{} 失败：{error}", installed.version),
             });
-        }
-        #[cfg(not(unix))]
-        {
-            match std::process::Command::new(&installed.binary).spawn() {
-                Ok(_) => std::process::exit(0),
-                Err(error) => {
-                    self.notice = Some(format!("重启到 v{} 失败：{error}", installed.version));
-                }
-            }
+        } else {
+            cx.quit();
         }
         cx.notify();
     }

@@ -1,0 +1,194 @@
+use super::*;
+
+fn save() -> NativeSave {
+    let mut save = NativeSave::empty();
+    save.owner = json!({"coins": 1000, "inventory": {"apple": 1}, "daily": {}});
+    save.pig = json!({
+        "name": "团子", "hatched": true, "dead": false, "health": 5,
+        "satiety": 80, "happiness": 80, "cleanliness": 80,
+        "stage": "piglet", "personality": "peppy",
+        "catchphrase": "嘿嘿", "motto": "今天也要元气满满！",
+        "traits": {"intel": 20, "charm": 20, "strong": 20},
+        "stats": {"jobs": 10}, "memories": []
+    });
+    save
+}
+
+#[test]
+fn migrate_keeps_old_values_and_adds_b1_fields() {
+    let mut s = save();
+    s.pig["memories"] = json!(["a", "b"]);
+    migrate(&mut s);
+    assert_eq!(s.pig["memories"], json!(["a", "b"]));
+    assert_eq!(s.pig["dialogue"]["ownerName"], "主人");
+    assert_eq!(s.owner["daily"]["signIn"]["cycle7"], true);
+    assert_eq!(s.pig["profileEdits"], 1);
+
+    let mut dead = save();
+    dead.pig["dead"] = json!(true);
+    dead.pig["stage"] = json!("young");
+    migrate(&mut dead);
+    assert_eq!(dead.pig["stage"], "young");
+    assert_eq!(dead.pig["health"], 0);
+}
+
+#[test]
+fn owner_name_and_profile_edit_are_bounded() {
+    let mut s = save();
+    assert_eq!(set_owner_name(&mut s, "  大爹  ").unwrap(), "大爹");
+    assert!(
+        set_owner_name(&mut s, "123456789012345")
+            .unwrap()
+            .chars()
+            .count()
+            == 12
+    );
+    assert_eq!(
+        edit_profile(
+            &mut s,
+            ProfileEdit {
+                personality: Some("lazy"),
+                month: Some(2),
+                day: Some(29)
+            }
+        )
+        .unwrap(),
+        ()
+    );
+    assert_eq!(s.pig["personality"], "lazy");
+    assert_eq!(s.pig["birthday"], json!({"month": 2, "day": 29}));
+    assert_eq!(
+        edit_profile(
+            &mut s,
+            ProfileEdit {
+                personality: None,
+                month: Some(2),
+                day: Some(30)
+            }
+        ),
+        Err(LifeError::BadDate)
+    );
+}
+
+#[test]
+fn remember_caps_to_eight_entries() {
+    let mut s = save();
+    for i in 0..10 {
+        remember(&mut s, &format!("m{i}"), 0).unwrap();
+    }
+    let memories = memories(&s);
+    assert_eq!(memories.len(), MEMORY_LIMIT);
+    assert!(memories[0].ends_with("m2"));
+    assert!(memories[7].ends_with("m9"));
+}
+
+#[test]
+fn sign_in_advances_and_refuses_twice() {
+    let mut s = save();
+    let msg = sign_in(&mut s, "2026-12-08").unwrap();
+    assert!(msg.contains("第 1 天"));
+    assert_eq!(s.owner["coins"], 1000);
+    assert_eq!(s.owner["inventory"]["apple"], 4);
+    assert_eq!(s.owner["inventory"]["soap"], 2);
+    assert_eq!(sign_in(&mut s, "2026-12-08"), Err(LifeError::Signed));
+    sign_in(&mut s, "2026-12-09").unwrap();
+    assert_eq!(s.owner["coins"], 1100);
+    assert_eq!(daily_view(&s, "2026-12-09").day, 3);
+}
+
+#[test]
+fn online_gift_accrues_and_opens() {
+    let mut s = save();
+    let mut last = 1_000_000;
+    for _ in 0..120 {
+        record_online(&mut s, last, last + 30_000, "2026-12-08");
+        last += 30_000;
+    }
+    assert_eq!(daily_view(&s, "2026-12-08").unclaimed, 1);
+    assert!(open_gift(&mut s, 0.0).is_ok());
+    assert_eq!(daily_view(&s, "2026-12-08").unclaimed, 0);
+    assert_eq!(open_gift(&mut s, 0.0), Err(LifeError::NoGift));
+}
+
+#[test]
+fn hatch_and_adopt_round_trip() {
+    let mut s = save();
+    s.pig["hatched"] = json!(false);
+    s.pig["stage"] = json!("box");
+    hatch(&mut s, 10).unwrap();
+    assert!(hatched(&s));
+    s.pig["dead"] = json!(true);
+    s.pig["stage"] = json!("grave");
+    assert!(adopt(&mut s, 20).is_ok());
+    assert!(!hatched(&s));
+    assert_eq!(s.pig["stage"], "box");
+    assert_eq!(s.pig["traits"]["intel"], 20);
+}
+
+#[test]
+fn illness_progresses_to_death_and_revive() {
+    let mut s = save();
+    s.pig["stage"] = json!("young");
+    catch_illness(&mut s, 0, 100).unwrap();
+    assert_eq!(s.pig["health"], 4);
+    advance_illness(&mut s, STAGE_MS[0], false, 0.99, 200);
+    assert_eq!(current_illness(&s).unwrap().stage, 2);
+    advance_illness(&mut s, STAGE_MS[1], false, 0.99, 300);
+    advance_illness(&mut s, STAGE_MS[2], false, 0.99, 400);
+    advance_illness(&mut s, STAGE_MS[3], false, 0.99, 500);
+    assert!(dead(&s));
+    s.owner["inventory"]["soul"] = json!(1);
+    revive(&mut s, 600).unwrap();
+    assert!(!dead(&s));
+    assert_eq!(s.pig["health"], 5);
+    assert_eq!(s.pig["stage"], "young");
+}
+
+#[test]
+fn medicine_and_doctor_heal() {
+    let mut s = save();
+    catch_illness(&mut s, 0, 100).unwrap();
+    assert_eq!(medicate(&mut s, "banlangen", 200).unwrap(), "板蓝根");
+    assert!(current_illness(&s).is_none());
+    catch_illness(&mut s, 1, 300).unwrap();
+    let fee = doctor_fee(&s).unwrap();
+    let before = s.owner["coins"].as_i64().unwrap();
+    assert_eq!(see_doctor(&mut s, 400).unwrap(), fee);
+    assert_eq!(s.owner["coins"], before - fee);
+    assert!(current_illness(&s).is_none());
+}
+
+#[test]
+fn birthday_cake_is_visual_and_once_per_day() {
+    let mut s = save();
+    s.pig["birthday"] = json!({"month": 12, "day": 8});
+    assert!(birthday_today(&s, 12, 8));
+    assert!(!birthday_today(&s, 12, 9));
+    assert!(!cake_taken(&s, "2026-12-08"));
+    take_cake(&mut s, "2026-12-08").unwrap();
+    assert!(cake_taken(&s, "2026-12-08"));
+    assert_eq!(take_cake(&mut s, "2026-12-08"), Err(LifeError::Empty));
+    assert_eq!(s.owner["coins"], 1000);
+    take_cake(&mut s, "2026-12-09").unwrap();
+}
+
+#[test]
+fn crown_requires_item_and_requirements() {
+    let mut s = save();
+    s.owner["inventory"]["crown"] = json!(1);
+    assert_eq!(crown(&mut s, "king", 5), Err(LifeError::Empty));
+    s.pig["stage"] = json!("middle");
+    assert!(crown(&mut s, "king", 10).is_ok());
+    assert_eq!(s.pig["form"], "king");
+    assert_eq!(s.owner["inventory"]["crown"], 0);
+    s.pig["traits"]["intel"] = json!(0);
+    assert_eq!(crown(&mut s, "king", 20), Err(LifeError::Empty));
+
+    let mut d = save();
+    d.pig["stage"] = json!("middle");
+    d.pig["stats"]["plays"] = json!(20);
+    d.owner["inventory"]["contract"] = json!(1);
+    assert!(crown(&mut d, "devil", 30).is_ok());
+    assert_eq!(d.pig["form"], "devil");
+    assert_eq!(d.owner["inventory"]["contract"], 0);
+}

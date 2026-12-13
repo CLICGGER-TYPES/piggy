@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "linux")]
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -158,7 +159,16 @@ impl Notifier {
         }
         let outcome = match backend.send(summary, body) {
             Ok(()) => {
-                self.log(now_ms, event, "sent", "notify-send");
+                self.log(
+                    now_ms,
+                    event,
+                    "sent",
+                    if cfg!(windows) {
+                        "Windows"
+                    } else {
+                        "notify-send"
+                    },
+                );
                 Outcome::Sent
             }
             Err(error) => {
@@ -186,6 +196,7 @@ impl Notifier {
     }
 }
 
+#[cfg(target_os = "linux")]
 pub(crate) fn notify_command(summary: &str, body: &str) -> (String, Vec<String>) {
     let command = std::env::var("PIGGY_NOTIFY_CMD").unwrap_or_else(|_| "notify-send".to_string());
     (
@@ -199,6 +210,12 @@ pub(crate) fn notify_command(summary: &str, body: &str) -> (String, Vec<String>)
     )
 }
 
+#[cfg(windows)]
+pub(crate) fn send_system(summary: &str, body: &str) -> Result<(), String> {
+    crate::tray::notify(summary, body)
+}
+
+#[cfg(target_os = "linux")]
 pub(crate) fn send_system(summary: &str, body: &str) -> Result<(), String> {
     let (command, args) = notify_command(summary, body);
     let output = Command::new(&command)

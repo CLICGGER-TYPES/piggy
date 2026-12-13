@@ -127,8 +127,7 @@ fn try_lock(file: &File) -> Result<(), std::io::Error> {
     file.try_lock_exclusive()
 }
 
-/// Linux can check the process table directly; other platforms rely on the
-/// heartbeat age alone.
+/// Ignore stale heartbeats immediately when the owner has exited.
 pub fn pid_alive(pid: u32) -> bool {
     if pid == 0 {
         return false;
@@ -137,7 +136,24 @@ pub fn pid_alive(pid: u32) -> bool {
     {
         Path::new(&format!("/proc/{pid}")).exists()
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::{
+            Foundation::{CloseHandle, WAIT_TIMEOUT},
+            System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
+        };
+        // SAFETY: SYNCHRONIZE grants only wait access. Close every opened handle.
+        unsafe {
+            let process = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+            if process.is_null() {
+                return false;
+            }
+            let alive = WaitForSingleObject(process, 0) == WAIT_TIMEOUT;
+            CloseHandle(process);
+            alive
+        }
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
     {
         true
     }

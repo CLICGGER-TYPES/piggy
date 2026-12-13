@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! M3.4 admin integration: kick (410/KICKED), ban/unban, whitelist, audit.
 
 use std::fs;

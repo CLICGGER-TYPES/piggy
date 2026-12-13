@@ -1,4 +1,4 @@
-//! Versioned, bounded JSON lines for an extension's private Unix socket pair.
+//! Versioned, bounded JSON lines for private desktop and scene connections.
 
 use serde::{Deserialize, Serialize};
 
@@ -76,11 +76,16 @@ pub enum Message {
     Shutdown,
 }
 
-#[cfg(unix)]
-mod unix {
+#[cfg(any(windows, test))]
+pub mod loopback;
+
+mod protocol {
     use super::*;
     use std::io::{self, Read, Write};
-    use std::os::unix::net::UnixStream;
+    #[cfg(windows)]
+    use std::net::TcpStream as Stream;
+    #[cfg(unix)]
+    use std::os::unix::net::UnixStream as Stream;
     use std::time::{Duration, Instant};
 
     const MAX_FRAME: usize = 16_384;
@@ -110,7 +115,7 @@ mod unix {
     }
 
     pub struct Peer {
-        stream: UnixStream,
+        stream: Stream,
         role: Role,
         input: Vec<u8>,
         output: Vec<u8>,
@@ -120,7 +125,7 @@ mod unix {
     }
 
     impl Peer {
-        pub fn new(stream: UnixStream, role: Role, now: Instant) -> io::Result<Self> {
+        pub fn new(stream: Stream, role: Role, now: Instant) -> io::Result<Self> {
             stream.set_nonblocking(true)?;
             let mut peer = Self {
                 stream,
@@ -236,13 +241,13 @@ mod unix {
         io::Error::new(io::ErrorKind::InvalidData, message)
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     mod tests {
         use super::*;
 
         #[test]
         fn handshake_snapshot_heartbeat_and_shutdown() {
-            let (host, extension) = UnixStream::pair().unwrap();
+            let (host, extension) = Stream::pair().unwrap();
             let now = Instant::now();
             let mut host = Peer::new(host, Role::Host, now).unwrap();
             let mut extension = Peer::new(extension, Role::Extension, now).unwrap();
@@ -315,7 +320,7 @@ mod unix {
                     bubble: Some("你好".repeat(300)),
                 })
                 .collect();
-            let (host, extension) = UnixStream::pair().unwrap();
+            let (host, extension) = Stream::pair().unwrap();
             let now = Instant::now();
             let mut host = Peer::new(host, Role::Host, now).unwrap();
             let mut extension = Peer::new(extension, Role::Extension, now).unwrap();
@@ -330,7 +335,7 @@ mod unix {
 
         #[test]
         fn room_commands_require_handshake_and_travel_only_to_host() {
-            let (a, b) = UnixStream::pair().unwrap();
+            let (a, b) = Stream::pair().unwrap();
             let now = Instant::now();
             let mut host = Peer::new(a, Role::Host, now).unwrap();
             let mut scene = Peer::new(b, Role::Extension, now).unwrap();
@@ -371,7 +376,7 @@ mod unix {
 
         #[test]
         fn keeps_partial_frame_and_rejects_wrong_version() {
-            let (mut host, extension) = UnixStream::pair().unwrap();
+            let (mut host, extension) = Stream::pair().unwrap();
             let now = Instant::now();
             let mut extension = Peer::new(extension, Role::Extension, now).unwrap();
             host.write_all(br#"{"type":"hello","#).unwrap();
@@ -386,7 +391,7 @@ mod unix {
 
         #[test]
         fn bounds_unterminated_frames_and_times_out_silent_peers() {
-            let (mut host, extension) = UnixStream::pair().unwrap();
+            let (mut host, extension) = Stream::pair().unwrap();
             let now = Instant::now();
             let mut extension = Peer::new(extension, Role::Extension, now).unwrap();
             assert_eq!(
@@ -402,5 +407,4 @@ mod unix {
     }
 }
 
-#[cfg(unix)]
-pub use unix::{HEARTBEAT, Peer, Role};
+pub use protocol::{HEARTBEAT, Peer, Role};

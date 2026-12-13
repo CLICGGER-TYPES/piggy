@@ -231,6 +231,7 @@ impl Endpoint {
 // The signal handler exits without running destructors. Give it only weak
 // access to the same ownership checks used on a normal GUI exit.
 static DISCOVERY: Mutex<Weak<Discovery>> = Mutex::new(Weak::new());
+#[cfg(target_os = "linux")]
 pub(crate) fn cleanup_on_signal() {
     if let Ok(guard) = DISCOVERY.lock()
         && let Some(files) = guard.upgrade()

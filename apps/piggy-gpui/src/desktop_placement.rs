@@ -13,6 +13,7 @@ pub(crate) struct Rect {
 impl Rect {
     /// _NET_WORKAREA spans the X screen. Keep an attached panel on the
     /// monitor containing its pet even when the outputs have different sizes.
+    #[cfg(any(target_os = "linux", test))]
     pub fn on_monitor(self, monitors: &[Rect], pet: Rect) -> Self {
         let (cx, cy) = (pet.x + pet.width / 2, pet.y + pet.height / 2);
         let Some(m) = monitors

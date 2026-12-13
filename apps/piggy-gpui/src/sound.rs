@@ -98,7 +98,6 @@ impl crate::PanelView {
     }
 
     pub(crate) fn sync_sound_levels(&self) {
-        #[cfg(target_os = "linux")]
         output::set_levels(
             self.sfx_volume().unwrap_or(0),
             self.voice_volume().unwrap_or(0),
@@ -116,12 +115,14 @@ enum Sound {
     Voice(Syllable),
 }
 
-#[cfg(target_os = "linux")]
 mod output {
     use super::*;
     use std::collections::VecDeque;
+    #[cfg(target_os = "linux")]
     use std::io::Write;
+    #[cfg(target_os = "linux")]
     use std::os::fd::AsRawFd;
+    #[cfg(target_os = "linux")]
     use std::process::{Command, Stdio};
     use std::sync::{
         OnceLock,
@@ -140,6 +141,7 @@ mod output {
     }
 
     const BLOCK: usize = RATE as usize / 100;
+    #[cfg(target_os = "linux")]
     const STEP: Duration = Duration::from_nanos(BLOCK as u64 * 1_000_000_000 / RATE as u64);
 
     // One bounded queue and one PCM stream for the entire burst, never a
@@ -151,7 +153,7 @@ mod output {
             std::thread::spawn(move || {
                 while let Ok(first) = rx.recv() {
                     if first.1.elapsed() < Duration::from_millis(100) && !play(first, &rx) {
-                        // A missing sink should not launch three failed players per letter.
+                        // Back off after a missing audio device or player.
                         std::thread::sleep(Duration::from_secs(2));
                     }
                 }
@@ -209,6 +211,7 @@ mod output {
         }
     }
 
+    #[cfg(target_os = "linux")]
     fn play(first: Cue, rx: &Receiver<Cue>) -> bool {
         let rate = RATE.to_string();
         for (player, args) in [
@@ -298,11 +301,82 @@ mod output {
         }
         false
     }
-}
-
-#[cfg(not(target_os = "linux"))]
-mod output {
-    pub(super) fn enqueue(_: super::Sound) {}
+    #[cfg(windows)]
+    fn play(first: Cue, rx: &Receiver<Cue>) -> bool {
+        use windows_sys::Win32::Media::Audio::*;
+        // Keep a few 10 ms blocks in flight, so long effects don't delay
+        // Animalese. The device supplies backpressure on this worker only.
+        let format = WAVEFORMATEX {
+            wFormatTag: WAVE_FORMAT_PCM as u16,
+            nChannels: 1,
+            nSamplesPerSec: RATE,
+            nAvgBytesPerSec: RATE * 2,
+            nBlockAlign: 2,
+            wBitsPerSample: 16,
+            cbSize: 0,
+        };
+        let mut device = std::ptr::null_mut();
+        const SIZE: u32 = size_of::<WAVEHDR>() as u32;
+        let mut buffers = [[0; BLOCK * 2]; 4];
+        let mut headers = [WAVEHDR::default(); 4];
+        let mut mixer = Mixer::default();
+        mixer.add(first);
+        // SAFETY: Headers and buffers stay in these arrays until unprepared.
+        // No callback borrows Rust data. Reset returns every outstanding buffer.
+        unsafe {
+            if waveOutOpen(&mut device, WAVE_MAPPER, &format, 0, 0, CALLBACK_NULL) != 0 {
+                return false;
+            }
+            let mut idle = 0;
+            let mut slot = 0;
+            let mut ok = true;
+            while idle < 28 {
+                let header = &raw mut headers[slot];
+                if !(*header).lpData.is_null() {
+                    let status = waveOutUnprepareHeader(device, header, SIZE);
+                    if status == WAVERR_STILLPLAYING {
+                        std::thread::sleep(Duration::from_millis(2));
+                        continue;
+                    }
+                    if status != 0 {
+                        ok = false;
+                        break;
+                    }
+                }
+                for cue in rx.try_iter().take(12) {
+                    if cue.1.elapsed() < Duration::from_millis(100) {
+                        mixer.add(cue);
+                    }
+                }
+                idle = if mixer.samples.is_empty() {
+                    idle + 1
+                } else {
+                    0
+                };
+                buffers[slot] = mixer.block(LEVELS.load(Ordering::Relaxed).to_le_bytes());
+                *header = WAVEHDR {
+                    lpData: buffers[slot].as_mut_ptr(),
+                    dwBufferLength: (BLOCK * 2) as u32,
+                    ..Default::default()
+                };
+                if waveOutPrepareHeader(device, header, SIZE) != 0
+                    || waveOutWrite(device, header, SIZE) != 0
+                {
+                    ok = false;
+                    break;
+                }
+                slot = (slot + 1) % buffers.len();
+            }
+            waveOutReset(device);
+            for header in &mut headers {
+                if !header.lpData.is_null() {
+                    waveOutUnprepareHeader(device, header, SIZE);
+                }
+            }
+            waveOutClose(device);
+            ok
+        }
+    }
 }
 
 impl crate::PiggyPanel {
@@ -365,7 +439,6 @@ mod tests {
         assert!(!audible(800, 930));
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn burst_is_bounded_and_mix_is_soft_limited() {
         let now = std::time::Instant::now();
@@ -391,7 +464,6 @@ mod tests {
         );
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn muting_one_channel_also_silences_queued_samples() {
         let mut mixer = output::Mixer::default();

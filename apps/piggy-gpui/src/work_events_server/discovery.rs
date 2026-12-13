@@ -27,7 +27,7 @@ pub(super) fn private_directory(path: &Path) -> io::Result<()> {
     if !meta.is_dir() {
         return Err(io::ErrorKind::NotADirectory.into());
     }
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     {
         use std::os::unix::fs::{MetadataExt, PermissionsExt};
         // SAFETY: geteuid has no preconditions.
@@ -54,8 +54,15 @@ pub(super) fn marker_dir(root: &Path, default_profile: bool) -> Option<PathBuf> 
     if !default_profile || root.starts_with(env::temp_dir()) || root.starts_with("/tmp") {
         return None;
     }
-    nonempty("DSH_HOME")
-        .or_else(|| nonempty("HOME").map(|home| home.join(".dsh")))
+    dsh_marker(
+        nonempty("DSH_HOME"),
+        nonempty(if cfg!(windows) { "USERPROFILE" } else { "HOME" }),
+    )
+}
+
+fn dsh_marker(dsh_home: Option<PathBuf>, user_home: Option<PathBuf>) -> Option<PathBuf> {
+    dsh_home
+        .or_else(|| user_home.map(|home| home.join(".dsh")))
         .map(|home| home.join("dsh-piggy"))
 }
 
@@ -130,4 +137,19 @@ impl Drop for Discovery {
     fn drop(&mut self) {
         self.cleanup();
     }
+}
+
+#[test]
+fn explicit_dsh_home_overrides_the_user_profile() {
+    let profile = PathBuf::from("profile");
+    let custom = PathBuf::from("custom");
+    assert_eq!(
+        dsh_marker(None, Some(profile.clone())),
+        Some(profile.join(".dsh/dsh-piggy"))
+    );
+    assert_eq!(
+        dsh_marker(Some(custom.clone()), Some(profile)),
+        Some(custom.join("dsh-piggy"))
+    );
+    assert_eq!(dsh_marker(None, None), None);
 }

@@ -431,10 +431,17 @@ fn admin_command(args: &Args) -> Result<(), Failure> {
 }
 
 #[cfg(not(unix))]
-fn admin_command(_args: &Args) -> Result<(), Failure> {
-    Err(Failure::Usage(
-        "admin socket is not supported on this platform".into(),
-    ))
+fn admin_command(args: &Args) -> Result<(), Failure> {
+    let request = admin_request(args)?;
+    let socket = args
+        .socket
+        .as_ref()
+        .ok_or_else(|| Failure::Usage("admin requires --socket".into()))?;
+    Err(Failure::Usage(format!(
+        "Cannot send {} to {}. Unix sockets are unavailable on this platform. Use the web admin interface.",
+        request["op"],
+        socket.display()
+    )))
 }
 
 fn write_frame(stream: &mut TcpStream, value: &Value) -> Result<(), Failure> {

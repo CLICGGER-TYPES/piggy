@@ -414,6 +414,7 @@ pub fn save(root: &Path, layouts: &Layouts) -> io::Result<()> {
     let mut file = fs::File::create(&tmp)?;
     file.write_all(&serde_json::to_vec_pretty(layouts)?)?;
     file.sync_all()?;
+    drop(file);
     fs::rename(tmp, root.join("room_layout.json"))
 }
 

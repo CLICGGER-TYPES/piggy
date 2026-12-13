@@ -12,8 +12,16 @@ mod autostart;
 mod desktop;
 mod desktop_pet;
 mod desktop_placement;
+mod desktop_shape;
 mod desktop_visuals;
+#[cfg(target_os = "linux")]
 mod desktop_x11;
+#[cfg(target_os = "linux")]
+use desktop_x11::PetX11 as NativeWindow;
+#[cfg(target_os = "windows")]
+mod desktop_win;
+#[cfg(target_os = "windows")]
+use desktop_win::NativeWindow;
 mod dev;
 mod notify;
 mod pages;
@@ -115,14 +123,22 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let default_profile = launch.save_dir.is_none() && std::env::var_os("PIGGY_SAVE_DIR").is_none();
+    let default_profile = launch.save_dir.is_none()
+        && (std::env::var_os("PIGGY_SAVE_DIR").is_none()
+            || std::env::var_os("PIGGY_DEFAULT_PROFILE").is_some());
     if let Some(path) = launch.save_dir.take().or_else(packaged_save_root) {
         // Do this before starting background threads and preserve the directory
         // for an installed-update exec and its watchdog.
-        unsafe { std::env::set_var("PIGGY_SAVE_DIR", path) };
+        unsafe {
+            std::env::set_var("PIGGY_SAVE_DIR", path);
+            if default_profile {
+                std::env::set_var("PIGGY_DEFAULT_PROFILE", "1");
+            }
+        }
     }
     // Mutter can downscale XWayland clients at fractional DPI. Keep native
     // Wayland by default, and only opt the desktop pet into X11 on request.
+    #[cfg(target_os = "linux")]
     if launch.show_pet()
         && std::env::var("PIGGY_BACKEND").as_deref() == Ok("x11")
         && std::env::var_os("DISPLAY").is_some_and(|s| !s.is_empty())
@@ -143,6 +159,8 @@ fn main() {
         eprintln!("小猪：找不到存档目录。");
         return;
     };
+    #[cfg(windows)]
+    wait_for_update_parent();
     let lock = piggy_core::panel_lock::PanelLock::acquire(&root, std::process::id(), now_ms());
     if !lock.owned() {
         let message = if lock.owner_pid().is_some() {
@@ -151,7 +169,10 @@ fn main() {
             "小猪无法打开存档，或小猪已经在运行。"
         };
         eprintln!("{message}");
+        #[cfg(target_os = "linux")]
         let _ = notify::send_system("小猪", message);
+        #[cfg(windows)]
+        desktop_win::startup_error(message);
         return;
     }
 
@@ -159,6 +180,7 @@ fn main() {
     maybe_exec_installed_update();
     let mut model = PiggyPanel::from_lock(Some(root.clone()), lock);
     model.work_events.default_profile = default_profile;
+    #[cfg(target_os = "linux")]
     install_sigterm_cleanup(root);
     tray::spawn();
     Application::new()

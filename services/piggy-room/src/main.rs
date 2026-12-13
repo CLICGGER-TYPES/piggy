@@ -179,6 +179,7 @@ fn parse_args(args: &[String]) -> Result<ServerConfig, Box<dyn Error>> {
 
     if !no_admin || cfg.admin_http_listen.is_some() {
         if let Some(dir) = &data_dir {
+            #[cfg(unix)]
             if admin_socket.is_none() {
                 admin_socket = Some(dir.join("admin.sock"));
             }
@@ -264,20 +265,23 @@ mod tests {
     fn data_dir_derives_state_and_admin_paths() {
         let cfg = parse_args(&args(&["--data-dir", "/tmp/room-data"])).unwrap();
         assert_eq!(
-            cfg.state_file.unwrap().to_string_lossy(),
-            "/tmp/room-data/state.json"
+            cfg.state_file.unwrap(),
+            PathBuf::from("/tmp/room-data/state.json")
+        );
+        #[cfg(not(unix))]
+        assert!(cfg.admin_socket.is_none());
+        #[cfg(unix)]
+        assert_eq!(
+            cfg.admin_socket.unwrap(),
+            PathBuf::from("/tmp/room-data/admin.sock")
         );
         assert_eq!(
-            cfg.admin_socket.unwrap().to_string_lossy(),
-            "/tmp/room-data/admin.sock"
+            cfg.admin_policy_file.unwrap(),
+            PathBuf::from("/tmp/room-data/admin.json")
         );
         assert_eq!(
-            cfg.admin_policy_file.unwrap().to_string_lossy(),
-            "/tmp/room-data/admin.json"
-        );
-        assert_eq!(
-            cfg.audit_log.unwrap().to_string_lossy(),
-            "/tmp/room-data/audit.log"
+            cfg.audit_log.unwrap(),
+            PathBuf::from("/tmp/room-data/audit.log")
         );
     }
 
@@ -293,12 +297,12 @@ mod tests {
         ]))
         .unwrap();
         assert_eq!(
-            cfg.state_file.unwrap().to_string_lossy(),
-            "/tmp/custom/state.json"
+            cfg.state_file.unwrap(),
+            PathBuf::from("/tmp/custom/state.json")
         );
         assert_eq!(
-            cfg.admin_socket.unwrap().to_string_lossy(),
-            "/tmp/custom/admin.sock"
+            cfg.admin_socket.unwrap(),
+            PathBuf::from("/tmp/custom/admin.sock")
         );
     }
 

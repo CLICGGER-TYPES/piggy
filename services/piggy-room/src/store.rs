@@ -5,7 +5,7 @@
 //! directory, so a crash leaves either the old or the new snapshot.
 
 use std::collections::HashSet;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -123,6 +123,7 @@ impl Store {
     fn quarantine(&self, now_ms: i64, reason: String) -> io::Result<LoadResult> {
         let backup = self.unique_backup_path(now_ms);
         fs::rename(&self.path, &backup)?;
+        #[cfg(unix)]
         sync_parent(&backup)?;
         Ok(LoadResult::Corrupt { backup, reason })
     }
@@ -189,6 +190,7 @@ pub fn save_json_atomic<T: Serialize>(path: &Path, value: &T) -> io::Result<()> 
         file.sync_all()?;
         drop(file);
         fs::rename(&temp, path)?;
+        #[cfg(unix)]
         sync_parent(path)?;
         Ok(())
     })();
@@ -198,6 +200,7 @@ pub fn save_json_atomic<T: Serialize>(path: &Path, value: &T) -> io::Result<()> 
     result
 }
 
+#[cfg(unix)]
 fn sync_parent(path: &Path) -> io::Result<()> {
     let Some(parent) = path.parent() else {
         return Ok(());
@@ -207,7 +210,7 @@ fn sync_parent(path: &Path) -> io::Result<()> {
     } else {
         parent
     };
-    File::open(parent)?.sync_all()
+    fs::File::open(parent)?.sync_all()
 }
 
 /// Structural checks that must hold before a file is trusted.

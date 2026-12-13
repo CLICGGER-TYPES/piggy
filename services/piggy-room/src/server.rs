@@ -157,6 +157,7 @@ pub(crate) struct Shared {
     started_at: Instant,
     last_persist_error: Mutex<Option<String>>,
     pub(crate) audit: Option<AuditLog>,
+    #[cfg(unix)]
     admin_identity: String,
     admin_policy_file: Option<PathBuf>,
     game_addr: SocketAddr,
@@ -242,6 +243,7 @@ pub struct Server {
     listener: TcpListener,
     health_listener: Option<TcpListener>,
     web_admin_listener: Option<TcpListener>,
+    #[cfg(unix)]
     admin_listener: Option<UnixListener>,
     admin_path: Option<PathBuf>,
     discovery_listener: Option<UdpSocket>,
@@ -255,6 +257,13 @@ impl Server {
     }
 
     fn bind_inner(cfg: ServerConfig, embedded: bool) -> io::Result<Self> {
+        #[cfg(not(unix))]
+        if cfg.admin_socket.is_some() {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "Unix admin sockets are unavailable, use --admin-http instead",
+            ));
+        }
         let tls = match (&cfg.tls_cert, &cfg.tls_key) {
             (Some(cert), Some(key)) => Some(connection_io::tls_config(cert, key)?),
             (None, None) => None,
@@ -286,12 +295,14 @@ impl Server {
         let (hub, report) =
             Hub::open_with_policy(cfg.hub.clone(), store, Arc::clone(&policy), now_ms())?;
         let audit = cfg.audit_log.clone().map(AuditLog::new);
+        #[cfg(unix)]
         let admin_identity = cfg
             .admin_socket
             .as_ref()
             .map(|path| format!("unix:{}", path.display()))
             .unwrap_or_else(|| "unix:-".to_string());
 
+        #[cfg(unix)]
         let admin_listener = match &cfg.admin_socket {
             Some(path) => Some(bind_admin_socket(path)?),
             None => None,
@@ -331,6 +342,7 @@ impl Server {
             started_at: Instant::now(),
             last_persist_error: Mutex::new(None),
             audit,
+            #[cfg(unix)]
             admin_identity,
             admin_policy_file: policy_file,
             game_addr,
@@ -344,6 +356,7 @@ impl Server {
             listener,
             health_listener,
             web_admin_listener,
+            #[cfg(unix)]
             admin_listener,
             admin_path,
             discovery_listener,
@@ -460,6 +473,7 @@ impl Server {
                     .spawn(move || serve_health(listener, shared, flag))?,
             );
         }
+        #[cfg(unix)]
         if let Some(listener) = self.admin_listener.take() {
             let shared = Arc::clone(&self.shared);
             let flag = Arc::clone(&stop);

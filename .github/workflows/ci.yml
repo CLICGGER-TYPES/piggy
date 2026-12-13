@@ -8,9 +8,19 @@ on:
 permissions:
   contents: read
 
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_BUILD_JOBS: "3"
+
 jobs:
   check:
-    runs-on: ubuntu-latest
+    name: Check and test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -18,52 +28,42 @@ jobs:
           toolchain: "1.97.1"
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      - name: Linux GUI dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev \
-            libwayland-dev libfontconfig1-dev libfreetype6-dev
-      - name: Version consistency
-        run: scripts/check-version.sh
-      - name: Structure gate
-        run: scripts/check-structure.sh
-      - name: Format
-        run: cargo fmt --all --check
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Test
-        run: cargo test --workspace
-      - name: Build
-        run: cargo build --workspace
-
-  acceptance:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: "1.97.1"
-      - uses: Swatinem/rust-cache@v2
-      - name: Linux GUI dependencies
+          workspaces: |
+            .
+            apps/piggy-scene
+      - name: Linux desktop and Bevy dependencies
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev \
-            libwayland-dev libfontconfig1-dev libfreetype6-dev
-      - name: Acceptance (headless)
+            libasound2-dev libudev-dev pkg-config libx11-xcb-dev libxcb1-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libfontconfig1-dev libfreetype6-dev openssl
+      - name: Windows shader compiler and test certificates
+        if: runner.os == 'Windows'
+        run: |
+          ./scripts/windows-sdk.ps1
+          if (-not (Get-Command openssl.exe -ErrorAction SilentlyContinue)) {
+            $gitTools = Join-Path $env:ProgramFiles 'Git\usr\bin'
+            $gitTools | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
+            $env:Path += ";$gitTools"
+          }
+          openssl version
+      - name: Version and structure
+        shell: bash
+        run: |
+          scripts/check-version.sh
+          scripts/check-structure.sh
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - name: Headless acceptance
+        if: runner.os == 'Linux'
         run: make accept-ci
-
-  windows-core:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: "1.97.1"
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
-      - name: Test core (Windows lock)
-        run: cargo test -p piggy-core
-      - name: Clippy core (Windows lock)
-        run: cargo clippy -p piggy-core --all-targets -- -D warnings
+      - run: cargo build --release -p piggy-gpui
+      - run: cargo build --release -p piggy-room --bin piggy-room
+      - run: cargo fmt --manifest-path apps/piggy-scene/Cargo.toml --check
+      - run: cargo clippy --manifest-path apps/piggy-scene/Cargo.toml --all-targets -- -D warnings
+      - run: cargo test --manifest-path apps/piggy-scene/Cargo.toml
+      - run: cargo build --release --manifest-path apps/piggy-scene/Cargo.toml --bin piggy-scene

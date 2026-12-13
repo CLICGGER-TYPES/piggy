@@ -26,13 +26,7 @@ use bevy::{
 };
 use layout::*;
 use piggy_core::extension_ipc::{Message, Peer, Role, Snapshot, VisitorSnapshot};
-use std::{
-    collections::HashMap,
-    io,
-    os::{fd::AsFd, unix::net::UnixStream},
-    path::PathBuf,
-    time::Instant,
-};
+use std::{collections::HashMap, io, path::PathBuf, time::Instant};
 
 #[derive(Clone, Copy, Debug, Hash, Default, PartialEq, Eq)]
 enum Mood {
@@ -254,8 +248,23 @@ pub(crate) fn run() -> io::Result<()> {
         ..default()
     };
     if extension {
-        let stream = UnixStream::from(io::stdin().as_fd().try_clone_to_owned()?);
-        stream.peer_addr()?;
+        #[cfg(unix)]
+        let stream = {
+            use std::os::{fd::AsFd, unix::net::UnixStream};
+            let stream = UnixStream::from(io::stdin().as_fd().try_clone_to_owned()?);
+            stream.peer_addr()?;
+            stream
+        };
+        #[cfg(windows)]
+        let stream = {
+            let required = |name| {
+                std::env::var(name).map_err(|_| io::Error::other("missing scene credentials"))
+            };
+            piggy_core::extension_ipc::loopback::connect(
+                &required("PIGGY_3D_IPC_ADDR")?,
+                &required("PIGGY_3D_IPC_TOKEN")?,
+            )?
+        };
         let mut peer = Peer::new(stream, Role::Extension, Instant::now())?;
         peer.poll(Instant::now())?;
         app.insert_resource(Connection(peer))
@@ -317,6 +326,9 @@ pub(crate) fn run() -> io::Result<()> {
                     primary_window: Some(Window {
                         title: "我的家园".into(),
                         name: Some("piggy-3d".into()),
+                        #[cfg(windows)]
+                        window_level: super::platform::ScenePlatform::detect().window_level(),
+                        #[cfg(unix)]
                         window_level: bevy::window::WindowLevel::Normal,
                         // Start at native DPI. The selected adapter sets the budget before rendering.
                         resolution: bevy::window::WindowResolution::new(resolution.0, resolution.1),

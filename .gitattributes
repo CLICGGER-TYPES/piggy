@@ -1,0 +1,6 @@
+# Bash entry points and the manifests parsed by scripts/check-version.sh
+# must keep LF endings on Git for Windows.
+*.sh text eol=lf
+*.toml text eol=lf
+*.rs text eol=lf
+VERSION text eol=lf
