@@ -61,21 +61,21 @@ fn get_dwm_interval() -> Result<Duration> {
         ..Default::default()
     };
     unsafe { DwmGetCompositionTimingInfo(HWND::default(), &mut timing_info) }?;
-    let interval = retrieve_duration(timing_info.qpcRefreshPeriod, *QPC_TICKS_PER_SECOND);
-    // Check for interval values that are impossibly low. A 29 microsecond
-    // interval was seen (from a qpcRefreshPeriod of 60).
-    if interval < VSYNC_INTERVAL_THRESHOLD {
-        Ok(retrieve_duration(
-            timing_info.rateRefresh.uiDenominator as u64,
-            timing_info.rateRefresh.uiNumerator as u64,
-        ))
-    } else {
-        Ok(interval)
-    }
-}
-
-#[inline]
-fn retrieve_duration(counts: u64, ticks_per_second: u64) -> Duration {
-    let ticks_per_microsecond = ticks_per_second / 1_000_000;
-    Duration::from_micros(counts / ticks_per_microsecond)
+    // Virtual displays can report zero or implausibly small QPC periods.
+    // rateRefresh is a rational in Hz, e.g. 60000/1001, not a QPC frequency.
+    let period = |ticks: u64, frequency: u64| {
+        let nanos = ticks.checked_mul(1_000_000_000)?.checked_div(frequency)?;
+        let duration = Duration::from_nanos(nanos);
+        (VSYNC_INTERVAL_THRESHOLD..=Duration::from_secs(1))
+            .contains(&duration)
+            .then_some(duration)
+    };
+    Ok(period(timing_info.qpcRefreshPeriod, *QPC_TICKS_PER_SECOND)
+        .or_else(|| {
+            period(
+                timing_info.rateRefresh.uiDenominator as u64,
+                timing_info.rateRefresh.uiNumerator as u64,
+            )
+        })
+        .unwrap_or(DEFAULT_VSYNC_INTERVAL))
 }

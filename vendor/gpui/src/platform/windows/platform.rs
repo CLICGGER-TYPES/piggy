@@ -125,11 +125,12 @@ impl WindowsPlatform {
                 Some(HWND_MESSAGE),
                 None,
                 None,
-                Some(&context as *const _ as *const _),
+                Some((&raw mut context).cast()),
             )
         };
-        let inner = context.inner.take().unwrap()?;
-        let handle = result?;
+        let inner = context.inner.transpose()?;
+        let handle = result.context("CreateWindowExW for the GPUI message loop")?;
+        let inner = inner.context("No GPUI platform state after WM_NCCREATE")?;
         let dispatcher = Arc::new(WindowsDispatcher::new(
             main_sender,
             handle,
@@ -311,8 +312,14 @@ impl Platform for WindowsPlatform {
 
         let mut msg = MSG::default();
         unsafe {
-            while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-                DispatchMessageW(&msg);
+            loop {
+                match GetMessageW(&mut msg, None, 0, 0).0 {
+                    -1 => panic!("GetMessageW failed: {}", std::io::Error::last_os_error()),
+                    0 => break,
+                    _ => {
+                        DispatchMessageW(&msg);
+                    }
+                }
             }
         }
 

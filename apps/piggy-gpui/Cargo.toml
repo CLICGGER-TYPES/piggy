@@ -21,6 +21,7 @@ piggy-ui = { path = "../../crates/piggy-ui" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 subtle = "2"
+tempfile = "3"
 tokio = { version = "1", features = ["rt", "time", "macros", "net", "sync"] }
 url = "2"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
@@ -32,12 +33,13 @@ x11rb = { version = "0.13", features = ["shape", "randr"] }
 ksni = { version = "0.3", features = ["blocking"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
+log = "0.4"
 raw-window-handle = "0.6"
 windows-registry = "0.5"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Media_Audio",
     "Win32_System_LibraryLoader", "Win32_System_Threading",
-    "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
 ] }
 
 [[bin]]
@@ -48,6 +50,3 @@ path = "src/main.rs"
 name = "piggy-gpui"
 path = "src/bin/piggy-gpui.rs"
 test = false
-
-[dev-dependencies]
-tempfile = "3"

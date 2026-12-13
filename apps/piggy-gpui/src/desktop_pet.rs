@@ -41,6 +41,7 @@ const SPRITE_PIVOT: (f32, f32) = (0.5, 0.85);
 const BOX_SIZE: f32 = 64.0;
 const BASELINE: f32 = 137.0 + HEADROOM;
 const INPUT_MARGIN: f32 = 4.0;
+#[cfg(target_os = "linux")]
 const INITIAL_POSITION: (i32, i32) = (455, 135);
 const REACTION_TIME: Duration = Duration::from_secs(3);
 const TALK_INTERVAL: Duration = Duration::from_secs(60);
@@ -281,12 +282,14 @@ impl PetLayout {
 pub(crate) fn open(model: &Entity<PiggyPanel>, cx: &mut App) -> gpui::Result<()> {
     let saved = position(model.read(cx).save.as_ref());
     let layout = PetLayout::new(&model.read(cx).view, 0);
+    #[cfg(windows)]
+    let origin = desktop_win::pet_origin(layout.width, layout.height, layout.baseline);
+    #[cfg(not(windows))]
+    let origin = point(px(0.), px(0.));
     cx.open_window(
         WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                point(px(0.), px(0.)),
-                layout.size(),
-            ))),
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, layout.size()))),
+            show: true,
             titlebar: None,
             focus: false,
             #[cfg(windows)]
@@ -396,20 +399,27 @@ impl DesktopPet {
     fn prepare_platform(&mut self, window: &Window, cx: &mut Context<Self>) {
         if !self.wayland
             && self.native.is_none()
-            && self.started.elapsed() < Duration::from_secs(2)
+            && (cfg!(windows) || self.started.elapsed() < Duration::from_secs(2))
             && let Some(native) = desktop::native_window(window, cx, "piggy-pet")
         {
-            let (x, y) = self.initial_position.unwrap_or((
+            #[cfg(target_os = "linux")]
+            let position = self.initial_position.or(Some((
                 native.pixels(INITIAL_POSITION.0 as f32),
                 native.pixels(INITIAL_POSITION.1 as f32),
-            ));
-            let (dx, dy) = self.layout.offset();
-            self.native_origin = Some(native.move_to(
-                x.saturating_sub(native.pixels(dx)),
-                y.saturating_sub(native.pixels(dy)),
-                self.layout.width,
-                self.layout.height,
-            ));
+            )));
+            #[cfg(windows)]
+            let position = self.initial_position;
+            self.native_origin = if let Some((x, y)) = position {
+                let (dx, dy) = self.layout.offset();
+                Some(native.move_to(
+                    x.saturating_sub(native.pixels(dx)),
+                    y.saturating_sub(native.pixels(dy)),
+                    self.layout.width,
+                    self.layout.height,
+                ))
+            } else {
+                native.origin()
+            };
             self.native = Some(native);
             let model = self.model.clone();
             let state = model.read(cx);

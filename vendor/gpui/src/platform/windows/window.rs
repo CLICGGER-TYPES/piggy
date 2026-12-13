@@ -42,6 +42,7 @@ pub struct WindowsWindowState {
 
     pub callbacks: Callbacks,
     pub input_handler: Option<PlatformInputHandler>,
+    pub input_region: Option<Vec<Bounds<Pixels>>>,
     pub pending_surrogate: Option<u16>,
     pub last_reported_modifiers: Option<Modifiers>,
     pub last_reported_capslock: Option<Capslock>,
@@ -68,6 +69,7 @@ pub(crate) struct WindowsWindowInner {
     pub(crate) system_settings: RefCell<WindowsSystemSettings>,
     pub(crate) handle: AnyWindowHandle,
     pub(crate) hide_title_bar: bool,
+    pub(super) popup: bool,
     pub(crate) is_movable: bool,
     pub(crate) executor: ForegroundExecutor,
     pub(crate) windows_version: WindowsVersion,
@@ -105,8 +107,14 @@ impl WindowsWindowState {
         };
         let border_offset = WindowBorderOffset::default();
         let restore_from_minimized = None;
-        let renderer = DirectXRenderer::new(hwnd, directx_devices, disable_direct_composition)
-            .context("Creating DirectX renderer")?;
+        let renderer = DirectXRenderer::new(
+            hwnd,
+            directx_devices,
+            disable_direct_composition,
+            window_params.cx.max(1) as u32,
+            window_params.cy.max(1) as u32,
+        )
+        .context("Creating DirectX renderer")?;
         let callbacks = Callbacks::default();
         let input_handler = None;
         let pending_surrogate = None;
@@ -130,6 +138,7 @@ impl WindowsWindowState {
             min_size,
             callbacks,
             input_handler,
+            input_region: None,
             pending_surrogate,
             last_reported_modifiers,
             last_reported_capslock,
@@ -225,6 +234,7 @@ impl WindowsWindowInner {
             state,
             handle: context.handle,
             hide_title_bar: context.hide_title_bar,
+            popup: cs.style as u32 & WS_POPUP.0 != 0,
             is_movable: context.is_movable,
             executor: context.executor.clone(),
             windows_version: context.windows_version,
@@ -392,7 +402,7 @@ impl WindowsWindow {
         );
 
         let popup = params.kind == WindowKind::PopUp || params.anchored_popup.is_some();
-        let (mut dwexstyle, dwstyle) = if popup {
+        let (dwexstyle, dwstyle) = if popup {
             (WS_EX_TOOLWINDOW, WS_POPUP)
         } else {
             let mut dwstyle = WS_SYSMENU;
@@ -407,16 +417,11 @@ impl WindowsWindow {
 
             (WS_EX_APPWINDOW, dwstyle)
         };
-        if !disable_direct_composition {
-            dwexstyle |= WS_EX_NOREDIRECTIONBITMAP;
-        }
-
         let hinstance = get_module_handle();
         let display = if let Some(display_id) = params.display_id {
-            // if we obtain a display_id, then this ID must be valid.
-            WindowsDisplay::new(display_id).unwrap()
+            WindowsDisplay::new(display_id).context("Requested Windows monitor not found")?
         } else {
-            WindowsDisplay::primary_monitor().unwrap()
+            WindowsDisplay::primary_monitor().context("Primary Windows monitor not found")?
         };
         let appearance = system_appearance().unwrap_or_default();
         let mut context = WindowCreateContext {
@@ -437,40 +442,117 @@ impl WindowsWindow {
             disable_direct_composition,
             directx_devices,
         };
-        let creation_result = unsafe {
-            CreateWindowExW(
-                dwexstyle,
-                WINDOW_CLASS_NAME,
-                &window_name,
-                dwstyle,
-                CW_USEDEFAULT,
-                CW_USEDEFAULT,
-                CW_USEDEFAULT,
-                CW_USEDEFAULT,
-                None,
-                None,
-                Some(hinstance.into()),
-                Some(&context as *const _ as *const _),
+        // CW_USEDEFAULT sets both dimensions to zero for WS_POPUP.
+        let (x, y, width, height) = if popup {
+            let bounds = params.bounds.to_device_pixels(display.scale_factor);
+            (
+                bounds.origin.x.0,
+                bounds.origin.y.0,
+                bounds.size.width.0.max(1),
+                bounds.size.height.0.max(1),
             )
+        } else {
+            (CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT)
         };
-
-        // Failure to create a `WindowsWindowState` can cause window creation to fail,
-        // so check the inner result first.
-        let this = context.inner.take().unwrap()?;
-        let hwnd = creation_result?;
-
-        register_drag_drop(&this)?;
+        let create = |context: &mut WindowCreateContext| -> Result<_> {
+            // The redirection style belongs to the HWND. Retry WM_NCCREATE
+            // with a fresh window if the composition swap chain or target fails.
+            let style = if !context.disable_direct_composition {
+                dwexstyle | WS_EX_NOREDIRECTIONBITMAP
+            } else if popup {
+                dwexstyle | WS_EX_LAYERED
+            } else {
+                dwexstyle
+            };
+            let result = unsafe {
+                CreateWindowExW(
+                    style,
+                    WINDOW_CLASS_NAME,
+                    &window_name,
+                    dwstyle,
+                    x,
+                    y,
+                    width,
+                    height,
+                    None,
+                    None,
+                    Some(hinstance.into()),
+                    Some(std::ptr::from_mut(context).cast()),
+                )
+            };
+            // WM_NCCREATE can report a more useful HRESULT than CreateWindowExW.
+            let inner = context.inner.take().transpose()?;
+            let hwnd = result.context("CreateWindowExW")?;
+            Ok((
+                hwnd,
+                inner.context("Missing GPUI window state after WM_NCCREATE")?,
+            ))
+        };
+        let (hwnd, this) = match create(&mut context) {
+            Err(error) if !disable_direct_composition => {
+                log::warn!(
+                    "DirectComposition window failed: {error:#}. Retrying without composition."
+                );
+                context.disable_direct_composition = true;
+                create(&mut context).with_context(|| {
+                    format!("DirectComposition window failed: {error:#}. Fallback also failed")
+                })?
+            }
+            result => result?,
+        };
+        // Ensure errors after creation revoke drag/drop and destroy this HWND.
+        let window = Self(this);
+        let this = &window.0;
+        register_drag_drop(this)?;
         configure_dwm_dark_mode(hwnd, appearance);
         this.state.borrow_mut().border_offset.update(hwnd)?;
-        let placement = retrieve_window_placement(
+        let mut placement = retrieve_window_placement(
             hwnd,
             display,
             params.bounds,
             this.state.borrow().scale_factor,
             this.state.borrow().border_offset,
         )?;
+        let show = if params.focus {
+            SW_SHOWNORMAL
+        } else {
+            SW_SHOWNOACTIVATE
+        };
+        let previous = placement.showCmd;
+        placement.showCmd = show.0 as u32;
         if params.show {
-            unsafe { SetWindowPlacement(hwnd, &placement)? };
+            unsafe {
+                SetWindowPlacement(hwnd, &placement).context("SetWindowPlacement")?;
+                if !IsWindowVisible(hwnd).as_bool() {
+                    // The return value is the previous visibility, not success.
+                    let _ = ShowWindow(hwnd, show);
+                }
+                anyhow::ensure!(
+                    IsWindowVisible(hwnd).as_bool(),
+                    "Window remained hidden after ShowWindow"
+                );
+                let mut rect = RECT::default();
+                GetClientRect(hwnd, &mut rect).context("Reading initial window size")?;
+                anyhow::ensure!(
+                    rect.right > 0 && rect.bottom > 0,
+                    "Empty initial window client area"
+                );
+                let dimensions = size(DevicePixels(rect.right), DevicePixels(rect.bottom));
+                let mut state = this.state.borrow_mut();
+                state.logical_size = dimensions.to_pixels(state.scale_factor);
+                state
+                    .renderer
+                    .resize(dimensions)
+                    .context("Sizing initial render target")?;
+                log::info!(
+                    "Window visible: {}x{}, showCmd {} -> {}, composition={}",
+                    rect.right,
+                    rect.bottom,
+                    previous,
+                    placement.showCmd,
+                    !context.disable_direct_composition
+                );
+            }
         } else {
             this.state.borrow_mut().initial_placement = Some(WindowOpenStatus {
                 placement,
@@ -478,7 +560,7 @@ impl WindowsWindow {
             });
         }
 
-        Ok(Self(this))
+        Ok(window)
     }
 }
 
@@ -759,6 +841,11 @@ impl PlatformWindow for WindowsWindow {
     fn set_background_appearance(&self, background_appearance: WindowBackgroundAppearance) {
         let hwnd = self.0.hwnd;
 
+        // Both the composition surface and UpdateLayeredWindow supply
+        // per-pixel alpha. A separate DWM accent can obscure the popup.
+        if self.0.popup && background_appearance == WindowBackgroundAppearance::Transparent {
+            return;
+        }
         match background_appearance {
             WindowBackgroundAppearance::Opaque => {
                 // ACCENT_DISABLED
@@ -802,6 +889,10 @@ impl PlatformWindow for WindowsWindow {
         self.0.state.borrow().is_fullscreen()
     }
 
+    fn set_input_region(&self, region: &[Bounds<Pixels>]) {
+        self.0.state.borrow_mut().input_region = Some(region.to_vec());
+    }
+
     fn on_request_frame(&self, callback: Box<dyn FnMut(RequestFrameOptions)>) {
         self.0.state.borrow_mut().callbacks.request_frame = Some(callback);
     }
@@ -842,8 +933,16 @@ impl PlatformWindow for WindowsWindow {
         self.0.state.borrow_mut().callbacks.appearance_changed = Some(callback);
     }
 
+    fn draw_on_open(&self, scene: &Scene) -> Result<()> {
+        self.0.state.borrow_mut().renderer.draw(scene)?;
+        log::info!("Presented first frame ({} primitives)", scene.len());
+        Ok(())
+    }
+
     fn draw(&self, scene: &Scene) {
-        self.0.state.borrow_mut().renderer.draw(scene).log_err();
+        if let Err(error) = self.0.state.borrow_mut().renderer.draw(scene) {
+            log::error!("Drawing window: {error:#}");
+        }
     }
 
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
@@ -1305,7 +1404,7 @@ fn retrieve_window_placement(
         length: std::mem::size_of::<WINDOWPLACEMENT>() as u32,
         ..Default::default()
     };
-    unsafe { GetWindowPlacement(hwnd, &mut placement)? };
+    unsafe { GetWindowPlacement(hwnd, &mut placement) }.context("GetWindowPlacement")?;
     // the bounds may be not inside the display
     let bounds = if display.check_given_bounds(initial_bounds) {
         initial_bounds
@@ -1333,8 +1432,11 @@ fn set_window_composition_attribute(hwnd: HWND, color: Option<Color>, state: u32
             .log_err()
         {
             let func_name = PCSTR::from_raw(c"SetWindowCompositionAttribute".as_ptr() as *const u8);
+            let Some(proc) = GetProcAddress(user32, func_name) else {
+                return;
+            };
             let set_window_composition_attribute: SetWindowCompositionAttributeType =
-                std::mem::transmute(GetProcAddress(user32, func_name));
+                std::mem::transmute(proc);
             let mut color = color.unwrap_or_default();
             let is_acrylic = state == 4;
             if is_acrylic && color.3 == 0 {

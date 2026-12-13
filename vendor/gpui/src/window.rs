@@ -1767,7 +1767,7 @@ impl Window {
         self.platform_window.set_popup_anchor(anchor);
     }
 
-    /// Restrict pointer input to the supplied local rectangles on Wayland.
+    /// Restrict pointer input to local logical rectangles on Wayland and Windows.
     pub fn set_input_region(&self, region: &[Bounds<Pixels>]) {
         self.platform_window.set_input_region(region);
     }
@@ -2084,6 +2084,14 @@ impl Window {
             self.mark_view_dirty(entity);
         }
         self.invalidator.replace_views(views);
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn present_on_open(&self) -> Result<()> {
+        self.platform_window
+            .draw_on_open(&self.rendered_frame.scene)?;
+        self.needs_present.set(false);
+        Ok(())
     }
 
     #[profiling::function]

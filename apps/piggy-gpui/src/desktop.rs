@@ -134,8 +134,14 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
     });
     load_fonts(cx);
     model.update(cx, |model, cx| model.start_services(cx));
-    if launch.show_pet() {
-        crate::desktop_pet::open(&model, cx).expect("open desktop pet");
+    if launch.show_pet()
+        && let Err(error) = crate::desktop_pet::open(&model, cx)
+    {
+        startup_error(&format!("小猪无法打开桌宠窗口：{error:#}"));
+        #[cfg(windows)]
+        tray::shutdown();
+        cx.quit();
+        return;
     }
     if model.read(cx).view.needs_name()
         || launch.show_panel()
@@ -506,7 +512,12 @@ pub(crate) fn show_panel(cx: &mut App) {
                 platform::restore_position(x, y);
             }
         }
-        Err(error) => eprintln!("小猪面板打不开：{error}"),
+        Err(error) => {
+            startup_error(&format!("小猪面板打不开：{error:#}"));
+            if panel_only {
+                cx.quit();
+            }
+        }
     }
 }
 
@@ -557,7 +568,7 @@ fn layout_native_panel(cx: &mut App) {
         (desktop.panel, desktop.attachment.and_then(|pet| pet.screen))
     {
         let needs_window = desktop.native_panel.is_none();
-        let Ok((native, requested, above, radius)) = panel.update(cx, |state, window, cx| {
+        let Ok((native, requested, above, _radius)) = panel.update(cx, |state, window, cx| {
             (
                 needs_window
                     .then(|| native_window(window, cx, "piggy-panel"))
@@ -585,7 +596,8 @@ fn layout_native_panel(cx: &mut App) {
         desktop.panel_edge = Some(edge);
         if desktop.last_panel_layout != Some(layout) {
             native.place_panel(layout);
-            native.shape_panel(layout.width, layout.height, native.pixels(radius));
+            #[cfg(target_os = "linux")]
+            native.shape_panel(layout.width, layout.height, native.pixels(_radius));
             #[cfg(target_os = "linux")]
             native.menu_backdrop(desktop.menu_grab, layout, anchor.pet);
             desktop.last_panel_layout = Some(layout);
@@ -705,8 +717,7 @@ pub(crate) fn close_panel_if_group_inactive(panel: gpui::AnyWindowHandle, cx: &m
 }
 
 pub(crate) fn shape_panel_input(window: &Window, cx: &mut App) {
-    if platform::PlatformKind::detect() != platform::PlatformKind::Wayland || !panel_is_attached(cx)
-    {
+    if platform::PlatformKind::detect() == platform::PlatformKind::X11 || !panel_is_attached(cx) {
         return;
     }
     let desktop = cx.global_mut::<Desktop>();

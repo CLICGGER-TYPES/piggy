@@ -1,19 +1,20 @@
-use std::{
-    mem::ManuallyDrop,
-    sync::{Arc, OnceLock},
-};
+use std::sync::{Arc, OnceLock};
 
 use ::util::ResultExt;
 use anyhow::{Context, Result};
 use windows::{
     Win32::{
-        Foundation::HWND,
+        Foundation::{COLORREF, HWND, POINT},
         Graphics::{
             Direct3D::*,
             Direct3D11::*,
             DirectComposition::*,
             DirectWrite::*,
             Dxgi::{Common::*, *},
+            Gdi::{AC_SRC_ALPHA, AC_SRC_OVER, BLENDFUNCTION},
+        },
+        UI::WindowsAndMessaging::{
+            GWL_EXSTYLE, GetWindowLongW, ULW_ALPHA, UpdateLayeredWindow, WS_EX_LAYERED,
         },
     },
     core::Interface,
@@ -39,8 +40,8 @@ pub(crate) struct FontInfo {
 pub(crate) struct DirectXRenderer {
     hwnd: HWND,
     atlas: Arc<DirectXAtlas>,
-    devices: ManuallyDrop<DirectXRendererDevices>,
-    resources: ManuallyDrop<DirectXResources>,
+    devices: DirectXRendererDevices,
+    resources: DirectXResources,
     globals: DirectXGlobalElements,
     pipelines: DirectXRenderPipelines,
     direct_composition: Option<DirectComposition>,
@@ -51,7 +52,7 @@ pub(crate) struct DirectXRenderer {
 #[derive(Clone)]
 pub(crate) struct DirectXRendererDevices {
     pub(crate) adapter: IDXGIAdapter1,
-    pub(crate) dxgi_factory: IDXGIFactory6,
+    pub(crate) dxgi_factory: IDXGIFactory2,
     pub(crate) device: ID3D11Device,
     pub(crate) device_context: ID3D11DeviceContext,
     dxgi_device: Option<IDXGIDevice>,
@@ -59,8 +60,9 @@ pub(crate) struct DirectXRendererDevices {
 
 struct DirectXResources {
     // Direct3D rendering objects
-    swap_chain: IDXGISwapChain1,
-    render_target: ManuallyDrop<ID3D11Texture2D>,
+    // Layered popups render directly into a BGRA surface instead of a DXGI swap chain.
+    swap_chain: Option<IDXGISwapChain1>,
+    render_target: Option<ID3D11Texture2D>,
     render_target_view: [Option<ID3D11RenderTargetView>; 1],
 
     // Path intermediate textures (with MSAA)
@@ -91,16 +93,17 @@ struct DirectXGlobalElements {
 }
 
 struct DirectComposition {
-    comp_device: IDCompositionDevice,
-    comp_target: IDCompositionTarget,
-    comp_visual: IDCompositionVisual,
+    // Retain the committed visual tree for the lifetime of this window.
+    _device: IDCompositionDevice,
+    _target: IDCompositionTarget,
+    _visual: IDCompositionVisual,
 }
 
 impl DirectXRendererDevices {
     pub(crate) fn new(
         directx_devices: &DirectXDevices,
         disable_direct_composition: bool,
-    ) -> Result<ManuallyDrop<Self>> {
+    ) -> Result<Self> {
         let DirectXDevices {
             adapter,
             dxgi_factory,
@@ -113,13 +116,13 @@ impl DirectXRendererDevices {
             Some(device.cast().context("Creating DXGI device")?)
         };
 
-        Ok(ManuallyDrop::new(Self {
+        Ok(Self {
             adapter: adapter.clone(),
             dxgi_factory: dxgi_factory.clone(),
             device: device.clone(),
             device_context: device_context.clone(),
             dxgi_device,
-        }))
+        })
     }
 }
 
@@ -128,32 +131,22 @@ impl DirectXRenderer {
         hwnd: HWND,
         directx_devices: &DirectXDevices,
         disable_direct_composition: bool,
+        width: u32,
+        height: u32,
     ) -> Result<Self> {
-        if disable_direct_composition {
-            log::info!("Direct Composition is disabled.");
-        }
-
         let devices = DirectXRendererDevices::new(directx_devices, disable_direct_composition)
             .context("Creating DirectX devices")?;
         let atlas = Arc::new(DirectXAtlas::new(&devices.device, &devices.device_context));
 
-        let resources = DirectXResources::new(&devices, 1, 1, hwnd, disable_direct_composition)
-            .context("Creating DirectX resources")?;
+        let resources =
+            DirectXResources::new(&devices, width, height, hwnd, disable_direct_composition)
+                .context("Creating DirectX resources")?;
         let globals = DirectXGlobalElements::new(&devices.device)
             .context("Creating DirectX global elements")?;
         let pipelines = DirectXRenderPipelines::new(&devices.device)
             .context("Creating DirectX render pipelines")?;
 
-        let direct_composition = if disable_direct_composition {
-            None
-        } else {
-            let composition = DirectComposition::new(devices.dxgi_device.as_ref().unwrap(), hwnd)
-                .context("Creating DirectComposition")?;
-            composition
-                .set_swap_chain(&resources.swap_chain)
-                .context("Setting swap chain for DirectComposition")?;
-            Some(composition)
-        };
+        let direct_composition = DirectComposition::attach(&devices, &resources, hwnd)?;
 
         Ok(DirectXRenderer {
             hwnd,
@@ -202,8 +195,48 @@ impl DirectXRenderer {
 
     #[inline]
     fn present(&mut self) -> Result<()> {
-        let result = unsafe { self.resources.swap_chain.Present(0, DXGI_PRESENT(0)) };
-        result.ok().context("Presenting swap chain failed")
+        if let Some(swap_chain) = &self.resources.swap_chain {
+            return unsafe { swap_chain.Present(0, DXGI_PRESENT(0)) }
+                .ok()
+                .context("Presenting swap chain failed");
+        }
+
+        // A regular HWND swap chain ignores alpha. For WS_EX_LAYERED the
+        // same premultiplied image can be submitted without a 1-bit region.
+        let surface: IDXGISurface1 = self
+            .resources
+            .render_target
+            .as_ref()
+            .context("Missing layered window texture")?
+            .cast()?;
+        let blend = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            BlendFlags: 0,
+            SourceConstantAlpha: 255,
+            AlphaFormat: AC_SRC_ALPHA as u8,
+        };
+        unsafe {
+            // GetDC(false) preserves the rendered pixels and unbinds the view.
+            // pre_draw rebinds it on the next frame. Always release the DC.
+            let dc = surface
+                .GetDC(false)
+                .context("Accessing layered window surface")?;
+            let update = UpdateLayeredWindow(
+                self.hwnd,
+                None,
+                None,
+                None,
+                Some(dc),
+                Some(&POINT::default()),
+                COLORREF::default(),
+                Some(&blend),
+                ULW_ALPHA,
+            );
+            let released = surface.ReleaseDC(None);
+            update.context("UpdateLayeredWindow")?;
+            released.context("Releasing layered window surface")?;
+        }
+        Ok(())
     }
 
     pub(crate) fn handle_device_lost(&mut self, directx_devices: &DirectXDevices) {
@@ -224,26 +257,16 @@ impl DirectXRenderer {
     }
 
     fn handle_device_lost_impl(&mut self, directx_devices: &DirectXDevices) -> Result<()> {
-        let disable_direct_composition = self.direct_composition.is_none();
-
+        let disable_direct_composition = self.devices.dxgi_device.is_none();
+        // Release the old target before associating a new swap chain with
+        // this HWND. A failed attempt must leave the renderer safe to retry.
+        self.direct_composition.take();
+        self.resources.render_target_view[0].take();
+        self.resources.render_target.take();
+        self.resources.swap_chain.take();
         unsafe {
-            #[cfg(debug_assertions)]
-            report_live_objects(&self.devices.device)
-                .context("Failed to report live objects after device lost")
-                .log_err();
-
-            ManuallyDrop::drop(&mut self.resources);
-            self.devices.device_context.OMSetRenderTargets(None, None);
             self.devices.device_context.ClearState();
             self.devices.device_context.Flush();
-
-            #[cfg(debug_assertions)]
-            report_live_objects(&self.devices.device)
-                .context("Failed to report live objects after device lost")
-                .log_err();
-
-            drop(self.direct_composition.take());
-            ManuallyDrop::drop(&mut self.devices);
         }
 
         let devices = DirectXRendererDevices::new(directx_devices, disable_direct_composition)
@@ -258,14 +281,7 @@ impl DirectXRenderer {
         let globals = DirectXGlobalElements::new(&devices.device)?;
         let pipelines = DirectXRenderPipelines::new(&devices.device)?;
 
-        let direct_composition = if disable_direct_composition {
-            None
-        } else {
-            let composition =
-                DirectComposition::new(devices.dxgi_device.as_ref().unwrap(), self.hwnd)?;
-            composition.set_swap_chain(&resources.swap_chain)?;
-            Some(composition)
-        };
+        let direct_composition = DirectComposition::attach(&devices, &resources, self.hwnd)?;
 
         self.atlas
             .handle_device_lost(&devices.device, &devices.device_context);
@@ -284,6 +300,10 @@ impl DirectXRenderer {
     }
 
     pub(crate) fn draw(&mut self, scene: &Scene) -> Result<()> {
+        anyhow::ensure!(
+            self.resources.render_target_view[0].is_some(),
+            "Render target unavailable"
+        );
         self.pre_draw()?;
         for batch in scene.batches() {
             match batch {
@@ -318,7 +338,10 @@ impl DirectXRenderer {
     pub(crate) fn resize(&mut self, new_size: Size<DevicePixels>) -> Result<()> {
         let width = new_size.width.0.max(1) as u32;
         let height = new_size.height.0.max(1) as u32;
-        if self.resources.width == width && self.resources.height == height {
+        if self.resources.width == width
+            && self.resources.height == height
+            && self.resources.render_target_view[0].is_some()
+        {
             return Ok(());
         }
         self.resources.width = width;
@@ -326,24 +349,25 @@ impl DirectXRenderer {
 
         // Clear the render target before resizing
         unsafe { self.devices.device_context.OMSetRenderTargets(None, None) };
-        unsafe { ManuallyDrop::drop(&mut self.resources.render_target) };
-        drop(self.resources.render_target_view[0].take().unwrap());
+        self.resources.render_target.take();
+        self.resources.render_target_view[0].take();
 
         // Resizing the swap chain requires a call to the underlying DXGI adapter, which can return the device removed error.
         // The app might have moved to a monitor that's attached to a different graphics device.
         // When a graphics device is removed or reset, the desktop resolution often changes, resulting in a window size change.
         // But here we just return the error, because we are handling device lost scenarios elsewhere.
-        unsafe {
-            self.resources
-                .swap_chain
-                .ResizeBuffers(
-                    BUFFER_COUNT as u32,
-                    width,
-                    height,
-                    RENDER_TARGET_FORMAT,
-                    DXGI_SWAP_CHAIN_FLAG(0),
-                )
-                .context("Failed to resize swap chain")?;
+        if let Some(swap_chain) = &self.resources.swap_chain {
+            unsafe {
+                swap_chain
+                    .ResizeBuffers(
+                        BUFFER_COUNT as u32,
+                        width,
+                        height,
+                        RENDER_TARGET_FORMAT,
+                        DXGI_SWAP_CHAIN_FLAG(0),
+                    )
+                    .context("Failed to resize swap chain")?;
+            }
         }
 
         self.resources
@@ -659,16 +683,27 @@ impl DirectXResources {
         height: u32,
         hwnd: HWND,
         disable_direct_composition: bool,
-    ) -> Result<ManuallyDrop<Self>> {
-        let swap_chain = if disable_direct_composition {
-            create_swap_chain(&devices.dxgi_factory, &devices.device, hwnd, width, height)?
+    ) -> Result<Self> {
+        let swap_chain = if !disable_direct_composition {
+            Some(
+                create_swap_chain_for_composition(
+                    &devices.dxgi_factory,
+                    &devices.device,
+                    width,
+                    height,
+                )
+                .context("CreateSwapChainForComposition")?,
+            )
+        } else if unsafe { GetWindowLongW(hwnd, GWL_EXSTYLE) } as u32 & WS_EX_LAYERED.0 != 0 {
+            None
         } else {
-            create_swap_chain_for_composition(
+            Some(create_swap_chain(
                 &devices.dxgi_factory,
                 &devices.device,
+                hwnd,
                 width,
                 height,
-            )?
+            )?)
         };
 
         let (
@@ -679,12 +714,12 @@ impl DirectXResources {
             path_intermediate_msaa_texture,
             path_intermediate_msaa_view,
             viewport,
-        ) = create_resources(devices, &swap_chain, width, height)?;
+        ) = create_resources(devices, swap_chain.as_ref(), width, height)?;
         set_rasterizer_state(&devices.device, &devices.device_context)?;
 
-        Ok(ManuallyDrop::new(Self {
+        Ok(Self {
             swap_chain,
-            render_target,
+            render_target: Some(render_target),
             render_target_view,
             path_intermediate_texture,
             path_intermediate_msaa_texture,
@@ -693,7 +728,7 @@ impl DirectXResources {
             viewport,
             width,
             height,
-        }))
+        })
     }
 
     #[inline]
@@ -711,8 +746,8 @@ impl DirectXResources {
             path_intermediate_msaa_texture,
             path_intermediate_msaa_view,
             viewport,
-        ) = create_resources(devices, &self.swap_chain, width, height)?;
-        self.render_target = render_target;
+        ) = create_resources(devices, self.swap_chain.as_ref(), width, height)?;
+        self.render_target = Some(render_target);
         self.render_target_view = render_target_view;
         self.path_intermediate_texture = path_intermediate_texture;
         self.path_intermediate_msaa_texture = path_intermediate_msaa_texture;
@@ -788,25 +823,40 @@ impl DirectXRenderPipelines {
 }
 
 impl DirectComposition {
-    pub fn new(dxgi_device: &IDXGIDevice, hwnd: HWND) -> Result<Self> {
-        let comp_device = get_comp_device(dxgi_device)?;
-        let comp_target = unsafe { comp_device.CreateTargetForHwnd(hwnd, true) }?;
-        let comp_visual = unsafe { comp_device.CreateVisual() }?;
-
-        Ok(Self {
-            comp_device,
-            comp_target,
-            comp_visual,
-        })
-    }
-
-    pub fn set_swap_chain(&self, swap_chain: &IDXGISwapChain1) -> Result<()> {
+    fn attach(
+        devices: &DirectXRendererDevices,
+        resources: &DirectXResources,
+        hwnd: HWND,
+    ) -> Result<Option<Self>> {
+        let Some(dxgi_device) = &devices.dxgi_device else {
+            return Ok(None);
+        };
+        let chain = resources
+            .swap_chain
+            .as_ref()
+            .context("Missing composition swap chain")?;
         unsafe {
-            self.comp_visual.SetContent(swap_chain)?;
-            self.comp_target.SetRoot(&self.comp_visual)?;
-            self.comp_device.Commit()?;
+            let comp_device: IDCompositionDevice =
+                DCompositionCreateDevice(dxgi_device).context("DCompositionCreateDevice")?;
+            let comp_target = comp_device
+                .CreateTargetForHwnd(hwnd, true)
+                .context("DirectComposition CreateTargetForHwnd")?;
+            let comp_visual = comp_device
+                .CreateVisual()
+                .context("DirectComposition CreateVisual")?;
+            comp_visual
+                .SetContent(chain)
+                .context("DirectComposition SetContent")?;
+            comp_target
+                .SetRoot(&comp_visual)
+                .context("DirectComposition SetRoot")?;
+            comp_device.Commit().context("DirectComposition Commit")?;
+            Ok(Some(Self {
+                _device: comp_device,
+                _target: comp_target,
+                _visual: comp_visual,
+            }))
         }
-        Ok(())
     }
 }
 
@@ -994,32 +1044,15 @@ struct PathSprite {
     bounds: Bounds<ScaledPixels>,
 }
 
+#[cfg(debug_assertions)]
 impl Drop for DirectXRenderer {
     fn drop(&mut self) {
-        #[cfg(debug_assertions)]
         report_live_objects(&self.devices.device).ok();
-        unsafe {
-            ManuallyDrop::drop(&mut self.devices);
-            ManuallyDrop::drop(&mut self.resources);
-        }
     }
-}
-
-impl Drop for DirectXResources {
-    fn drop(&mut self) {
-        unsafe {
-            ManuallyDrop::drop(&mut self.render_target);
-        }
-    }
-}
-
-#[inline]
-fn get_comp_device(dxgi_device: &IDXGIDevice) -> Result<IDCompositionDevice> {
-    Ok(unsafe { DCompositionCreateDevice(dxgi_device)? })
 }
 
 fn create_swap_chain_for_composition(
-    dxgi_factory: &IDXGIFactory6,
+    dxgi_factory: &IDXGIFactory2,
     device: &ID3D11Device,
     width: u32,
     height: u32,
@@ -1045,7 +1078,7 @@ fn create_swap_chain_for_composition(
 }
 
 fn create_swap_chain(
-    dxgi_factory: &IDXGIFactory6,
+    dxgi_factory: &IDXGIFactory2,
     device: &ID3D11Device,
     hwnd: HWND,
     width: u32,
@@ -1065,7 +1098,7 @@ fn create_swap_chain(
         BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
         BufferCount: BUFFER_COUNT as u32,
         Scaling: DXGI_SCALING_NONE,
-        SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+        SwapEffect: DXGI_SWAP_EFFECT_FLIP_DISCARD,
         AlphaMode: DXGI_ALPHA_MODE_IGNORE,
         Flags: 0,
     };
@@ -1078,11 +1111,11 @@ fn create_swap_chain(
 #[inline]
 fn create_resources(
     devices: &DirectXRendererDevices,
-    swap_chain: &IDXGISwapChain1,
+    swap_chain: Option<&IDXGISwapChain1>,
     width: u32,
     height: u32,
 ) -> Result<(
-    ManuallyDrop<ID3D11Texture2D>,
+    ID3D11Texture2D,
     [Option<ID3D11RenderTargetView>; 1],
     ID3D11Texture2D,
     [Option<ID3D11ShaderResourceView>; 1],
@@ -1091,7 +1124,7 @@ fn create_resources(
     [D3D11_VIEWPORT; 1],
 )> {
     let (render_target, render_target_view) =
-        create_render_target_and_its_view(swap_chain, &devices.device)?;
+        create_render_target_and_its_view(swap_chain, &devices.device, width, height)?;
     let (path_intermediate_texture, path_intermediate_srv) =
         create_path_intermediate_texture(&devices.device, width, height)?;
     let (path_intermediate_msaa_texture, path_intermediate_msaa_view) =
@@ -1110,19 +1143,37 @@ fn create_resources(
 
 #[inline]
 fn create_render_target_and_its_view(
-    swap_chain: &IDXGISwapChain1,
+    swap_chain: Option<&IDXGISwapChain1>,
     device: &ID3D11Device,
-) -> Result<(
-    ManuallyDrop<ID3D11Texture2D>,
-    [Option<ID3D11RenderTargetView>; 1],
-)> {
-    let render_target: ID3D11Texture2D = unsafe { swap_chain.GetBuffer(0) }?;
-    let mut render_target_view = None;
-    unsafe { device.CreateRenderTargetView(&render_target, None, Some(&mut render_target_view))? };
-    Ok((
-        ManuallyDrop::new(render_target),
-        [Some(render_target_view.unwrap())],
-    ))
+    width: u32,
+    height: u32,
+) -> Result<(ID3D11Texture2D, [Option<ID3D11RenderTargetView>; 1])> {
+    let target: ID3D11Texture2D = if let Some(chain) = swap_chain {
+        unsafe { chain.GetBuffer(0)? }
+    } else {
+        let desc = D3D11_TEXTURE2D_DESC {
+            Width: width,
+            Height: height,
+            MipLevels: 1,
+            ArraySize: 1,
+            Format: RENDER_TARGET_FORMAT,
+            SampleDesc: DXGI_SAMPLE_DESC {
+                Count: 1,
+                Quality: 0,
+            },
+            Usage: D3D11_USAGE_DEFAULT,
+            BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32,
+            CPUAccessFlags: 0,
+            MiscFlags: D3D11_RESOURCE_MISC_GDI_COMPATIBLE.0 as u32,
+        };
+        let mut surface = None;
+        unsafe { device.CreateTexture2D(&desc, None, Some(&mut surface)) }
+            .context("Creating layered window texture")?;
+        surface.context("Missing layered window texture")?
+    };
+    let mut view = None;
+    unsafe { device.CreateRenderTargetView(&target, None, Some(&mut view))? };
+    Ok((target, [view]))
 }
 
 #[inline]
@@ -1242,7 +1293,7 @@ fn create_blend_state(device: &ID3D11Device) -> Result<ID3D11BlendState> {
     desc.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
     desc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
     desc.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
-    desc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
+    desc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
     desc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL.0 as u8;
     unsafe {
         let mut state = None;

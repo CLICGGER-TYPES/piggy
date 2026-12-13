@@ -412,7 +412,11 @@ impl Render for DesktopPet {
                     pivot: origin,
                     motion: transform,
                 },
+                #[cfg(windows)]
+                window,
+                #[cfg(target_os = "linux")]
                 (stable_x, stable_y),
+                #[cfg(target_os = "linux")]
                 daily
                     .map(|(_, rect)| rect)
                     .into_iter()
@@ -617,7 +621,7 @@ impl Render for DesktopPet {
                     .bg(gpui::rgba(0x39230f25)),
                 )
             })
-            .when(boxed && self.native.is_none(), |root| {
+            .when(boxed && (cfg!(windows) || self.native.is_none()), |root| {
                 root.child(placed((x, y, pig, pig)).child(box_shadow(pig)))
             })
             .when_some(outgoing, |root, image| {

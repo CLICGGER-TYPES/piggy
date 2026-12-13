@@ -21,14 +21,14 @@
 
 ## 下载与安装（Windows & Linux）
 
-从 [GitHub Releases](https://github.com/CLICGGER-TYPES/piggy/releases/latest) 下载对应系统的 **x86_64 完整包**。解压到自己有写入权限的目录，保留 `libexec/` 和 `piggy.update.pub`。首次使用无需安装 Rust，也无需单独启动房间服务。
+从 [GitHub Releases](https://github.com/CLICGGER-TYPES/piggy/releases/latest) 下载对应系统的 **x86_64 完整包**。解压时保留 `libexec/` 和 `piggy.update.pub`。首次使用无需安装 Rust，也无需单独启动房间服务。
 
 | 系统 | v0.1.0 安装包 | 启动 |
 | --- | --- | --- |
 | Windows | [piggy-0.1.0-windows-x86_64.zip](https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.0/piggy-0.1.0-windows-x86_64.zip) | 全部解压后双击 `piggy.exe`。点击托盘小猪打开面板，右键可隐藏面板或退出。 |
 | Linux | [piggy-0.1.0-linux-x86_64.tar.gz](https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.0/piggy-0.1.0-linux-x86_64.tar.gz) | 用 `tar -xzf piggy-0.1.0-linux-x86_64.tar.gz` 解压，进入解压目录运行 `./piggy`。 |
 
-**第一次见面**，戳开纸盒，给小猪起个名字。左键摸摸，按住拖动，右键打开面板。存档默认放在解压目录的 `save-data/`。手动换包前先退出小猪，备份并迁移这个目录。
+**第一次见面**，戳开纸盒，给小猪起个名字。左键摸摸，按住拖动，右键打开面板。解压目录可写时，存档放在旁边的 `save-data/`。只读安装会使用下文的用户数据目录。手动换包前先退出小猪并备份存档。
 
 **下载慢时**，在「设置 → 版本更新 → 配置镜像与网盘」填入国内镜像或夸克网盘分享链接。自动更新会按顺序尝试镜像，仍无法下载时可点「备用下载」用浏览器打开网盘。未配置网盘且发行方没有提供链接时，会打开镜像页或 GitHub 发布页。
 
@@ -69,7 +69,7 @@ Linux 下使用 Vulkan、Mutter 120 Hz 虚拟屏和 1152 × 756 的家园窗口�
 
 ## 系统与启动选项
 
-**Windows** 使用原生窗口置顶、托盘、系统音频和当前用户的开机自启设置。桌宠不占任务栏，置顶开关立即生效。家园使用 Bevy 的 DirectX 12 或 Vulkan 后端。
+**Windows** 使用原生窗口置顶、托盘、系统音频和当前用户的开机自启设置。桌宠不占任务栏，置顶开关立即生效。家园使用 Bevy 的 DirectX 12 或 Vulkan 后端。桌宠在没有可用硬件显卡时会尝试 WARP 软件渲染。启动失败时，弹窗会列出原因和 `piggy-startup.log` 路径。日志优先写入存档目录，无法写入时使用 `%TEMP%`。
 
 **Linux** 需要 Wayland 或 X11 图形会话和 Vulkan 驱动。音频按顺序尝试 PipeWire、PulseAudio 和 ALSA 播放器。默认优先原生 Wayland，适合分数缩放。GNOME Wayland 下可按 Alt+Space → 总在最前。需要应用内实时置顶时，用 `PIGGY_BACKEND=x11 ./piggy` 启动 XWayland。独占全屏仍可能优先。双显卡设备可用 `PIGGY_GPU=integrated ./piggy` 或 `PIGGY_GPU=discrete ./piggy` 指定偏好。
 
@@ -95,7 +95,7 @@ Linux 下使用 Vulkan、Mutter 120 Hz 虚拟屏和 1152 × 756 的家园窗口�
 
 ### 先选存档
 
-- **直接开始**。按上面的方式启动，程序会使用可执行文件旁的 `save-data/`。没有 `libexec/` 或随包存档时，Windows 使用 `%LOCALAPPDATA%\Piggy`，Linux 使用 `${XDG_DATA_HOME:-~/.local/share}/piggy`。可用 `--save-dir` 或 `PIGGY_SAVE_DIR` 指定目录，命令行优先。
+- **直接开始**。按上面的方式启动，程序会使用可执行文件旁的 `save-data/`。安装目录或已有存档目录不可写，或没有 `libexec/` 和随包存档时，Windows 使用 `%LOCALAPPDATA%\Piggy`，Linux 使用 `${XDG_DATA_HOME:-~/.local/share}/piggy`。可用 `--save-dir` 或 `PIGGY_SAVE_DIR` 指定目录，命令行优先。
 - **带着原来的小猪搬家**。先退出旧客户端，将旧版 v4–v15 的 `state.json` 复制到一个空目录，再用 `./target/release/piggy --save-dir /路径/新存档` 启动。首次导入会备份源文件并生成 `piggy.save.json`，保留原文件。已有原生存档时不会自动覆盖。原生存档包可通过「设置 → 存档同步」导入或导出。
 - **两边共存**。分别保留各自的存档目录，选择一个桌面端接收事件。联动只转发工作事件，内嵌猪可以暂存并切回，两个存档不会自动合并。
 
@@ -140,14 +140,14 @@ const event = { version: 1, source: "opencode", id: "session-42/turn-7", type: "
 
 ## 从源码构建
 
-仓库固定 Rust 1.97.1。Windows 需要 Visual Studio C++ 构建工具、Windows SDK 和 `fxc.exe`。Linux 依赖见 [CI 工作流](https://github.com/CLICGGER-TYPES/piggy/blob/v0.1.0/.github/workflows/ci.yml)。在仓库根目录构建两个工作区。
+仓库固定 Rust 1.97.1。Windows 需要 Visual Studio C++ 构建工具、Windows SDK 和 `fxc.exe`。Linux 依赖见 [CI 工作流](https://github.com/CLICGGER-TYPES/piggy/blob/v0.1.0/.github/workflows/ci.yml)。在仓库根目录构建两个工作区。Windows 构建、测试和 Clippy 都要显式指定 `--target x86_64-pc-windows-msvc`，让目标程序静态链接 CRT，宿主过程宏保持动态链接。在 PowerShell 中也可先设置 `$env:CARGO_BUILD_TARGET = "x86_64-pc-windows-msvc"`，再运行以下命令。
 
 ```sh
 cargo build --locked --release -p piggy-gpui --bin piggy -p piggy-room --bin piggy-room
 cargo build --locked --release --manifest-path apps/piggy-scene/Cargo.toml --bin piggy-scene
 ```
 
-运行 `target/release/piggy` 或 `target\release\piggy.exe`。开发版会查找场景的 release 目录，也可用 `PIGGY_3D_RUNTIME` 指定文件。Linux 可用 `scripts/check-linux-deps.sh target/release/piggy` 检查运行依赖。
+运行 `target/release/piggy` 或 `target\x86_64-pc-windows-msvc\release\piggy.exe`。开发版会查找场景的 release 目录，也可用 `PIGGY_3D_RUNTIME` 指定文件。Linux 可用 `scripts/check-linux-deps.sh target/release/piggy` 检查运行依赖。
 
 <details>
 <summary>维护者发布说明</summary>

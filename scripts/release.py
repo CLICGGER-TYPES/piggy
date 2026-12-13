@@ -1,10 +1,12 @@
 """Build portable archives and the signed v2 executable index used by Piggy."""
 import hashlib
 import json
+import mmap
 import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -16,6 +18,8 @@ DIST = ROOT / "dist"
 VERSION = (ROOT / "VERSION").read_text().strip()
 TAG = f"v{VERSION}"
 PLATFORMS = {"linux-x86_64": "", "windows-x86_64": ".exe"}
+MSVC_TARGET = "x86_64-pc-windows-msvc"
+DYNAMIC_CRT = {"vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"}
 PUBLIC = os.environ.get("PIGGY_RELEASE_PUBKEY_HEX", "").strip().lower()
 
 
@@ -47,11 +51,79 @@ def paths(platform):
 
 def binaries(platform):
     ext = PLATFORMS[platform]
+
+    def binary(root, name):
+        target = root / "target"
+        if platform == "windows-x86_64":
+            path = target / MSVC_TARGET / "release" / (name + ext)
+            if path.is_file():
+                return path
+        return target / "release" / (name + ext)
+
     return {
-        f"piggy{ext}": ROOT / "target/release" / f"piggy{ext}",
-        f"piggy-room{ext}": ROOT / "target/release" / f"piggy-room{ext}",
-        f"libexec/piggy-scene{ext}": ROOT / "apps/piggy-scene/target/release" / f"piggy-scene{ext}",
+        f"piggy{ext}": binary(ROOT, "piggy"),
+        f"piggy-room{ext}": binary(ROOT, "piggy-room"),
+        f"libexec/piggy-scene{ext}": binary(ROOT / "apps/piggy-scene", "piggy-scene"),
     }
+
+
+def pe_imports(data):
+    """Read normal and delay-load DLL names from an AMD64 PE32+ image."""
+    def u32(offset):
+        return struct.unpack_from("<I", data, offset)[0]
+
+    pe = u32(0x3C)
+    signature, machine, count, optional_size = struct.unpack_from("<4sHH12xH", data, pe)
+    optional = pe + 24
+    if (data[:2] != b"MZ" or signature != b"PE\0\0" or machine != 0x8664
+            or struct.unpack_from("<H", data, optional)[0] != 0x20B):
+        raise ValueError("expected an x86-64 PE32+ executable")
+    directories = u32(optional + 108)
+    if directories < 2 or optional_size < 112 + 8 * directories:
+        raise ValueError("invalid PE data directories")
+    sections = [struct.unpack_from("<III", data, optional + optional_size + 40 * i + 12)
+                for i in range(count)]
+
+    def file_offset(rva, size):
+        for base, length, start in sections:
+            if base <= rva and rva + size <= base + length:
+                offset = start + rva - base
+                if offset + size <= len(data):
+                    return offset
+        raise ValueError(f"unmapped PE address {rva:#x}")
+
+    imports = set()
+    for index, stride, name_offset in ((1, 20, 12), (13, 32, 4)):
+        if index >= directories:
+            continue
+        rva, size = struct.unpack_from("<II", data, optional + 112 + 8 * index)
+        if index == 13 and not (rva or size):
+            continue
+        table = file_offset(rva, size)
+        for pos in range(table, table + size - stride + 1, stride):
+            if not any(data[pos:pos + stride]):
+                break
+            name = file_offset(u32(pos + name_offset), 1)
+            end = data.find(b"\0", name, name + 512)
+            if end <= name:
+                raise ValueError("invalid DLL name")
+            imports.add(data[name:end].decode("ascii").lower())
+        else:
+            raise ValueError("unterminated import table")
+    if not imports:
+        raise ValueError("empty import table")
+    return imports
+
+
+def check_windows_imports(path):
+    try:
+        with path.open("rb") as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            forbidden = pe_imports(data) & DYNAMIC_CRT
+    except (OSError, ValueError, struct.error) as error:
+        raise SystemExit(f"Cannot inspect {path.name}: {error}") from error
+    if forbidden:
+        raise SystemExit(f"{path.name} imports {', '.join(sorted(forbidden))}. "
+                         f"Rebuild with --target {MSVC_TARGET} and +crt-static.")
 
 
 def package(platform):
@@ -62,6 +134,8 @@ def package(platform):
         (stage / "libexec").mkdir(parents=True)
         for name, source in binaries(platform).items():
             shutil.copy2(source, stage / name)
+            if platform == "windows-x86_64":
+                check_windows_imports(stage / name)
         for name in ("README.md", "LICENSE", "LICENSE-ASSETS.md", "LICENSE-noto-emoji.txt", "assets/pig.png"):
             (stage / name).parent.mkdir(exist_ok=True)
             shutil.copy2(ROOT / name, stage / name)

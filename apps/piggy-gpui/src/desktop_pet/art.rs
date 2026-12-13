@@ -15,15 +15,19 @@ pub(super) fn paint_sprite(
     sprite.origin.y -= dh * origin.1;
     sprite.size.width += dw;
     sprite.size.height += dh;
-    if transform.degrees == 0. {
-        let _ = window.paint_image_subpixel(sprite, image);
+    let result = if transform.degrees == 0. {
+        window.paint_image_subpixel(sprite, image)
     } else {
-        let _ = window.paint_image_rotated(
+        window.paint_image_rotated(
             sprite,
             image,
             pivot,
             gpui::Radians(transform.degrees.to_radians()),
-        );
+        )
+    };
+    if let Err(error) = result {
+        static REPORTED: std::sync::Once = std::sync::Once::new();
+        REPORTED.call_once(|| startup_error(&format!("无法绘制桌宠图像：{error:#}")));
     }
 }
 
@@ -585,6 +589,11 @@ impl SkinMask {
         let (size, mut bgra) = text
             .rasterize_emoji(run.font_id, glyph.id, font_size)
             .ok()?;
+        // Some font backends can return an empty color glyph without an
+        // error. Use the bundled artwork instead of an invisible first pet.
+        if !bgra.chunks_exact(4).any(|pixel| pixel[3] >= 16) {
+            return None;
+        }
         for pixel in bgra.chunks_exact_mut(4) {
             pixel.swap(0, 2);
         }

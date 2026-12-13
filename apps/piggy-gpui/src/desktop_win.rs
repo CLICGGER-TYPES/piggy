@@ -1,6 +1,6 @@
 //! GPUI owns the HWND. All geometry below is in physical desktop pixels.
 use crate::desktop_placement::{GAP, Rect, ScreenAnchor};
-use crate::desktop_shape::{Rectangle, ShapeSprite, rounded_rows};
+use crate::desktop_shape::{Rectangle, ShapeSprite};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::ptr::null_mut;
 use windows_sys::Win32::{
@@ -16,20 +16,6 @@ fn hwnd(window: &gpui::Window) -> Option<HWND> {
     match HasWindowHandle::window_handle(window).ok()?.as_raw() {
         RawWindowHandle::Win32(handle) => Some(handle.hwnd.get() as HWND),
         _ => None,
-    }
-}
-
-// No tray exists yet if opening the requested profile failed.
-pub(crate) fn startup_error(message: &str) {
-    let text: Vec<_> = message.encode_utf16().chain([0]).collect();
-    // SAFETY: Both strings are NUL-terminated for the duration of the dialog.
-    unsafe {
-        MessageBoxW(
-            null_mut(),
-            text.as_ptr(),
-            windows_sys::core::w!("Piggy"),
-            MB_OK | MB_ICONINFORMATION,
-        );
     }
 }
 
@@ -66,6 +52,16 @@ fn work_area(x: i32, y: i32) -> Rect {
     }
 }
 
+pub(crate) fn pet_origin(width: f32, height: f32, baseline: f32) -> gpui::Point<gpui::Pixels> {
+    // The primary monitor contains (0, 0). GetDpiForSystem uses the same
+    // awareness context as GetMonitorInfoW for this initial primary window.
+    let scale = unsafe { windows_sys::Win32::UI::HiDpi::GetDpiForSystem() }.max(96) as f32 / 96.;
+    let physical = |value: f32| (value * scale).round() as i32;
+    let (x, y) =
+        work_area(0, 0).pet_origin(physical(width), physical(height), physical(baseline), scale);
+    gpui::point(gpui::px(x as f32 / scale), gpui::px(y as f32 / scale))
+}
+
 pub(crate) struct NativeWindow {
     hwnd: HWND,
     executor: gpui::ForegroundExecutor,
@@ -89,7 +85,11 @@ impl NativeWindow {
 
     pub(crate) fn update_scale(&mut self, window: &gpui::Window) -> bool {
         let new = window.platform_scale_factor();
-        std::mem::replace(&mut self.scale, new) != new
+        if std::mem::replace(&mut self.scale, new) == new {
+            return false;
+        }
+        self.shape.clear();
+        true
     }
 
     pub(crate) fn sync_level(&mut self, on: bool) {
@@ -197,17 +197,11 @@ impl NativeWindow {
             .detach();
     }
 
-    pub(crate) fn shape_panel(&mut self, width: i32, height: i32, radius: i32) {
-        self.apply_region(rounded_rows(width, height, radius));
-    }
-
-    // Windows regions clip drawing as well as input. Include the transformed
-    // silhouettes and visible overlays, leaving the transparent margins free.
+    // The mask controls input only. DirectComposition keeps every alpha level.
     pub(crate) fn shape<'a>(
         &mut self,
         pig: ShapeSprite<'_>,
-        _input: (f32, f32),
-        _interactive: impl Iterator<Item = crate::desktop_visuals::Rect>,
+        window: &gpui::Window,
         overlays: impl IntoIterator<Item = crate::desktop_visuals::Rect>,
         hand: Option<ShapeSprite<'_>>,
         visitors: impl Iterator<Item = ShapeSprite<'a>>,
@@ -225,41 +219,19 @@ impl NativeWindow {
             rows.extend(hand.project(self.scale));
         }
         rows.extend(visitors.flat_map(|visitor| visitor.project(self.scale)));
-        self.apply_region(rows);
-    }
-
-    fn apply_region(&mut self, rows: Vec<Rectangle>) {
-        if rows == self.shape || rows.is_empty() {
-            return;
-        }
-        // SAFETY: GDI takes ownership of the final region only on success.
-        // The temporary region is reused for every run and always released.
-        unsafe {
-            let region = CreateRectRgn(0, 0, 0, 0);
-            let run = CreateRectRgn(0, 0, 0, 0);
-            if !region.is_null() && !run.is_null() {
-                for row in &rows {
-                    let (x, y) = (i32::from(row.x), i32::from(row.y));
-                    SetRectRgn(
-                        run,
-                        x,
-                        y,
-                        x + i32::from(row.width),
-                        y + i32::from(row.height),
-                    );
-                    CombineRgn(region, region, run, RGN_OR);
-                }
-                if SetWindowRgn(self.hwnd, region, 0) != 0 {
-                    self.shape = rows;
-                } else {
-                    DeleteObject(region);
-                }
-            } else if !region.is_null() {
-                DeleteObject(region);
-            }
-            if !run.is_null() {
-                DeleteObject(run);
-            }
+        if rows != self.shape {
+            let logical = |value: f32| gpui::px(value / self.scale);
+            let region: Vec<_> = rows
+                .iter()
+                .map(|row| {
+                    gpui::Bounds::new(
+                        gpui::point(logical(row.x.into()), logical(row.y.into())),
+                        gpui::size(logical(row.width.into()), logical(row.height.into())),
+                    )
+                })
+                .collect();
+            window.set_input_region(&region);
+            self.shape = rows;
         }
     }
 }

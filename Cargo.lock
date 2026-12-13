@@ -3942,6 +3942,7 @@ dependencies = [
  "image",
  "ksni",
  "libc",
+ "log",
  "piggy-core",
  "piggy-room",
  "piggy-room-client",

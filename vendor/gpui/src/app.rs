@@ -140,6 +140,17 @@ impl Application {
         ))
     }
 
+    /// Initialize Windows graphics without showing a generic dialog. GUI
+    /// applications can report the full error chain with their own log path.
+    #[cfg(windows)]
+    pub fn try_new() -> Result<Self> {
+        Ok(Self(App::new_app(
+            Rc::new(crate::WindowsPlatform::new()?),
+            Arc::new(()),
+            Arc::new(NullHttpClient),
+        )))
+    }
+
     /// Build an app in headless mode. This prevents opening windows,
     /// but makes it possible to run an application in an context like
     /// SSH, where GUI applications are not allowed.
@@ -948,6 +959,8 @@ impl App {
         self.update(|cx| {
             let id = cx.windows.insert(None);
             let handle = WindowHandle::new(id);
+            #[cfg(windows)]
+            let show = options.show;
             match Window::new(handle.into(), options, cx) {
                 Ok(mut window) => {
                     cx.window_update_stack.push(id);
@@ -962,6 +975,14 @@ impl App {
                     // where DispatchTree::root_node_id asserts on empty nodes
                     let clear = window.draw(cx);
                     clear.clear();
+
+                    // WM_SHOWWINDOW can precede callback registration. Submit the
+                    // first scene here, even for an unfocused or static popup.
+                    #[cfg(windows)]
+                    if show && let Err(error) = window.present_on_open() {
+                        cx.windows.remove(id);
+                        return Err(error.context("Presenting initial window frame"));
+                    }
 
                     cx.window_handles.insert(id, window.handle);
                     cx.windows.get_mut(id).unwrap().replace(Box::new(window));

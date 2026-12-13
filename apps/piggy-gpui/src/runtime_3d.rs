@@ -189,6 +189,10 @@ mod child {
         let candidates = [
             "libexec/piggy-scene",
             "piggy-scene",
+            #[cfg(windows)]
+            "../../../apps/piggy-scene/target/x86_64-pc-windows-msvc/release/piggy-scene",
+            #[cfg(windows)]
+            "../../../apps/piggy-scene/target/x86_64-pc-windows-msvc/debug/piggy-scene",
             "../../apps/piggy-scene/target/release/piggy-scene",
             "../../apps/piggy-scene/target/debug/piggy-scene",
             "../apps/piggy-scene/target/release/piggy-scene",

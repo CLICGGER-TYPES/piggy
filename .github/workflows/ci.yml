@@ -20,7 +20,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            target_args: ""
+          - os: windows-latest
+            target_args: --target x86_64-pc-windows-msvc
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -56,22 +60,24 @@ jobs:
           scripts/check-version.sh
           scripts/check-structure.sh
       - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      - run: cargo clippy ${{ matrix.target_args }} --workspace --all-targets -- -D warnings
+      - run: cargo test ${{ matrix.target_args }} --workspace
       - name: Headless acceptance
         if: runner.os == 'Linux'
         run: make accept-ci
-      - run: cargo build --release -p piggy-gpui
-      - run: cargo build --release -p piggy-room --bin piggy-room
+      - run: cargo build ${{ matrix.target_args }} --release -p piggy-gpui
+      - run: cargo build ${{ matrix.target_args }} --release -p piggy-room --bin piggy-room
       - run: cargo fmt --manifest-path apps/piggy-scene/Cargo.toml --check
-      - run: cargo clippy --manifest-path apps/piggy-scene/Cargo.toml --all-targets -- -D warnings
-      - run: cargo test --manifest-path apps/piggy-scene/Cargo.toml
-      - run: cargo build --release --manifest-path apps/piggy-scene/Cargo.toml --bin piggy-scene
+      - run: cargo clippy ${{ matrix.target_args }} --manifest-path apps/piggy-scene/Cargo.toml --all-targets -- -D warnings
+      - run: cargo test ${{ matrix.target_args }} --manifest-path apps/piggy-scene/Cargo.toml
+      - run: cargo build ${{ matrix.target_args }} --release --manifest-path apps/piggy-scene/Cargo.toml --bin piggy-scene
       - name: Setup Python for Windows preview packaging
         if: runner.os == 'Windows'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - if: runner.os == 'Windows'
+        run: python -m unittest discover -s scripts -p test_release.py
       - name: Package Windows preview archive
         if: runner.os == 'Windows'
         run: python scripts/release.py preview windows-x86_64

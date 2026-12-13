@@ -38,6 +38,24 @@ impl Rect {
         }
     }
 
+    /// Position the sprite center and baseline relative to the usable desktop.
+    /// Clamp the entire surface, including room for speech, on small displays.
+    #[cfg(any(windows, test))]
+    pub(crate) fn pet_origin(
+        self,
+        width: i32,
+        height: i32,
+        baseline: i32,
+        scale: f32,
+    ) -> (i32, i32) {
+        let x = self.right() - (160. * scale).round() as i32 - width / 2;
+        let y = self.bottom() - (140. * scale).round() as i32 - baseline;
+        (
+            x.clamp(self.x, self.x + (self.width - width).max(0)),
+            y.clamp(self.y, self.y + (self.height - height).max(0)),
+        )
+    }
+
     fn right(self) -> i32 {
         self.x + self.width
     }
@@ -113,6 +131,20 @@ impl ScreenAnchor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fresh_pet_uses_work_area_and_keeps_transparent_margins_inside() {
+        assert_eq!(AREA.pet_origin(174, 363, 227, 1.), (1193, 533));
+        assert_eq!(AREA.pet_origin(261, 545, 341, 1.5), (1070, 349));
+        let small = Rect {
+            x: 40,
+            y: 20,
+            width: 210,
+            height: 380,
+        };
+        assert_eq!(small.pet_origin(174, 363, 227, 1.), (40, 33));
+        assert_eq!(small.pet_origin(250, 430, 227, 1.), (40, 20));
+    }
 
     const AREA: Rect = Rect {
         x: 0,

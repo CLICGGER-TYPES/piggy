@@ -702,7 +702,12 @@ impl WindowsWindowInner {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> Option<isize> {
-        if !self.hide_title_bar || self.state.borrow().is_fullscreen() || wparam.0 == 0 {
+        // Frameless WS_POPUP has no resize border or title bar to subtract.
+        if self.popup
+            || !self.hide_title_bar
+            || self.state.borrow().is_fullscreen()
+            || wparam.0 == 0
+        {
             return None;
         }
 
@@ -860,8 +865,32 @@ impl WindowsWindowInner {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> Option<isize> {
-        if !self.is_movable || self.state.borrow().is_fullscreen() {
-            return None;
+        {
+            // A synchronous Win32 compositor call can re-enter this window
+            // while a frame is being presented. Defer to DefWindowProc then.
+            let state = self.state.try_borrow().ok()?;
+            if let Some(region) = &state.input_region {
+                // LPARAM is signed screen space, including on monitors to
+                // the left of the primary. Input regions use local logical px.
+                let mut cursor = POINT {
+                    x: lparam.signed_loword().into(),
+                    y: lparam.signed_hiword().into(),
+                };
+                if unsafe { ScreenToClient(handle, &mut cursor) }.as_bool() {
+                    let p = logical_point(cursor.x as f32, cursor.y as f32, state.scale_factor);
+                    if !region.iter().any(|r| {
+                        p.x >= r.left() && p.x < r.right() && p.y >= r.top() && p.y < r.bottom()
+                    }) {
+                        return Some(HTTRANSPARENT as isize);
+                    }
+                }
+            }
+            if self.popup {
+                return Some(HTCLIENT as isize);
+            }
+            if !self.is_movable || state.is_fullscreen() {
+                return None;
+            }
         }
 
         let mut lock = self.state.borrow_mut();

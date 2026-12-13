@@ -27,6 +27,8 @@ mod notify;
 mod pages;
 mod runtime_3d;
 mod sound;
+#[cfg(windows)]
+mod startup;
 mod tray;
 mod update_helpers;
 mod work_events_server;
@@ -111,7 +113,15 @@ pub(crate) static PROCESS_START: OnceLock<Instant> = OnceLock::new();
 
 const LEGACY_PANEL: bool = matches!(env!("CARGO_BIN_NAME").as_bytes(), b"piggy-gpui");
 
+fn startup_error(message: &str) {
+    eprintln!("{message}");
+    #[cfg(windows)]
+    startup::report(message);
+}
+
 fn main() {
+    #[cfg(windows)]
+    startup::install();
     let mut launch = match desktop::Launch::parse(std::env::args_os().skip(1), LEGACY_PANEL) {
         Ok(Some(launch)) => launch,
         Ok(None) => {
@@ -119,7 +129,7 @@ fn main() {
             return;
         }
         Err(error) => {
-            eprintln!("小猪：{error}");
+            startup_error(&format!("小猪：{error}"));
             std::process::exit(2);
         }
     };
@@ -156,11 +166,14 @@ fn main() {
         run_update_watchdog();
     }
     let Some(root) = save_root() else {
-        eprintln!("小猪：找不到存档目录。");
+        startup_error("小猪：找不到存档目录。");
         return;
     };
     #[cfg(windows)]
-    wait_for_update_parent();
+    {
+        startup::set_directory(&root);
+        wait_for_update_parent();
+    }
     let lock = piggy_core::panel_lock::PanelLock::acquire(&root, std::process::id(), now_ms());
     if !lock.owned() {
         let message = if lock.owner_pid().is_some() {
@@ -168,11 +181,9 @@ fn main() {
         } else {
             "小猪无法打开存档，或小猪已经在运行。"
         };
-        eprintln!("{message}");
+        startup_error(message);
         #[cfg(target_os = "linux")]
         let _ = notify::send_system("小猪", message);
-        #[cfg(windows)]
-        desktop_win::startup_error(message);
         return;
     }
 
@@ -182,8 +193,18 @@ fn main() {
     model.work_events.default_profile = default_profile;
     #[cfg(target_os = "linux")]
     install_sigterm_cleanup(root);
+    #[cfg(windows)]
+    let application = match Application::try_new() {
+        Ok(app) => app,
+        Err(error) => {
+            startup_error(&format!("小猪无法初始化 GPUI：{error:#}"));
+            return;
+        }
+    };
+    #[cfg(not(windows))]
+    let application = Application::new();
     tray::spawn();
-    Application::new()
+    application
         .with_assets(pages::skin_art::SkinAssets)
         .run(move |cx: &mut App| {
             cx.bind_keys([
@@ -210,9 +231,20 @@ fn packaged_save_root() -> Option<PathBuf> {
         return None;
     }
     let executable = std::env::current_exe().ok()?;
-    let directory = executable.parent()?;
+    portable_save_root(executable.parent()?)
+}
+
+fn portable_save_root(directory: &Path) -> Option<PathBuf> {
     let saves = directory.join("save-data");
-    (saves.is_dir() || directory.join("libexec").is_dir()).then_some(saves)
+    if !saves.is_dir() && !directory.join("libexec").is_dir() {
+        return None;
+    }
+    // Probe the real save location. An existing directory can have different
+    // ACLs from its parent. The anonymous file is deleted on close on Windows
+    // and unlinked immediately on Unix, even if the write fails.
+    std::fs::create_dir_all(&saves).ok()?;
+    tempfile::tempfile_in(&saves).ok()?.write_all(&[0]).ok()?;
+    Some(saves)
 }
 
 #[cfg(test)]

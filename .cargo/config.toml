@@ -1,0 +1,4 @@
+# Inherited by apps/piggy-scene too. On Windows always pass --target
+# x86_64-pc-windows-msvc so host proc macros keep their dynamic CRT.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
