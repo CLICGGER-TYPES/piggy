@@ -15,6 +15,7 @@ env:
 
 jobs:
   build:
+    if: ${{ vars.PIGGY_RELEASE_PUBKEY_HEX != '' }}
     strategy:
       fail-fast: false
       matrix:
