@@ -497,7 +497,10 @@ impl PiggyPanel {
                     .text_size(px(10.5))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(theme::TEXT_2))
-                    .child(format!("Lv.{} {} {}", progress.level, title_emoji, title)),
+                    .child(inline_label(
+                        format!("Lv.{} {} {}", progress.level, title_emoji, title),
+                        10.5,
+                    )),
             )
             .child(
                 div()

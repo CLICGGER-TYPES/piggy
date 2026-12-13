@@ -139,6 +139,7 @@ def package(platform):
         for name in ("README.md", "LICENSE", "LICENSE-ASSETS.md", "LICENSE-noto-emoji.txt", "assets/pig.png"):
             (stage / name).parent.mkdir(exist_ok=True)
             shutil.copy2(ROOT / name, stage / name)
+        shutil.copy2(ROOT / "crates/piggy-ui/assets/LICENSE-NOTO-COLOR-EMOJI", stage)
         shutil.copytree(ROOT / "docs/screenshots", stage / "docs/screenshots")
         shutil.copytree(ROOT / "apps/piggy-scene/assets", stage / "libexec/assets")
         if PUBLIC:
@@ -166,7 +167,8 @@ def verify_package(platform, expected):
             if not bundle.getmember(f"{folder}/{name}").mode & 0o111:
                 raise SystemExit(f"Missing executable bit on {name}")
     with bundle:
-        for name in [*binaries(platform), "README.md", "LICENSE", "piggy.update.pub"]:
+        for name in [*binaries(platform), "README.md", "LICENSE", "LICENSE-NOTO-COLOR-EMOJI",
+                     "libexec/assets/NotoSansSC-subset.ttf", "piggy.update.pub"]:
             with read(f"{folder}/{name}") as stream:
                 if name == "piggy.update.pub":
                     if stream.read().decode("ascii").strip() != PUBLIC:

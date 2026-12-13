@@ -377,10 +377,7 @@ impl DesktopPet {
             native: None,
             native_origin: None,
             wayland: platform::PlatformKind::detect() == platform::PlatformKind::Wayland,
-            box_art: SkinMask::from_image(
-                SkinMask::emoji(window, "📦").unwrap_or_else(|| SkinMask::load("default")),
-                BOX_SIZE as u32,
-            ),
+            box_art: SkinMask::for_key(window, "box", BOX_SIZE as u32),
             art_cache: HashMap::new(),
             art_source: None,
             cached_custom: false,
@@ -455,15 +452,9 @@ impl DesktopPet {
         let extent = VISITOR_SIZE as u32;
         for visitor in visitors {
             let key = visitor_art_key(visitor);
-            self.visitor_art.entry(key.to_owned()).or_insert_with(|| {
-                let art = match key {
-                    "box" => SkinMask::emoji(window, "📦"),
-                    "grave" => SkinMask::emoji(window, "🪦"),
-                    _ => None,
-                }
-                .unwrap_or_else(|| SkinMask::load(key));
-                SkinMask::from_image(art, extent)
-            });
+            self.visitor_art
+                .entry(key.to_owned())
+                .or_insert_with(|| SkinMask::for_key(window, key, extent));
         }
     }
 

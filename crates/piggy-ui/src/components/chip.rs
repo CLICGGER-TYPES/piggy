@@ -42,7 +42,9 @@ pub fn filter_chip(
             gpui::Hsla::from(rgb(theme::TEXT_2))
         })
         .cursor_pointer()
-        .when(!emoji.is_empty(), |chip| chip.child(div().child(emoji)))
+        .when(!emoji.is_empty(), |chip| {
+            chip.child(div().child(super::inline_label(emoji, 10.)))
+        })
         .child(div().child(label));
 
     if let Some(count) = count {

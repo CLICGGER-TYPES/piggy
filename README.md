@@ -21,6 +21,8 @@
 
 ## 下载与安装（Windows & Linux）
 
+### GitHub Releases
+
 从 [GitHub Releases](https://github.com/CLICGGER-TYPES/piggy/releases/latest) 下载对应系统的 **x86_64 完整包**。解压时保留 `libexec/` 和 `piggy.update.pub`。首次使用无需安装 Rust，也无需单独启动房间服务。
 
 | 系统 | v0.1.0 安装包 | 启动 |
@@ -30,7 +32,10 @@
 
 **第一次见面**，戳开纸盒，给小猪起个名字。左键摸摸，按住拖动，右键打开面板。解压目录可写时，存档放在旁边的 `save-data/`。只读安装会使用下文的用户数据目录。手动换包前先退出小猪并备份存档。
 
-**下载慢时**，在「设置 → 版本更新 → 配置镜像与网盘」填入国内镜像或夸克网盘分享链接。自动更新会按顺序尝试镜像，仍无法下载时可点「备用下载」用浏览器打开网盘。未配置网盘且发行方没有提供链接时，会打开镜像页或 GitHub 发布页。
+### 国内网盘（夸克网盘）
+
+- **首次下载**可在 [v0.1.0 发布说明](https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.0) 查找「夸克网盘」链接。选择与上表同名的完整包，按发布页的 `SHA256SUMS.txt` 核对文件。若该版本尚未提供网盘链接，请使用上表的 GitHub 下载地址。
+- **已安装小猪**可在「设置 → 版本更新」点「备用下载」，或在「配置镜像与网盘」填入自己的分享链接。网盘下载后需手动解压，保留已有的 `save-data/`。
 
 ## v0.1.0 有什么好玩
 
@@ -69,7 +74,7 @@ Linux 下使用 Vulkan、Mutter 120 Hz 虚拟屏和 1152 × 756 的家园窗口�
 
 ## 系统与启动选项
 
-**Windows** 使用原生窗口置顶、托盘、系统音频和当前用户的开机自启设置。桌宠不占任务栏，置顶开关立即生效。家园使用 Bevy 的 DirectX 12 或 Vulkan 后端。桌宠在没有可用硬件显卡时会尝试 WARP 软件渲染。启动失败时，弹窗会列出原因和 `piggy-startup.log` 路径。日志优先写入存档目录，无法写入时使用 `%TEMP%`。
+**Windows** 使用原生窗口置顶、托盘、系统音频和当前用户的开机自启设置。桌宠不占任务栏，置顶开关立即生效。家园使用 Bevy 的 DirectX 12 或 Vulkan 后端。桌宠在没有可用硬件显卡时会尝试 WARP 软件渲染。家园检测到 CPU 或虚拟 GPU 时使用 1 倍缩放、512 像素阴影贴图并关闭 MSAA。启动失败时，弹窗会列出原因和 `piggy-startup.log` 路径。日志优先写入存档目录，无法写入时使用 `%TEMP%`。
 
 **Linux** 需要 Wayland 或 X11 图形会话和 Vulkan 驱动。音频按顺序尝试 PipeWire、PulseAudio 和 ALSA 播放器。默认优先原生 Wayland，适合分数缩放。GNOME Wayland 下可按 Alt+Space → 总在最前。需要应用内实时置顶时，用 `PIGGY_BACKEND=x11 ./piggy` 启动 XWayland。独占全屏仍可能优先。双显卡设备可用 `PIGGY_GPU=integrated ./piggy` 或 `PIGGY_GPU=discrete ./piggy` 指定偏好。
 
@@ -152,7 +157,7 @@ cargo build --locked --release --manifest-path apps/piggy-scene/Cargo.toml --bin
 <details>
 <summary>维护者发布说明</summary>
 
-同步 `VERSION`、两个 Cargo 清单和锁文件，执行 `scripts/check-version.sh` 与 `scripts/check-structure.sh`。为 [Release 工作流](https://github.com/CLICGGER-TYPES/piggy/blob/v0.1.0/.github/workflows/release.yml) 设置仓库 Secret `PIGGY_RELEASE_KEY_HEX`（32 字节 Ed25519 私钥种子，十六进制）和仓库变量 `PIGGY_RELEASE_PUBKEY_HEX`（对应公钥，十六进制）。可选变量 `PIGGY_FALLBACK_DOWNLOAD_URL` 指向夸克网盘分享页。
+同步 `VERSION`、两个 Cargo 清单和锁文件，执行 `scripts/check-version.sh` 与 `scripts/check-structure.sh`。为 [Release 工作流](https://github.com/CLICGGER-TYPES/piggy/blob/v0.1.0/.github/workflows/release.yml) 设置仓库 Secret `PIGGY_RELEASE_KEY_HEX`（32 字节 Ed25519 私钥种子，十六进制）和仓库变量 `PIGGY_RELEASE_PUBKEY_HEX`（对应公钥，十六进制）。可选变量 `PIGGY_FALLBACK_DOWNLOAD_URL` 指向夸克网盘分享页，工作流会把链接同时写入发布说明和更新清单。
 
 推送与 `VERSION` 一致的 `v*` 标签或手动运行工作流即可发布。工作流会核对签名密钥、完整包和更新程序，在 GitHub Releases 上传两个平台的完整包、主程序更新文件、`latest.json` 和 `SHA256SUMS.txt`。
 

@@ -30,7 +30,7 @@ impl PiggyPanel {
                             .w_full()
                             .min_w_0()
                             .truncate()
-                            .child(format!("{} {}", item.emoji, item.label)),
+                            .child(inline_label(format!("{} {}", item.emoji, item.label), 10.5)),
                     )
                     .child(
                         mini_button("shop-qty-minus", "-", false).on_click(cx.listener(
@@ -60,7 +60,7 @@ impl PiggyPanel {
                     .child(piggy_ui::juice::value(
                         "shop-total",
                         total.to_string(),
-                        div().child(format!("{total} 🪙")),
+                        div().child(inline_label(format!("{total} 🪙"), 10.5)),
                     ))
                     .child(
                         mini_button("shop-qty-buy", "买", true).on_click(cx.listener(

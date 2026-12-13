@@ -100,7 +100,11 @@ impl PiggyPanel {
                             .rounded(px(9.))
                             .bg(rgb(color.hex()))
                             .shadow(vec![theme::tile_shadow(2.)])
-                            .child(div().text_size(px(16.)).child(spot.emoji)),
+                            .child(
+                                div()
+                                    .text_size(px(16.))
+                                    .child(inline_label(spot.emoji, 16.)),
+                            ),
                     )
                     .child(
                         div()
@@ -187,7 +191,7 @@ impl PiggyPanel {
                             .rounded(px(9.))
                             .bg(rgb(TileColor::Brown.hex()))
                             .shadow(vec![theme::tile_shadow(2.)])
-                            .child(div().text_size(px(16.)).child(rod.emoji)),
+                            .child(div().text_size(px(16.)).child(inline_label(rod.emoji, 16.))),
                     )
                     .child(
                         div()

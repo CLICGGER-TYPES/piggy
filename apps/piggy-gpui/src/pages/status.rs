@@ -31,7 +31,7 @@ impl PiggyPanel {
                         div()
                             .text_size(px(11.))
                             .font_weight(FontWeight(700.))
-                            .child("📦 纸盒里传来窸窸窣窣的声音"),
+                            .child(inline_label("📦 纸盒里传来窸窸窣窣的声音", 11.)),
                     )
                     .child(div().mt(px(5.)).child(
                         mini_button("status-hatch", "戳一下", true).on_click(
@@ -56,7 +56,7 @@ impl PiggyPanel {
                     div()
                         .text_size(px(12.))
                         .font_weight(FontWeight(800.))
-                        .child(format!("🪦 {} 走了", self.view.name)),
+                        .child(inline_label(format!("🪦 {} 走了", self.view.name), 12.)),
                 )
                 .child(
                     div()
@@ -91,9 +91,12 @@ impl PiggyPanel {
                     div()
                         .text_size(px(12.))
                         .font_weight(FontWeight(800.))
-                        .child(format!(
-                            "{} {}（第 {}/4 期）",
-                            illness.emoji, illness.name, illness.stage
+                        .child(inline_label(
+                            format!(
+                                "{} {}（第 {}/4 期）",
+                                illness.emoji, illness.name, illness.stage
+                            ),
+                            12.,
                         )),
                 )
                 .child(
@@ -101,9 +104,12 @@ impl PiggyPanel {
                         .mt(px(3.))
                         .text_size(px(10.))
                         .text_color(rgb(theme::TEXT_2))
-                        .child(format!(
-                            "需要「{} {}」——吃错药会加重",
-                            illness.cure_emoji, illness.cure_label
+                        .child(inline_label(
+                            format!(
+                                "需要「{} {}」——吃错药会加重",
+                                illness.cure_emoji, illness.cure_label
+                            ),
+                            10.,
                         )),
                 );
             if let Some(item) = item_by_key(illness.cure_key) {
@@ -161,7 +167,7 @@ impl PiggyPanel {
                         div()
                             .text_size(px(11.))
                             .font_weight(FontWeight(700.))
-                            .child(text),
+                            .child(inline_label(text, 11.)),
                     )
                     .child(
                         button("status-calloff", "↩️", "叫它回来")
@@ -327,7 +333,7 @@ impl PiggyPanel {
                     .h(px(16.))
                     .text_size(px(9.5))
                     .text_color(rgb(theme::TEXT_2))
-                    .child(hint)
+                    .child(inline_label(hint, 9.5))
             }))
             .when_some(self.offline_status_text(), |content, text| {
                 content.child(
@@ -335,7 +341,7 @@ impl PiggyPanel {
                         .h(px(20.))
                         .text_size(px(9.5))
                         .text_color(rgb(theme::TEXT_2))
-                        .child(text),
+                        .child(inline_label(text, 9.5)),
                 )
             })
             .child(actions)

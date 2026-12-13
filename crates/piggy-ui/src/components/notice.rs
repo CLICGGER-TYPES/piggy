@@ -58,5 +58,5 @@ pub fn notice(
         );
     }
 
-    banner.child(div().child(body))
+    banner.child(div().child(super::inline_label(body, 10.5)))
 }

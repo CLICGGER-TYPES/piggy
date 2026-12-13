@@ -796,7 +796,7 @@ impl DirectWriteState {
                 .GetGlyphIndices(codepoints.as_ptr(), 1, glyph_indices.as_mut_ptr())
                 .log_err()
         }
-        .map(|_| GlyphId(glyph_indices[0] as u32))
+        .and_then(|_| (glyph_indices[0] != 0).then(|| GlyphId(glyph_indices[0] as u32)))
     }
 
     fn rasterize_glyph(
@@ -903,7 +903,9 @@ impl DirectWriteState {
         }?;
 
         let mut glyph_layers = Vec::new();
-        loop {
+        // DirectWrite starts *before* the first layer. GetCurrentRun is
+        // invalid until MoveNext succeeds, even for a single-layer glyph.
+        while unsafe { color_enumerator.MoveNext()? }.as_bool() {
             let color_run = unsafe { color_enumerator.GetCurrentRun() }?;
             let color_run = unsafe { &*color_run };
             let image_format = color_run.glyphImageFormat & !DWRITE_GLYPH_IMAGE_FORMATS_TRUETYPE;
@@ -916,8 +918,8 @@ impl DirectWriteState {
                         DWRITE_MEASURING_MODE_NATURAL,
                         DWRITE_GRID_FIT_MODE_DEFAULT,
                         DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE,
-                        baseline_origin_x,
-                        baseline_origin_y,
+                        color_run.Base.baselineOriginX,
+                        color_run.Base.baselineOriginY,
                     )
                 }?;
 
@@ -956,14 +958,8 @@ impl DirectWriteState {
                     )?);
                 }
             }
-
-            let has_next = unsafe { color_enumerator.MoveNext() }
-                .map(|e| e.as_bool())
-                .unwrap_or(false);
-            if !has_next {
-                break;
-            }
         }
+        anyhow::ensure!(!glyph_layers.is_empty(), "no drawable COLR layers");
 
         let gpu_state = &self.components.gpu_state;
         let params_buffer = {
@@ -1055,6 +1051,11 @@ impl DirectWriteState {
         };
 
         let device_context = &gpu_state.device_context;
+        // Every COLR layer blends over the previous one. A newly allocated
+        // render target does not guarantee transparent initial pixels.
+        unsafe {
+            device_context.ClearRenderTargetView(render_target_view[0].as_ref().unwrap(), &[0.; 4])
+        };
         unsafe { device_context.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP) };
         unsafe { device_context.VSSetShader(&gpu_state.vertex_shader, None) };
         unsafe { device_context.PSSetShader(&gpu_state.pixel_shader, None) };
@@ -1138,6 +1139,8 @@ impl DirectWriteState {
                 )
             };
         }
+
+        unsafe { device_context.Unmap(&staging_texture, 0) };
 
         // Convert from premultiplied to straight alpha
         for chunk in rasterized.chunks_exact_mut(4) {
@@ -1865,11 +1868,9 @@ fn is_color_glyph(
             Vector2::default(),
             &glyph_run as _,
             None,
-            DWRITE_GLYPH_IMAGE_FORMATS_COLR
-                | DWRITE_GLYPH_IMAGE_FORMATS_SVG
-                | DWRITE_GLYPH_IMAGE_FORMATS_PNG
-                | DWRITE_GLYPH_IMAGE_FORMATS_JPEG
-                | DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8,
+            // Match rasterize_color: a successful PNG/SVG translation does
+            // not mean that the outline-layer renderer can draw it.
+            DWRITE_GLYPH_IMAGE_FORMATS_COLR,
             DWRITE_MEASURING_MODE_NATURAL,
             None,
             0,

@@ -8,3 +8,11 @@ rust-version.workspace = true
 [dependencies]
 gpui = "0.2.2"
 unicode-segmentation = "1"
+
+[target.'cfg(windows)'.dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+rustybuzz = "0.20"
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+rustybuzz = "0.20"

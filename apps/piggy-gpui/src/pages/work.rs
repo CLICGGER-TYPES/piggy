@@ -191,9 +191,12 @@ impl PiggyPanel {
                 };
                 div().text_color(rgb(color)).child(message)
             }))
-            .child(format!(
-                "{} 分钟 · {} 🪙 · 🍚 饱食 {} · 🫧 清洁 {}",
-                job.minutes, job.coins, job.satiety, job.cleanliness
+            .child(inline_label(
+                format!(
+                    "{} 分钟 · {} 🪙 · 🍚 饱食 {} · 🫧 清洁 {}",
+                    job.minutes, job.coins, job.satiety, job.cleanliness
+                ),
+                10.,
             ));
         if let Some(reason) = blocked.filter(|_| self.work_requirement(job).is_none()) {
             detail = detail.child(div().text_color(rgb(0x9b4738)).child(reason));

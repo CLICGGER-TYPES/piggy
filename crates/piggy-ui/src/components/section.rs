@@ -19,7 +19,7 @@ pub fn section_title(title: impl Into<SharedString>, detail: Option<SharedString
                 .text_size(px(11.))
                 .font_weight(FontWeight::BOLD)
                 .text_color(rgb(theme::TEXT))
-                .child(title),
+                .child(super::inline_label(title, 11.)),
         );
 
     if let Some(detail) = detail {
@@ -31,7 +31,7 @@ pub fn section_title(title: impl Into<SharedString>, detail: Option<SharedString
                 .child(crate::juice::value(
                     detail_id,
                     detail.clone(),
-                    div().child(detail),
+                    div().child(super::inline_label(detail, 10.5)),
                 )),
         );
     }
@@ -51,12 +51,12 @@ pub fn key_value_row(label: impl Into<SharedString>, value: impl Into<SharedStri
         .text_size(px(11.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(theme::TEXT_BODY))
-        .child(div().child(label))
+        .child(div().child(super::inline_label(label, 11.)))
         .child(
             div()
                 .font_weight(FontWeight::BOLD)
                 .text_color(rgb(theme::TEXT))
-                .child(value),
+                .child(super::inline_label(value, 11.)),
         )
 }
 

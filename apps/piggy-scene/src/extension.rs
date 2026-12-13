@@ -434,7 +434,8 @@ impl Quality {
 
     fn for_adapter(kind: wgpu_types::DeviceType) -> Self {
         use bevy::light::ShadowFilteringMethod;
-        if kind == wgpu_types::DeviceType::DiscreteGpu {
+        use wgpu_types::DeviceType;
+        if kind == DeviceType::DiscreteGpu {
             Self {
                 shadow_size: 2048,
                 native_scale: true,
@@ -443,7 +444,11 @@ impl Quality {
             }
         } else {
             Self {
-                shadow_size: 1024,
+                // WARP and virtual adapters have a much smaller raster budget.
+                shadow_size: match kind {
+                    DeviceType::Cpu | DeviceType::VirtualGpu => 512,
+                    _ => 1024,
+                },
                 native_scale: false,
                 msaa: Msaa::Off,
                 filtering: ShadowFilteringMethod::Hardware2x2,
@@ -609,14 +614,27 @@ mod tests {
     }
 
     #[test]
-    fn integrated_and_fallback_adapters_share_the_light_budget() {
+    fn integrated_and_unknown_adapters_keep_the_light_budget() {
         let light = Quality::for_adapter(DeviceType::IntegratedGpu);
         assert_eq!(light.shadow_size, 1024);
         assert!(!light.native_scale);
         assert_eq!(light.msaa, Msaa::Off);
         assert_eq!(light.present_mode(true, None), PresentMode::Fifo);
-        for kind in [DeviceType::Cpu, DeviceType::VirtualGpu, DeviceType::Other] {
-            assert_eq!(Quality::for_adapter(kind), light);
+        assert_eq!(Quality::for_adapter(DeviceType::Other), light);
+    }
+
+    #[test]
+    fn software_and_virtual_adapters_minimize_shadow_work_at_one_to_one_scale() {
+        for kind in [DeviceType::Cpu, DeviceType::VirtualGpu] {
+            let quality = Quality::for_adapter(kind);
+            assert_eq!(quality.shadow_size, 512);
+            assert!(!quality.native_scale);
+            assert_eq!(quality.msaa, Msaa::Off);
+            assert_eq!(
+                quality.filtering,
+                bevy::light::ShadowFilteringMethod::Hardware2x2
+            );
+            assert_eq!(quality.present_mode(true, None), PresentMode::Fifo);
         }
     }
 

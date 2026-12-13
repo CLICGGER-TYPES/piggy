@@ -347,7 +347,11 @@ pub(super) fn activity_pill(
             d.child(
                 div()
                     .flex_none()
-                    .font_family("DejaVu Sans Mono")
+                    .font_family(if cfg!(windows) {
+                        "Consolas"
+                    } else {
+                        "DejaVu Sans Mono"
+                    })
                     .font_weight(FontWeight::BOLD)
                     .text_size(px(10.5 * scale))
                     .line_height(px(13. * scale))
@@ -565,6 +569,13 @@ pub(super) fn particles(
 }
 
 impl SkinMask {
+    // The desktop silhouette must be independent of the panel font preference.
+    #[cfg(windows)]
+    pub(super) fn emoji(_window: &Window, glyph: &str) -> Option<image::DynamicImage> {
+        piggy_ui::components::bundled_emoji(glyph).map(image::DynamicImage::ImageRgba8)
+    }
+
+    #[cfg(not(windows))]
     pub(super) fn emoji(window: &Window, glyph: &str) -> Option<image::DynamicImage> {
         let font_size = px(128.);
         let text = window.text_system();
@@ -599,6 +610,16 @@ impl SkinMask {
         }
         let rgba = image::RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, bgra)?;
         Some(rgba.into())
+    }
+
+    pub(super) fn for_key(window: &Window, key: &str, extent: u32) -> Self {
+        let art = match key {
+            "box" => Self::emoji(window, "📦"),
+            "grave" => Self::emoji(window, "🪦"),
+            _ => None,
+        }
+        .unwrap_or_else(|| Self::load(key));
+        Self::from_image(art, extent)
     }
 
     pub(super) fn load(key: &str) -> image::DynamicImage {

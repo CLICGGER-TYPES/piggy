@@ -322,7 +322,10 @@ impl PiggyPanel {
                             .text_size(px(9.5))
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(theme::TEXT_BODY))
-                            .child(format!("已选 {} 条 · {}🪙", selected_count, selected_total)),
+                            .child(inline_label(
+                                format!("已选 {} 条 · {}🪙", selected_count, selected_total),
+                                9.5,
+                            )),
                     )
                     .child(sell_selected)
                     .child(clear),
@@ -436,7 +439,10 @@ impl PiggyPanel {
                             .text_size(px(10.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(theme::TEXT))
-                            .child(format!("卖出 {count} 条鱼，共 {total}🪙")),
+                            .child(inline_label(
+                                format!("卖出 {count} 条鱼，共 {total}🪙"),
+                                10.,
+                            )),
                     )
                     .child(div().flex().gap(px(4.)).child(confirm).child(cancel))
                     .into_any_element()

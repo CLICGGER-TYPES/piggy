@@ -58,6 +58,11 @@ jobs:
         run: ./scripts/windows-sdk.ps1
       - run: cargo build ${{ matrix.target_args }} --locked --release -p piggy-gpui --bin piggy -p piggy-room --bin piggy-room
       - run: cargo build ${{ matrix.target_args }} --locked --release --manifest-path apps/piggy-scene/Cargo.toml --bin piggy-scene
+      - name: Check Windows icon pixels and box mask on WARP before packaging
+        if: runner.os == 'Windows'
+        env:
+          GPUI_FORCE_WARP: "1"
+        run: cargo test ${{ matrix.target_args }} --locked --release -p piggy-gpui --bin piggy desktop_pet::tests::windows_emoji_pixels_and_box_silhouette -- --exact
       - name: Package desktop, scene, room and update executable
         run: python scripts/release.py ${{ matrix.platform }}
       - uses: actions/upload-artifact@v4
@@ -109,6 +114,7 @@ jobs:
           tag_name: ${{ steps.release.outputs.tag }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
+          body: ${{ vars.PIGGY_FALLBACK_DOWNLOAD_URL && format('[国内网盘（夸克网盘）]({0})', vars.PIGGY_FALLBACK_DOWNLOAD_URL) || '' }}
           fail_on_unmatched_files: true
           files: |
             dist/*.tar.gz

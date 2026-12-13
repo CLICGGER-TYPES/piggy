@@ -179,7 +179,10 @@ impl PiggyPanel {
                                             .font_weight(FontWeight::BOLD)
                                             .text_color(rgb(theme::TEXT))
                                             .truncate()
-                                            .child(format!("🎣 {} · {mode_label}", fish.label)),
+                                            .child(inline_label(
+                                                format!("🎣 {} · {mode_label}", fish.label),
+                                                11.,
+                                            )),
                                     )
                                     .child(
                                         div()
@@ -246,7 +249,10 @@ impl PiggyPanel {
                                 .text_size(px(11.))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(rgb(theme::TEXT))
-                                .child(format!("✅ 钓到「{}」{}", fish.label, fish.emoji)),
+                                .child(inline_label(
+                                    format!("✅ 钓到「{}」{}", fish.label, fish.emoji),
+                                    11.,
+                                )),
                         )
                         .child(
                             div()

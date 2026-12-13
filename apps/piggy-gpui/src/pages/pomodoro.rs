@@ -408,7 +408,11 @@ fn pomo_dial(remaining: u64, progress: f32, active: bool, paused: bool) -> Div {
                     div()
                         .text_size(px(29.))
                         .line_height(px(34.))
-                        .font_family("DejaVu Sans")
+                        .font_family(if cfg!(windows) {
+                            "Segoe UI"
+                        } else {
+                            "DejaVu Sans"
+                        })
                         .font_weight(FontWeight(800.))
                         .text_color(rgb(theme::TEXT))
                         .child(clock_text(remaining)),

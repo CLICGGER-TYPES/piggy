@@ -285,28 +285,37 @@ fn hide_panel(cx: &mut App) {
 fn load_fonts(cx: &mut App) {
     if !cx.global::<Desktop>().fonts_loaded {
         cx.global_mut::<Desktop>().fonts_loaded = true;
+        // Windows renders the PNG strikes directly. Registering this bitmap-only
+        // font with DirectWrite can also break its fallback for ordinary text.
+        #[cfg(not(windows))]
         if std::env::var_os("PIGGY_NO_EMOJI_FONT").is_none()
-            && let Err(error) = cx
-                .text_system()
-                .add_fonts(vec![Cow::Borrowed(
-                    include_bytes!("../assets/NotoColorEmoji.ttf") as &[u8],
-                )])
+            && let Err(error) = cx.text_system().add_fonts(vec![std::borrow::Cow::Borrowed(
+                piggy_ui::components::EMOJI_FONT_DATA,
+            )])
         {
             eprintln!("failed to load bundled emoji font: {error}");
         }
         let names = cx.text_system().all_font_names();
-        cx.global_mut::<Desktop>().panel_font = [
-            "Noto Sans CJK SC",
-            #[cfg(windows)]
+        #[cfg(windows)]
+        let families = [
             "Microsoft YaHei UI",
-            #[cfg(windows)]
+            "微软雅黑 UI",
             "Microsoft YaHei",
+            "微软雅黑",
+            "Noto Sans CJK SC",
+            "Source Han Sans SC",
+            "Segoe UI",
+        ];
+        #[cfg(not(windows))]
+        let families = [
+            "Noto Sans CJK SC",
             "PingFang SC",
             "Source Han Sans SC",
             "WenQuanYi Micro Hei",
-        ]
-        .into_iter()
-        .find(|family| names.iter().any(|name| name == family));
+        ];
+        cx.global_mut::<Desktop>().panel_font = families
+            .into_iter()
+            .find(|family| names.iter().any(|name| name == family));
     }
 }
 

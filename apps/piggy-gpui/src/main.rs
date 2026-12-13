@@ -1,5 +1,4 @@
 // GPUI entry point shared with the legacy panel launcher.
-use std::borrow::Cow;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -65,9 +64,9 @@ use piggy_ui::components::text_field::{
 };
 use piggy_ui::components::{
     MeterColor, NoticeKind, PanelFrame, TextField, TileStyle, action_area, app_header, app_tile,
-    button, emoji_label, emoji_span, empty_state, filter_chip, icon_label, key_value_row,
-    labelled_bar, mini_button, notice, panel_content, panel_shell_width, section_title,
-    segment_button, segmented_control, switch, tile_grid,
+    button, emoji_label, emoji_span, empty_state, filter_chip, icon_label, inline_label,
+    key_value_row, labelled_bar, mini_button, notice, panel_content, panel_shell_width,
+    section_title, segment_button, segmented_control, switch, tile_grid,
 };
 use piggy_ui::theme::{self, TileColor};
 use serde::{Deserialize, Serialize};

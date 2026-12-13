@@ -1,4 +1,16 @@
-use gpui::{Div, FontWeight, SharedString, div, prelude::*, px};
+#[cfg(any(windows, test))]
+mod bitmap;
+#[cfg(windows)]
+pub use bitmap::bundled_emoji;
+
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use windows::emoji_image;
+
+use gpui::{Div, SharedString, div, prelude::*, px};
+
+pub const EMOJI_FONT_DATA: &[u8] = include_bytes!("../../assets/NotoColorEmoji.ttf");
 
 pub const EMOJI_FONT: &str = "Noto Color Emoji";
 
@@ -12,16 +24,31 @@ pub fn use_system_emoji(enabled: bool) {
     SYSTEM_EMOJI.set(enabled);
 }
 
+#[cfg(not(windows))]
 /// Keep emoji in its own font run so text-presentation symbols cannot fall
 /// back to a monochrome character before the color font is consulted.
 pub fn emoji_span(glyph: impl Into<SharedString>, size: f32) -> Div {
     div()
         .flex_none()
         .when(!SYSTEM_EMOJI.get(), |span| span.font_family(EMOJI_FONT))
-        .font_weight(FontWeight::NORMAL)
+        .font_weight(gpui::FontWeight::NORMAL)
         .text_size(px(size))
         .line_height(px(size * 1.2))
         .child(glyph.into())
+}
+
+#[cfg(windows)]
+pub fn emoji_span(glyph: impl Into<SharedString>, size: f32) -> Div {
+    use unicode_segmentation::UnicodeSegmentation;
+    let glyph = glyph.into();
+    if glyph.graphemes(true).nth(1).is_some() {
+        return emoji_label(glyph, size);
+    }
+    div().flex_none().child(windows::Icon {
+        glyph,
+        size,
+        system: SYSTEM_EMOJI.get(),
+    })
 }
 
 pub fn icon_label(icon: impl Into<SharedString>, label: impl Into<SharedString>, size: f32) -> Div {
@@ -34,6 +61,21 @@ pub fn icon_label(icon: impl Into<SharedString>, label: impl Into<SharedString>,
         .child(div().min_w_0().child(label.into()))
 }
 
+/// Keep the platform's normal inline layout where it already supports these
+/// labels. On Windows a short mixed label needs explicit color image spans.
+pub fn inline_label(label: impl Into<SharedString>, size: f32) -> impl IntoElement {
+    #[cfg(windows)]
+    {
+        emoji_label(label.into(), size)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = size;
+        label.into()
+    }
+}
+
+#[cfg(not(windows))]
 fn is_emoji_base(ch: char) -> bool {
     matches!(
         ch,
@@ -41,9 +83,8 @@ fn is_emoji_base(ch: char) -> bool {
     )
 }
 
-/// Split embedded emoji clusters out of a label so every emoji renders in the
-/// color emoji font rather than falling back to a monochrome outline glyph.
-pub fn emoji_label(label: SharedString, size: f32) -> Div {
+#[cfg(not(windows))]
+fn label_parts(label: &str) -> Vec<(bool, String)> {
     let mut parts: Vec<(bool, String)> = Vec::new();
     let chars: Vec<char> = label.chars().collect();
     let mut i = 0;
@@ -81,6 +122,17 @@ pub fn emoji_label(label: SharedString, size: f32) -> Div {
     if !text.is_empty() {
         parts.push((false, text));
     }
+
+    parts
+}
+
+/// Split embedded emoji clusters out of a label so each icon uses the
+/// selected renderer without changing the surrounding text's font.
+pub fn emoji_label(label: SharedString, size: f32) -> Div {
+    #[cfg(windows)]
+    let mut parts = bitmap::label_parts(&label);
+    #[cfg(not(windows))]
+    let mut parts = label_parts(&label);
 
     if !parts.iter().any(|(is_emoji, _)| *is_emoji) {
         return div().child(label);

@@ -244,3 +244,85 @@ fn name_pill_width_fits_short_and_long_names() {
     assert!(short < medium && medium < long);
     assert_eq!(long, 116.);
 }
+
+#[cfg(windows)]
+#[test]
+fn windows_emoji_pixels_and_box_silhouette() {
+    use piggy_ui::components::{bundled_emoji, emoji_image};
+
+    const ICONS: &str = "📦 🪦 🍎 🏠 🏡 🍅 ⚙️ 🌐 ❤️ 🗣️ 🖥️ ✏️ 🏗️ 🧼 🎾 📚 💼 🧳 🎨 👩‍💻 🏳️‍🌈";
+    struct Samples;
+    impl Render for Samples {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let mut samples = div().flex().flex_col().child(paper_box(88.));
+            for system in [false, true] {
+                piggy_ui::components::use_system_emoji(system);
+                samples = samples.child(emoji_label(ICONS.into(), 20.));
+            }
+            samples
+        }
+    }
+
+    fn has_color(bytes: &[u8]) -> bool {
+        bytes
+            .chunks_exact(4)
+            .any(|p| p[3] > 0 && (p[0] != p[1] || p[1] != p[2]))
+    }
+
+    // GPUI draws the root view when opening the window. Exercise the actual
+    // Windows text system, image cache and atlas without requiring focus.
+    Application::try_new().unwrap().run(|cx| {
+        cx.open_window(
+            WindowOptions {
+                show: false,
+                focus: false,
+                ..Default::default()
+            },
+            |window, cx| {
+                for glyph in ICONS
+                    .split_whitespace()
+                    .chain(AppKey::ALL.map(AppKey::emoji))
+                {
+                    let sprite =
+                        SkinMask::emoji(window, glyph).unwrap_or_else(|| panic!("{glyph}"));
+                    assert!(
+                        has_color(sprite.as_rgba8().unwrap()),
+                        "missing sprite color for {glyph}"
+                    );
+                    for system in [false, true] {
+                        let icon = emoji_image(window, cx, &glyph.into(), 24., system)
+                            .unwrap_or_else(|| panic!("missing {glyph} (system={system})"));
+                        assert!(
+                            has_color(icon.as_bytes(0).unwrap()),
+                            "missing icon color for {glyph} (system={system})"
+                        );
+                    }
+                }
+                // A fallback pig also has an alpha mask. Require the actual
+                // carton pixels and check the hit area at the shipped size.
+                let mask = SkinMask::for_key(window, "box", BOX_SIZE as u32);
+                assert_eq!(
+                    mask.source.as_rgba8().unwrap(),
+                    &bundled_emoji("📦").unwrap()
+                );
+                assert!(has_color(mask.image.as_bytes(0).unwrap()));
+                let edge = mask.extent as i16;
+                let center = edge / 2;
+                assert!(mask.rows.len() > center as usize);
+                assert!(
+                    mask.rows
+                        .iter()
+                        .any(|r| r.y == center && (r.x..r.x + r.width as i16).contains(&center))
+                );
+                assert!(
+                    mask.rows
+                        .iter()
+                        .all(|r| r.width > 0 && (0..edge).contains(&r.y))
+                );
+                cx.new(|_| Samples)
+            },
+        )
+        .unwrap();
+        cx.quit();
+    });
+}

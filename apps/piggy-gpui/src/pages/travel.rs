@@ -94,7 +94,11 @@ impl PiggyPanel {
                     activity.emoji, activity.label, status
                 )
             };
-            let mut top = div().flex().items_center().justify_between().child(title);
+            let mut top = div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(inline_label(title, 10.));
             if self.recall_confirm {
                 top =
                     top.child(
@@ -137,9 +141,12 @@ impl PiggyPanel {
                         .text_size(px(9.5))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(theme::TEXT_2))
-                        .child(format!(
-                            "按剩余时间退：+{}🪙 · -{}💗 · +{}🍚",
-                            refund.coins, refund.happiness, refund.satiety
+                        .child(inline_label(
+                            format!(
+                                "按剩余时间退：+{}🪙 · -{}💗 · +{}🍚",
+                                refund.coins, refund.happiness, refund.satiety
+                            ),
+                            9.5,
                         )),
                 );
             }

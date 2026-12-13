@@ -273,9 +273,9 @@ impl PiggyPanel {
                             .text_size(px(11.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(theme::TEXT))
-                            .child(format!(
-                                "{} {}（可用 {}）",
-                                item.emoji, item.label, available
+                            .child(inline_label(
+                                format!("{} {}（可用 {}）", item.emoji, item.label, available),
+                                11.,
                             ))
                             .child("使用前确认"),
                     )
@@ -424,7 +424,7 @@ impl PiggyPanel {
                         div()
                             .text_size(px(11.))
                             .font_weight(FontWeight::BOLD)
-                            .child(format!("{emoji} {label}")),
+                            .child(inline_label(format!("{emoji} {label}"), 11.)),
                     )
                     .child(
                         div()

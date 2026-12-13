@@ -104,9 +104,12 @@ impl PiggyPanel {
                             .flex_none()
                             .mb(px(10.))
                             .text_color(rgb(theme::TEXT_2))
-                            .child(format!(
-                                "用{}买 · {} 余额 {}",
-                                shelf.currency_label, shelf.currency_emoji, shelf.balance
+                            .child(inline_label(
+                                format!(
+                                    "用{}买 · {} 余额 {}",
+                                    shelf.currency_label, shelf.currency_emoji, shelf.balance
+                                ),
+                                11.,
                             )),
                     )
                     .when(shelf.items.is_empty(), |c| {

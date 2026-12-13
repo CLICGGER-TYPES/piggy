@@ -84,7 +84,7 @@ pub fn app_header(
                         .text_size(px(12.))
                         .font_weight(FontWeight(800.))
                         .text_color(rgb(theme::TEXT))
-                        .child(title),
+                        .child(super::inline_label(title, 12.)),
                 ),
         );
 

@@ -3995,6 +3995,8 @@ name = "piggy-ui"
 version = "0.1.0"
 dependencies = [
  "gpui",
+ "image",
+ "rustybuzz 0.20.1",
  "unicode-segmentation",
 ]
 
