@@ -49,6 +49,7 @@ pub(crate) fn serve(listener: TcpListener, shared: Arc<Shared>, stop: Arc<Atomic
     while !stop.load(Ordering::Acquire) {
         match listener.accept() {
             Ok((stream, peer)) => {
+                let _ = stream.set_nonblocking(false);
                 if active.load(Ordering::Relaxed) >= CONNECTION_LIMIT {
                     continue;
                 }

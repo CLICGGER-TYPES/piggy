@@ -689,6 +689,7 @@ fn serve_health(listener: TcpListener, shared: Arc<Shared>, stop: Arc<AtomicBool
         }
         match listener.accept() {
             Ok((stream, _peer)) => {
+                let _ = stream.set_nonblocking(false);
                 let shared = Arc::clone(&shared);
                 let _ = thread::Builder::new()
                     .name("piggy-room-health-conn".to_string())
@@ -790,6 +791,7 @@ fn serve_admin(listener: UnixListener, shared: Arc<Shared>, stop: Arc<AtomicBool
         }
         match listener.accept() {
             Ok((stream, _peer)) => {
+                let _ = stream.set_nonblocking(false);
                 let shared = Arc::clone(&shared);
                 let _ = thread::Builder::new()
                     .name("piggy-room-admin-conn".to_string())

@@ -68,6 +68,9 @@ fn timed_out() -> io::Error {
 
 impl ConnectionIo {
     pub(crate) fn new(stream: TcpStream, tls: Option<&Arc<ServerConfig>>) -> io::Result<Self> {
+        // Winsock2 inherits nonblocking mode from the listening socket; restore blocking
+        // so read/write timeouts actually sleep instead of spinning at 100% CPU on Windows.
+        stream.set_nonblocking(false)?;
         stream.set_nodelay(true)?;
         stream.set_read_timeout(Some(POLL_INTERVAL))?;
         stream.set_write_timeout(Some(POLL_INTERVAL))?;
