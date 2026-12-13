@@ -67,9 +67,14 @@ jobs:
       - run: cargo clippy --manifest-path apps/piggy-scene/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --manifest-path apps/piggy-scene/Cargo.toml
       - run: cargo build --release --manifest-path apps/piggy-scene/Cargo.toml --bin piggy-scene
+      - name: Setup Python for Windows preview packaging
+        if: runner.os == 'Windows'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Package Windows preview archive
         if: runner.os == 'Windows'
-        run: python scripts/release.py windows-x86_64
+        run: python scripts/release.py preview windows-x86_64
       - name: Upload Windows preview artifact
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4

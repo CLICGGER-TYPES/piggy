@@ -67,7 +67,8 @@ def package(platform):
             shutil.copy2(ROOT / name, stage / name)
         shutil.copytree(ROOT / "docs/screenshots", stage / "docs/screenshots")
         shutil.copytree(ROOT / "apps/piggy-scene/assets", stage / "libexec/assets")
-        (stage / "piggy.update.pub").write_text(PUBLIC + "\n", encoding="ascii")
+        if PUBLIC:
+            (stage / "piggy.update.pub").write_text(PUBLIC + "\n", encoding="ascii")
         shutil.copyfile(stage / ("piggy" + PLATFORMS[platform]), payload)
         if archive.suffix == ".zip":
             with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
@@ -137,13 +138,16 @@ def index():
 
 
 if __name__ == "__main__":
-    validate()
     match sys.argv[1:]:
         case ["validate"]:
-            pass
+            validate()
         case ["index"]:
+            validate()
             index()
+        case ["preview", platform] if platform in PLATFORMS:
+            package(platform)
         case [platform] if platform in PLATFORMS:
+            validate()
             package(platform)
         case _:
-            raise SystemExit("usage: release.py validate|linux-x86_64|windows-x86_64|index")
+            raise SystemExit("usage: release.py validate|linux-x86_64|windows-x86_64|preview <platform>|index")
