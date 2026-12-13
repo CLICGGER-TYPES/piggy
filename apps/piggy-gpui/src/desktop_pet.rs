@@ -881,7 +881,7 @@ impl<'a> VisitorFrame<'a> {
     ) -> Self {
         let (index, layout) = slot;
         let left = layout.host_width + index as f32 * VISITOR_SLOT;
-        let [name, bubble, reaction] = visitor_bounds(left, scale, layout.baseline);
+        let [name, bubble, reaction] = visitor_bounds(left, &visitor.name, scale, layout.baseline);
         let (y, sx, sy) = breathing(
             now + Duration::from_millis(index as u64 * 450),
             Duration::from_millis(2400),
@@ -988,14 +988,27 @@ fn centered_pill(available: f32, center: f32, y: f32, width: f32, height: f32) -
     )
 }
 
-fn visitor_bounds(left: f32, scale: f32, baseline: f32) -> [Rect; 3] {
+fn name_pill_width(text: &str, scale: f32, max_width: f32) -> f32 {
+    let units = text
+        .chars()
+        .map(|ch| if ch.is_ascii() { 0.62 } else { 1.05 })
+        .sum::<f32>();
+    let text_w = (units * 9.5 * scale).ceil();
+    let pad = (18. * scale).max(16.).ceil();
+    let min_w = (28. * scale).max(26.).ceil().min(max_width);
+    (text_w + pad).clamp(min_w, max_width)
+}
+
+fn visitor_bounds(left: f32, name: &str, scale: f32, baseline: f32) -> [Rect; 3] {
     let line = (12. * scale).ceil();
     let h = line + 10.;
     let top = baseline - VISITOR_SIZE;
     let reaction_y = top - h - 6.;
     let chat_height = line * 3. + 10.;
+    let name_w = name_pill_width(name, scale, 76.);
+    let name_x = (left + 7. + VISITOR_SIZE / 2. - name_w / 2.).round();
     [
-        (left + 3., baseline + 3., 76., h),
+        (name_x, baseline + 3., name_w, h),
         (left + 2., reaction_y - 4. - chat_height, 78., chat_height),
         (left + 4., reaction_y, 74., h),
     ]
@@ -1822,18 +1835,6 @@ impl Render for DesktopPet {
                 centered_pill(layout.host_width, stable_center, layout.baseline + 3., w, h),
             )
         });
-        let show_names = model.device.show_names
-            && !boxed
-            && model.online.state() == piggy_room_client::client::ConnectionState::Joined;
-        let nickname = (show_names && !below).then(|| {
-            centered_pill(
-                layout.host_width,
-                stable_center,
-                progress.map_or(layout.baseline + 3., |(_, r)| r.1 + r.3 + 3.),
-                (pig + 44.).ceil(),
-                (12. * scale).ceil() + 10.,
-            )
-        });
         let name = model
             .online
             .client
@@ -1846,6 +1847,19 @@ impl Render for DesktopPet {
             })
             .unwrap_or(&view.name)
             .to_owned();
+        let show_names = model.device.show_names
+            && !boxed
+            && model.online.state() == piggy_room_client::client::ConnectionState::Joined;
+        let nickname = (show_names && !below).then(|| {
+            let max_w = (pig + 44.).ceil();
+            centered_pill(
+                layout.host_width,
+                stable_center,
+                progress.map_or(layout.baseline + 3., |(_, r)| r.1 + r.3 + 3.),
+                name_pill_width(&name, scale, max_w),
+                (12. * scale).ceil() + 10.,
+            )
+        });
         let mut sparks = if quiet {
             Vec::new()
         } else {
@@ -2818,7 +2832,7 @@ mod overlay_tests {
         for scale in [0.8_f32, 1., 1.2] {
             for slot in 0..3 {
                 let left = WIDTH + slot as f32 * VISITOR_SLOT;
-                let [name, chat, reaction] = visitor_bounds(left, scale, BASELINE);
+                let [name, chat, reaction] = visitor_bounds(left, "小猪", scale, BASELINE);
                 for r in [name, chat, reaction] {
                     assert!(r.0 > left && r.0 + r.2 < left + VISITOR_SLOT);
                     assert!(r.1 >= 0. && r.1 + r.3 < HEIGHT);
@@ -2831,5 +2845,18 @@ mod overlay_tests {
             let h = (12. * scale).ceil() + 10.;
             assert!(BASELINE + 2. * h + 5. <= HEIGHT);
         }
+    }
+
+    #[test]
+    fn name_pill_width_fits_short_and_long_names() {
+        let short = name_pill_width("c", 1.0, 116.);
+        let medium = name_pill_width("小猪团子", 1.0, 116.);
+        let long = name_pill_width("超级无敌宇宙第一可爱小猪猪", 1.0, 116.);
+        assert!(
+            short <= 36.,
+            "single-char pill should stay compact: {short}"
+        );
+        assert!(short < medium && medium < long);
+        assert_eq!(long, 116.);
     }
 }
