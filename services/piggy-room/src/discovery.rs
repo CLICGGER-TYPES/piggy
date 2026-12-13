@@ -15,6 +15,12 @@ pub const DEFAULT_DISCOVERY_PORT: u16 = 47826;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoomAd {
     pub code: String,
+    #[serde(default)]
+    pub room_name: String,
+    #[serde(default)]
+    pub host_name: String,
+    #[serde(default)]
+    pub has_password: bool,
     pub players: u8,
     pub max_players: u8,
 }
@@ -30,6 +36,8 @@ pub struct DiscoveryPacket {
     pub addr: String,
     /// Game TCP port.
     pub port: u16,
+    #[serde(default)]
+    pub tls: bool,
     pub rooms: Vec<RoomAd>,
     pub sent_at_ms: i64,
 }
@@ -95,10 +103,14 @@ mod tests {
             service: "piggy-room".to_string(),
             server_version: "0.1.0-alpha.0".to_string(),
             instance: "abc12345".to_string(),
-            addr: "192.168.31.222".to_string(),
+            addr: "192.0.2.22".to_string(),
             port: 47824,
+            tls: false,
             rooms: vec![RoomAd {
                 code: "ABC234".to_string(),
+                room_name: "团子的房间".into(),
+                host_name: "团子".into(),
+                has_password: false,
                 players: 2,
                 max_players: 2,
             }],

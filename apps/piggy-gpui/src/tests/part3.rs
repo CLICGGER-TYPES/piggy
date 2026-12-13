@@ -3,33 +3,89 @@ use crate::update_helpers::*;
 use crate::*;
 
 #[test]
-fn fishing_confirm_adds_height() {
+fn panel_back_closes_bag_pick_before_following_its_source() {
     let mut panel = PiggyPanel::new();
-    panel.route = Route::App(AppKey::Fishing);
-    let normal = panel.height_for();
-    panel.fish_sell_confirm = Some(vec![0, 1]);
-    assert_eq!(panel.height_for(), normal + FISH_CONFIRM_HEIGHT);
+    panel.home_page = 1;
+    panel.route = Route::App(AppKey::Bag);
+    panel.bag_back = Route::App(AppKey::Status);
+    panel.bag_shelf = BagShelf::Food;
+    panel.bag_confirm = Some("apple".into());
+    assert!(panel.back_one_level());
+    assert!(panel.bag_confirm.is_none());
+    assert_eq!(panel.route, Route::App(AppKey::Bag));
+    assert_eq!(panel.bag_shelf, BagShelf::Food);
+    assert!(panel.back_one_level());
+    assert_eq!(panel.route, Route::App(AppKey::Status));
+    assert!(panel.back_one_level());
+    assert_eq!(panel.route, Route::Home);
+    assert_eq!(panel.home_page, 1);
+    assert!(!panel.back_one_level());
 }
 
 #[test]
-fn bag_confirmation_adds_height() {
+fn panel_back_returns_through_shop_and_work_layers() {
+    let mut panel = PiggyPanel::new();
+    panel.route = Route::App(AppKey::Shop);
+    panel.shop_shelf = Some(ShopShelf::Food);
+    panel.shop_pick = Some(ShopPick {
+        key: "apple".into(),
+        quantity: 2,
+    });
+    assert!(panel.back_one_level());
+    assert!(panel.shop_pick.is_none());
+    assert!(panel.shop_shelf.is_some());
+    assert!(panel.back_one_level());
+    assert!(panel.shop_shelf.is_none());
+    assert_eq!(panel.route, Route::App(AppKey::Shop));
+
+    panel.route = Route::App(AppKey::Work);
+    panel.work_trait = Some("strength");
+    panel.work_pick = Some("delivery");
+    assert!(panel.back_one_level());
+    assert_eq!(panel.work_trait, Some("strength"));
+    assert!(panel.work_pick.is_none());
+    assert!(panel.back_one_level());
+    assert!(panel.work_trait.is_none());
+    assert_eq!(panel.route, Route::App(AppKey::Work));
+}
+
+#[test]
+fn fishing_basket_confirmation_adds_height_and_returns_to_the_bag() {
+    let mut panel = PiggyPanel::new();
+    panel.route = Route::App(AppKey::Fishing);
+    panel.fishing_basket_back = Some(Route::App(AppKey::Bag));
+    let normal = panel.height_for();
+    panel.fish_sell_confirm = Some(vec![0, 1]);
+    assert_eq!(panel.height_for(), normal + FISH_CONFIRM_HEIGHT);
+    assert!(panel.back_one_level());
+    assert_eq!(panel.height_for(), normal);
+    assert!(panel.back_one_level());
+    assert_eq!(panel.route, Route::App(AppKey::Bag));
+}
+
+#[test]
+fn bag_confirmation_adds_height_up_to_the_scroll_limit() {
     let mut panel = PiggyPanel::new();
     panel.route = Route::App(AppKey::Bag);
     panel.bag_shelf = BagShelf::Food;
     let normal = panel.height_for();
     panel.bag_confirm = Some("apple".to_string());
-    assert_eq!(panel.height_for(), normal + BAG_CONFIRM_HEIGHT);
+    assert!(panel.height_for() > normal);
+    assert_eq!(
+        panel.height_for(),
+        (normal + BAG_CONFIRM_HEIGHT).min(theme::PANEL_HEIGHT)
+    );
 }
 
 #[test]
-fn bag_shelves_cover_the_four_catalog_kinds() {
+fn bag_shelves_cover_the_six_catalog_kinds() {
     let kinds: Vec<_> = BagShelf::ALL
         .iter()
         .filter_map(|shelf| shelf.kind())
         .collect();
     assert_eq!(kinds.len(), 6);
     assert!(kinds.contains(&ItemKind::Medicine));
-    assert!(kinds.contains(&ItemKind::Dress));
+    assert!(!kinds.contains(&ItemKind::Dress));
     assert!(BagShelf::ALL.contains(&BagShelf::Souvenir));
     assert!(kinds.contains(&ItemKind::Food));
     assert!(kinds.contains(&ItemKind::Bath));
@@ -40,26 +96,25 @@ fn bag_shelves_cover_the_four_catalog_kinds() {
 #[test]
 fn scene_events_follow_committed_actions() {
     let panel = PiggyPanel::new();
-    assert_eq!(
-        scene_event_kind(&PendingChange::Pet(80), &panel.view),
-        Some("petted")
-    );
+    assert_eq!(scene_event_kind(&PendingChange::Pet(80)), Some("petted"));
     let bag = PendingChange::Bag {
+        item: item_by_key("apple").unwrap(),
         satiety: panel.view.satiety.saturating_add(1),
         happiness: panel.view.happiness,
         cleanliness: panel.view.cleanliness,
         inventory: Vec::new(),
     };
-    assert_eq!(scene_event_kind(&bag, &panel.view), Some("fed"));
+    assert_eq!(scene_event_kind(&bag), Some("fed"));
     let bath = PendingChange::Bag {
+        item: item_by_key("soap").unwrap(),
         satiety: panel.view.satiety,
         happiness: panel.view.happiness,
         cleanliness: panel.view.cleanliness.saturating_add(1),
         inventory: Vec::new(),
     };
-    assert_eq!(scene_event_kind(&bath, &panel.view), Some("bathed"));
+    assert_eq!(scene_event_kind(&bath), Some("bathed"));
     assert_eq!(
-        scene_event_kind(&PendingChange::Skin("sakura".to_string()), &panel.view),
+        scene_event_kind(&PendingChange::Skin("sakura".to_string())),
         Some("dressed")
     );
 }
@@ -240,36 +295,80 @@ fn update_retry_backoff_grows_and_caps() {
 }
 
 #[test]
-fn onboarding_field_sets_marker_name_and_skin() {
-    let mut save = NativeSave::empty();
-    save.pig = serde_json::json!({"name": "旧", "skin": "default"});
-    update_onboarding_field(&mut save, "Momo", "mint");
-    assert_eq!(save.pig["name"], "Momo");
-    assert_eq!(save.pig["skin"], "mint");
-    assert_eq!(save.pig["onboardingDone"], true);
-    assert!(save.pig.get("onboardingStep").is_none());
-    let view = PanelView::from_native(&save);
-    assert!(view.onboarding_done);
-    assert_eq!(view.name, "Momo");
-    assert_eq!(view.current_skin, "mint");
+fn new_save_goes_from_three_pokes_to_a_persisted_name_and_compact_home() {
+    let root = std::env::temp_dir().join(format!("piggy-box-{}-{}", std::process::id(), now_ms()));
+    let store = SaveStore::new(&root);
+    let save = store.create_first_run(now_ms()).unwrap();
+    let mut panel = PiggyPanel::new();
+    panel.view = PanelView::from_native(&save);
+    panel.save = Some(save);
+    panel.store = Some(store);
+    panel.route = Route::Home;
+    assert!(!panel.view.hatched && !panel.view.onboarding_done);
+    assert_eq!(panel.box_prompt(), "👆 戳三下");
+    assert_eq!(panel.height_for(), BOX_HEIGHT);
+    assert!(!panel.poke_box());
+    assert_eq!(panel.box_prompt(), "👆 再戳两下");
+    assert!(!panel.poke_box());
+    assert_eq!(panel.box_prompt(), "👆 再戳一下");
+    assert!(
+        !panel
+            .store
+            .as_ref()
+            .unwrap()
+            .read_native()
+            .unwrap()
+            .unwrap()
+            .pig["hatched"]
+            .as_bool()
+            .unwrap()
+    );
+    assert!(panel.poke_box());
+    assert_eq!(panel.route, Route::Onboarding);
+    assert!(panel.view.needs_name());
+    assert_eq!(panel.height_for(), NAMING_HEIGHT);
+    assert!(!panel.poke_box());
+    let mut candidate = panel
+        .store
+        .as_ref()
+        .unwrap()
+        .read_native()
+        .unwrap()
+        .unwrap();
+    assert!(PanelView::from_native(&candidate).needs_name());
+    update_onboarding_field(&mut candidate, "糯米");
+    let view = PanelView::from_native(&candidate);
+    panel
+        .save_change(candidate, PendingChange::View(view))
+        .unwrap();
+    assert_eq!(panel.route, Route::Home);
+    assert_eq!(panel.height_for(), HOME_HEIGHT);
+    panel.view.quiet = true;
+    assert_eq!(panel.height_for(), HOME_HEIGHT);
+    let saved = panel
+        .store
+        .as_ref()
+        .unwrap()
+        .read_native()
+        .unwrap()
+        .unwrap();
+    assert_eq!(saved.pig["name"], "糯米");
+    assert_eq!(saved.pig["hatched"], true);
+    assert_eq!(saved.pig["onboardingDone"], true);
+    let _ = std::fs::remove_dir_all(root);
 }
 
 #[test]
-fn onboarding_progress_reads_step_name_and_skin() {
+fn hatched_old_save_without_a_naming_marker_opens_normally_and_adoption_restarts_the_box() {
     let mut save = NativeSave::empty();
-    save.pig = serde_json::json!({
-        "name": "旧",
-        "skin": "default",
-        "onboardingDone": false,
-        "onboardingStep": 2,
-        "onboardingName": "Momo",
-        "onboardingSkin": "mint"
-    });
+    save.pig = serde_json::json!({"name": "火腿", "skin": "mint", "hatched": true, "dead": true});
     let view = PanelView::from_native(&save);
-    let (step, name, skin) = onboarding_progress(Some(&save), &view);
-    assert_eq!(step, 2);
-    assert_eq!(name, "Momo");
-    assert_eq!(skin, "mint");
+    assert!(view.onboarding_done && !view.needs_name());
+    assert_eq!(view.name, "火腿");
+    piggy_core::life::adopt(&mut save, now_ms()).unwrap();
+    assert_eq!(save.pig["onboardingDone"], false);
+    let view = PanelView::from_native(&save);
+    assert!(!view.hatched && !view.needs_name());
 }
 
 #[test]
@@ -288,7 +387,7 @@ fn startup_save_creates_first_run_native() {
     let save = save.unwrap();
     assert_eq!(save.owner["coins"], 500);
     assert_eq!(save.owner["inventory"]["apple"], 3);
-    assert!(notice.unwrap().contains("已创建新存档"));
+    assert!(notice.is_none());
     assert!(store.native_path().exists());
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -479,9 +578,9 @@ fn offline_decay_text_summarizes_elapsed_and_loss() {
 fn status_height_grows_only_when_a_notice_is_shown() {
     let mut panel = PiggyPanel::new();
     panel.route = Route::App(AppKey::Status);
-    assert_eq!(panel.height_for(), STATUS_HEIGHT + 70. + 30.);
+    assert_eq!(panel.height_for(), STATUS_HEIGHT);
     panel.view.quiet = true;
-    assert_eq!(panel.height_for(), STATUS_HEIGHT + 30.);
+    assert_eq!(panel.height_for(), STATUS_HEIGHT);
     panel.view.daily.can_sign_in = false;
     assert_eq!(panel.height_for(), STATUS_HEIGHT);
     panel.notice = Some("x".to_string());
@@ -503,9 +602,9 @@ fn home_badges_show_status_alerts() {
         cure_price: 30,
         stage_index: 1,
     });
-    assert_eq!(panel.home_tile_badge(AppKey::Status), Some("🤒"));
+    assert_eq!(panel.home_tile_badge(AppKey::Status), Some("生病"));
     panel.view.dead = true;
-    assert_eq!(panel.home_tile_badge(AppKey::Status), Some("🪦"));
+    assert_eq!(panel.home_tile_badge(AppKey::Status), Some("走了"));
     panel.view.dead = false;
     panel.view.illness = None;
     panel.view.activity = Some(piggy_core::travel::TripActivity::start(
@@ -513,7 +612,7 @@ fn home_badges_show_status_alerts() {
         0,
         60,
     ));
-    assert_eq!(panel.home_tile_badge(AppKey::Status), Some("🚪"));
+    assert_eq!(panel.home_tile_badge(AppKey::Status), Some("在外面"));
     panel.update_manifest =
         Some(serde_json::from_value(serde_json::json!({"version": "9.9.9"})).unwrap());
     assert_eq!(panel.home_tile_badge(AppKey::Settings), Some("!"));
@@ -598,9 +697,83 @@ fn b4_settings_round_trip_through_view() {
     assert_eq!(view.emoji_style, "text");
     assert!(view.click_outside);
     assert!(view.desktop_walk);
+    assert!(view.always_on_top);
+    save.always_on_top = false;
+    assert!(!PanelView::from_native(&save).always_on_top);
     assert!(view.fullscreen);
     assert_eq!(view.proxy, "http://127.0.0.1:7890");
     assert!(view.cloud_save);
     assert_eq!(view.cloud_dir, "/tmp/piggy-cloud");
     assert_eq!(view.cloud_last_sync, 123);
+}
+
+#[test]
+fn empty_purchasable_bag_shelves_map_to_shop_and_reserve_button_height() {
+    assert_eq!(BagShelf::Food.shop_shelf(), Some(ShopShelf::Food));
+    assert_eq!(BagShelf::Bath.shop_shelf(), Some(ShopShelf::Bath));
+    assert_eq!(BagShelf::Toy.shop_shelf(), Some(ShopShelf::Toy));
+    assert_eq!(BagShelf::Medicine.shop_shelf(), Some(ShopShelf::Medicine));
+    assert_eq!(BagShelf::Promotion.shop_shelf(), Some(ShopShelf::Promotion));
+    assert_eq!(BagShelf::Fish.shop_shelf(), None);
+    assert_eq!(BagShelf::Bait.shop_shelf(), Some(ShopShelf::Bait));
+    assert_eq!(BagShelf::Overview.shop_shelf(), None);
+    assert_eq!(BagShelf::Diary.shop_shelf(), None);
+    assert_eq!(BagShelf::Souvenir.shop_shelf(), None);
+
+    let mut panel = PiggyPanel::new();
+    panel.view.inventory.clear();
+    panel.bag_shelf = BagShelf::Food;
+    assert_eq!(panel.bag_height(), NINE_GRID_HEIGHT);
+    panel.bag_shelf = BagShelf::Souvenir;
+    panel.view.souvenir_list = Value::Array(Vec::new());
+    assert_eq!(panel.bag_height(), NINE_GRID_HEIGHT);
+
+    // Every menu/grid panel guarantees at least 3x3 height even when short or empty.
+    for route in [
+        Route::App(AppKey::Shop),
+        Route::App(AppKey::Bag),
+        Route::App(AppKey::Work),
+        Route::App(AppKey::Study),
+        Route::App(AppKey::Dex),
+        Route::Interests,
+    ] {
+        panel.route = route;
+        assert!(
+            panel.height_for() >= NINE_GRID_HEIGHT,
+            "{route:?} fell below 3x3 height: {}",
+            panel.height_for()
+        );
+    }
+}
+
+#[test]
+fn care_bag_shelves_show_stats_and_shop_groups_revive_with_medicine() {
+    assert_eq!(
+        BagShelf::ALL
+            .into_iter()
+            .filter(|shelf| shelf.shows_stats())
+            .collect::<Vec<_>>(),
+        [
+            BagShelf::Food,
+            BagShelf::Bath,
+            BagShelf::Toy,
+            BagShelf::Medicine
+        ],
+    );
+    assert_eq!(
+        ShopShelf::ALL.map(ShopShelf::label),
+        ["食物", "洗浴", "玩具", "鱼饵", "药品", "晋升"]
+    );
+    assert!(ShopShelf::Medicine.contains(ItemKind::Revive));
+    assert!(ShopShelf::Promotion.contains(ItemKind::Promotion));
+}
+
+#[test]
+fn pet_hand_defaults_on_and_reads_a_persisted_preference() {
+    let mut save = NativeSave::empty();
+    assert!(PanelView::from_native(&save).pet_hand_enabled);
+    save.pig["petHandEnabled"] = Value::Bool(false);
+    let bytes = serde_json::to_vec(&save).unwrap();
+    let restored = serde_json::from_slice(&bytes).unwrap();
+    assert!(!PanelView::from_native(&restored).pet_hand_enabled);
 }

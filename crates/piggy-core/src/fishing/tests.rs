@@ -281,3 +281,17 @@ fn sell_all_fish_handles_a_full_bag() {
     assert_eq!(save.owner["stats"]["sales"], 100);
     assert!(save.pig["fishing"]["bag"].as_array().unwrap().is_empty());
 }
+
+#[test]
+fn feeding_uses_the_catch_price_displayed_in_the_basket() {
+    let mut save = NativeSave::empty();
+    save.pig = json!({"satiety":10, "happiness":30, "fishing":{"bag":[
+        {"key":"fish_crucian","rarity":"common","price":42}
+    ]}});
+    let preview = fish_feed_gain(42);
+    let feed = feed_fish(&mut save, 0, 150).unwrap();
+    assert_eq!(feed.satiety, 21);
+    assert_eq!((feed.satiety, feed.happiness), preview);
+    assert_eq!(save.pig["satiety"], 31);
+    assert_eq!(fish_feed_gain(500).0, 60);
+}

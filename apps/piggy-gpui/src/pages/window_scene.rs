@@ -3,7 +3,6 @@ use gpui::prelude::*;
 
 impl PiggyPanel {
     pub(crate) fn start_scene_ping_watcher(&mut self, cx: &mut Context<Self>) {
-        self.scene_ping_watcher_started = true;
         if !self.panel_lock.owned() {
             return;
         }
@@ -68,7 +67,7 @@ impl PiggyPanel {
                         cx.notify();
                         return;
                     }
-                    state.dialogue_reply = Some(match kind.as_str() {
+                    let reply = match kind.as_str() {
                         "feed" => {
                             let food_key = state
                                 .view
@@ -87,42 +86,15 @@ impl PiggyPanel {
                         }
                         "pet" | "clicked" => state.pet_from_scene(),
                         _ => "桌宠动了一下。".to_string(),
-                    });
+                    };
+                    if state.desktop_feedback.is_none() {
+                        state.pet_line(piggy_core::motion::PetMotionState::Speak, reply);
+                    }
                     cx.notify();
                 });
             }
         })
         .detach();
-    }
-
-    pub(crate) fn apply_scene_scale(
-        &mut self,
-        scale: u8,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let mut candidate = self.save.clone();
-        if let Some(save) = candidate.as_mut() {
-            update_scene_scale_field(save, scale);
-        }
-        let change = PendingChange::SceneScale(scale);
-        let result = match candidate {
-            Some(candidate) => self.save_change(candidate, change),
-            None => {
-                self.apply_change(change);
-                Ok(false)
-            }
-        };
-        match result {
-            Ok(_) => {
-                self.notice = Some("小猪尺寸已保存，场景 5 秒内跟随".to_string());
-            }
-            Err(error) => {
-                self.notice = Some(format!("保存失败，可点重试：{error}"));
-            }
-        }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
-        cx.notify();
     }
 
     pub(crate) fn watch_window_bounds(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -200,7 +172,7 @@ impl PiggyPanel {
             Ok(_) => format!("窗口位置已保存：({x}, {y})，下次启动恢复"),
             Err(error) => format!("保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -262,30 +234,21 @@ impl PiggyPanel {
             Ok(_) => format!("已换上 {label}（未找到可写入的存档）"),
             Err(error) => format!("换肤保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 }
 
-pub(crate) fn scene_event_kind(change: &PendingChange, view: &PanelView) -> Option<&'static str> {
+pub(crate) fn scene_event_kind(change: &PendingChange) -> Option<&'static str> {
     match change {
         PendingChange::Pet(_) => Some("petted"),
-        PendingChange::Bag {
-            satiety,
-            happiness,
-            cleanliness,
-            ..
-        } => {
-            if *satiety > view.satiety {
-                Some("fed")
-            } else if *cleanliness > view.cleanliness {
-                Some("bathed")
-            } else if *happiness > view.happiness {
-                Some("played")
-            } else {
-                None
-            }
-        }
+        PendingChange::Bag { item, .. } => match item.kind {
+            ItemKind::Food => Some("fed"),
+            ItemKind::Bath => Some("bathed"),
+            ItemKind::Toy => Some("played"),
+            _ => None,
+        },
+        PendingChange::FishAction { food: Some(_), .. } => Some("fed"),
         PendingChange::FishCatch { .. } | PendingChange::AutoFishCatch { .. } => Some("fished"),
         PendingChange::Travel { .. } => Some("traveled"),
         PendingChange::SellSouvenir { .. } => Some("sold"),

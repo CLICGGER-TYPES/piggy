@@ -3,13 +3,17 @@
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::path::Path;
+use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
 use piggy_room::protocol::PROTOCOL;
-use piggy_room::server::{RunningServer, Server, ServerConfig};
+#[cfg(unix)]
+use piggy_room::server::Server;
+use piggy_room::server::{RunningServer, ServerConfig};
 
 struct Client {
     stream: TcpStream,
@@ -155,6 +159,7 @@ fn http_get(addr: SocketAddr, path: &str) -> (u16, Value) {
     (code, value)
 }
 
+#[cfg(unix)]
 fn admin_call(path: &Path, request: Value) -> Value {
     use std::os::unix::net::UnixStream;
     let mut stream = UnixStream::connect(path).expect("admin connect");
@@ -365,6 +370,7 @@ fn health_reports_ok_then_unhealthy_when_saves_fail() {
     fs::remove_file(&dir).unwrap();
 }
 
+#[cfg(unix)]
 #[test]
 fn admin_socket_commands_are_read_only_and_private() {
     use std::os::unix::fs::PermissionsExt;

@@ -26,11 +26,13 @@ pub enum ClientErrorCode {
     InviteInvalid,
     Banned,
     WhitelistDenied,
+    BadPassword,
+    BadAccessKey,
     Unknown,
 }
 
 impl ClientErrorCode {
-    pub const ALL: [ClientErrorCode; 18] = [
+    pub const ALL: [ClientErrorCode; 20] = [
         ClientErrorCode::RoomNotFound,
         ClientErrorCode::RoomFull,
         ClientErrorCode::TokenInvalid,
@@ -48,6 +50,8 @@ impl ClientErrorCode {
         ClientErrorCode::InviteInvalid,
         ClientErrorCode::Banned,
         ClientErrorCode::WhitelistDenied,
+        ClientErrorCode::BadPassword,
+        ClientErrorCode::BadAccessKey,
         ClientErrorCode::Unknown,
     ];
 
@@ -70,6 +74,8 @@ impl ClientErrorCode {
             ClientErrorCode::InviteInvalid => "invite_invalid",
             ClientErrorCode::Banned => "banned",
             ClientErrorCode::WhitelistDenied => "whitelist_denied",
+            ClientErrorCode::BadPassword => "bad_password",
+            ClientErrorCode::BadAccessKey => "bad_access_key",
             ClientErrorCode::Unknown => "unknown",
         }
     }
@@ -94,6 +100,8 @@ impl ClientErrorCode {
             ClientErrorCode::InviteInvalid => "邀请串格式不正确",
             ClientErrorCode::Banned => "你已被禁止进入该房间",
             ClientErrorCode::WhitelistDenied => "该房间仅允许白名单玩家",
+            ClientErrorCode::BadPassword => "房间密码不正确",
+            ClientErrorCode::BadAccessKey => "服务器访问密钥不正确",
             ClientErrorCode::Unknown => "未知错误",
         }
     }
@@ -117,6 +125,8 @@ impl ClientErrorCode {
             ClientErrorCode::InviteInvalid => "Invite link is invalid",
             ClientErrorCode::Banned => "You are banned from this room",
             ClientErrorCode::WhitelistDenied => "This room only allows whitelisted players",
+            ClientErrorCode::BadPassword => "Room password is incorrect",
+            ClientErrorCode::BadAccessKey => "Server access key is incorrect",
             ClientErrorCode::Unknown => "Unknown error",
         }
     }
@@ -149,6 +159,8 @@ impl ClientErrorCode {
             "ROOM_CLOSED" => Self::RoomClosed,
             "BANNED" => Self::Banned,
             "WHITELIST_DENIED" => Self::WhitelistDenied,
+            "BAD_PASSWORD" => Self::BadPassword,
+            "BAD_ACCESS_KEY" => Self::BadAccessKey,
             "ROOM_LIMIT" | "CONNECTION_LIMIT" | "INTERNAL" => Self::Server,
             _ => Self::Unknown,
         }

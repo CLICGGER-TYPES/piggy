@@ -1,0 +1,708 @@
+//! Small parts use shared meshes/materials. Furniture is described in its
+//! own local coordinates, with the same geometry used for placement previews.
+use super::{
+    Game, Mood,
+    effects::{Animated, Motion, PropState},
+    layout::*,
+    surface::{self, Pattern, rgb},
+};
+use bevy::{
+    light::{CascadeShadowConfigBuilder, NotShadowCaster},
+    prelude::*,
+};
+use std::collections::HashMap;
+
+#[derive(Clone, Copy, Hash, PartialEq, Eq)]
+pub enum Finish {
+    Matte(u32),
+    Wood(u32),
+    Cloth(u32),
+    Brass,
+    Chrome,
+    Pearl(u32),
+    Lacquer(u32),
+    Glass(u32, u8),
+    Liquid(u32, u8),
+    Lagoon,
+    Bubble(u32),
+    Display(Pattern, u8),
+    Planet,
+    Glaze(u32),
+    Glow(u32, u8),
+    Map(u32, Pattern),
+    Decal(u32, Pattern, u8),
+    Flat(Pattern),
+    Tint(bool),
+    GridLine,
+}
+pub use Finish::*;
+impl From<u32> for Finish {
+    fn from(c: u32) -> Self {
+        Matte(c)
+    }
+}
+
+#[derive(Hash, Eq, PartialEq, Clone, Copy)]
+enum Shape {
+    Block([u32; 4]),
+    Orb,
+    SmallOrb,
+    Glimmer,
+    Drum,
+    Taper(u32),
+    Plane,
+    Hoop,
+}
+
+#[derive(Default, Resource)]
+pub struct Library {
+    meshes: HashMap<Shape, Handle<Mesh>>,
+    materials: HashMap<Finish, Handle<StandardMaterial>>,
+    images: HashMap<Pattern, Handle<Image>>,
+    screens: [Vec<Handle<StandardMaterial>>; 2],
+}
+impl Library {
+    // The desktop on a monitor is only about 65 pixels wide. Cache its
+    // animated UV offsets once instead of re-preparing a GPU material every tick.
+    fn prepare_screens(
+        &mut self,
+        materials: &mut Assets<StandardMaterial>,
+        images: &mut Assets<Image>,
+    ) {
+        if !self.screens[0].is_empty() {
+            return;
+        }
+        for (index, strength) in [2, 5].into_iter().enumerate() {
+            let base = self.material(Display(Pattern::Aurora, strength), materials, images);
+            let mut frame = materials.get(&base).unwrap().clone();
+            for step in 0..=16 {
+                frame.uv_transform = bevy::math::Affine2::from_scale_angle_translation(
+                    vec2(0.68, 1.),
+                    0.,
+                    vec2(step as f32 * 0.02, 0.),
+                );
+                self.screens[index].push(materials.add(frame.clone()));
+            }
+        }
+    }
+    pub fn screen(&self, active: bool, time: f32) -> &Handle<StandardMaterial> {
+        let index = (8. + 8. * (time * 0.94).sin()).round() as usize;
+        &self.screens[active as usize][index]
+    }
+    fn mesh(&mut self, shape: Shape, meshes: &mut Assets<Mesh>) -> Handle<Mesh> {
+        self.meshes
+            .entry(shape)
+            .or_insert_with(|| {
+                meshes.add(match shape {
+                    Shape::Block(key) => {
+                        let [x, y, z, r] = key.map(f32::from_bits);
+                        surface::bevel(vec3(x, y, z), r)
+                    }
+                    Shape::Glimmer => Circle::new(0.5).mesh().resolution(8).build(),
+                    Shape::SmallOrb => Sphere::new(0.5).mesh().uv(16, 10),
+                    Shape::Orb => Sphere::new(0.5).mesh().uv(20, 14),
+                    Shape::Drum => Cylinder::new(0.5, 1.).mesh().resolution(24).build(),
+                    Shape::Taper(top) => ConicalFrustum {
+                        radius_bottom: 0.5,
+                        radius_top: f32::from_bits(top) * 0.5,
+                        height: 1.,
+                    }
+                    .into(),
+                    Shape::Plane => Rectangle::new(1., 1.).into(),
+                    Shape::Hoop => Torus::new(0.38, 0.5).mesh().minor_resolution(8).build(),
+                })
+            })
+            .clone()
+    }
+    pub fn material(
+        &mut self,
+        key: Finish,
+        materials: &mut Assets<StandardMaterial>,
+        images: &mut Assets<Image>,
+    ) -> Handle<StandardMaterial> {
+        self.materials
+            .entry(key)
+            .or_insert_with(|| {
+                let mut m = StandardMaterial {
+                    perceptual_roughness: 0.88,
+                    ..default()
+                };
+                let mut map = None;
+                if matches!(key, Chrome | Pearl(_) | Lacquer(_) | Planet) {
+                    m.perceptual_roughness = 0.19;
+                }
+                if matches!(key, Glass(..) | Liquid(..) | Lagoon | Bubble(_) | Planet) {
+                    m.clearcoat = 1.;
+                    m.clearcoat_perceptual_roughness = 0.06;
+                }
+                if matches!(key, Glass(..) | Liquid(..) | Lagoon | Bubble(_)) {
+                    m.alpha_mode = AlphaMode::Blend;
+                    m.perceptual_roughness = 0.08;
+                    m.reflectance = 0.9;
+                }
+                let color = match key {
+                    Chrome => {
+                        m.metallic = 0.84;
+                        m.emissive = LinearRgba::rgb(0.165, 0.278, 0.336);
+                        0xdaeeff
+                    }
+                    Pearl(c) => c,
+                    Lacquer(c) => {
+                        map = Some(Pattern::Oak);
+                        c
+                    }
+                    Glass(c, _) | Liquid(c, _) | Bubble(c) => {
+                        m.emissive = LinearRgba::from(rgb(c)) * 0.09;
+                        c
+                    }
+                    Lagoon => {
+                        // Draw caustics and the glossy top surface in one pass,
+                        // behind the other transparent details on the deck.
+                        map = Some(Pattern::Lagoon);
+                        m.depth_bias = -30.;
+                        m.emissive = LinearRgba::rgb(0., 0.086, 0.112);
+                        0xc6ffff
+                    }
+                    Planet => {
+                        map = Some(Pattern::Earth);
+                        m.emissive = LinearRgba::WHITE * 0.62;
+                        0xffffff
+                    }
+                    Display(p, intensity) => {
+                        map = Some(p);
+                        m.emissive = LinearRgba::WHITE * intensity as f32;
+                        m.perceptual_roughness = 0.14;
+                        0xffffff
+                    }
+                    Matte(c) => c,
+                    Wood(c) => {
+                        map = Some(Pattern::Oak);
+                        m.perceptual_roughness = 0.46;
+                        c
+                    }
+                    Cloth(c) => {
+                        map = Some(Pattern::Fabric);
+                        m.perceptual_roughness = 0.98;
+                        c
+                    }
+                    Brass => {
+                        m.metallic = 0.62;
+                        m.perceptual_roughness = 0.32;
+                        0xedaf53
+                    }
+                    Glaze(c) => {
+                        m.perceptual_roughness = 0.21;
+                        c
+                    }
+                    Glow(c, strength) => {
+                        m.emissive = LinearRgba::from(rgb(c)) * strength as f32;
+                        c
+                    }
+                    Map(c, p) => {
+                        map = Some(p);
+                        if p == Pattern::River {
+                            m.perceptual_roughness = 0.32
+                        }
+                        if p == Pattern::Carpet {
+                            m.alpha_mode = AlphaMode::Mask(0.5)
+                        }
+                        c
+                    }
+                    Flat(p) => {
+                        if p == Pattern::Surf {
+                            m.alpha_mode = AlphaMode::Mask(0.5);
+                        }
+                        map = Some(p);
+                        m.unlit = true;
+                        0xffffff
+                    }
+                    Decal(c, p, alpha) => {
+                        map = Some(p);
+                        m.unlit = true;
+                        m.alpha_mode = AlphaMode::Blend;
+                        m.base_color = rgb(c).with_alpha(alpha as f32 / 255.);
+                        c
+                    }
+                    Tint(valid) => {
+                        m.alpha_mode = AlphaMode::Blend;
+                        m.unlit = true;
+                        if valid { 0x00e98a } else { 0xff163e }
+                    }
+                    GridLine => {
+                        m.alpha_mode = AlphaMode::Blend;
+                        m.unlit = true;
+                        0xf7fff7
+                    }
+                };
+                m.base_color = rgb(color).with_alpha(match key {
+                    Glass(_, a) | Liquid(_, a) => a as f32 / 255.,
+                    Bubble(_) => 0.37,
+                    Lagoon => 0.91,
+                    Flat(Pattern::Horizon(Mood::Day)) => 1.,
+                    Tint(_) => 0.54,
+                    GridLine => 0.74,
+                    Decal(_, _, a) => a as f32 / 255.,
+                    _ => 1.,
+                });
+                if matches!(key, Flat(Pattern::Horizon(Mood::Day))) {
+                    m.base_color = Color::linear_rgb(1.44, 1.97, 2.17);
+                }
+                m.base_color_texture = map.map(|p| {
+                    self.images
+                        .entry(p)
+                        .or_insert_with(|| images.add(surface::texture(p)))
+                        .clone()
+                });
+                if matches!(key, Display(..) | Planet) {
+                    m.emissive_texture = m.base_color_texture.clone();
+                }
+                materials.add(m)
+            })
+            .clone()
+    }
+}
+
+struct Part {
+    shape: Shape,
+    finish: Finish,
+    pose: Transform,
+    motion: Option<Motion>,
+}
+#[derive(Default)]
+pub struct Model {
+    parts: Vec<Part>,
+    lights: Vec<(Vec3, f32, u32)>,
+    pub aero: bool,
+}
+impl Model {
+    fn new(style: Style) -> Self {
+        Self {
+            aero: style == Style::Aero,
+            ..default()
+        }
+    }
+    pub fn mark(&self) -> usize {
+        self.parts.len()
+    }
+    pub fn animate_since(&mut self, index: usize, channel: Motion) {
+        for part in &mut self.parts[index..] {
+            part.motion = Some(channel);
+        }
+    }
+    fn part(
+        &mut self,
+        shape: Shape,
+        p: Vec3,
+        size: Vec3,
+        finish: impl Into<Finish>,
+    ) -> &mut Transform {
+        self.parts.push(Part {
+            shape,
+            motion: None,
+            finish: if self.aero {
+                finish.into().aero()
+            } else {
+                finish.into()
+            },
+            pose: Transform::from_translation(p).with_scale(size),
+        });
+        &mut self.parts.last_mut().unwrap().pose
+    }
+    pub fn block(&mut self, p: Vec3, s: Vec3, r: f32, c: impl Into<Finish>) -> &mut Transform {
+        self.part(
+            Shape::Block([s.x, s.y, s.z, r].map(f32::to_bits)),
+            p,
+            Vec3::ONE,
+            c,
+        )
+    }
+    pub fn orb(&mut self, p: Vec3, s: Vec3, c: impl Into<Finish>) -> &mut Transform {
+        self.part(
+            if s.max_element() < 0.7 {
+                Shape::SmallOrb
+            } else {
+                Shape::Orb
+            },
+            p,
+            s,
+            c,
+        )
+    }
+    pub fn drum(&mut self, p: Vec3, w: f32, h: f32, c: impl Into<Finish>) -> &mut Transform {
+        self.part(Shape::Drum, p, vec3(w, h, w), c)
+    }
+    pub fn taper(
+        &mut self,
+        p: Vec3,
+        base: f32,
+        top: f32,
+        h: f32,
+        c: impl Into<Finish>,
+    ) -> &mut Transform {
+        self.part(
+            Shape::Taper((top / base).to_bits()),
+            p,
+            vec3(base, h, base),
+            c,
+        )
+    }
+    pub fn hoop(&mut self, p: Vec3, w: f32, c: impl Into<Finish>) -> &mut Transform {
+        self.part(Shape::Hoop, p, Vec3::splat(w), c)
+    }
+    pub fn rod(&mut self, a: Vec3, b: Vec3, d: f32, c: impl Into<Finish>) {
+        self.drum((a + b) * 0.5, d, a.distance(b), c).rotation =
+            Quat::from_rotation_arc(Vec3::Y, (b - a).normalize());
+    }
+    pub fn panel(&mut self, p: Vec3, w: f32, h: f32, c: impl Into<Finish>) -> &mut Transform {
+        self.part(Shape::Plane, p, vec3(w, h, 1.), c)
+    }
+    pub fn mat(&mut self, p: Vec3, w: f32, h: f32, c: impl Into<Finish>) {
+        self.panel(p, w, h, c)
+            .rotate_x(-std::f32::consts::FRAC_PI_2)
+    }
+    pub fn glimmer(&mut self, pos: Vec3) {
+        self.part(
+            Shape::Glimmer,
+            pos,
+            vec3(0.186, 0.044, 1.),
+            Glow(0xc2ffff, 1),
+        )
+        .rotate_x(-std::f32::consts::FRAC_PI_2);
+    }
+    pub fn shade(&mut self, p: Vec3, w: f32, d: f32, opacity: u8) {
+        self.mat(p, w, d, Decal(0x411b24, Pattern::Shadow, opacity));
+    }
+    pub fn light(&mut self, p: Vec3, lumens: f32) {
+        self.colored_light(p, lumens, 0xffab58)
+    }
+    pub fn colored_light(&mut self, p: Vec3, lumens: f32, color: u32) {
+        self.lights.push((p, lumens, color))
+    }
+}
+
+#[derive(Component)]
+pub struct Prop(pub usize);
+#[derive(Component)]
+pub struct Scenery;
+#[derive(Component)]
+pub struct Ghost;
+#[derive(Component)]
+pub struct Glint(pub Vec3);
+#[derive(Component)]
+pub struct Water;
+
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct Atelier<'w, 's> {
+    commands: Commands<'w, 's>,
+    lib: ResMut<'w, Library>,
+    meshes: ResMut<'w, Assets<Mesh>>,
+    materials: ResMut<'w, Assets<StandardMaterial>>,
+    images: ResMut<'w, Assets<Image>>,
+}
+
+impl Atelier<'_, '_> {
+    fn draw(
+        &mut self,
+        model: Model,
+        pose: Transform,
+        pick: Option<usize>,
+        ghost: Option<bool>,
+        mood: Mood,
+    ) {
+        let root = self.commands.spawn((pose, Visibility::Inherited)).id();
+        if ghost.is_some() {
+            self.commands.entity(root).insert(Ghost);
+            for valid in [true, false] {
+                self.lib
+                    .material(Tint(valid), &mut self.materials, &mut self.images);
+            }
+        } else {
+            self.commands.entity(root).insert(Scenery);
+        }
+        for part in model.parts {
+            let decal = matches!(part.finish, Decal(..) | GridLine);
+            if ghost.is_some()
+                && (decal
+                    || matches!(
+                        part.motion,
+                        Some(
+                            Motion::Bubble(..)
+                                | Motion::Food(_)
+                                | Motion::Droplet(_)
+                                | Motion::Fish(_)
+                        )
+                    ))
+            {
+                continue;
+            }
+            if ghost.is_none() && matches!(part.motion, Some(Motion::Screen)) {
+                self.lib
+                    .prepare_screens(&mut self.materials, &mut self.images);
+            }
+            let key = ghost.map_or(part.finish, Tint);
+            let mesh = self.lib.mesh(part.shape, &mut self.meshes);
+            let material = self
+                .lib
+                .material(key, &mut self.materials, &mut self.images);
+            let mut entity = self.commands.spawn((
+                ChildOf(root),
+                Mesh3d(mesh),
+                MeshMaterial3d(material),
+                part.pose,
+            ));
+            if ghost.is_some()
+                || part.shape == Shape::Glimmer
+                || decal
+                || matches!(
+                    key,
+                    Flat(_) | Bubble(_) | Liquid(..) | Glass(..) | Lagoon | Map(_, Pattern::River)
+                )
+                || matches!(
+                    part.motion,
+                    Some(Motion::Food(_) | Motion::Droplet(_) | Motion::Foam)
+                )
+            {
+                entity.insert(NotShadowCaster);
+            }
+            let mut pickable = !decal;
+            if let Some(channel) = part.motion {
+                pickable &= !matches!(
+                    channel,
+                    Motion::Bubble(..) | Motion::Food(_) | Motion::Droplet(_)
+                );
+                if ghost.is_none() {
+                    entity.insert(Animated {
+                        channel,
+                        rest: part.pose,
+                        prop: pick,
+                        local: pose.rotation.inverse(),
+                    });
+                }
+            }
+            if let Some(index) = pick
+                && pickable
+            {
+                entity.insert(Prop(index));
+            }
+            if matches!(key, Map(_, Pattern::River) | Lagoon) {
+                entity.insert(Water);
+            }
+            if part.shape == Shape::Glimmer {
+                entity.insert(Glint(part.pose.translation));
+            }
+        }
+        if ghost.is_none() {
+            for (position, brightness, color) in model.lights {
+                if mood == Mood::Day && brightness < 5000. {
+                    continue;
+                }
+                self.commands.spawn((
+                    ChildOf(root),
+                    PointLight {
+                        color: rgb(color),
+                        intensity: brightness
+                            * match mood {
+                                Mood::Day => 0.29,
+                                Mood::Sunset => 0.92,
+                                Mood::Night => 1.84,
+                            },
+                        shadow_maps_enabled: false,
+                        radius: 0.16,
+                        range: if mood == Mood::Day { 2.5 } else { 3.6 },
+                        ..default()
+                    },
+                    Transform::from_translation(position),
+                ));
+            }
+        }
+    }
+}
+fn pose(t: Item) -> Transform {
+    Transform::from_translation(t.center()).with_rotation(Quat::from_rotation_y(t.angle()))
+}
+pub fn rebuild(
+    mut art: Atelier,
+    game: Res<Game>,
+    roots: Query<Entity, With<Scenery>>,
+    mut last: Local<Option<u64>>,
+) {
+    if *last == Some(game.revision) {
+        return;
+    }
+    *last = Some(game.revision);
+    for e in &roots {
+        art.commands.entity(e).despawn();
+    }
+    let mood = game.mood;
+    let (sun, angle, strength, sky, ambient) = match mood {
+        Mood::Day if game.style == Style::Aero => {
+            (0xfff7ee, vec3(4., 7., 2.), 6800., 0xc8edff, 630.)
+        }
+        Mood::Sunset if game.style == Style::Aero => {
+            (0xffa470, vec3(5., 3., 1.), 5450., 0xb8d4ff, 545.)
+        }
+        Mood::Night if game.style == Style::Aero => {
+            (0x7ca7ff, vec3(4., 6., -3.), 1540., 0x8fafff, 361.)
+        }
+        Mood::Day => (0xffebd2, vec3(4., 7., 2.), 4100., 0xfff7ef, 292.),
+        Mood::Sunset => (0xffad60, vec3(6., 3.1, 1.2), 4520., 0xf0bccb, 251.),
+        Mood::Night => (0x97b8ff, vec3(4., 6., -3.), 1750., 0x97a5ff, 394.),
+    };
+    art.commands.insert_resource(GlobalAmbientLight {
+        color: rgb(sky),
+        brightness: ambient,
+        ..default()
+    });
+    art.commands.spawn((
+        Scenery,
+        DirectionalLight {
+            illuminance: strength,
+            color: rgb(sun),
+            shadow_maps_enabled: true,
+            shadow_depth_bias: 0.015,
+            shadow_normal_bias: 1.15,
+            ..default()
+        },
+        Transform::from_translation(angle).looking_at(Vec3::ZERO, Vec3::Y),
+        CascadeShadowConfigBuilder {
+            num_cascades: 1,
+            minimum_distance: 8.,
+            maximum_distance: 28.,
+            ..default()
+        }
+        .build(),
+    ));
+    let mut model = Model::new(game.style);
+    model.environment(game.scene, game.mood, game.breeze);
+    if game.editor.active {
+        for k in 0..=WIDTH {
+            model.block(
+                vec3(k as f32 * CELL - 4., 0.049, 0.),
+                vec3(0.012, 0.002, 7.),
+                0.0005,
+                GridLine,
+            );
+        }
+        for k in 0..=DEPTH {
+            model.block(
+                vec3(0., 0.049, k as f32 * CELL - 3.5),
+                vec3(8., 0.002, 0.012),
+                0.0005,
+                GridLine,
+            );
+        }
+    }
+    art.draw(model, Transform::IDENTITY, None, None, mood);
+    for (i, &t) in game.items().iter().enumerate() {
+        if game.editor.selection.is_some_and(|(id, _)| id == Some(i)) {
+            continue;
+        }
+        let mut model = Model::new(game.style);
+        let (w, d) = t.kind.info_size();
+        if t.kind != Kind::Rug {
+            model.shade(Vec3::Y * 0.043, w * 1.54, d * 1.61, 117);
+        }
+        model.furniture(
+            t.kind,
+            game.effects.get(&i).copied().unwrap_or_default(),
+            mood,
+        );
+        art.draw(model, pose(t), Some(i), None, mood);
+    }
+}
+impl Kind {
+    pub fn info_size(self) -> (f32, f32) {
+        let (_, _, w, d) = self.info();
+        (w as f32 * CELL, d as f32 * CELL)
+    }
+}
+pub fn preview(
+    mut art: Atelier,
+    game: Res<Game>,
+    mut old: Query<(Entity, &mut Transform, &Children), With<Ghost>>,
+    mut parts: Query<&mut MeshMaterial3d<StandardMaterial>>,
+    mut last: Local<Option<(Item, bool, Style)>>,
+) {
+    let next = game
+        .editor
+        .selection
+        .map(|(id, t)| (t, game.allowed(id, t), game.style));
+    if *last == next {
+        return;
+    }
+    let previous = std::mem::replace(&mut *last, next);
+    for (entity, mut transform, children) in &mut old {
+        // Cursor movement and rotation only change the root pose. Keep the
+        // preview meshes and swap their shared tint only at a valid/invalid edge.
+        if let Some((item, valid, style)) = next
+            && let Some((prior, was_valid, old_style)) = previous
+            && item.kind == prior.kind
+            && style == old_style
+        {
+            transform.set_if_neq(pose(item));
+            if valid != was_valid {
+                let tint = &art.lib.materials[&Tint(valid)];
+                for child in children.iter() {
+                    if let Ok(mut material) = parts.get_mut(child) {
+                        material.0 = tint.clone();
+                    }
+                }
+            }
+            return;
+        }
+        art.commands.entity(entity).despawn();
+    }
+    if let Some((t, valid, _)) = next {
+        let mut model = Model::new(game.style);
+        model.furniture(t.kind, PropState::default(), game.mood);
+        let (w, d) = t.kind.info_size();
+        model.block(Vec3::Y * 0.059, vec3(w, 0.015, d), 0.006, Matte(0));
+        art.draw(model, pose(t), None, Some(valid), game.mood);
+    }
+}
+pub fn shimmer(
+    time: Res<Time>,
+    mut glints: Query<(&Glint, &mut Transform)>,
+    mut water: Query<&mut Transform, (With<Water>, Without<Glint>)>,
+) {
+    let t = time.elapsed_secs();
+    for (p, mut tr) in &mut glints {
+        let phase = t * 1.6 + p.0.x * 8. + p.0.z * 11.;
+        tr.translation = p.0 + vec3(phase.cos() * 0.09, phase.sin() * 0.019, 0.);
+        tr.scale.x = 0.025 + 0.27 * (phase.sin() * 0.5 + 0.5).powi(3);
+    }
+    for mut tr in &mut water {
+        tr.translation.y = -0.39 + 0.022 * t.sin();
+        tr.translation.x = 0.088 * (t * 0.6).sin();
+    }
+}
+
+// Swap surface finishes at model construction, before the library lookup.
+// The original geometry and the saved footprint stay identical.
+impl Finish {
+    fn aero(self) -> Finish {
+        match self {
+            Brass | Matte(0x284846) => Chrome,
+            Wood(0x99543a) => Chrome,
+            Wood(0xe8a769 | 0xffcd89) => Pearl(0xf7fcff),
+            Wood(c) => Lacquer(c),
+            Glaze(0xfff1d0 | 0xe4aa65 | 0xe17a4d | 0xf19a63) => Pearl(0xf7ffff),
+            Glaze(c) => Pearl(c),
+            Matte(0xfff1d0) => Pearl(0xffffff),
+            Matte(0x23795a | 0x368558 | 0x3f9757 | 0x438e54 | 0x368451) => Pearl(0x00ab66),
+            Matte(0x66ab5c | 0x67b147 | 0x54a653 | 0x7cb752) => Pearl(0x40d953),
+            Matte(0x9bc65b | 0x88c54d | 0x99d159) => Pearl(0x9aee35),
+            Cloth(0x277267 | 0x48a28a | 0x58ae93 | 0x79c3a0) => Pearl(0xf6ffff),
+            Cloth(0x76bd95 | 0x347965 | 0x68a998 | 0xdd735a | 0xe9826a | 0xdc6041) => {
+                Pearl(0x00b7ed)
+            }
+            Cloth(0xffbb54 | 0xffb44c | 0xee7763 | 0xe9a541 | 0xef8051) => Pearl(0xb5ef23),
+            Cloth(0xffd9af | 0xe59960 | 0xd75c43 | 0xf59c79) => Pearl(0x54e4f3),
+            Cloth(0xffd3a3 | 0xfff1d0) => Cloth(0xffffff),
+            Map(0x9dcc63, Pattern::Grass) => Map(0x4cde64, Pattern::Grass),
+            Map(_, Pattern::Stone) => Pearl(0xf6ffff),
+            Glow(0xffc258 | 0xff903b, strength) => Glow(0x70faff, strength),
+            _ => self,
+        }
+    }
+}

@@ -2,6 +2,7 @@
 
 use gpui::{Div, FontWeight, div, prelude::*, px, rgb};
 
+use super::emoji::emoji_label;
 use crate::theme;
 
 pub fn card_field(label: &'static str, value: String, bubble: bool) -> Div {
@@ -35,12 +36,16 @@ pub fn card_field(label: &'static str, value: String, bubble: bool) -> Div {
                 .text_color(rgb(theme::TEXT))
                 .child(label),
         )
-        .child(pill.child(value))
+        .child(pill.child(emoji_label(value.into(), 11.)))
 }
 
 /// Two-level warm dot pattern, approximated with a fixed layered grid because
 /// GPUI 0.2 has no CSS gradients.
 pub fn card_dots() -> Div {
+    themed_card_dots(0xc4b89e26)
+}
+
+pub fn themed_card_dots(color: u32) -> Div {
     let mut layer = div()
         .absolute()
         .inset(px(0.))
@@ -55,12 +60,7 @@ pub fn card_dots() -> Div {
                 .justify_center()
                 .w(px(26.6))
                 .h(px(28.))
-                .child(
-                    div()
-                        .size(px(1.5))
-                        .rounded(px(1.))
-                        .bg(gpui::rgba(0xc4b89e26)),
-                ),
+                .child(div().size(px(1.5)).rounded(px(1.)).bg(gpui::rgba(color))),
         );
     }
     layer

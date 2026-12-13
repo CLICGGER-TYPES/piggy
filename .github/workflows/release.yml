@@ -1,0 +1,125 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_BUILD_JOBS: "3"
+  PIGGY_RELEASE_PUBKEY_HEX: ${{ vars.PIGGY_RELEASE_PUBKEY_HEX }}
+
+jobs:
+  build:
+    if: ${{ vars.PIGGY_RELEASE_PUBKEY_HEX != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux-x86_64
+            target_args: ""
+          - os: windows-latest
+            platform: windows-x86_64
+            target_args: --target x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check release inputs
+        shell: bash
+        run: |
+          scripts/check-version.sh
+          scripts/check-structure.sh
+          python scripts/release.py validate
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.97.1"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            apps/piggy-scene
+      - name: Linux desktop and Bevy dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev libudev-dev pkg-config libx11-xcb-dev libxcb1-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libfontconfig1-dev libfreetype6-dev
+      - name: Windows shader compiler
+        if: runner.os == 'Windows'
+        run: ./scripts/windows-sdk.ps1
+      - run: cargo build ${{ matrix.target_args }} --locked --release -p piggy-gpui --bin piggy -p piggy-room --bin piggy-room
+      - run: cargo build ${{ matrix.target_args }} --locked --release --manifest-path apps/piggy-scene/Cargo.toml --bin piggy-scene
+      - name: Check Windows icon pixels and box mask on WARP before packaging
+        if: runner.os == 'Windows'
+        env:
+          GPUI_FORCE_WARP: "1"
+        run: cargo test ${{ matrix.target_args }} --locked --release -p piggy-gpui --bin piggy desktop_pet::tests::windows_emoji_pixels_and_box_silhouette -- --exact
+      - name: Package desktop, scene, room and update executable
+        run: python scripts/release.py ${{ matrix.platform }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: piggy-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.97.1"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: piggy-*
+          merge-multiple: true
+          path: dist
+      - name: Check tag and prepare the signer
+        id: release
+        run: |
+          tag="v$(scripts/version.sh)"
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            test "$(git rev-parse "refs/tags/$tag^{}")" = "$(git rev-parse HEAD)"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          cargo build --locked -p piggy-core --example sign-update-manifest
+      - name: Verify archives and sign stable update payloads
+        env:
+          PIGGY_RELEASE_KEY_HEX: ${{ secrets.PIGGY_RELEASE_KEY_HEX }}
+          PIGGY_FALLBACK_DOWNLOAD_URL: ${{ vars.PIGGY_FALLBACK_DOWNLOAD_URL }}
+        run: python scripts/release.py index
+      - name: Verify published checksums
+        working-directory: dist
+        run: sha256sum -c SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          body: ${{ vars.PIGGY_FALLBACK_DOWNLOAD_URL && format('[国内网盘（夸克网盘）]({0})', vars.PIGGY_FALLBACK_DOWNLOAD_URL) || '' }}
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/piggy-update-*
+            dist/latest.json
+            dist/SHA256SUMS.txt

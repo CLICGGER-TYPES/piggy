@@ -1,0 +1,651 @@
+//! The 3D window owns room layouts only. Player state comes from GPUI's
+//! private socket, or a local fixture in standalone mode.
+mod bench;
+mod chat;
+mod effects;
+mod environment;
+mod furniture;
+mod hud;
+mod juice;
+mod layout;
+mod model;
+mod play;
+mod skins;
+mod surface;
+
+use bevy::{
+    camera::ScalingMode,
+    prelude::*,
+    render::{
+        RenderPlugin,
+        renderer::RenderAdapterInfo,
+        settings::{PowerPreference, RenderCreation, WgpuSettings},
+        view::screenshot::{Screenshot, save_to_disk},
+    },
+    window::PresentMode,
+};
+use layout::*;
+use piggy_core::extension_ipc::{Message, Peer, Role, Snapshot, VisitorSnapshot};
+use std::{collections::HashMap, io, path::PathBuf, time::Instant};
+
+#[derive(Clone, Copy, Debug, Hash, Default, PartialEq, Eq)]
+enum Mood {
+    #[default]
+    Day,
+    Sunset,
+    Night,
+}
+
+#[derive(Resource)]
+struct Connection(Peer);
+
+#[derive(Resource, Default)]
+struct Session {
+    captures: Option<PathBuf>,
+    demo: bool,
+}
+
+#[derive(Resource)]
+struct Game {
+    snapshot: Snapshot,
+    scene: SceneId,
+    mood: Mood,
+    breeze: bool,
+    style: Style,
+    layouts: Layouts,
+    editor: Editor,
+    mode: play::ControlMode,
+    grid: Grid,
+    revision: u64,
+    effects: HashMap<usize, effects::PropState>,
+    actors: Vec<play::Actor>,
+    message: Option<(String, f32)>,
+    ripple: Option<(Vec3, f32)>,
+    ready: bool,
+    invalid_file: bool,
+}
+
+impl Default for Game {
+    fn default() -> Self {
+        Self {
+            snapshot: default(),
+            scene: default(),
+            mood: default(),
+            breeze: true,
+            style: default(),
+            layouts: default(),
+            editor: default(),
+            mode: default(),
+            grid: Grid::new(preset(SceneId::Loft, Style::Aero)),
+            revision: 0,
+            effects: default(),
+            actors: vec![],
+            message: None,
+            ripple: None,
+            ready: false,
+            invalid_file: false,
+        }
+    }
+}
+const LOCK: &str = "有小伙伴在串门，送客后再装修哦～";
+
+impl Game {
+    fn items(&self) -> &[Item] {
+        self.layouts
+            .get(&self.scene)
+            .map_or_else(|| preset(self.scene, self.style), Vec::as_slice)
+    }
+    fn set_style(&mut self, style: Style) {
+        if self.style != style {
+            self.style = style;
+            if self.layouts.contains_key(&self.scene) {
+                self.revision += 1;
+            } else {
+                self.switch(self.scene);
+            }
+        }
+    }
+    fn hint(&mut self, msg: impl Into<String>) {
+        self.message = Some((msg.into(), 3.6));
+    }
+    fn sync(&mut self, s: Snapshot) {
+        let reload = !self.ready || self.snapshot.save_dir != s.save_dir;
+        let was_active = self.editor.active;
+        self.editor.sync(&s);
+        if !self.editor.locked && self.message.as_ref().is_some_and(|(line, _)| line == LOCK) {
+            self.message = None;
+        }
+        if was_active && self.editor.locked {
+            self.hint(LOCK);
+            self.revision += 1;
+        }
+        self.snapshot = s;
+        if reload {
+            self.ready = true;
+            self.invalid_file = false;
+            self.layouts = match self.snapshot.save_dir.as_deref().map(|p| load(p.as_ref())) {
+                Some(Ok(data)) => data,
+                Some(Err(err)) => {
+                    self.invalid_file = true;
+                    warn!("Cannot read room_layout.json: {err}");
+                    self.hint("布局读取失败，已保留原文件");
+                    default()
+                }
+                None => default(),
+            };
+            self.switch(self.scene);
+        }
+        self.sync_actors();
+    }
+    fn switch(&mut self, scene: SceneId) {
+        self.editor.close();
+        self.effects.clear();
+        self.scene = scene;
+        self.grid = Grid::new(self.items());
+        self.actors.clear();
+        self.ripple = None;
+        self.sync_actors();
+        self.revision += 1;
+    }
+    fn allowed(&self, id: Option<usize>, t: Item) -> bool {
+        self.ready
+            && self.editor.active
+            && !self.editor.locked
+            && t.fits(self.items(), id)
+            && (t.kind == Kind::Rug || !self.actors.iter().any(|a| t.contains(tile(a.pos))))
+    }
+    fn commit(&mut self, items: Vec<Item>) {
+        if !self.ready || !self.editor.active || self.editor.locked || !valid(&items) {
+            return;
+        }
+        let mut next = self.layouts.clone();
+        if items == preset(self.scene, self.style) {
+            next.remove(&self.scene);
+        } else {
+            next.insert(self.scene, items);
+        }
+        if self.invalid_file {
+            self.hint("原布局文件损坏，已暂停写入");
+            return;
+        }
+        if let Some(root) = &self.snapshot.save_dir {
+            if let Err(err) = save(root.as_ref(), &next) {
+                warn!("Cannot write layout: {err}");
+                self.hint("保存失败，家具仍在原位");
+                return;
+            }
+        } else {
+            self.hint("未指定存档目录，本次摆放仅在窗口内有效");
+        }
+        self.layouts = next;
+        self.grid = Grid::new(self.items());
+        self.editor.selection = None;
+        self.effects.clear();
+        for actor in &mut self.actors {
+            actor.reset(&self.grid);
+        }
+        self.revision += 1;
+    }
+}
+fn visit(s: &mut Snapshot) {
+    s.has_visitors = true;
+    s.visitors = [
+        ("薄荷", "mint", "这里好舒服呀"),
+        ("星星", "wizard", "一起看星星！"),
+        ("小麦", "chef", "饼干烤好啦～"),
+    ]
+    .into_iter()
+    .map(|(name, skin, line)| VisitorSnapshot {
+        player_id: skin.into(),
+        name: name.into(),
+        skin: skin.into(),
+        action: "idle".into(),
+        bubble: Some(line.into()),
+    })
+    .collect();
+}
+fn receive(
+    mut link: ResMut<Connection>,
+    session: Res<Session>,
+    mut game: ResMut<Game>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    match link.0.poll(Instant::now()) {
+        Ok(messages) => {
+            for msg in messages {
+                match msg {
+                    Message::Snapshot(mut s) => {
+                        if session.demo {
+                            visit(&mut s)
+                        }
+                        game.sync(s);
+                    }
+                    Message::Shutdown => {
+                        exit.write(AppExit::Success);
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Err(e) => {
+            if e.kind() != io::ErrorKind::UnexpectedEof {
+                warn!("3D IPC: {e}");
+            }
+            exit.write(AppExit::Success);
+        }
+    }
+}
+
+pub(crate) fn run() -> io::Result<()> {
+    let args: Vec<_> = std::env::args_os().collect();
+    let extension = args.iter().any(|s| s == "--extension");
+    let mut app = App::new();
+    bench::configure(&mut app, &args)?;
+    let mut game = Game::default();
+    let mut session = Session {
+        demo: args.iter().any(|s| s == "--demo-visitors"),
+        ..default()
+    };
+    if extension {
+        #[cfg(unix)]
+        let stream = {
+            use std::os::{fd::AsFd, unix::net::UnixStream};
+            let stream = UnixStream::from(io::stdin().as_fd().try_clone_to_owned()?);
+            stream.peer_addr()?;
+            stream
+        };
+        #[cfg(windows)]
+        let stream = {
+            let required = |name| {
+                std::env::var(name).map_err(|_| io::Error::other("missing scene credentials"))
+            };
+            piggy_core::extension_ipc::loopback::connect(
+                &required("PIGGY_3D_IPC_ADDR")?,
+                &required("PIGGY_3D_IPC_TOKEN")?,
+            )?
+        };
+        let mut peer = Peer::new(stream, Role::Extension, Instant::now())?;
+        peer.poll(Instant::now())?;
+        app.insert_resource(Connection(peer))
+            .add_systems(PreUpdate, receive);
+    } else {
+        if let Some(i) = args.iter().position(|s| s == "--screenshot-dir") {
+            let path = PathBuf::from(
+                args.get(i + 1)
+                    .ok_or_else(|| io::Error::other("missing screenshot directory"))?,
+            );
+            std::fs::create_dir_all(&path)?;
+            session.captures = Some(path);
+            app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                std::time::Duration::from_secs_f64(1. / 24.),
+            ))
+            .add_systems(PreUpdate, capture);
+        }
+        let mut snap = Snapshot {
+            name: "团子".into(),
+            skin: "default".into(),
+            happiness: 96,
+            satiety: 82,
+            ..default()
+        };
+        if session.captures.is_none() {
+            snap.save_dir = super::save_root().and_then(|p| p.into_os_string().into_string().ok());
+            if session.demo {
+                visit(&mut snap);
+            }
+        }
+        game.sync(snap);
+    }
+    let resolution = if session.captures.is_some() {
+        (1680, 1080)
+    } else {
+        (1152, 756)
+    };
+    let scripted = session.captures.is_some()
+        || args
+            .iter()
+            .any(|a| a == "--bench" || a == "--bench-seconds");
+    let exit = app
+        .insert_resource(frame_policy(scripted))
+        .init_resource::<hud::Hud>()
+        .add_plugins(
+            DefaultPlugins
+                .set(RenderPlugin {
+                    render_creation: RenderCreation::Automatic(Box::new(WgpuSettings {
+                        power_preference: if piggy_core::gpu::integrated_requested() {
+                            PowerPreference::LowPower
+                        } else {
+                            PowerPreference::HighPerformance
+                        },
+                        ..default()
+                    })),
+                    ..default()
+                })
+                .set(WindowPlugin {
+                    primary_window: Some(Window {
+                        title: "我的家园".into(),
+                        name: Some("piggy-3d".into()),
+                        #[cfg(windows)]
+                        window_level: super::platform::ScenePlatform::detect().window_level(),
+                        #[cfg(unix)]
+                        window_level: bevy::window::WindowLevel::Normal,
+                        // Start at native DPI. The selected adapter sets the budget before rendering.
+                        resolution: bevy::window::WindowResolution::new(resolution.0, resolution.1),
+                        ..default()
+                    }),
+                    ..default()
+                })
+                .disable::<super::AudioPlugin>()
+                .disable::<super::GilrsPlugin>()
+                .disable::<super::AnimationPlugin>(),
+        )
+        .insert_resource(session)
+        .insert_resource(game)
+        .init_resource::<model::Library>()
+        .init_resource::<play::Rig>()
+        .add_systems(Startup, (camera, hud::setup))
+        .add_systems(
+            Update,
+            (
+                chat::input,
+                hud::buttons,
+                play::controls,
+                lighting,
+                play::picking,
+                play::walk,
+                play::speech,
+                model::rebuild,
+                model::preview,
+                model::shimmer,
+                effects::animate,
+                play::cast,
+                play::animate,
+                hud::render,
+                hud::update_chat,
+                juice::animate,
+            )
+                .chain(),
+        )
+        .add_systems(PostUpdate, hud::project.after(TransformSystems::Propagate))
+        .run();
+    if exit.is_error() {
+        Err(io::Error::other("我的家园异常退出"))
+    } else {
+        Ok(())
+    }
+}
+
+fn frame_policy(scripted: bool) -> bevy::winit::WinitSettings {
+    use bevy::winit::{UpdateMode, WinitSettings};
+    use std::time::Duration;
+    if scripted {
+        WinitSettings::continuous()
+    } else {
+        WinitSettings {
+            focused_mode: UpdateMode::Continuous,
+            unfocused_mode: UpdateMode::reactive_low_power(Duration::from_millis(250)),
+        }
+    }
+}
+
+fn lighting(
+    game: Res<Game>,
+    mut camera: Single<(
+        &mut bevy::core_pipeline::tonemapping::Tonemapping,
+        &mut bevy::render::view::ColorGrading,
+    )>,
+    mut last: Local<Option<Style>>,
+) {
+    use bevy::core_pipeline::tonemapping::Tonemapping;
+    if *last == Some(game.style) {
+        return;
+    }
+    *last = Some(game.style);
+    let aero = game.style == Style::Aero;
+    *camera.0 = if aero {
+        Tonemapping::TonyMcMapface
+    } else {
+        Tonemapping::Linear
+    };
+    camera.1.global.exposure = if aero { 0.39 } else { 0. };
+    camera.1.global.post_saturation = if aero { 1.27 } else { 1. };
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Quality {
+    shadow_size: usize,
+    native_scale: bool,
+    msaa: Msaa,
+    filtering: bevy::light::ShadowFilteringMethod,
+}
+
+impl Quality {
+    fn present_mode(&self, wayland_vulkan: bool, setting: Option<&str>) -> PresentMode {
+        match setting {
+            Some("fifo") => PresentMode::Fifo,
+            Some("mailbox") => PresentMode::Mailbox,
+            // On discrete Vulkan/Wayland, replace queued frames instead of
+            // blocking on a full FIFO. Keep the battery-friendly cap elsewhere.
+            _ if wayland_vulkan && self.native_scale => PresentMode::Mailbox,
+            _ => PresentMode::Fifo,
+        }
+    }
+
+    fn for_adapter(kind: wgpu_types::DeviceType) -> Self {
+        use bevy::light::ShadowFilteringMethod;
+        use wgpu_types::DeviceType;
+        if kind == DeviceType::DiscreteGpu {
+            Self {
+                shadow_size: 2048,
+                native_scale: true,
+                msaa: Msaa::Sample4,
+                filtering: ShadowFilteringMethod::Gaussian,
+            }
+        } else {
+            Self {
+                // WARP and virtual adapters have a much smaller raster budget.
+                shadow_size: match kind {
+                    DeviceType::Cpu | DeviceType::VirtualGpu => 512,
+                    _ => 1024,
+                },
+                native_scale: false,
+                msaa: Msaa::Off,
+                filtering: ShadowFilteringMethod::Hardware2x2,
+            }
+        }
+    }
+}
+
+fn camera(
+    mut commands: Commands,
+    adapter: Res<RenderAdapterInfo>,
+    mut window: Single<&mut Window>,
+    mut shadows: ResMut<bevy::light::DirectionalLightShadowMap>,
+) {
+    let quality = Quality::for_adapter(adapter.device_type);
+    if !quality.native_scale {
+        // winit can already have sized the window using the monitor DPI.
+        // Preserve the intended logical dimensions at one physical pixel per unit.
+        let (width, height) = (window.width(), window.height());
+        window.resolution.set_scale_factor_override(Some(1.));
+        window.resolution.set(width, height);
+    }
+    window.present_mode = quality.present_mode(
+        adapter.backend == wgpu_types::Backend::Vulkan
+            && std::env::var_os("WAYLAND_DISPLAY").is_some(),
+        std::env::var("PIGGY_PRESENT").ok().as_deref(),
+    );
+    shadows.size = quality.shadow_size;
+    info!(
+        "3D quality: {:?}, shadows={}, msaa={:?}, scale={}, present={:?}",
+        adapter.device_type,
+        shadows.size,
+        quality.msaa,
+        window.scale_factor(),
+        window.present_mode
+    );
+    commands.spawn((
+        Camera3d::default(),
+        quality.msaa,
+        bevy::camera::Hdr,
+        bevy::core_pipeline::prepass::DepthPrepass,
+        quality.filtering,
+        bevy::render::view::ColorGrading::default(),
+        bevy::core_pipeline::tonemapping::Tonemapping::TonyMcMapface,
+        bevy::render::view::DebandDither::Disabled,
+        Projection::from(OrthographicProjection {
+            scaling_mode: ScalingMode::AutoMin {
+                min_width: 12.,
+                min_height: 9.6,
+            },
+            ..OrthographicProjection::default_3d()
+        }),
+        Transform::from_xyz(8., 10., 14.).looking_at(Vec3::Y, Vec3::Y),
+    ));
+}
+
+fn capture(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut game: ResMut<Game>,
+    session: Res<Session>,
+    mut frame: Local<u32>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    const FILES: [&str; 8] = [
+        "01-aero-loft-day",
+        "02-aero-loft-night",
+        "03-aero-garden",
+        "04-aero-riverside",
+        "05-sims-interaction",
+        "06-aero-build-mode",
+        "07-aero-visitors-locked",
+        "08-warm-style-toggle",
+    ];
+    *frame += 1;
+    if *frame < 80 {
+        return;
+    }
+    let stage = (*frame - 80) / 22;
+    let phase = (*frame - 80) % 22;
+    if stage as usize == FILES.len() {
+        exit.write(AppExit::Success);
+        return;
+    }
+    if phase == 0 {
+        match stage {
+            1 => {
+                game.mood = Mood::Night;
+                game.revision += 1;
+            }
+            2 => {
+                game.mood = Mood::Day;
+                game.switch(SceneId::Garden);
+            }
+            3 => {
+                game.switch(SceneId::Riverside);
+                game.mode = play::ControlMode::Camera;
+            }
+            4 => {
+                game.mode = play::ControlMode::Pig;
+                game.switch(SceneId::Loft);
+                let sofa = game
+                    .items()
+                    .iter()
+                    .position(|t| t.kind == Kind::Sofa)
+                    .unwrap();
+                game.go(IVec2::ZERO, Some(sofa));
+            }
+            5 => {
+                game.switch(SceneId::Loft);
+                game.edit(play::Edit::Toggle);
+                game.edit(play::Edit::New(Kind::Aquarium));
+                game.editor.selection = Some((None, item(Kind::Aquarium, 5, 3, 0)));
+            }
+            6 => {
+                let mut s = game.snapshot.clone();
+                visit(&mut s);
+                game.sync(s);
+            }
+            7 => {
+                let mut s = game.snapshot.clone();
+                s.has_visitors = false;
+                s.visitors.clear();
+                game.sync(s);
+                game.set_style(Style::Warm);
+            }
+            _ => {}
+        }
+    }
+    if phase == 15 {
+        if stage == 4
+            && !matches!(game.actors[0].activity, play::PigActivity::Sitting {started,..} if time.elapsed_secs()-started>0.75)
+        {
+            *frame -= 1;
+            return;
+        }
+        let path = session
+            .captures
+            .as_ref()
+            .unwrap()
+            .join(format!("{}.png", FILES[stage as usize]));
+        commands
+            .spawn(Screenshot::primary_window())
+            .observe(save_to_disk(path));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wgpu_types::DeviceType;
+
+    #[test]
+    fn background_only_throttles_interactive_windows() {
+        use bevy::winit::UpdateMode;
+        let play = frame_policy(false);
+        assert_eq!(play.focused_mode, UpdateMode::Continuous);
+        assert_eq!(
+            play.unfocused_mode,
+            UpdateMode::reactive_low_power(std::time::Duration::from_millis(250))
+        );
+        assert_eq!(frame_policy(true).unfocused_mode, UpdateMode::Continuous);
+    }
+
+    #[test]
+    fn integrated_and_unknown_adapters_keep_the_light_budget() {
+        let light = Quality::for_adapter(DeviceType::IntegratedGpu);
+        assert_eq!(light.shadow_size, 1024);
+        assert!(!light.native_scale);
+        assert_eq!(light.msaa, Msaa::Off);
+        assert_eq!(light.present_mode(true, None), PresentMode::Fifo);
+        assert_eq!(Quality::for_adapter(DeviceType::Other), light);
+    }
+
+    #[test]
+    fn software_and_virtual_adapters_minimize_shadow_work_at_one_to_one_scale() {
+        for kind in [DeviceType::Cpu, DeviceType::VirtualGpu] {
+            let quality = Quality::for_adapter(kind);
+            assert_eq!(quality.shadow_size, 512);
+            assert!(!quality.native_scale);
+            assert_eq!(quality.msaa, Msaa::Off);
+            assert_eq!(
+                quality.filtering,
+                bevy::light::ShadowFilteringMethod::Hardware2x2
+            );
+            assert_eq!(quality.present_mode(true, None), PresentMode::Fifo);
+        }
+    }
+
+    #[test]
+    fn discrete_quality_and_wayland_presentation_follow_the_actual_adapter() {
+        let high = Quality::for_adapter(DeviceType::DiscreteGpu);
+        assert_eq!(high.shadow_size, 2048);
+        assert!(high.native_scale);
+        assert_eq!(high.msaa, Msaa::Sample4);
+        assert_eq!(high.present_mode(true, None), PresentMode::Mailbox);
+        assert_eq!(high.present_mode(false, None), PresentMode::Fifo);
+        assert_eq!(high.present_mode(true, Some("fifo")), PresentMode::Fifo);
+    }
+}

@@ -4,12 +4,28 @@ use gpui::prelude::*;
 
 impl PiggyPanel {
     pub(crate) fn start_update_check(&mut self, cx: &mut Context<Self>) {
-        self.update_status = Some("检查中…".to_string());
+        if self.update_progress.is_some() {
+            return;
+        }
+        self.update_check_id = self.update_check_id.wrapping_add(1);
+        let check_id = self.update_check_id;
+        let sources = self.update_sources();
+        self.update_status = Some(
+            if update_source() == piggy_core::update::RELEASE_API {
+                "正在检查 GitHub…"
+            } else {
+                "正在检查自定义源…"
+            }
+            .to_string(),
+        );
+        if !self.dev.fake_update {
+            self.dev.update_read = false;
+        }
         self.update_manifest = None;
         self.update_error = None;
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let _ = tx.send(fetch_update_manifest());
+            let _ = tx.send(sources.check());
         });
         cx.spawn(async move |this, cx| {
             loop {
@@ -17,18 +33,23 @@ impl PiggyPanel {
                 match rx.try_recv() {
                     Ok(result) => {
                         let _ = this.update(cx, |state, cx| {
+                            if check_id != state.update_check_id {
+                                return;
+                            }
                             match result {
-                                Ok(Some(manifest)) => {
-                                    state.update_status =
-                                        Some(format!("发现新版本 v{}", manifest.version));
+                                Ok((source, Some(manifest))) => {
+                                    state.update_status = Some(format!(
+                                        "{source} · 发现新版本 v{}",
+                                        manifest.version
+                                    ));
                                     state.update_manifest = Some(manifest);
                                 }
-                                Ok(None) => {
-                                    state.update_status = Some("已是最新".to_string());
+                                Ok((source, None)) => {
+                                    state.update_status = Some(format!("{source} · 已是最新"));
                                     state.update_manifest = None;
                                 }
                                 Err(error) => {
-                                    state.update_status = Some(format!("更新检查失败：{error}"));
+                                    state.update_status = Some(error);
                                     state.update_manifest = None;
                                 }
                             }
@@ -67,9 +88,11 @@ impl PiggyPanel {
         self.update_cancel = Some(cancel.clone());
         cleanup_update_temps();
         let version = manifest.version.clone();
+        let sources = self.update_sources();
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let result = download_update_with_progress(&manifest, Some(cancel), Some(tx.clone()));
+            let result =
+                download_update_with_progress(&sources, &manifest, Some(cancel), Some(tx.clone()));
             let event = match result {
                 Ok(path) => DownloadEvent::Finished(path),
                 Err(error) if error == DOWNLOAD_CANCELLED => DownloadEvent::Cancelled,
@@ -166,7 +189,7 @@ impl PiggyPanel {
                                 let _ = write_update_failure(&root, count, &version, &error);
                             }
                             state.update_status =
-                                Some(format!("下载失败（第 {count} 次）：{error}"));
+                                Some(format!("第 {count} 次下载未完成，请重试或使用下方备用下载"));
                             cx.notify();
                         });
                         break;
@@ -258,7 +281,7 @@ impl PiggyPanel {
         self.retry_running = false;
         self.update_status = Some("已取消后台更新重试".to_string());
         self.notice = Some("已取消后台更新重试，可在设置页手动检查更新。".to_string());
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -295,8 +318,9 @@ impl PiggyPanel {
                     "等待后台重试".to_string()
                 },
             });
+            let sources = self.update_sources();
             std::thread::spawn(move || {
-                run_update_retry(root, failed_version, attempts, next_at);
+                run_update_retry(root, failed_version, attempts, next_at, sources);
             });
         }
         if self.retry_watch_started {
@@ -346,49 +370,36 @@ impl PiggyPanel {
             cx.notify();
             return;
         };
-        if let Some(root) = save_root() {
-            let _ = piggy_core::update::write_attempt(&root, &installed, now_ms());
-            if let Ok(current) = std::env::current_exe() {
-                spawn_update_watchdog(&root, &installed, &current);
-            }
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            let error = std::process::Command::new(&installed.binary).exec();
-            let rollback = save_root().map(|root| {
-                piggy_core::update::rollback_installed(
-                    &root,
-                    &installed,
-                    now_ms(),
-                    "新二进制无法启动",
-                )
-            });
+        let Some(root) = save_root() else {
+            self.notice = Some("没有可写入的存档目录".into());
+            cx.notify();
+            return;
+        };
+        let _ = piggy_core::update::write_attempt(&root, &installed, now_ms());
+        if let Err(error) = launch_update(&root, &installed) {
+            let rollback = piggy_core::update::rollback_installed(
+                &root,
+                &installed,
+                now_ms(),
+                "新二进制无法启动",
+            );
             self.update_installed = None;
             self.update_status = Some(format!("v{} 启动失败，已回滚", installed.version));
             self.notice = Some(match rollback {
-                Some(Ok(_)) => format!(
+                Ok(_) => format!(
                     "更新 v{} 启动失败，已回滚到 v{}",
                     installed.version,
                     piggy_core::VERSION
                 ),
-                Some(Err(rollback_error)) => {
+                Err(rollback_error) => {
                     format!(
                         "重启到 v{} 失败：{error}；回滚失败：{rollback_error}",
                         installed.version
                     )
                 }
-                None => format!("重启到 v{} 失败：{error}", installed.version),
             });
-        }
-        #[cfg(not(unix))]
-        {
-            match std::process::Command::new(&installed.binary).spawn() {
-                Ok(_) => std::process::exit(0),
-                Err(error) => {
-                    self.notice = Some(format!("重启到 v{} 失败：{error}", installed.version));
-                }
-            }
+        } else {
+            cx.quit();
         }
         cx.notify();
     }

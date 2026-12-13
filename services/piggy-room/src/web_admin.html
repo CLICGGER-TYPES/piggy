@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piggy Room Admin</title>
+<style>
+  :root { color-scheme: light; font-family: ui-rounded, system-ui, sans-serif; color: #344035; background: #f6efdc; font-size: 16px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  header { background: #e0e9cf; border-bottom: 1px solid #c9d4b6; }
+  header > div, main { max-width: 72rem; margin: auto; padding: 1.25rem; }
+  h1, h2 { margin: 0 0 .75rem; line-height: 1.15; }
+  h1 { font-size: clamp(1.7rem, 4vw, 2.5rem); letter-spacing: -.035em; }
+  h2 { font-size: 1.2rem; }
+  p { margin: .5rem 0; }
+  section, article { background: #fffaf0; border: 1px solid #e8ddc0; border-radius: 1rem; padding: 1rem; box-shadow: 0 3px #ebe1c8; }
+  main { display: grid; gap: 1rem; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .7rem; }
+  .stats strong { display: block; font-size: 1.35rem; }
+  .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr)); gap: 1rem; }
+  form, .toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
+  form label { flex: 1 1 13rem; }
+  input { width: 100%; padding: .55rem; background: #fffefa; border: 1px solid #bcb39b; border-radius: .5rem; }
+  button { cursor: pointer; background: #e0e9cf; color: #243c28; padding: .5rem .75rem; border: 1px solid #aebe98; border-radius: .55rem; font: inherit; font-weight: 650; }
+  button:hover { background: #cfdfb8; }
+  button.danger { color: #6b352a; background: #f8dfd3; border-color: #dfb7a5; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #537d49; outline-offset: 2px; }
+  .scroll { overflow: auto; }
+  table { border-collapse: collapse; width: 100%; text-align: left; }
+  th, td { border-bottom: 1px solid #e8ddc0; padding: .55rem .4rem; overflow-wrap: anywhere; }
+  th { color: #53604c; font-size: .86rem; }
+  td button + button { margin-left: .35rem; }
+  #status { min-height: 1.5em; }
+  #status[data-error="true"] { color: #88382b; }
+  #audit { max-height: 22rem; }
+  small { color: #56634e; }
+</style>
+</head>
+<body>
+<header><div>
+  <h1>Piggy Room Admin</h1>
+  <form id="auth">
+    <label>Admin token <input id="token" type="password" autocomplete="off" required></label>
+    <button>Connect</button>
+    <button type="button" id="forget">Forget token</button>
+  </form>
+  <p id="status" role="status"></p>
+</div></header>
+<main id="dashboard" hidden>
+  <div id="stats" class="stats" aria-label="Server stats"></div>
+  <section>
+    <h2>Rooms and players</h2>
+    <div class="scroll" id="rooms"></div>
+  </section>
+  <div class="columns">
+    <section><h2>Bans</h2><div class="scroll" id="bans"></div></section>
+    <section>
+      <h2>Whitelist</h2>
+      <button id="whitelist-toggle" type="button"></button>
+      <div class="scroll" id="whitelist"></div>
+      <form id="whitelist-add">
+        <label>Player name, ID or IP <input id="whitelist-player" required></label>
+        <button>Add</button>
+      </form>
+    </section>
+  </div>
+  <section><h2>Recent audit log</h2><div class="scroll" id="audit"></div></section>
+</main>
+<style>#dashboard[hidden] { display: none; }</style>
+<script>
+  const get = id => document.getElementById(id);
+  const tokenField = get('token');
+  const dashboard = get('dashboard');
+  let token = sessionStorage.getItem('piggy-room-admin-token') || '';
+  let refreshId = 0;
+  tokenField.value = token;
+
+  function show(message, error = false) {
+    get('status').textContent = message;
+    get('status').dataset.error = error;
+  }
+
+  async function api(path, payload) {
+    const headers = {Authorization: 'Bearer ' + token};
+    const options = {headers};
+    if (payload) {
+      options.method = 'POST';
+      headers['Content-Type'] = 'application/json';
+      options.body = JSON.stringify(payload);
+    }
+    const response = await fetch('/api/' + path, options);
+    const data = await response.json();
+    if (!response.ok) {
+      const error = new Error(data.detail || data.error || response.statusText);
+      error.status = response.status;
+      throw error;
+    }
+    return data;
+  }
+
+  function button(label, action, danger = false) {
+    const element = document.createElement('button');
+    element.type = 'button';
+    element.textContent = label;
+    if (danger) element.className = 'danger';
+    element.onclick = async () => {
+      element.disabled = true;
+      try { await action(); } finally { element.disabled = false; }
+    };
+    return element;
+  }
+
+  function table(id, headings, rows, empty) {
+    const container = get(id);
+    if (!rows.length) {
+      container.textContent = empty;
+      return;
+    }
+    const element = document.createElement('table');
+    const heading = element.createTHead().insertRow();
+    for (const label of headings) {
+      const th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = label;
+      heading.append(th);
+    }
+    const body = element.createTBody();
+    for (const row of rows) {
+      const tr = body.insertRow();
+      for (const value of row) {
+        const cell = tr.insertCell();
+        if (Array.isArray(value)) cell.append(...value);
+        else cell.textContent = value;
+      }
+    }
+    container.replaceChildren(element);
+  }
+
+  const label = entry => entry.name || entry.ip || entry.player_id || entry.id;
+  const time = ms => new Date(ms).toLocaleString();
+
+  async function mutate(path, payload) {
+    try {
+      await api(path, payload);
+      await refresh();
+    } catch (error) {
+      show(error.message, true);
+    }
+  }
+
+  async function refresh() {
+    const request = ++refreshId;
+    if (!token) return;
+    try {
+      const [stats, rooms, bans, whitelist, audit] = await Promise.all([
+        api('stats'), api('rooms'), api('bans'), api('whitelist'), api('audit?limit=100')
+      ]);
+      if (request !== refreshId) return;
+      get('stats').replaceChildren(...Object.entries({
+        Health: stats.status, Rooms: stats.rooms, Players: stats.players,
+        Connections: stats.connections, 'Game TLS': stats.tls ? 'On' : 'Off',
+        'Access key': stats.access_key_required ? 'Required' : 'Off'
+      }).map(([label, value]) => {
+        const card = document.createElement('article');
+        const title = document.createElement('small');
+        title.textContent = label;
+        const metric = document.createElement('strong');
+        metric.textContent = value;
+        card.append(title, metric);
+        return card;
+      }));
+      table('rooms', ['Room', 'Player', 'Role', 'Connection', 'Actions'], rooms.rooms.flatMap(room =>
+        room.players.map(player => [
+          room.code + ' · ' + room.players.length + '/' + room.max_players + (room.has_password ? ' · Locked' : ''),
+          player.name + ' · ' + player.player_id, player.role, player.connected ? 'Online' : 'Reconnecting', [
+            button('Kick', () => confirm('Kick ' + player.name + '?') && mutate('kick', {room: room.code, player: player.player_id}), true),
+            button('Ban', () => confirm('Ban ' + player.name + ' from ' + room.code + '?') &&
+              mutate('ban', {scope: 'room', room: room.code, player: player.player_id}), true)
+          ]
+        ])), 'No active rooms.');
+      table('bans', ['Player', 'Scope', 'Status', ''], bans.bans.map(({ban, active}) => [
+        label(ban), ban.scope.code || 'Global', active ? (ban.expires_at_ms ? 'Until ' + time(ban.expires_at_ms) : 'Active') : 'Expired',
+        [button('Unban', () => mutate('unban', {id: ban.id}))]
+      ]), 'No bans.');
+      const toggle = get('whitelist-toggle');
+      toggle.textContent = whitelist.enabled ? 'Disable whitelist' : 'Enable whitelist';
+      toggle.onclick = () => mutate('whitelist', {action: whitelist.enabled ? 'off' : 'on'});
+      table('whitelist', ['Player', ''], whitelist.entries.map(entry => [
+        label(entry), [button('Remove', () => mutate('whitelist', {action: 'remove', id: entry.id}))]
+      ]), 'No whitelist entries.');
+      table('audit', ['Time', 'Operator', 'Action', 'Target', 'Result'], audit.entries.slice().reverse().map(entry => [
+        time(entry.ts_ms), entry.operator, entry.action, JSON.stringify(entry.target), entry.result
+      ]), 'No audit entries.');
+      dashboard.hidden = false;
+      show('Updated ' + new Date().toLocaleTimeString());
+    } catch (error) {
+      if (request !== refreshId) return;
+      if (error.status === 401) dashboard.hidden = true;
+      show(error.status === 401 ? 'Enter a valid admin token.' : error.message, true);
+    }
+  }
+
+  get('auth').onsubmit = event => {
+    event.preventDefault();
+    token = tokenField.value.trim();
+    sessionStorage.setItem('piggy-room-admin-token', token);
+    refresh();
+  };
+  get('forget').onclick = () => {
+    refreshId++;
+    token = '';
+    tokenField.value = '';
+    sessionStorage.removeItem('piggy-room-admin-token');
+    dashboard.hidden = true;
+    show('Token cleared.');
+  };
+  get('whitelist-add').onsubmit = event => {
+    event.preventDefault();
+    const field = get('whitelist-player');
+    mutate('whitelist', {action: 'add', player: field.value.trim()});
+  };
+  setInterval(refresh, 5000);
+  refresh();
+</script>
+</body>
+</html>

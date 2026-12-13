@@ -54,6 +54,7 @@ pub(crate) fn record_status_sample(save: &mut NativeSave, now: i64) {
     owner.insert("stats".to_string(), Value::Object(stats));
 }
 
+#[cfg(test)]
 pub(crate) fn status_history_hourly(save: &Option<NativeSave>, now: i64) -> Option<Vec<[u8; 3]>> {
     let save = save.as_ref()?;
     let history = save
@@ -190,49 +191,6 @@ pub(crate) fn write_diagnostics(
     Ok(path)
 }
 
-/// Update source: HTTP(S) URL or a local manifest path.
-pub(crate) fn update_source() -> Result<String, String> {
-    if let Ok(url) = std::env::var("PIGGY_UPDATE_URL") {
-        return Ok(url);
-    }
-    if let Some(path) = std::env::var_os("PIGGY_UPDATE_MANIFEST") {
-        return Ok(PathBuf::from(path).display().to_string());
-    }
-    save_root()
-        .map(|root| root.join("piggy.update.json").display().to_string())
-        .ok_or_else(|| "未找到存档目录，无法检查更新".to_string())
-}
-
-pub(crate) fn http_get_bytes(url: &str) -> Result<Vec<u8>, String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(15)))
-        .build()
-        .into();
-    let mut response = agent
-        .get(url)
-        .call()
-        .map_err(|error| format!("HTTP 请求失败：{error}"))?;
-    response
-        .body_mut()
-        .read_to_vec()
-        .map_err(|error| format!("读取响应失败：{error}"))
-}
-
-pub(crate) fn read_update_source(source: &str) -> Result<Vec<u8>, String> {
-    if source.starts_with("http://") || source.starts_with("https://") {
-        http_get_bytes(source)
-    } else {
-        std::fs::read(source).map_err(|error| {
-            if error.kind() == std::io::ErrorKind::NotFound {
-                "更新源未配置".to_string()
-            } else {
-                format!("读取更新源失败：{error}")
-            }
-        })
-    }
-}
-
-/// Fetch and parse the manifest; `None` means up to date.
 pub(crate) fn event_window_ms() -> i64 {
     std::env::var("PIGGY_EVENT_WINDOW_SECS")
         .ok()
@@ -287,21 +245,22 @@ pub(crate) fn read_scene_ping() -> Option<(i64, String, i64, String, String)> {
 
 /// Clean the lock before exiting on SIGTERM/SIGINT. `flock` would release on
 /// process death anyway, but removing the file keeps the scene's view tidy.
+#[cfg(target_os = "linux")]
 pub(crate) fn install_sigterm_cleanup(root: PathBuf) {
     static INSTALL: std::sync::Once = std::sync::Once::new();
     INSTALL.call_once(|| {
-        #[cfg(unix)]
-        {
-            use signal_hook::consts::{SIGINT, SIGTERM};
-            if let Ok(mut signals) = signal_hook::iterator::Signals::new([SIGTERM, SIGINT]) {
-                std::thread::spawn(move || {
-                    if let Some(signal) = signals.forever().next() {
-                        mark_update_clean_exit();
-                        piggy_core::panel_lock::cleanup_if_owned(&root, std::process::id());
-                        std::process::exit(128 + signal);
-                    }
-                });
-            }
+        use signal_hook::consts::{SIGINT, SIGTERM};
+        if let Ok(mut signals) = signal_hook::iterator::Signals::new([SIGTERM, SIGINT]) {
+            std::thread::spawn(move || {
+                if let Some(signal) = signals.forever().next() {
+                    crate::work_events_server::cleanup_on_signal();
+                    mark_update_clean_exit();
+                    piggy_core::panel_lock::cleanup_if_owned(&root, std::process::id());
+                    // Never run Vulkan driver atexit hooks on this worker
+                    // while the UI thread may still be presenting a frame.
+                    signal_hook::low_level::exit(128 + signal);
+                }
+            });
         }
     });
 }
@@ -334,7 +293,7 @@ pub(crate) fn load_startup_save(
             }
         }
         Ok((None, _)) if allow_import => match store.create_first_run(now) {
-            Ok(save) => (Some(save), Some("已创建新存档".to_string())),
+            Ok(save) => (Some(save), None),
             Err(error) => (None, Some(format!("创建新存档失败：{error}"))),
         },
         Ok((None, _)) => (None, None),
@@ -342,15 +301,34 @@ pub(crate) fn load_startup_save(
     }
 }
 
-/// Per-profile data directory. `PIGGY_SAVE_DIR` overrides it for probes.
-pub(crate) fn save_root() -> Option<PathBuf> {
-    if let Some(dir) = std::env::var_os("PIGGY_SAVE_DIR") {
-        return Some(PathBuf::from(dir));
+pub(crate) use piggy_core::save::save_root;
+
+pub(crate) fn open_web_link(link: &str) -> bool {
+    if !update_helpers::web_link(link) {
+        return false;
     }
-    if let Some(dir) = std::env::var_os("XDG_DATA_HOME") {
-        return Some(PathBuf::from(dir).join("piggy"));
-    }
-    std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share/piggy"))
+    #[cfg(target_os = "linux")]
+    let mut command = {
+        let mut command = std::process::Command::new("xdg-open");
+        command.arg(link);
+        command
+    };
+    #[cfg(windows)]
+    let mut command = {
+        use std::os::windows::process::CommandExt;
+        // Keep untrusted manifest text out of cmd's command line. Expansion
+        // inside quotes preserves query strings, percent escapes and '&'.
+        if link.contains(['"', '\0']) {
+            return false;
+        }
+        let mut command = std::process::Command::new("cmd.exe");
+        command
+            .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
+            .env("PIGGY_WEB_LINK", link)
+            .raw_arg(r#"/D /V:OFF /C start "" "%PIGGY_WEB_LINK%""#);
+        command
+    };
+    command.status().is_ok_and(|status| status.success())
 }
 
 #[cfg(target_os = "linux")]
@@ -462,25 +440,40 @@ pub(crate) fn update_watchdog_ms(name: &str, default: i64, minimum: i64) -> i64 
         .max(minimum)
 }
 
-#[cfg(target_os = "linux")]
-pub(crate) fn process_alive(pid: u32) -> bool {
-    std::path::Path::new(&format!("/proc/{pid}")).exists()
-}
-
-#[cfg(not(target_os = "linux"))]
-pub(crate) fn process_alive(_pid: u32) -> bool {
-    true
-}
-
 #[cfg(unix)]
-pub(crate) fn kill_process(pid: u32) {
+fn kill_process(pid: u32, _expected: &Path) {
     unsafe {
         libc::kill(pid as i32, libc::SIGKILL);
     }
 }
 
-#[cfg(not(unix))]
-pub(crate) fn kill_process(_pid: u32) {}
+#[cfg(windows)]
+fn kill_process(pid: u32, expected: &Path) {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::{Foundation::CloseHandle, System::Threading::*};
+
+    let mut path = vec![0u16; 32768];
+    let mut len = path.len() as u32;
+    // SAFETY: Query and terminate through the same handle. A reused PID
+    // must never cause the watchdog to close an unrelated application.
+    unsafe {
+        let process = OpenProcess(
+            PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | PROCESS_SYNCHRONIZE,
+            0,
+            pid,
+        );
+        if process.is_null() {
+            return;
+        }
+        if QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut len) != 0
+            && std::ffi::OsString::from_wide(&path[..len as usize]) == expected.as_os_str()
+            && TerminateProcess(process, 1) != 0
+        {
+            WaitForSingleObject(process, 3000);
+        }
+        CloseHandle(process);
+    }
+}
 
 pub(crate) fn rollback_and_relaunch(
     root: &Path,
@@ -489,7 +482,9 @@ pub(crate) fn rollback_and_relaunch(
     reason: &str,
     pid: u32,
 ) {
-    kill_process(pid);
+    if pid != 0 {
+        kill_process(pid, &installed.binary);
+    }
     let _ = piggy_core::update::rollback_installed(root, installed, now_ms(), reason);
     if old_binary.exists() {
         let _ = std::process::Command::new(old_binary)
@@ -543,14 +538,14 @@ pub(crate) fn run_update_watchdog() -> ! {
         if now >= deadline {
             std::process::exit(0);
         }
-        if pid == 0 || !process_alive(pid) {
+        if pid == 0 || !piggy_core::panel_lock::pid_alive(pid) {
             let clean = piggy_core::update::read_clean_exit(&root);
             if clean.is_some_and(|clean| {
                 piggy_core::update::clean_exit_matches(&installed, &clean, started)
             }) {
                 std::process::exit(0);
             }
-            rollback_and_relaunch(&root, &installed, &old_binary, "启动后崩溃", pid);
+            rollback_and_relaunch(&root, &installed, &old_binary, "启动后崩溃", 0);
             std::process::exit(0);
         }
         if now >= grace_end {
@@ -569,11 +564,11 @@ pub(crate) fn run_update_watchdog() -> ! {
     }
 }
 
-#[cfg(target_os = "linux")]
-pub(crate) fn spawn_update_watchdog(
+fn spawn_update_watchdog(
     root: &Path,
     installed: &piggy_core::update::InstalledUpdate,
     old_binary: &Path,
+    target_pid: u32,
 ) {
     let _ = std::process::Command::new(old_binary)
         .env("PIGGY_UPDATE_WATCHDOG", "1")
@@ -581,7 +576,7 @@ pub(crate) fn spawn_update_watchdog(
         .env("PIGGY_UPDATE_VERSION", &installed.version)
         .env("PIGGY_UPDATE_BINARY", &installed.binary)
         .env("PIGGY_UPDATE_OLD_BINARY", old_binary)
-        .env("PIGGY_UPDATE_TARGET_PID", std::process::id().to_string())
+        .env("PIGGY_UPDATE_TARGET_PID", target_pid.to_string())
         .env("PIGGY_UPDATE_STARTED_AT", now_ms().to_string())
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -589,12 +584,60 @@ pub(crate) fn spawn_update_watchdog(
         .spawn();
 }
 
-#[cfg(not(target_os = "linux"))]
-pub(crate) fn spawn_update_watchdog(
-    _root: &Path,
-    _installed: &piggy_core::update::InstalledUpdate,
-    _old_binary: &Path,
-) {
+/// Staged updates run from the profile, outside the package. Keep the
+/// bundled scene and public key reachable across subsequent restarts.
+pub(crate) fn launch_update(
+    root: &Path,
+    installed: &piggy_core::update::InstalledUpdate,
+) -> std::io::Result<()> {
+    let current = std::env::current_exe()?;
+    let mut command = std::process::Command::new(&installed.binary);
+    command.args(std::env::args_os().skip(1));
+    if let Some(dir) = current.parent() {
+        for (key, file) in [
+            (
+                "PIGGY_3D_RUNTIME",
+                dir.join(format!(
+                    "libexec/piggy-scene{}",
+                    std::env::consts::EXE_SUFFIX
+                )),
+            ),
+            ("PIGGY_UPDATE_PUBKEY_FILE", dir.join("piggy.update.pub")),
+        ] {
+            if std::env::var_os(key).is_none() && file.is_file() {
+                command.env(key, file);
+            }
+        }
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        spawn_update_watchdog(root, installed, &current, std::process::id());
+        Err(command.exec())
+    }
+    #[cfg(windows)]
+    {
+        // Unlike exec, spawn can start the child before the profile lock is
+        // released. Let only the staged child wait for this handoff.
+        let child = command
+            .env("PIGGY_UPDATE_PARENT", std::process::id().to_string())
+            .spawn()?;
+        spawn_update_watchdog(root, installed, &current, child.id());
+        Ok(())
+    }
+}
+
+#[cfg(windows)]
+pub(crate) fn wait_for_update_parent() {
+    if let Some(parent) = std::env::var("PIGGY_UPDATE_PARENT")
+        .ok()
+        .and_then(|s| s.parse::<u32>().ok())
+    {
+        let deadline = Instant::now() + Duration::from_secs(4);
+        while piggy_core::panel_lock::pid_alive(parent) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
 }
 
 pub(crate) fn mark_update_clean_exit() {
@@ -642,38 +685,15 @@ pub(crate) fn maybe_exec_installed_update() {
         return;
     }
     let _ = piggy_core::update::write_attempt(&root, &installed, now);
-    spawn_update_watchdog(&root, &installed, &current);
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        let error = std::process::Command::new(&installed.binary).exec();
-        let _ = piggy_core::update::rollback_installed(
-            &root,
-            &installed,
-            now_ms(),
-            &format!("exec 失败：{error}"),
-        );
-    }
-    #[cfg(not(unix))]
-    {
-        if std::process::Command::new(&installed.binary)
-            .spawn()
-            .is_err()
-        {
+    match launch_update(&root, &installed) {
+        Ok(()) => std::process::exit(0),
+        Err(error) => {
             let _ = piggy_core::update::rollback_installed(
                 &root,
                 &installed,
                 now_ms(),
-                "新进程启动失败",
+                &format!("启动失败：{error}"),
             );
-        } else {
-            std::process::exit(0);
         }
     }
 }
-
-#[cfg(not(target_os = "linux"))]
-pub(crate) fn restore_x11_position(_x: i32, _y: i32) {}
-
-#[cfg(not(target_os = "linux"))]
-pub(crate) fn restore_wayland_position(_x: i32, _y: i32) {}

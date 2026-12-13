@@ -1,6 +1,30 @@
 use crate::*;
-use gpui::MouseButton;
 use gpui::prelude::*;
+use gpui::{Animation, AnimationExt};
+
+impl AppKey {
+    fn preview(self) -> super::hover::Preview {
+        let summary = match self {
+            Self::Status => "看看小猪的状态、成长和正在做的事",
+            Self::Card => "编辑头像、名字、生日和个性签名",
+            Self::Dex => "查看收集进度、藏品和成就",
+            Self::Skins => "换上已解锁的皮肤，或导入玩家皮肤",
+            Self::Study => "选择学段和课程，培养兴趣、取得证书",
+            Self::Work => "按武力、魅力或智力挑选班次赚金币",
+            Self::Shop => "选购食物、玩具、药品和其他用品",
+            Self::Travel => "选择目的地，让小猪带回纪念品",
+            Self::Bag => "使用物品，翻看日记和纪念品",
+            Self::Pomodoro => "让小猪陪你专注，完成后领取奖励",
+            Self::Fishing => "挑选钓具和钓点，抛竿钓鱼",
+            Self::Extensions => "打开我的家园，管理番茄钟",
+            Self::Stats => "查看小猪的成长记录",
+            Self::Online => "创建或加入房间，和朋友聊天、互动",
+            Self::Settings => "调整声音、外观、通知、存档和系统设置",
+            Self::Dev => "查看开发者工具和调试操作",
+        };
+        super::hover::Preview::summary(self.emoji(), self.label(), summary)
+    }
+}
 
 impl PiggyPanel {
     pub(crate) fn render_home(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -10,19 +34,10 @@ impl PiggyPanel {
         if !self.fish_sale_undo.is_empty() {
             self.ensure_undo_timer(cx);
         }
-        if !self.scene_ping_watcher_started {
-            self.start_scene_ping_watcher(cx);
-        }
-        let mut grid = tile_grid();
-        let page = self.home_page.min(self.home_pages().saturating_sub(1));
-        for app in AppKey::ALL
-            .iter()
-            .skip(page * HOME_PAGE_SIZE)
-            .take(HOME_PAGE_SIZE)
-        {
-            let app = *app;
+        let mut grid = Tiles::default();
+        for app in self.home_apps() {
             grid = grid.child(
-                tile_with_badge(
+                piggy_ui::components::tile_with_badge(
                     app.key(),
                     app.emoji(),
                     app.label(),
@@ -30,157 +45,133 @@ impl PiggyPanel {
                     self.home_tile_badge(app),
                 )
                 .id(gpui::SharedString::from(format!("home-tile-{}", app.key())))
+                .tooltip(app.preview().tooltip())
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    if this.home_drag_moved {
-                        this.home_drag_moved = false;
-                        return;
-                    }
+                    this.play_sound(sound::Effect::Click);
                     this.route = Route::App(app);
                     this.notice = None;
-                    if app == AppKey::Bag {
-                        this.bag_back = Route::Home;
-                        this.bag_shelf = BagShelf::Food;
+                    match app {
+                        AppKey::Settings => this.settings_section = None,
+                        AppKey::Card => this.close_card_editors(),
+                        AppKey::Extensions => {
+                            this.clear_extension_selection();
+                            this.extensions_from_settings = false;
+                        }
+                        AppKey::Bag => {
+                            this.bag_back = Route::Home;
+                            this.bag_shelf = BagShelf::Overview;
+                            this.bag_confirm = None;
+                            this.bag_diary_index = None;
+                            this.bag_souvenir = None;
+                        }
+                        AppKey::Shop => {
+                            this.shop_shelf = None;
+                            this.shop_ext = None;
+                            this.shop_pick = None;
+                        }
+                        AppKey::Study => this.study_stage = None,
+                        AppKey::Work => {
+                            this.work_trait = None;
+                            this.work_pick = None;
+                        }
+                        AppKey::Dex => {
+                            this.dex_section = None;
+                            this.dex_detail = None;
+                        }
+                        _ => {}
                     }
-                    window.resize(size(px(this.panel_width()), px(this.height_for())));
+                    this.resize_panel(window, cx);
                     cx.notify();
                 })),
             );
         }
 
-        let mut dots = div()
-            .flex()
-            .justify_center()
-            .gap(px(8.))
-            .mt(px(9.))
-            .mb(px(2.));
-        for dot_page in 0..self.home_pages() {
-            let active = dot_page == page;
-            dots = dots.child(
-                div()
-                    .id(("home-dot", dot_page))
-                    .size(px(9.))
-                    .rounded(px(5.))
-                    .border(px(1.5))
-                    .border_color(rgb(theme::PRIMARY))
-                    .bg(if active {
-                        gpui::Hsla::from(rgb(theme::PRIMARY))
-                    } else {
-                        gpui::transparent_black()
-                    })
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.home_page = dot_page;
-                        cx.notify();
-                    })),
-            );
-        }
-
-        let mut content = panel_content();
-        if let Some(message) = self.notice.clone() {
-            content = content.child(self.notice_block(message, cx));
-        }
-        content
+        grid = grid.child(
+            app_tile("quit", "👋", "退出", TileColor::Peach, TileStyle::default())
+                .id("home-quit")
+                .tooltip(
+                    super::hover::Preview::summary("👋", "退出", "关闭面板和桌面小猪").tooltip(),
+                )
+                .on_click(cx.listener(|_, _, _, cx| cx.quit())),
+        );
+        panel_content()
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(
-                        div()
-                            .flex_none()
-                            .items_center()
-                            .justify_center()
-                            .size(px(24.))
-                            .rounded(px(7.))
-                            .bg(rgb(theme::BG_INPUT))
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .child(self.avatar_inner(20.)),
-                            ),
-                    )
-                    .child(section_title(
-                        format!(
-                            "{} Lv.{}",
-                            self.view.name,
-                            level_progress(self.view.xp).level
-                        ),
-                        Some(format!("🪙 {}", self.view.coins).into()),
-                    )),
+                section_title(
+                    format!(
+                        "{} Lv.{}",
+                        self.view.name,
+                        level_progress(self.view.xp).level
+                    ),
+                    Some(format!("🪙 {}", self.view.coins).into()),
+                )
+                .flex_none(),
             )
-            .child(self.dialogue_bubble(cx))
-            .child(self.dialogue_input_row(cx))
-            .child(
-                div()
-                    .on_scroll_wheel(cx.listener(|this, event: &gpui::ScrollWheelEvent, _, cx| {
-                        let delta = f32::from(event.delta.pixel_delta(gpui::px(20.)).y);
-                        if delta.abs() < 4.0 {
-                            return;
-                        }
-                        this.step_home_page(if delta < 0.0 { 1 } else { -1 }, cx);
-                        cx.stop_propagation();
-                    }))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, event: &gpui::MouseDownEvent, _, _| {
-                            this.home_drag_start = Some(f32::from(event.position.x));
-                            this.home_drag_moved = false;
-                        }),
-                    )
-                    .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
-                        let Some(start) = this.home_drag_start else {
-                            return;
-                        };
-                        let dx = f32::from(event.position.x) - start;
-                        let threshold = 40.0 * (f32::from(this.view.anim_intensity) / 100.0);
-                        if dx.abs() > threshold {
-                            this.home_drag_start = None;
-                            this.home_drag_moved = true;
-                            this.step_home_page(if dx < 0.0 { 1 } else { -1 }, cx);
-                        }
-                    }))
-                    .on_mouse_up(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, _| {
-                            this.home_drag_start = None;
-                        }),
-                    )
-                    .child(grid),
-            )
-            .child(dots)
-            .child(
-                div()
-                    .mt(px(8.))
-                    .text_center()
-                    .text_size(px(9.5))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::TEXT_2))
-                    .child(format!("v{}", piggy_core::VERSION)),
-            )
+            .child(self.paged_tiles(Grid::Home, grid, cx))
+            .child(self.version_row(cx))
             .into_any_element()
     }
 }
 
 impl PiggyPanel {
+    pub(crate) fn home_apps(&self) -> impl Iterator<Item = AppKey> + '_ {
+        AppKey::ALL
+            .into_iter()
+            .filter(|app| {
+                let key = match app {
+                    AppKey::Pomodoro => "pomodoro",
+                    AppKey::Fishing => "fishing",
+                    _ => return true,
+                };
+                self.view.extension_enabled(key)
+            })
+            .chain(self.dev.enabled.then_some(AppKey::Dev))
+    }
+
     pub(crate) fn home_tile_badge(&self, app: AppKey) -> Option<&'static str> {
         if app == AppKey::Status {
             if self.view.dead {
-                Some("🪦")
+                Some("走了")
             } else if self.view.illness.is_some() {
-                Some("🤒")
+                Some("生病")
             } else if self.view.activity.is_some()
                 || self.view.study_activity.is_some()
                 || self.view.work_activity.is_some()
                 || self.view.interest_activity.is_some()
             {
-                Some("🚪")
+                Some("在外面")
             } else {
                 None
             }
-        } else if app == AppKey::Settings && self.update_manifest.is_some() {
-            Some("!")
+        } else if app == AppKey::Settings
+            && (self.update_badge()
+                || self
+                    .view
+                    .ext_catalog
+                    .iter()
+                    .any(|e| e.installed && e.update_available))
+        {
+            Some(if self.dev.fake_update { "🔴" } else { "!" })
+        } else if app == AppKey::Online {
+            use piggy_room_client::client::ConnectionState;
+            match self.online.state() {
+                ConnectionState::Reconnecting => Some("重连"),
+                ConnectionState::Joined => {
+                    let room = self.online.client.as_ref()?.room()?;
+                    match room
+                        .players
+                        .iter()
+                        .filter(|player| player.connected)
+                        .count()
+                    {
+                        0 => None,
+                        1 => Some("1人"),
+                        2 => Some("2人"),
+                        3 => Some("3人"),
+                        _ => Some("4人"),
+                    }
+                }
+                _ => None,
+            }
         } else {
             None
         }
@@ -197,44 +188,75 @@ impl PiggyPanel {
         changed
     }
 
-    fn step_home_page(&mut self, delta: isize, cx: &mut Context<Self>) {
-        if self.home_page_step(delta) {
-            cx.notify();
-        }
+    fn version_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let version = format!("v{}", piggy_core::VERSION);
+        div()
+            .id("home-version")
+            .w_full()
+            .flex_none()
+            .mt(px(4.))
+            .text_center()
+            .text_size(px(10.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(theme::TEXT_2))
+            .child(
+                self.dev_version_hint()
+                    .map_or_else(|| version.clone(), |hint| format!("{version} · {hint}")),
+            )
+            .on_click(cx.listener(|this, _, window, cx| this.tap_dev_version(window, cx)))
     }
 
     fn render_box_home(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let mut content = panel_content();
-        content =
-            content
-                .child(app_header(
-                    "📦",
-                    "纸盒",
-                    None,
-                    cx.listener(|this, _, _, cx| {
-                        this.notice = None;
-                        cx.notify();
-                    }),
-                ))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .gap(px(8.))
-                        .py(px(28.))
-                        .child(div().text_size(px(54.)).child("📦"))
-                        .child(
-                            div()
-                                .text_size(px(12.))
-                                .font_weight(FontWeight(700.))
-                                .text_color(rgb(theme::TEXT))
-                                .child("纸盒里传来窸窸窣窣的声音…"),
-                        )
-                        .child(button("box-hatch", "🐷", "拆开纸盒").on_click(
-                            cx.listener(|this, _, window, cx| this.apply_hatch(window, cx)),
-                        )),
-                );
-        content.into_any_element()
+        let reply = self.box_reply().map(str::to_owned);
+        let intensity = f32::from(self.view.anim_intensity) / 100.;
+        let poke = self.box_pokes;
+        let art = crate::desktop_pet::paper_box(88.);
+        let art = if intensity > 0. && poke > 0 {
+            art.with_animation(
+                ("box-shake", usize::from(poke)),
+                Animation::new(Duration::from_millis(480)),
+                move |element, phase| {
+                    let dx = (phase * 29.).sin() * (1. - phase) * f32::from(poke) * 4. * intensity;
+                    element.relative().left(px(dx))
+                },
+            )
+            .into_any_element()
+        } else {
+            art.into_any_element()
+        };
+        panel_content()
+            .items_center()
+            .gap(px(4.))
+            .child(div().h(px(21.)).when_some(reply, |line, reply| {
+                line.px(px(8.))
+                    .rounded_full()
+                    .bg(rgb(theme::BG_INPUT))
+                    .border_1()
+                    .border_color(rgb(theme::BORDER_LIGHT))
+                    .flex()
+                    .items_center()
+                    .text_size(px(11.))
+                    .child(reply)
+            }))
+            .child(
+                div()
+                    .id("box-art")
+                    .cursor_pointer()
+                    .child(piggy_ui::juice::pop("box-open", art))
+                    .on_click(cx.listener(|this, _, window, cx| this.poke_from_panel(window, cx))),
+            )
+            .child(
+                mini_button("box-poke", self.box_prompt(), false)
+                    .on_click(cx.listener(|this, _, window, cx| this.poke_from_panel(window, cx))),
+            )
+            .when(self.dev.enabled, |home| {
+                home.child(
+                    mini_button("box-dev", "🔧 调试", false).on_click(
+                        cx.listener(|this, _, window, cx| this.tap_dev_version(window, cx)),
+                    ),
+                )
+            })
+            .child(self.version_row(cx))
+            .into_any_element()
     }
 }

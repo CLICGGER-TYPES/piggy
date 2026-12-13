@@ -35,6 +35,11 @@ fn install_round_trips_and_sets_executable_marker() {
     fs::write(&payload, b"new-panel").unwrap();
     let installed = install_panel_binary(&root, &payload, "v0.1.1", 42).unwrap();
     assert_eq!(installed.version, "0.1.1");
+    assert!(
+        installed
+            .binary
+            .ends_with(format!("piggy-panel-0.1.1{}", std::env::consts::EXE_SUFFIX))
+    );
     assert!(installed.binary.exists());
     assert_eq!(fs::read(&installed.binary).unwrap(), b"new-panel");
     assert_eq!(read_installed_update(&root).unwrap(), installed);
@@ -82,6 +87,9 @@ fn signed_manifest() -> (UpdateManifest, String) {
     let sha = sha256_hex(b"hello");
     let signature = key.sign(&manifest_payload("0.1.1", size, &sha)).to_bytes();
     let manifest = UpdateManifest {
+        mirrors: Vec::new(),
+        pan_url: None,
+        pan_label: None,
         version: "0.1.1".to_string(),
         notes: None,
         url: Some("https://example.test/piggy".to_string()),
@@ -134,6 +142,9 @@ fn stable_manifest_signature_binds_channel_and_tag() {
         ))
         .to_bytes();
     let manifest = UpdateManifest {
+        mirrors: Vec::new(),
+        pan_url: None,
+        pan_label: None,
         version: "0.1.1".to_string(),
         notes: None,
         url: Some("https://example.test/piggy".to_string()),
@@ -300,4 +311,47 @@ fn install_clears_previous_heartbeat_and_clean_marker() {
     assert!(read_heartbeat(&root).is_none());
     assert!(read_clean_exit(&root).is_none());
     let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn release_index_prefers_latest_and_old_manifests_still_parse() {
+    let index: GithubRelease = serde_json::from_str(
+        r#"{"tag_name":"v1.2.3","assets":[
+        {"name":"piggy.update.json","browser_download_url":"https://example.org/old"},
+        {"name":"latest.json","browser_download_url":"https://example.org/new"}]}"#,
+    )
+    .unwrap();
+    assert_eq!(index.manifest_url(), Some("https://example.org/new"));
+    let m = check_manifest(br#"{"version":"1.2.3"}"#, "1.0")
+        .unwrap()
+        .unwrap();
+    assert!(m.mirrors.is_empty() && m.pan_url.is_none() && m.pan_label.is_none());
+    let m=check_manifest(br#"{"version":"1.2.3","mirrors":["https://example.org/b"],"pan_url":"https://pan.example.org/d","pan_label":"Quark"}"#,"1.0").unwrap().unwrap();
+    assert_eq!(m.mirrors, ["https://example.org/b"]);
+    assert_eq!(m.pan_label.as_deref(), Some("Quark"));
+    assert_eq!(m.pan_url.as_deref(), Some("https://pan.example.org/d"));
+}
+
+#[test]
+fn multi_platform_release_selects_only_the_matching_payload() {
+    let index = br#"{
+        "version":"0.1.0", "url":"legacy-linux",
+        "platforms":{
+            "linux-x86_64":{"version":"0.1.0","url":"piggy-linux"},
+            "windows-x86_64":{"version":"0.1.0","url":"piggy-windows.exe"}
+        }
+    }"#;
+    for (target, name) in [
+        ("windows-x86_64", "piggy-windows.exe"),
+        ("linux-x86_64", "piggy-linux"),
+    ] {
+        let manifest = check_manifest_for(index, "0.0.9", target).unwrap().unwrap();
+        assert_eq!(manifest.url.as_deref(), Some(name));
+        assert!(
+            check_manifest_for(index, "0.1.0", target)
+                .unwrap()
+                .is_none()
+        );
+    }
+    assert!(check_manifest_for(index, "0.0.9", "windows-aarch64").is_err());
 }

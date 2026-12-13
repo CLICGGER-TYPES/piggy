@@ -1,10 +1,11 @@
-//! Linux StatusNotifierItem tray icon with show/hide/quit and pomodoro tooltip.
+//! System tray icon with show/hide/quit and pomodoro tooltip.
 
 /// A tray action handled on the GPUI window thread.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrayAction {
     Show,
     Hide,
+    Quit,
 }
 
 #[cfg(target_os = "linux")]
@@ -148,10 +149,7 @@ mod linux {
     }
 
     fn quit() {
-        #[cfg(unix)]
-        unsafe {
-            libc::kill(libc::getpid(), libc::SIGTERM);
-        }
+        queue(TrayAction::Quit);
     }
 
     fn log(message: &str) {
@@ -272,21 +270,7 @@ mod linux {
 #[cfg(target_os = "linux")]
 pub use linux::{queue_action, set_tooltip, spawn, take_actions, x11_set_visible};
 
-#[cfg(not(target_os = "linux"))]
-pub fn spawn() {}
-
-#[cfg(not(target_os = "linux"))]
-pub fn set_tooltip(_text: &str) {}
-
-#[cfg(not(target_os = "linux"))]
-pub fn take_actions() -> Vec<TrayAction> {
-    Vec::new()
-}
-
-#[cfg(not(target_os = "linux"))]
-pub fn queue_action(_action: TrayAction) {}
-
-#[cfg(not(target_os = "linux"))]
-pub fn x11_set_visible(_visible: bool) -> Result<(), String> {
-    Err("X11 window control is only available on Linux".to_string())
-}
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use windows::{notify, queue_action, set_tooltip, shutdown, spawn, take_actions};

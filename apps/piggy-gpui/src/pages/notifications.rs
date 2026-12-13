@@ -17,6 +17,9 @@ impl PiggyPanel {
         body: &str,
         cx: &mut Context<Self>,
     ) {
+        if !self.notification_enabled(event) {
+            return;
+        }
         let config = self.notify_config();
         if let notify::Outcome::Fallback(error) = self.notifier.notify(
             event,

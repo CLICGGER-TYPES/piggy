@@ -149,6 +149,7 @@ fn config() -> ClientConfig {
         reconnect_max_ms: 500,
         ping_interval_ms: 30_000,
         idle_timeout_ms: 90_000,
+        access_key: None,
     }
 }
 

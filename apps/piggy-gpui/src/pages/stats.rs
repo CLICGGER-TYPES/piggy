@@ -6,7 +6,7 @@ impl PiggyPanel {
         let on_back = cx.listener(|this, _, window, cx| {
             this.notice = None;
             this.route = Route::Home;
-            window.resize(size(px(this.panel_width()), px(this.height_for())));
+            this.resize_panel(window, cx);
             cx.notify();
         });
         let coin = self
@@ -57,10 +57,9 @@ impl PiggyPanel {
                 })),
             );
         }
-        let mut content = panel_content().child(app_header("📊", "统计", None, on_back));
-        if let Some(message) = self.notice.clone() {
-            content = content.child(self.notice_block(message, cx));
-        }
+        let content = self
+            .panel_frame(cx)
+            .header(app_header("📊", "统计", None, on_back));
         content
             .child(key_value_row("🪙 当前金币", format!("{} 🪙", coin.coins)))
             .child(range_control)

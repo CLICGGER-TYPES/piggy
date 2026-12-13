@@ -1,0 +1,345 @@
+//! Source selection is independent of the signed artifact pipeline.
+use super::*;
+use piggy_core::update::{GithubRelease, RELEASE_API, RELEASES, UpdateManifest, check_manifest};
+use url::Url;
+
+/// Update source: HTTP(S) URL or a local manifest path.
+pub(crate) fn update_source() -> String {
+    if let Ok(url) = std::env::var("PIGGY_UPDATE_URL") {
+        return url;
+    }
+    if let Some(path) = std::env::var_os("PIGGY_UPDATE_MANIFEST") {
+        return PathBuf::from(path).display().to_string();
+    }
+    if let Some(path) = save_root()
+        .map(|root| root.join("piggy.update.json"))
+        .filter(|p| p.is_file())
+    {
+        return path.display().to_string();
+    }
+    RELEASE_API.to_string()
+}
+
+#[derive(Default, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Sources {
+    pub mirrors: Vec<String>,
+    pub pan_url: String,
+    #[serde(skip)]
+    pub proxy: String,
+}
+
+pub(crate) fn web_link(link: &str) -> bool {
+    (link.starts_with("https://") || link.starts_with("http://"))
+        && !link.contains(['\r', '\n', '\t', ' '])
+        && Url::parse(link).is_ok_and(|url| {
+            url.has_host() && url.username().is_empty() && url.password().is_none()
+        })
+}
+
+pub(crate) fn parse_mirrors(text: &str) -> Vec<String> {
+    text.split([',', '，', '\n'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+        .collect()
+}
+
+impl Sources {
+    pub fn load() -> Self {
+        let mut sources: Self = save_root()
+            .and_then(|root| std::fs::read(root.join("piggy.update.sources.json")).ok())
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default();
+        if let Ok(value) = std::env::var("PIGGY_UPDATE_MIRRORS") {
+            sources.mirrors = parse_mirrors(&value);
+        }
+        if let Ok(value) = std::env::var("PIGGY_FALLBACK_DOWNLOAD_URL") {
+            sources.pan_url = value.trim().to_owned();
+        }
+        sources
+    }
+
+    pub fn save(&self) -> Result<(), String> {
+        if self.mirrors.iter().any(|m| !web_link(m))
+            || (!self.pan_url.is_empty() && !web_link(&self.pan_url))
+        {
+            return Err("请输入完整的 http 或 https 链接".into());
+        }
+        let root = save_root().ok_or("没有可写入的存档目录")?;
+        write_update_json(&root.join("piggy.update.sources.json"), self)
+    }
+
+    pub fn fallback(&self, manifest: Option<&UpdateManifest>) -> (String, String) {
+        let custom = self.pan_url.as_str();
+        let pan = manifest
+            .and_then(|m| m.pan_url.as_deref())
+            .filter(|url| web_link(url));
+        if web_link(custom) {
+            return (custom.into(), "自定义备用下载".into());
+        }
+        if let Some(url) = pan {
+            let label = manifest
+                .and_then(|m| m.pan_label.as_deref())
+                .unwrap_or("发布方备用下载");
+            return (url.into(), label.chars().take(24).collect());
+        }
+        if let Some(url) = self.mirrors.iter().find(|m| web_link(m)) {
+            let page = if url.contains("{url}") {
+                url.replace("{url}", &format!("{RELEASES}/latest"))
+            } else if let Ok(base) = Url::parse(url)
+                && base.path().ends_with(".json")
+                && let Ok(dir) = base.join(".")
+            {
+                dir.into()
+            } else {
+                url.clone()
+            };
+            return (page, "已配置镜像".into());
+        }
+        (
+            format!("{RELEASES}/latest"),
+            "未配置网盘，暂用最新发布页".into(),
+        )
+    }
+
+    // A mirror can be a directory, a manifest URL, or a proxy template.
+    fn candidates(&self, primary: &str, manifest: Option<&UpdateManifest>) -> Vec<String> {
+        let mut urls = vec![primary.to_owned()];
+        let mut push = |url: String| {
+            if web_link(&url) && !urls.contains(&url) {
+                urls.push(url);
+            }
+        };
+        if let Some(m) = manifest {
+            for url in &m.mirrors {
+                push(url.clone());
+            }
+        }
+        let asset = if manifest.is_some() {
+            primary
+                .split(['?', '#'])
+                .next()
+                .and_then(|s| s.rsplit('/').next())
+                .unwrap_or("piggy-panel")
+        } else {
+            "latest.json"
+        };
+        for mirror in &self.mirrors {
+            if mirror.contains("{url}") {
+                let target = if primary == RELEASE_API {
+                    format!("{RELEASES}/latest/download/latest.json")
+                } else {
+                    primary.into()
+                };
+                if web_link(&target) {
+                    push(mirror.replace("{url}", &target));
+                }
+            } else if mirror
+                .split('?')
+                .next()
+                .is_some_and(|path| path.ends_with(".json"))
+            {
+                if manifest.is_none() {
+                    push(mirror.clone());
+                } else if let Ok(url) = Url::parse(mirror).and_then(|u| u.join(asset)) {
+                    push(url.into());
+                }
+            } else {
+                push(format!("{}/{asset}", mirror.trim_end_matches('/')));
+            }
+        }
+        urls
+    }
+
+    pub(super) fn downloads(&self, manifest: &UpdateManifest) -> Result<Vec<String>, String> {
+        let url = manifest.url.as_deref().ok_or("清单未提供下载地址")?;
+        Ok(self.candidates(url, Some(manifest)))
+    }
+
+    pub(super) fn agent(&self, seconds: u64) -> Result<ureq::Agent, String> {
+        let mut builder = ureq::Agent::config_builder()
+            .user_agent(concat!("piggy/", env!("CARGO_PKG_VERSION")))
+            .timeout_global(Some(Duration::from_secs(seconds)))
+            .timeout_connect(Some(Duration::from_secs(5)))
+            .timeout_recv_response(Some(Duration::from_secs(8)));
+        if !self.proxy.is_empty() {
+            builder = builder.proxy(Some(
+                ureq::Proxy::new(&self.proxy).map_err(|_| "代理地址格式不正确")?,
+            ));
+        }
+        Ok(builder.build().into())
+    }
+
+    pub fn check(&self) -> Result<(String, Option<UpdateManifest>), String> {
+        let primary = update_source();
+        let agent = self.agent(10)?;
+        self.check_with(&primary, |url| {
+            if !web_link(url) {
+                return std::fs::read(url).map_err(|_| "无法读取本地更新清单".into());
+            }
+            let mut response = agent.get(url).call().map_err(|e| match e {
+                ureq::Error::StatusCode(404) => "未找到公开的稳定发布，请稍后再试",
+                _ => "暂时无法连接更新源，请试试备用下载或设置镜像",
+            })?;
+            response
+                .body_mut()
+                .with_config()
+                .limit(2 * 1024 * 1024)
+                .read_to_vec()
+                .map_err(|_| "更新清单读取失败，请重试".into())
+        })
+    }
+
+    fn check_with(
+        &self,
+        primary: &str,
+        mut read: impl FnMut(&str) -> Result<Vec<u8>, String>,
+    ) -> Result<(String, Option<UpdateManifest>), String> {
+        let mut error = String::new();
+        for (i, source) in self.candidates(primary, None).iter().enumerate() {
+            let label = if i > 0 {
+                format!("镜像 {i}")
+            } else if source == RELEASE_API {
+                "GitHub".into()
+            } else {
+                "自定义源".into()
+            };
+            match read_manifest(source, &mut read) {
+                Ok(manifest) => return Ok((label, manifest)),
+                Err(reason) => error = format!("{label} · {reason}"),
+            }
+        }
+        Err(error)
+    }
+}
+
+fn read_manifest(
+    source: &str,
+    read: &mut impl FnMut(&str) -> Result<Vec<u8>, String>,
+) -> Result<Option<UpdateManifest>, String> {
+    let mut bytes = read(source)?;
+    let mut remote = web_link(source);
+    let mut release_tag = None;
+    if let Ok(index) = serde_json::from_slice::<GithubRelease>(&bytes) {
+        let url = index
+            .manifest_url()
+            .filter(|url| web_link(url))
+            .ok_or("此版本未附带 latest.json，可手动下载")?;
+        bytes = read(url)?;
+        remote = true;
+        release_tag = Some(index.tag_name);
+    }
+    let manifest = check_manifest(&bytes, piggy_core::VERSION).map_err(|_| "更新清单格式错误")?;
+    if let Some(m) = &manifest {
+        if release_tag
+            .as_ref()
+            .is_some_and(|tag| Some(tag) != m.tag.as_ref())
+        {
+            return Err("发布版本与清单标签不符，已停止更新".into());
+        }
+        if remote && m.url.as_deref().is_some_and(|url| !web_link(url)) {
+            return Err("发布清单中的下载链接无效".into());
+        }
+        verify_stable(m)?;
+    }
+    Ok(manifest)
+}
+
+pub(super) fn verify_stable(manifest: &UpdateManifest) -> Result<(), String> {
+    if manifest.channel.as_deref() != Some("stable") {
+        return Err("清单不属于稳定通道，已停止更新".into());
+    }
+    let expected_tag = format!("v{}", version_key(&manifest.version));
+    if manifest.tag.as_deref() != Some(expected_tag.as_str()) {
+        return Err("清单标签与版本不符，已停止更新".into());
+    }
+    piggy_core::update::verify_manifest_signature(manifest, &update_public_key()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn github_asset_is_read_then_mirrors_are_tried_in_order() {
+        let config = Sources {
+            mirrors: parse_mirrors("https://mirror.example, https://backup.example/{url}"),
+            ..Default::default()
+        };
+        let mut calls = Vec::new();
+        let index = br#"{"tag_name":"v0.1.0","assets":[
+            {"name":"latest.json","browser_download_url":"https://example.org/latest.json"}
+        ]}"#;
+        let (source, manifest) = config
+            .check_with(RELEASE_API, |url| {
+                calls.push(url.to_owned());
+                match calls.len() {
+                    1 => Ok(index.to_vec()),
+                    2 => Err("连接超时".into()),
+                    3 => Ok(b"broken".to_vec()),
+                    _ => Ok(br#"{"version":"0.0.1"}"#.to_vec()),
+                }
+            })
+            .unwrap();
+        assert_eq!(
+            calls,
+            [
+                RELEASE_API,
+                "https://example.org/latest.json",
+                "https://mirror.example/latest.json",
+                "https://backup.example/https://github.com/CLICGGER-TYPES/piggy/releases/latest/download/latest.json"
+            ]
+        );
+        assert_eq!(source, "镜像 2");
+        assert!(manifest.is_none());
+    }
+
+    #[test]
+    fn only_web_downloads_and_manual_links_are_offered_from_remote_sources() {
+        let mut sources = Sources {
+            mirrors: vec!["https://cdn.example/latest.json".into()],
+            ..Default::default()
+        };
+        let mut m: UpdateManifest = serde_json::from_value(serde_json::json!({
+            "version": "1.0",
+            "url": "https://example.net/piggy?key=123",
+            "mirrors": ["https://mirror.example/piggy", "https://mirror.example/piggy", "file:///unsafe"],
+            "pan_url": "https://pan.quark.cn/s/example",
+            "pan_label": "夸克"
+        })).unwrap();
+        assert_eq!(
+            sources.downloads(&m).unwrap(),
+            [
+                "https://example.net/piggy?key=123",
+                "https://mirror.example/piggy",
+                "https://cdn.example/piggy"
+            ]
+        );
+        assert_eq!(
+            sources.fallback(Some(&m)),
+            ("https://pan.quark.cn/s/example".into(), "夸克".into())
+        );
+        sources.pan_url = "https://mirror.example/releases".into();
+        assert_eq!(sources.fallback(Some(&m)).0, sources.pan_url);
+        m.pan_url = Some("file:///unsafe".into());
+        assert_eq!(
+            Sources::default().fallback(Some(&m)).0,
+            format!("{RELEASES}/latest")
+        );
+        for link in [
+            "javascript:alert(1)",
+            "--help",
+            "file:///tmp",
+            "https://user:secret@example.org/",
+            "http://",
+        ] {
+            assert!(!web_link(link));
+        }
+        let error = read_manifest(RELEASE_API, &mut |_| {
+            Ok(br#"{"version":"9.0","url":"/tmp/local"}"#.to_vec())
+        })
+        .unwrap_err();
+        assert!(error.contains("链接无效"));
+    }
+}

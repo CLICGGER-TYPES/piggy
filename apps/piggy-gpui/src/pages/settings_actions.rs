@@ -28,7 +28,7 @@ impl PiggyPanel {
             Ok(_) => format!("鱼篓容量已设为 {cap}（已保存）"),
             Err(error) => format!("保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -55,7 +55,7 @@ impl PiggyPanel {
             }
             Err(error) => format!("保存失败：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -93,7 +93,7 @@ impl PiggyPanel {
             Ok(_) => "通知设置已保存".to_string(),
             Err(error) => format!("保存失败：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -136,7 +136,7 @@ impl PiggyPanel {
             ),
             Err(error) => format!("保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -192,7 +192,7 @@ impl PiggyPanel {
             ),
             Err(error) => format!("保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -205,17 +205,21 @@ impl PiggyPanel {
         match self.platform.autostart.set_enabled(on) {
             Ok(()) => {
                 self.autostart_enabled = on;
-                self.notice = Some(if on {
-                    "开机自启已开启（已写入 XDG autostart）".to_string()
-                } else {
-                    "开机自启已关闭（已删除 autostart 文件）".to_string()
-                });
+                self.notice = Some(
+                    match (cfg!(windows), on) {
+                        (true, true) => "开机自启已开启（已写入 Windows 注册表）",
+                        (true, false) => "开机自启已关闭（已移除注册表启动项）",
+                        (false, true) => "开机自启已开启（已写入 XDG autostart）",
+                        (false, false) => "开机自启已关闭（已删除 autostart 文件）",
+                    }
+                    .into(),
+                );
             }
             Err(error) => {
                 self.notice = Some(format!("开机自启设置失败：{error}"));
             }
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -329,6 +333,29 @@ impl PiggyPanel {
 }
 
 impl PiggyPanel {
+    pub(crate) fn notification_enabled(&self, event: &str) -> bool {
+        self.save
+            .as_ref()
+            .and_then(|save| save.pig["notifyEvents"][event].as_bool())
+            .unwrap_or(true)
+    }
+
+    pub(super) fn toggle_notification(
+        &mut self,
+        event: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut events = self
+            .save
+            .as_ref()
+            .and_then(|save| save.pig["notifyEvents"].as_object())
+            .cloned()
+            .unwrap_or_default();
+        events.insert(event.into(), Value::Bool(!self.notification_enabled(event)));
+        self.apply_setting("notifyEvents", Value::Object(events), window, cx);
+    }
+
     pub(crate) fn apply_setting(
         &mut self,
         key: &'static str,
@@ -341,31 +368,44 @@ impl PiggyPanel {
             cx.notify();
             return;
         };
-        if let Some(pig) = candidate.pig.as_object_mut() {
+        if key == "always_on_top" {
+            candidate.always_on_top = value.as_bool().unwrap_or(candidate.always_on_top);
+        } else if key == "sfx_on" {
+            candidate.sfx_on = value.as_bool().unwrap_or(candidate.sfx_on);
+        } else if key == "progress_bar_style" {
+            candidate.progress_bar_style =
+                serde_json::from_value(value).unwrap_or(candidate.progress_bar_style);
+        } else if key == "voice_on" {
+            candidate.voice_on = value.as_bool().unwrap_or(candidate.voice_on);
+        } else if key == "work_events_on" {
+            candidate.work_events_on = value.as_bool().unwrap_or(candidate.work_events_on);
+        } else if let Some(pig) = candidate.pig.as_object_mut() {
             pig.insert(key.to_string(), value.clone());
-        }
-        if key == "proxy" {
-            let proxy = value.as_str().unwrap_or("").trim().to_string();
-            // The update/download path reads HTTPS_PROXY; setting it here makes
-            // the proxy choice effective without introducing a second HTTP stack.
-            unsafe {
-                if proxy.is_empty() {
-                    std::env::remove_var("HTTPS_PROXY");
-                } else {
-                    std::env::set_var("HTTPS_PROXY", proxy);
-                }
-            }
         }
         let view = PanelView::from_native(&candidate);
         let result = self.save_change(candidate, PendingChange::View(view));
-        self.notice = Some(match result {
-            Ok(_) => "设置已保存".to_string(),
-            Err(error) => format!("设置保存失败，可点重试：{error}"),
-        });
-        if key == "fullscreen" && value.as_bool().unwrap_or(false) {
+        self.notice = match result {
+            Ok(_)
+                if matches!(
+                    self.settings_section,
+                    Some(SettingsSection::SoundMotion | SettingsSection::Appearance)
+                ) =>
+            {
+                None
+            }
+            Ok(_) => Some("设置已保存".into()),
+            Err(error) => Some(format!("设置保存失败，可点重试：{error}")),
+        };
+        if key == "clickOutsideCollapse" && self.notice.is_none() {
+            desktop::refresh_dismissal(cx);
+        }
+        if key == "sfx_on" {
+            self.play_sound(sound::Effect::Click);
+        }
+        if key == "fullscreen" && self.view.fullscreen != window.is_fullscreen() {
             window.toggle_fullscreen();
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -442,6 +482,8 @@ impl PiggyPanel {
                 Some(save) => {
                     self.view = PanelView::from_native(&save);
                     self.save = Some(save);
+                    self.cloud_dir_input = None;
+                    self.proxy_input = None;
                     self.notice = Some("存档导入成功，已重新读取".to_string());
                 }
                 None => self.notice = Some("导入已写入，但重新读取失败".to_string()),
@@ -472,7 +514,52 @@ impl PiggyPanel {
             }
             Err(error) => self.notice = Some(format!("云同步失败：{}", error.zh())),
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
+    }
+}
+
+impl PiggyPanel {
+    pub(super) fn save_update_sources(&mut self, cx: &mut Context<Self>) {
+        let Some((mirrors, pan)) = &self.source_editor else {
+            return;
+        };
+        let config = update_helpers::Sources {
+            mirrors: update_helpers::parse_mirrors(mirrors.read(cx).content()),
+            pan_url: pan.read(cx).content().trim().to_owned(),
+            ..Default::default()
+        };
+        match config.save() {
+            Ok(()) => {
+                self.update_sources = config;
+                self.source_editor = None;
+                self.notice = Some("更新来源已保存".into());
+                self.start_update_check(cx);
+            }
+            Err(message) => self.notice = Some(message),
+        }
+        cx.notify();
+    }
+
+    pub(super) fn open_download_link(&mut self, link: &str, cx: &mut Context<Self>) {
+        if !update_helpers::web_link(link) {
+            self.notice = Some("下载链接无效，请检查设置".into());
+            cx.notify();
+            return;
+        }
+        let link = link.to_owned();
+        cx.spawn(async move |this, cx| {
+            let opened = cx
+                .background_executor()
+                .spawn(async move { open_web_link(&link) })
+                .await;
+            if !opened {
+                let _ = this.update(cx, |state, cx| {
+                    state.notice = Some("无法启动浏览器，请复制链接手动打开".into());
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 }

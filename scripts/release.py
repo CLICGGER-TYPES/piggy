@@ -1,0 +1,229 @@
+"""Build portable archives and the signed v2 executable index used by Piggy."""
+import hashlib
+import json
+import mmap
+import os
+from pathlib import Path
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tarfile
+import tempfile
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+DIST = ROOT / "dist"
+VERSION = (ROOT / "VERSION").read_text().strip()
+TAG = f"v{VERSION}"
+PLATFORMS = {"linux-x86_64": "", "windows-x86_64": ".exe"}
+MSVC_TARGET = "x86_64-pc-windows-msvc"
+DYNAMIC_CRT = {"vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"}
+PUBLIC = os.environ.get("PIGGY_RELEASE_PUBKEY_HEX", "").strip().lower()
+
+
+def validate():
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", VERSION):
+        raise SystemExit(f"Stable releases require a numeric VERSION, got {VERSION}")
+    if os.getenv("GITHUB_REF_TYPE") == "tag" and os.getenv("GITHUB_REF_NAME") != TAG:
+        raise SystemExit(f"Release tag must match {TAG}")
+    if not re.fullmatch("[0-9a-f]{64}", PUBLIC):
+        raise SystemExit("Set the PIGGY_RELEASE_PUBKEY_HEX repository variable")
+
+
+def digest(stream):
+    return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def sha(path):
+    with path.open("rb") as stream:
+        return digest(stream)
+
+
+def paths(platform):
+    suffix = PLATFORMS[platform]
+    folder = f"piggy-{VERSION}-{platform}"
+    archive = DIST / (folder + (".zip" if suffix else ".tar.gz"))
+    payload = DIST / f"piggy-update-{VERSION}-{platform}{suffix}"
+    return folder, archive, payload
+
+
+def binaries(platform):
+    ext = PLATFORMS[platform]
+
+    def binary(root, name):
+        target = root / "target"
+        if platform == "windows-x86_64":
+            path = target / MSVC_TARGET / "release" / (name + ext)
+            if path.is_file():
+                return path
+        return target / "release" / (name + ext)
+
+    return {
+        f"piggy{ext}": binary(ROOT, "piggy"),
+        f"piggy-room{ext}": binary(ROOT, "piggy-room"),
+        f"libexec/piggy-scene{ext}": binary(ROOT / "apps/piggy-scene", "piggy-scene"),
+    }
+
+
+def pe_imports(data):
+    """Read normal and delay-load DLL names from an AMD64 PE32+ image."""
+    def u32(offset):
+        return struct.unpack_from("<I", data, offset)[0]
+
+    pe = u32(0x3C)
+    signature, machine, count, optional_size = struct.unpack_from("<4sHH12xH", data, pe)
+    optional = pe + 24
+    if (data[:2] != b"MZ" or signature != b"PE\0\0" or machine != 0x8664
+            or struct.unpack_from("<H", data, optional)[0] != 0x20B):
+        raise ValueError("expected an x86-64 PE32+ executable")
+    directories = u32(optional + 108)
+    if directories < 2 or optional_size < 112 + 8 * directories:
+        raise ValueError("invalid PE data directories")
+    sections = [struct.unpack_from("<III", data, optional + optional_size + 40 * i + 12)
+                for i in range(count)]
+
+    def file_offset(rva, size):
+        for base, length, start in sections:
+            if base <= rva and rva + size <= base + length:
+                offset = start + rva - base
+                if offset + size <= len(data):
+                    return offset
+        raise ValueError(f"unmapped PE address {rva:#x}")
+
+    imports = set()
+    for index, stride, name_offset in ((1, 20, 12), (13, 32, 4)):
+        if index >= directories:
+            continue
+        rva, size = struct.unpack_from("<II", data, optional + 112 + 8 * index)
+        if index == 13 and not (rva or size):
+            continue
+        table = file_offset(rva, size)
+        for pos in range(table, table + size - stride + 1, stride):
+            if not any(data[pos:pos + stride]):
+                break
+            name = file_offset(u32(pos + name_offset), 1)
+            end = data.find(b"\0", name, name + 512)
+            if end <= name:
+                raise ValueError("invalid DLL name")
+            imports.add(data[name:end].decode("ascii").lower())
+        else:
+            raise ValueError("unterminated import table")
+    if not imports:
+        raise ValueError("empty import table")
+    return imports
+
+
+def check_windows_imports(path):
+    try:
+        with path.open("rb") as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            forbidden = pe_imports(data) & DYNAMIC_CRT
+    except (OSError, ValueError, struct.error) as error:
+        raise SystemExit(f"Cannot inspect {path.name}: {error}") from error
+    if forbidden:
+        raise SystemExit(f"{path.name} imports {', '.join(sorted(forbidden))}. "
+                         f"Rebuild with --target {MSVC_TARGET} and +crt-static.")
+
+
+def package(platform):
+    folder, archive, payload = paths(platform)
+    DIST.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory() as temp:
+        stage = Path(temp) / folder
+        (stage / "libexec").mkdir(parents=True)
+        for name, source in binaries(platform).items():
+            shutil.copy2(source, stage / name)
+            if platform == "windows-x86_64":
+                check_windows_imports(stage / name)
+        for name in ("README.md", "LICENSE", "LICENSE-ASSETS.md", "LICENSE-noto-emoji.txt", "assets/pig.png"):
+            (stage / name).parent.mkdir(exist_ok=True)
+            shutil.copy2(ROOT / name, stage / name)
+        shutil.copy2(ROOT / "crates/piggy-ui/assets/LICENSE-NOTO-COLOR-EMOJI", stage)
+        shutil.copytree(ROOT / "docs/screenshots", stage / "docs/screenshots")
+        shutil.copytree(ROOT / "apps/piggy-scene/assets", stage / "libexec/assets")
+        if PUBLIC:
+            (stage / "piggy.update.pub").write_text(PUBLIC + "\n", encoding="ascii")
+        shutil.copyfile(stage / ("piggy" + PLATFORMS[platform]), payload)
+        if archive.suffix == ".zip":
+            with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
+                for path in sorted(stage.rglob("*")):
+                    if path.is_file():
+                        bundle.write(path, path.relative_to(temp))
+        else:
+            with tarfile.open(archive, "w:gz") as bundle:
+                bundle.add(stage, arcname=folder)
+
+
+def verify_package(platform, expected):
+    folder, archive, _ = paths(platform)
+    if archive.suffix == ".zip":
+        bundle = zipfile.ZipFile(archive)
+        read = bundle.open
+    else:
+        bundle = tarfile.open(archive)
+        read = bundle.extractfile
+        for name in binaries(platform):
+            if not bundle.getmember(f"{folder}/{name}").mode & 0o111:
+                raise SystemExit(f"Missing executable bit on {name}")
+    with bundle:
+        for name in [*binaries(platform), "README.md", "LICENSE", "LICENSE-NOTO-COLOR-EMOJI",
+                     "libexec/assets/NotoSansSC-subset.ttf", "piggy.update.pub"]:
+            with read(f"{folder}/{name}") as stream:
+                if name == "piggy.update.pub":
+                    if stream.read().decode("ascii").strip() != PUBLIC:
+                        raise SystemExit("Archive uses the wrong update public key")
+                elif name == "piggy" + PLATFORMS[platform]:
+                    if digest(stream) != expected:
+                        raise SystemExit("Update payload differs from packaged desktop")
+                elif not stream.read(1):
+                    raise SystemExit(f"Empty archive member {name}")
+
+
+def index():
+    repository = os.environ.get("GITHUB_REPOSITORY", "CLICGGER-TYPES/piggy")
+    base = f"https://github.com/{repository}/releases/download/{TAG}"
+    pan = os.getenv("PIGGY_FALLBACK_DOWNLOAD_URL", "").strip()
+    platforms = {}
+    assets = []
+    for platform in PLATFORMS:
+        _, archive, payload = paths(platform)
+        size = payload.stat().st_size
+        checksum = sha(payload)
+        verify_package(platform, checksum)
+        signature = subprocess.check_output([
+            ROOT / "target/debug/examples/sign-update-manifest",
+            VERSION, str(size), checksum, "stable", TAG,
+        ], text=True).strip()
+        manifest = dict(version=VERSION, channel="stable", tag=TAG,
+                        url=f"{base}/{payload.name}", size=size,
+                        sha256=checksum, signature=signature)
+        if pan:
+            manifest.update(pan_url=pan, pan_label="夸克网盘备用下载")
+        platforms[platform] = manifest
+        assets.extend([archive, payload])
+
+    # Existing Linux clients consume the top level. New clients select by OS.
+    latest = DIST / "latest.json"
+    latest.write_text(json.dumps({**platforms["linux-x86_64"], "platforms": platforms},
+                                 ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (DIST / "SHA256SUMS.txt").write_text(
+        "".join(f"{sha(path)}  {path.name}\n" for path in sorted([*assets, latest])),
+        encoding="ascii",
+    )
+
+
+if __name__ == "__main__":
+    match sys.argv[1:]:
+        case ["validate"]:
+            validate()
+        case ["index"]:
+            validate()
+            index()
+        case ["preview", platform] if platform in PLATFORMS:
+            package(platform)
+        case [platform] if platform in PLATFORMS:
+            validate()
+            package(platform)
+        case _:
+            raise SystemExit("usage: release.py validate|linux-x86_64|windows-x86_64|preview <platform>|index")

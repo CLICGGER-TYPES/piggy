@@ -1,3 +1,5 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 //! M0.5 scene checkpoint: transparent Bevy window, pig sprite, idle bob,
 //! hover response, click bounce, and optional frame-interval report.
 
@@ -22,6 +24,7 @@ use std::fs;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+mod extension;
 mod platform;
 
 const WINDOW: f32 = 512.0;
@@ -92,13 +95,7 @@ struct DialogueState {
 }
 
 fn save_root() -> Option<std::path::PathBuf> {
-    if let Some(dir) = std::env::var_os("PIGGY_SAVE_DIR") {
-        Some(std::path::PathBuf::from(dir))
-    } else if let Some(dir) = std::env::var_os("XDG_DATA_HOME") {
-        Some(std::path::PathBuf::from(dir).join("piggy"))
-    } else {
-        Some(std::path::PathBuf::from(std::env::var_os("HOME")?).join(".local/share/piggy"))
-    }
+    piggy_core::save::save_root()
 }
 
 fn scene_event_from_save(
@@ -276,6 +273,26 @@ struct FrameLog {
 }
 
 fn main() {
+    if std::env::args().any(|arg| {
+        matches!(
+            arg.as_str(),
+            "--extension"
+                | "--standalone"
+                | "--bench"
+                | "--bench-seconds"
+                | "--screenshot-dir"
+                | "--demo-visitors"
+        )
+    }) {
+        if piggy_core::gpu::integrated_requested() {
+            piggy_core::gpu::prefer_integrated_vulkan();
+        }
+        if let Err(error) = extension::run() {
+            eprintln!("无法打开我的家园：{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     piggy_core::gpu::prefer_integrated_vulkan();
     let _ = PROCESS_START.set(Instant::now());
     let frames = std::env::var("PIGGY_FRAMES")

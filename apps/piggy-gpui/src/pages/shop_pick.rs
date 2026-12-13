@@ -10,7 +10,9 @@ impl PiggyPanel {
             let total = item.price * i64::from(quantity);
             Some(
                 div()
+                    .flex_none()
                     .flex()
+                    .flex_wrap()
                     .items_center()
                     .gap(px(4.))
                     .px(px(7.))
@@ -25,9 +27,10 @@ impl PiggyPanel {
                     .text_color(rgb(theme::TEXT))
                     .child(
                         div()
+                            .w_full()
                             .min_w_0()
                             .truncate()
-                            .child(format!("{} {}", item.emoji, item.label)),
+                            .child(inline_label(format!("{} {}", item.emoji, item.label), 10.5)),
                     )
                     .child(
                         mini_button("shop-qty-minus", "-", false).on_click(cx.listener(
@@ -39,7 +42,11 @@ impl PiggyPanel {
                             },
                         )),
                     )
-                    .child(div().child(quantity.to_string()))
+                    .child(piggy_ui::juice::value(
+                        "shop-quantity",
+                        quantity.to_string(),
+                        div().child(quantity.to_string()),
+                    ))
                     .child(
                         mini_button("shop-qty-plus", "+", false).on_click(cx.listener(
                             |this, _, _, cx| {
@@ -50,7 +57,11 @@ impl PiggyPanel {
                             },
                         )),
                     )
-                    .child(div().child(format!("{total} 🪙")))
+                    .child(piggy_ui::juice::value(
+                        "shop-total",
+                        total.to_string(),
+                        div().child(inline_label(format!("{total} 🪙"), 10.5)),
+                    ))
                     .child(
                         mini_button("shop-qty-buy", "买", true).on_click(cx.listener(
                             move |this, _, window, cx| {
@@ -59,15 +70,16 @@ impl PiggyPanel {
                                 };
                                 this.notice = Some(this.buy_item(&pick.key, pick.quantity));
                                 this.shop_pick = None;
-                                window.resize(size(px(this.panel_width()), px(this.height_for())));
+                                this.resize_panel(window, cx);
                                 cx.notify();
                             },
                         )),
                     )
                     .child(
                         mini_button("shop-qty-cancel", "算了", false).on_click(cx.listener(
-                            |this, _, _, cx| {
+                            |this, _, window, cx| {
                                 this.shop_pick = None;
+                                this.resize_panel(window, cx);
                                 cx.notify();
                             },
                         )),

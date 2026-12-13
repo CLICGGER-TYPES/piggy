@@ -4,7 +4,7 @@ use crate::*;
 fn home_has_two_pages_of_nine() {
     let panel = PiggyPanel::new();
     assert_eq!(panel.home_pages(), 2);
-    assert_eq!(AppKey::ALL.len(), 15);
+    assert_eq!(AppKey::ALL.len(), 14);
 }
 
 #[test]
@@ -144,8 +144,6 @@ fn souvenir_sale_rejects_missing_entry() {
 
 #[test]
 fn souvenir_sale_write_failure_keeps_a_retry_candidate() {
-    use std::os::unix::fs::PermissionsExt;
-
     let root = std::env::temp_dir().join(format!("piggy-sale-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let store = SaveStore::new(&root);
@@ -163,7 +161,10 @@ fn souvenir_sale_write_failure_keeps_a_retry_candidate() {
     panel.view.coins = 4286;
     panel.view.souvenir_list = original.owner["souvenirs"].clone();
     panel.view.souvenirs = 1;
-    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o555)).unwrap();
+    // A regular file in place of the profile directory fails on both platforms.
+    let backup = root.with_extension("backup");
+    std::fs::rename(&root, &backup).unwrap();
+    std::fs::write(&root, []).unwrap();
     let mut candidate = original;
     candidate.owner["coins"] = serde_json::json!(4316);
     candidate.owner["souvenirs"] = serde_json::json!([]);
@@ -175,7 +176,8 @@ fn souvenir_sale_write_failure_keeps_a_retry_candidate() {
             souvenirs: serde_json::json!([]),
         },
     );
-    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::remove_file(&root).unwrap();
+    std::fs::rename(backup, &root).unwrap();
 
     assert!(result.is_err());
     assert!(panel.retry_save.is_some());
@@ -321,6 +323,7 @@ fn fish_action_updates_coins_stats_and_bag() {
     panel.view.satiety = 20;
     panel.view.happiness = 50;
     panel.apply_change(PendingChange::FishAction {
+        food: None,
         coins: 120,
         satiety: 30,
         happiness: 52,
@@ -490,6 +493,23 @@ fn work_gates_check_level_lessons_and_satiety() {
             4
         ),
         Some("太饿了".to_string())
+    );
+}
+
+#[test]
+fn work_details_include_each_met_and_missing_gate() {
+    let job = JOBS.iter().find(|job| job.key == "chef").unwrap();
+    let rows = work_requirements(job, job.level, &serde_json::json!({}), &Value::Null);
+    assert!(rows[0].met);
+    assert_eq!(rows[0].label, "需 Lv.12");
+    assert_eq!(
+        rows.len(),
+        1 + job.lessons.len() + usize::from(job.certificate.is_some())
+    );
+    assert!(
+        rows[1..]
+            .iter()
+            .all(|row| !row.met && !row.progress.is_empty())
     );
 }
 

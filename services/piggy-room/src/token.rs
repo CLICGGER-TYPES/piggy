@@ -5,6 +5,44 @@
 //! leaked table or log line does not expose usable credentials.
 
 use sha2::{Digest, Sha256};
+use subtle::ConstantTimeEq;
+
+/// Compare fixed-size digests so the comparison does not branch on the
+/// configured credential's length or any matching prefix.
+pub(crate) fn credential_matches(expected: &str, supplied: &str) -> bool {
+    let expected = Sha256::digest(expected.as_bytes());
+    let supplied = Sha256::digest(supplied.as_bytes());
+    bool::from(expected[..].ct_eq(&supplied[..]))
+}
+
+#[derive(Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub struct PasswordHash {
+    salt: String,
+    hash: String,
+}
+
+impl std::fmt::Debug for PasswordHash {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PasswordHash([redacted])")
+    }
+}
+
+impl PasswordHash {
+    pub(crate) fn new(password: &str) -> Option<Self> {
+        let salt = generate()?;
+        let hash = hash(&format!("{salt}{password}"));
+        Some(Self { salt, hash })
+    }
+
+    pub(crate) fn matches(&self, password: &str) -> bool {
+        let supplied = hash(&format!("{}{password}", self.salt));
+        bool::from(self.hash.as_bytes().ct_eq(supplied.as_bytes()))
+    }
+
+    pub(crate) fn valid(&self) -> bool {
+        is_well_formed(&self.salt) && is_well_formed(&self.hash)
+    }
+}
 
 /// Token length in hex characters (32 random bytes).
 pub const TOKEN_HEX_LEN: usize = 64;

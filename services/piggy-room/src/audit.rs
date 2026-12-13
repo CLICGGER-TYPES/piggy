@@ -1,7 +1,7 @@
 //! Append-only admin audit log with the same rotation budget as service logs.
 
 use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -14,7 +14,7 @@ pub const AUDIT_KEEP: usize = 5;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuditEntry {
     pub ts_ms: i64,
-    /// Local admin socket identity, e.g. `unix:/data/admin.sock`.
+    /// Admin transport and peer identity.
     pub operator: String,
     pub action: String,
     pub target: serde_json::Value,
@@ -35,6 +35,29 @@ impl AuditLog {
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    pub(crate) fn tail(&self, limit: usize) -> io::Result<Vec<AuditEntry>> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        let mut file = match fs::File::open(&self.path) {
+            Ok(file) => file,
+            Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(err) => return Err(err),
+        };
+        let start = file.metadata()?.len().saturating_sub(AUDIT_LIMIT_BYTES);
+        file.seek(SeekFrom::Start(start))?;
+        let mut bytes = Vec::new();
+        file.take(AUDIT_LIMIT_BYTES).read_to_end(&mut bytes)?;
+        let mut entries: Vec<_> = bytes
+            .rsplit(|byte| *byte == b'\n')
+            .skip(usize::from(!bytes.ends_with(b"\n")))
+            .filter_map(|line| serde_json::from_slice(line).ok())
+            .take(limit)
+            .collect();
+        entries.reverse();
+        Ok(entries)
     }
 
     pub fn append(&self, entry: &AuditEntry) -> io::Result<()> {

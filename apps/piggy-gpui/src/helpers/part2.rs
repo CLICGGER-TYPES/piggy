@@ -12,79 +12,6 @@ pub(crate) fn update_card_field(save: &mut NativeSave, field: CardField, text: &
     }
 }
 
-pub(crate) fn extension_card(
-    emoji: impl Into<gpui::SharedString>,
-    label: impl Into<gpui::SharedString>,
-    description: impl Into<gpui::SharedString>,
-    installed: bool,
-    control: impl IntoElement,
-) -> Div {
-    let emoji: gpui::SharedString = emoji.into();
-    let label: gpui::SharedString = label.into();
-    let description: gpui::SharedString = description.into();
-    div()
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .py(px(7.))
-        .border_b(px(1.5))
-        .border_color(rgb(theme::BORDER_LIGHT))
-        .border_dashed()
-        .child(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .justify_center()
-                .size(px(34.))
-                .rounded(px(10.))
-                .bg(if installed {
-                    rgb(TileColor::Purple.hex())
-                } else {
-                    rgb(theme::BG_DISABLED)
-                })
-                .opacity(if installed { 1. } else { 0.5 })
-                .child(div().text_size(px(18.)).child(emoji)),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_1()
-                .min_w_0()
-                .flex_col()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(5.))
-                        .child(
-                            div()
-                                .text_size(px(11.))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(rgb(theme::TEXT))
-                                .child(label),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(9.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(theme::TEXT_2))
-                                .child("内置"),
-                        ),
-                )
-                .child(
-                    div()
-                        .truncate()
-                        .text_size(px(9.5))
-                        .line_height(px(13.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(theme::TEXT_2))
-                        .child(description),
-                ),
-        )
-        .child(control)
-}
-
 pub(crate) fn sell_souvenir_change(
     coins: i64,
     souvenirs: &Value,
@@ -152,63 +79,79 @@ pub(crate) fn work_block_reason(
     if satiety < 15 {
         return Some("太饿了".to_string());
     }
-    if level < job.level {
-        return Some(format!("需 Lv.{}", job.level));
-    }
+    work_requirements(job, level, lessons, interests)
+        .into_iter()
+        .find(|row| !row.met)
+        .map(|row| row.label)
+}
+
+pub(crate) struct WorkRequirement {
+    pub label: String,
+    pub progress: String,
+    pub met: bool,
+}
+
+pub(crate) fn work_requirements(
+    job: &Job,
+    level: u32,
+    lessons: &Value,
+    interests: &Value,
+) -> Vec<WorkRequirement> {
+    let lessons_taken = |subject: &str| lessons[subject].as_u64().unwrap_or(0);
+    let courses_met = |need| {
+        SUBJECTS
+            .iter()
+            .filter(|subject| lessons_taken(subject.key) >= u64::from(need))
+            .count()
+    };
+    let mut rows = vec![WorkRequirement {
+        label: format!("需 Lv.{}", job.level),
+        progress: format!("现在 Lv.{level}"),
+        met: level >= job.level,
+    }];
     for (subject_key, need) in job.lessons {
-        let have = lessons
-            .get(*subject_key)
-            .and_then(Value::as_u64)
-            .unwrap_or(0);
-        if have < u64::from(*need) {
-            let label = SUBJECTS
-                .iter()
-                .find(|subject| subject.key == *subject_key)
-                .map(|subject| subject.label)
-                .unwrap_or(subject_key);
-            return Some(format!("{label} {need} 节"));
-        }
+        let have = lessons_taken(subject_key);
+        let label = SUBJECTS
+            .iter()
+            .find(|subject| subject.key == *subject_key)
+            .map_or(*subject_key, |subject| subject.label);
+        rows.push(WorkRequirement {
+            label: format!("{label} {need} 节"),
+            progress: format!("现在 {have} 节"),
+            met: have >= u64::from(*need),
+        });
     }
     if let Some(every) = job.every {
-        let reached = SUBJECTS
-            .iter()
-            .filter(|subject| {
-                lessons
-                    .get(subject.key)
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0)
-                    >= u64::from(every)
-            })
-            .count();
-        if reached < SUBJECTS.len() {
-            return Some(format!("九门各 {every} 节"));
-        }
+        let have = courses_met(every);
+        let total = SUBJECTS.len();
+        rows.push(WorkRequirement {
+            label: format!("九门各 {every} 节"),
+            progress: format!("{have}/{total} 门"),
+            met: have >= total,
+        });
     }
     if let Some((count, need)) = job.any_of {
-        let reached = SUBJECTS
-            .iter()
-            .filter(|subject| {
-                lessons
-                    .get(subject.key)
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0)
-                    >= u64::from(need)
-            })
-            .count();
-        if reached < count as usize {
-            return Some(format!("任意 {count} 门各 {need} 节"));
-        }
+        let have = courses_met(need);
+        rows.push(WorkRequirement {
+            label: format!("任意 {count} 门各 {need} 节"),
+            progress: format!("{have}/{count} 门"),
+            met: have >= count as usize,
+        });
     }
     if let Some(certificate) = job.certificate {
-        let have = interests
-            .get(certificate)
-            .and_then(Value::as_u64)
-            .unwrap_or(0);
-        if have < 5 {
-            return Some(format!("证书 {certificate}"));
-        }
+        let have = interests[certificate].as_u64().unwrap_or(0);
+        let need = u64::from(CERTIFICATE_AFTER);
+        let label = INTERESTS
+            .iter()
+            .find(|interest| interest.key == certificate)
+            .map_or(certificate, |interest| interest.label);
+        rows.push(WorkRequirement {
+            label: format!("{label}证书"),
+            progress: format!("{have}/{need} 次"),
+            met: have >= need,
+        });
     }
-    None
+    rows
 }
 
 pub(crate) fn interest_block_reason(
@@ -273,6 +216,7 @@ pub(crate) fn set_pomodoro_work(
     let Some(pig) = save.pig.as_object_mut() else {
         return;
     };
+    pig.remove("pomodoroPausedMs");
     match ends_at_ms {
         Some(end_ms) => {
             pig.insert("pomodoroWorkEndsAtMs".to_string(), Value::from(end_ms));
@@ -328,7 +272,17 @@ pub(crate) fn pomodoro_from_save(save: Option<&NativeSave>, now_ms: i64) -> Pomo
         .get("pomodoroWorkRemainingSecs")
         .and_then(Value::as_u64)
         .unwrap_or(0);
-    if let Some(end_ms) = work_end_ms {
+    if let Some(ms) = pig
+        .get("pomodoroPausedMs")
+        .and_then(Value::as_u64)
+        .filter(|ms| *ms > 0)
+    {
+        state.minutes = work_minutes;
+        state.active = true;
+        state.paused = Some(Duration::from_millis(
+            ms.min(u64::from(work_minutes) * 60_000),
+        ));
+    } else if let Some(end_ms) = work_end_ms {
         state.minutes = work_minutes;
         if end_ms > now_ms {
             state.active = true;

@@ -1,5 +1,27 @@
 use crate::*;
 
+pub(crate) fn set_extension_state(save: &mut NativeSave, key: &str, on: bool) {
+    piggy_core::extensions::set_enabled(save, key, on);
+    if !on {
+        match key {
+            "pomodoro" => {
+                set_pomodoro_work(save, None, 0, 0);
+                clear_pomodoro_rest(save);
+            }
+            "fishing" => {
+                save.pig["autoFish"] = Value::Bool(false);
+                save.pig["autoFishAt"] = Value::from(0);
+                save.pig["autoFishEvery"] = Value::from(0);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn extension_label(key: &str) -> &str {
+    piggy_core::extensions::extension_by_key(key).map_or(key, |ext| ext.label)
+}
+
 impl PiggyPanel {
     fn commit_ext(&mut self, candidate: NativeSave, message: String, cx: &mut Context<Self>) {
         let view = PanelView::from_native(&candidate);
@@ -19,7 +41,11 @@ impl PiggyPanel {
             return;
         };
         match piggy_core::extensions::install(&mut save, key) {
-            Ok(version) => self.commit_ext(save, format!("已安装 {key} {version}"), cx),
+            Ok(version) => self.commit_ext(
+                save,
+                format!("已安装「{}」v{version}", extension_label(key)),
+                cx,
+            ),
             Err(error) => {
                 self.notice = Some(error);
                 cx.notify();
@@ -32,7 +58,11 @@ impl PiggyPanel {
             return;
         };
         match piggy_core::extensions::upgrade(&mut save, key) {
-            Ok(version) => self.commit_ext(save, format!("已升级 {key} 到 {version}"), cx),
+            Ok(version) => self.commit_ext(
+                save,
+                format!("「{}」已升级到 v{version}", extension_label(key)),
+                cx,
+            ),
             Err(error) => {
                 self.notice = Some(error);
                 cx.notify();
@@ -45,7 +75,7 @@ impl PiggyPanel {
             return;
         };
         match piggy_core::extensions::remove(&mut save, key) {
-            Ok(()) => self.commit_ext(save, format!("已移除 {key}"), cx),
+            Ok(()) => self.commit_ext(save, format!("已卸载「{}」", extension_label(key)), cx),
             Err(error) => {
                 self.notice = Some(error);
                 cx.notify();
@@ -57,16 +87,33 @@ impl PiggyPanel {
         let Some(mut save) = self.save.clone() else {
             return;
         };
-        piggy_core::extensions::set_enabled(&mut save, key, on);
-        self.commit_ext(
-            save,
-            if on {
-                format!("已启用 {key}")
-            } else {
-                format!("已停用 {key}")
+        set_extension_state(&mut save, key, on);
+        let view = PanelView::from_native(&save);
+        self.notice = Some(
+            match self.save_change(save, PendingChange::Extension { key, on, view }) {
+                Ok(_) => format!(
+                    "已{}「{}」",
+                    if on { "启用" } else { "停用" },
+                    extension_label(key)
+                ),
+                Err(error) => format!("扩展保存失败，可点重试：{error}"),
             },
-            cx,
         );
+        cx.notify();
+    }
+
+    pub(crate) fn sync_disabled_extension(&mut self, key: &str, on: bool) {
+        if !on {
+            match key {
+                "pomodoro" => self.reload_pomodoro_clock(),
+                "fishing" => {
+                    self.fishing_phase = FishingPhase::Idle;
+                    self.fishing_fight_generation = self.fishing_fight_generation.wrapping_add(1);
+                    self.auto_fish_generation = self.auto_fish_generation.wrapping_add(1);
+                }
+                _ => {}
+            }
+        }
     }
 
     pub(crate) fn apply_ext_buy(
@@ -82,7 +129,7 @@ impl PiggyPanel {
         match piggy_core::extensions::buy_item(&mut save, extension, item) {
             Ok(balance) => {
                 self.commit_ext(save, format!("买入 {item}，余额 {balance}"), cx);
-                window.resize(size(px(self.panel_width()), px(self.height_for())));
+                self.resize_panel(window, cx);
             }
             Err(error) => {
                 self.notice = Some(error);

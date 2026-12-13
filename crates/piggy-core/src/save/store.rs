@@ -249,17 +249,24 @@ impl SaveStore {
     /// Reuses the legacy import mapper so every native field gets the same
     /// defaults as a migrated v15 save, but records first-run provenance.
     pub fn create_first_run(&self, _now_ms: i64) -> Result<NativeSave, SaveError> {
+        let save = Self::first_run_save()?;
+        self.write_native(&save)?;
+        Ok(save)
+    }
+
+    pub fn first_run_save() -> Result<NativeSave, SaveError> {
         let legacy = serde_json::json!({
             "version": 15,
             "name": "猪猪",
             "coins": 500,
-            "xp": 180,
+            "xp": 0,
             "satiety": 70,
             "happiness": 70,
             "cleanliness": 90,
             "health": 5,
             "weightG": 1200,
-            "stage": "piglet",
+            "stage": "box",
+            "hatched": false,
             "personality": "peppy",
             "catchphrase": "嘿嘿",
             "motto": "今天也要元气满满！",
@@ -280,7 +287,7 @@ impl SaveStore {
         save.provenance.migrated_at = None;
         save.provenance.migration_chain = vec!["first-run-demo->native-v1".to_string()];
         save.pig["onboardingDone"] = serde_json::Value::Bool(false);
-        self.write_native(&save)?;
+        save.pig["soundOn"] = serde_json::Value::Bool(true);
         Ok(save)
     }
 
@@ -576,6 +583,7 @@ mod tests {
         assert_eq!(save.pig["name"], "猪猪");
         assert_eq!(save.owner["inventory"]["apple"], 3);
         assert_eq!(save.pig["onboardingDone"], false);
+        assert!(!crate::life::hatched(&save));
         assert_eq!(
             save.provenance.migration_chain,
             vec!["first-run-demo->native-v1".to_string()]

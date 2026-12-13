@@ -3,13 +3,13 @@ use gpui::prelude::*;
 
 impl PiggyPanel {
     pub(crate) fn selected_fishing_bait(&self) -> Option<(&str, i64)> {
-        let key = self.view.fishing_bait.as_str();
-        self.view
-            .inventory
-            .iter()
-            .find(|(inventory_key, _)| inventory_key == key)
-            .filter(|(_, count)| *count > 0)
-            .map(|(_, count)| (key, *count))
+        std::iter::once(self.view.fishing_bait.as_str())
+            .chain(ShopShelf::Bait.items().map(|item| item.key))
+            .filter(|key| item_by_key(key).is_some_and(|item| item.kind == ItemKind::Bait))
+            .find_map(|key| {
+                let n = self.view.owned_count(key);
+                (n > 0).then_some((key, n))
+            })
     }
 
     pub(crate) fn buy_fishing_bait(
@@ -56,7 +56,7 @@ impl PiggyPanel {
             Ok(_) => format!("买了 {label} ×5：-{total}🪙（已保存）"),
             Err(error) => format!("鱼饵购买保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -105,7 +105,7 @@ impl PiggyPanel {
             Ok(_) => format!("{message}（已保存）"),
             Err(error) => format!("钓点保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -154,7 +154,7 @@ impl PiggyPanel {
             Ok(_) => format!("{message}（已保存）"),
             Err(error) => format!("鱼竿保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -182,113 +182,7 @@ impl PiggyPanel {
             }
             Err(error) => format!("鱼饵保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
-        cx.notify();
-    }
-
-    pub(crate) fn cast_fishing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.view.fish_bag >= self.view.fish_bag_cap as i64 {
-            self.notice = Some(format!(
-                "鱼篓已满（{}/{}），先卖几条鱼再抛竿。",
-                self.view.fish_bag, self.view.fish_bag_cap
-            ));
-            window.resize(size(px(self.panel_width()), px(self.height_for())));
-            cx.notify();
-            return;
-        }
-        if !matches!(self.fishing_phase, FishingPhase::Idle) {
-            return;
-        }
-        if self.view.satiety < 1 {
-            self.notice = Some("太饿了，先吃点东西再钓。".to_string());
-            cx.notify();
-            return;
-        }
-        let Some((bait_key, _)) = self.selected_fishing_bait() else {
-            self.notice = Some("没有鱼饵，先去商店买一点。".to_string());
-            cx.notify();
-            return;
-        };
-        let bait_key = bait_key.to_string();
-        let fight_mode = match std::env::var("PIGGY_FIGHT_MODE").as_deref() {
-            Ok("ring") => piggy_core::fishing::fight::FightMode::Ring,
-            Ok("bar") => piggy_core::fishing::fight::FightMode::Bar,
-            Ok("pull") => piggy_core::fishing::fight::FightMode::Pull,
-            _ => piggy_core::fishing::fight::pick_mode(self.fishing_seed),
-        };
-        let Some(fish) = pick_fish_with_boost(
-            &self.view.fishing_spot,
-            now_ms() as u64,
-            bait_boost(&bait_key),
-        ) else {
-            self.notice = Some("这个钓点现在没有鱼。".to_string());
-            cx.notify();
-            return;
-        };
-        let mut inventory = self.view.inventory.clone();
-        if let Some((_, count)) = inventory
-            .iter_mut()
-            .find(|(inventory_key, _)| inventory_key == &bait_key)
-        {
-            *count = (*count - 1).max(0);
-        }
-        inventory.retain(|(_, count)| *count > 0);
-        let mut candidate = self.save.clone();
-        if let Some(owner) = candidate
-            .as_mut()
-            .and_then(|save| save.owner.as_object_mut())
-        {
-            let mut object = serde_json::Map::new();
-            for (key, count) in &inventory {
-                object.insert(key.clone(), Value::from(*count));
-            }
-            owner.insert("inventory".to_string(), Value::Object(object));
-        }
-        if let Some(pig) = candidate.as_mut().and_then(|save| save.pig.as_object_mut()) {
-            let fishing = pig
-                .entry("fishing")
-                .or_insert_with(|| serde_json::json!({}));
-            if let Some(fishing) = fishing.as_object_mut() {
-                fishing.insert("lastFightMode".to_string(), Value::from(fight_mode.key()));
-                fishing.insert("lastFightAt".to_string(), Value::from(now_ms()));
-            }
-        }
-        let change = PendingChange::BaitUsed {
-            inventory: inventory.clone(),
-        };
-        match candidate {
-            Some(candidate) => {
-                if let Err(error) = self.save_change(candidate, change) {
-                    self.notice = Some(format!("鱼饵保存失败，可点重试：{error}"));
-                    cx.notify();
-                    return;
-                }
-            }
-            None => self.apply_change(change),
-        }
-        let preview = FishingPreview {
-            key: fish.key.to_string(),
-            label: fish.label.to_string(),
-            emoji: fish.emoji,
-            rarity: fish.rarity,
-            fight: match std::env::var("PIGGY_FIGHT_MODE").as_deref() {
-                Ok("ring") => piggy_core::fishing::fight::FightMode::Ring,
-                Ok("bar") => piggy_core::fishing::fight::FightMode::Bar,
-                Ok("pull") => piggy_core::fishing::fight::FightMode::Pull,
-                _ => {
-                    piggy_core::fishing::fight::pick_mode(self.fishing_seed ^ fish.key.len() as u64)
-                }
-            },
-        };
-        let bait_label = item_by_key(&bait_key)
-            .map(|item| item.label)
-            .unwrap_or("鱼饵");
-        self.notice = Some(format!(
-            "{} 鱼咬钩了！点「提竿」（消耗 1 个{bait_label}）",
-            preview.emoji
-        ));
-        self.fishing_phase = FishingPhase::Bite(preview);
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -314,7 +208,7 @@ impl PiggyPanel {
         };
         self.notice = Some("上钩了！快速连点「拉！」，别让它跑掉。".to_string());
         self.start_fishing_fight_timer(cx);
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -508,7 +402,7 @@ impl PiggyPanel {
             });
         })
         .detach();
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -590,7 +484,7 @@ impl PiggyPanel {
                 self.notice = Some(format!("撤销失败，可重试：{error}"));
             }
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -614,7 +508,7 @@ impl PiggyPanel {
                 self.fish_sell_confirm = None;
                 self.fish_selected.clear();
                 self.notice = Some(reason);
-                window.resize(size(px(self.panel_width()), px(self.height_for())));
+                self.resize_panel(window, cx);
                 cx.notify();
                 return;
             }
@@ -631,6 +525,7 @@ impl PiggyPanel {
             .cloned()
             .unwrap_or_else(|| self.view.fish_list.clone());
         let change = PendingChange::FishAction {
+            food: None,
             coins,
             satiety: self.view.satiety,
             happiness: self.view.happiness,
@@ -663,7 +558,7 @@ impl PiggyPanel {
             Ok(_) => format!("{message}（已保存）"),
             Err(error) => format!("批量卖鱼保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -701,6 +596,7 @@ impl PiggyPanel {
             .cloned()
             .unwrap_or_else(|| self.view.fish_list.clone());
         let change = PendingChange::FishAction {
+            food: None,
             coins,
             satiety: self.view.satiety,
             happiness: self.view.happiness,
@@ -733,7 +629,7 @@ impl PiggyPanel {
             Ok(_) => format!("{message}（已保存）"),
             Err(error) => format!("卖鱼保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -748,6 +644,11 @@ impl PiggyPanel {
             cx.notify();
             return;
         };
+        let food = candidate.pig["fishing"]["bag"][index]["emoji"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("🐟")
+            .to_owned();
         let feed = match feed_fish(&mut candidate, index, now_ms()) {
             Ok(feed) => feed,
             Err(reason) => {
@@ -775,6 +676,7 @@ impl PiggyPanel {
             .cloned()
             .unwrap_or_else(|| self.view.fish_list.clone());
         let change = PendingChange::FishAction {
+            food: Some(food),
             coins: self.view.coins,
             satiety,
             happiness,
@@ -788,7 +690,7 @@ impl PiggyPanel {
             Ok(_) => format!("{message}（已保存）"),
             Err(error) => format!("喂鱼保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 }

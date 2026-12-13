@@ -12,6 +12,37 @@ impl PiggyPanel {
     }
 
     pub(crate) fn apply_change(&mut self, change: PendingChange) {
+        // Only committed changes (including a successful retry) start care
+        // feedback. The exact item survives even if its stat is already full.
+        if let Some(kind) = pages::window_scene::scene_event_kind(&change) {
+            let food = match &change {
+                PendingChange::Bag { item, .. } if item.kind == ItemKind::Food => Some(item.emoji),
+                PendingChange::FishAction { food, .. } => food.as_deref(),
+                _ => None,
+            };
+            let kind = match &change {
+                PendingChange::Travel {
+                    activity: Some(_), ..
+                } => "tripStart",
+                _ => kind,
+            };
+            self.react_to_care(kind, food);
+        } else {
+            match &change {
+                PendingChange::StudyStart { .. } => self.react_to_care("studyStart", None),
+                PendingChange::WorkStart { .. } => self.react_to_care("workStart", None),
+                PendingChange::Offline { activity: None, .. } if !self.view.quiet => {
+                    if self.view.work_activity.is_some() {
+                        self.react_to_care("workDone", None);
+                    } else if self.view.study_activity.is_some() {
+                        self.react_to_care("study", None);
+                    } else if self.view.activity.is_some() {
+                        self.react_to_care("traveled", None);
+                    }
+                }
+                _ => {}
+            }
+        }
         match change {
             PendingChange::Card { field, text } => match field {
                 CardField::Name => self.view.name = text,
@@ -26,6 +57,24 @@ impl PiggyPanel {
             PendingChange::SceneScale(scale) => self.view.scene_scale = scale,
             PendingChange::FishBagCap(cap) => self.view.fish_bag_cap = cap,
             PendingChange::View(view) => self.view = view,
+            PendingChange::Extension { key, on, view } => {
+                self.view = view;
+                self.sync_disabled_extension(key, on);
+            }
+            PendingChange::DevLifecycle {
+                view,
+                reset_resident,
+                offline,
+            } => {
+                self.view = view;
+                if reset_resident {
+                    self.reset_dev_resident_views();
+                }
+                if let Some(offline) = offline {
+                    self.offline_report = Some(offline);
+                    self.reload_pomodoro_clock();
+                }
+            }
             PendingChange::WindowPosition { x, y } => {
                 self.view.window_x = x;
                 self.view.window_y = y;
@@ -39,6 +88,7 @@ impl PiggyPanel {
                 self.view.avatar_value = value;
             }
             PendingChange::Bag {
+                item: _,
                 satiety,
                 happiness,
                 cleanliness,
@@ -64,11 +114,6 @@ impl PiggyPanel {
             }
             PendingChange::PomodoroClock => {}
             PendingChange::Skin(key) => self.view.current_skin = key,
-            PendingChange::Onboarding { name, skin } => {
-                self.view.name = name;
-                self.view.current_skin = skin;
-                self.view.onboarding_done = true;
-            }
             PendingChange::StudyStart { coins, activity } => {
                 self.view.coins = coins;
                 self.view.study_activity = StudyActivity::from_value(&activity);
@@ -131,6 +176,7 @@ impl PiggyPanel {
                 self.view.inventory = inventory;
             }
             PendingChange::FishAction {
+                food: _,
                 coins,
                 satiety,
                 happiness,
@@ -247,22 +293,31 @@ impl PiggyPanel {
         record_coin_stats(&mut candidate, &self.save, self.view.coins, now_ms());
         record_status_sample(&mut candidate, now_ms());
         let achievements = piggy_core::achievements::settle(&mut candidate, now_ms());
-        let event = pages::window_scene::scene_event_kind(&change, &self.view);
+        let event = pages::window_scene::scene_event_kind(&change);
+        let previous_level = level_progress(self.view.xp).level;
+        let next_level = level_progress(candidate.pig["xp"].as_i64().unwrap_or(self.view.xp)).level;
+        let previous_coins = self
+            .save
+            .as_ref()
+            .and_then(|save| save.owner["coins"].as_i64());
+        let coins_changed = previous_coins
+            .zip(candidate.owner["coins"].as_i64())
+            .is_some_and(|(previous, next)| previous != next);
         match self.write_candidate(&candidate) {
             Ok(backed_up) => {
+                let was_hatched = self.view.hatched;
                 self.save = Some(candidate);
                 self.apply_change(change);
+                self.update_early_life_route(was_hatched);
                 let saved = self.save.as_ref().expect("save was just written");
                 self.view.achievements = piggy_core::achievements::view(saved);
+                self.view.dex = saved.owner["dex"].clone();
                 self.view.needed_cure = piggy_core::life::current_illness(saved)
                     .map(|illness| illness.cure_key.to_string());
-                self.view.body_class = saved
-                    .pig
-                    .get("bodyWeight")
-                    .and_then(|body| body.get("class"))
-                    .and_then(Value::as_str)
-                    .unwrap_or("normal")
-                    .to_string();
+                let (class, locked) =
+                    PanelView::body_weight(saved, self.view.xp, self.view.weight_g);
+                self.view.body_class = class.to_string();
+                self.view.body_locked = locked;
                 self.view.worn = saved
                     .pig
                     .get("worn")
@@ -288,7 +343,16 @@ impl PiggyPanel {
                     let signature = signer.sign(seq, kind, seq, &nonce);
                     let _ = store.publish_scene_event(kind, seq, seq, &nonce, &signature);
                 }
-                self.dialogue_index = self.dialogue_index.wrapping_add(1);
+                if self.view.hatched
+                    && ((was_hatched && next_level > previous_level) || !achievements.is_empty())
+                {
+                    self.play_sound(sound::Effect::LevelUp);
+                    self.pet_celebration(was_hatched && next_level > previous_level);
+                } else if event == Some("focused") {
+                    self.play_sound(sound::Effect::Chime);
+                } else if coins_changed {
+                    self.play_sound(sound::Effect::Coin);
+                }
                 self.retry_save = None;
                 Ok(backed_up)
             }
@@ -305,8 +369,20 @@ impl PiggyPanel {
         };
         match self.write_candidate(&pending.candidate) {
             Ok(_) => {
+                let was_hatched = self.view.hatched;
+                let dev_lifecycle = matches!(&pending.change, PendingChange::DevLifecycle { .. });
                 self.save = Some(pending.candidate);
                 self.apply_change(pending.change);
+                if let Some(saved) = &self.save {
+                    self.view.dex = saved.owner["dex"].clone();
+                }
+                self.update_early_life_route(was_hatched);
+                if dev_lifecycle {
+                    if self.dev.enabled {
+                        self.route = Route::App(AppKey::Dev);
+                    }
+                    self.ensure_pomodoro_state(cx);
+                }
                 self.notice = Some("重试成功，已保存".to_string());
                 if self.view.activity.is_some() {
                     self.start_travel_timer(cx);
@@ -329,12 +405,17 @@ impl PiggyPanel {
                 self.notice = Some(format!("重试仍失败：{error}"));
             }
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
-    pub(crate) fn notice_block(&mut self, message: String, cx: &mut Context<Self>) -> Div {
-        let mut banner = notice(NoticeKind::Info, None::<String>, message);
+    pub(crate) fn notice_block(&self, message: String, cx: &mut Context<Self>) -> AnyElement {
+        let mut banner = notice(NoticeKind::Info, None::<String>, message)
+            .mx(px(theme::CONTENT_PAD_X))
+            .mt(px(8.))
+            .mb(px(0.))
+            .bg(rgb(theme::BG_INPUT))
+            .shadow(vec![theme::soft_shadow()]);
         if self.retry_save.is_some() {
             banner = banner.child(div().flex().justify_end().mt(px(4.)).child(
                 mini_button("retry-save", "重试保存", true).on_click(
@@ -342,7 +423,15 @@ impl PiggyPanel {
                 ),
             ));
         }
-        banner
+        if self.toast.is_some() {
+            piggy_ui::components::toast(
+                self.toast_generation,
+                banner,
+                f32::from(self.view.anim_intensity) / 100.,
+            )
+        } else {
+            banner.into_any_element()
+        }
     }
 
     pub(crate) fn buy_item(&mut self, key: &str, quantity: u32) -> String {
@@ -449,56 +538,6 @@ impl PiggyPanel {
         }
     }
 
-    pub(crate) fn apply_dress_toggle(
-        &mut self,
-        key: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(item) = item_by_key(key) else {
-            return;
-        };
-        if item.kind != ItemKind::Dress {
-            return;
-        }
-        let worn = self.view.worn.iter().any(|entry| entry == key);
-        let mut worn_list = self.view.worn.clone();
-        if worn {
-            worn_list.retain(|entry| entry != key);
-        } else {
-            worn_list.push(key.to_string());
-        }
-        let mut candidate = self.save.clone();
-        if let Some(save) = candidate.as_mut()
-            && let Some(pig) = save.pig.as_object_mut()
-        {
-            pig.insert("worn".to_string(), Value::from(worn_list.clone()));
-        }
-        let view = candidate
-            .as_ref()
-            .map(PanelView::from_native)
-            .unwrap_or_else(|| self.view.clone());
-        let result = match candidate {
-            Some(candidate) => self.save_change(candidate, PendingChange::View(view)),
-            None => {
-                self.view.worn = worn_list.clone();
-                Ok(false)
-            }
-        };
-        self.notice = Some(match result {
-            Ok(_) => {
-                if worn {
-                    format!("{} 收进衣柜了。", item.label)
-                } else {
-                    format!("穿上了 {}。", item.label)
-                }
-            }
-            Err(error) => format!("家当保存失败，可点重试：{error}"),
-        });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
-        cx.notify();
-    }
-
     pub(crate) fn apply_pet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.view.dead || !self.view.hatched {
             self.notice = Some("猪猪现在不能互动".into());
@@ -520,16 +559,13 @@ impl PiggyPanel {
                 Ok(false)
             }
         };
-        if result.is_ok() && self.view.sound_on {
-            sound::play_click(self.view.volume);
-        }
         let message = match result {
             Ok(true) => "❤️ 摸摸：心情 +10（已保存）".to_string(),
             Ok(false) => "❤️ 摸摸：心情 +10（未找到可写入的存档）".to_string(),
             Err(error) => format!("保存失败，可点重试：{error}"),
         };
         self.notice = Some(message);
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -561,7 +597,7 @@ impl PiggyPanel {
             }
             Err(error) => self.notice = Some(format!("保存失败：{error}")),
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -593,7 +629,7 @@ impl PiggyPanel {
             }
             Err(error) => self.notice = Some(format!("保存失败：{error}")),
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 }

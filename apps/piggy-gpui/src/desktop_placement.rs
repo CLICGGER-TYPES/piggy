@@ -1,0 +1,255 @@
+//! Placement in root-window pixels, after converting the pet's logical bounds.
+
+pub(crate) const GAP: f32 = 10.;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Rect {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+impl Rect {
+    /// _NET_WORKAREA spans the X screen. Keep an attached panel on the
+    /// monitor containing its pet even when the outputs have different sizes.
+    #[cfg(any(target_os = "linux", test))]
+    pub fn on_monitor(self, monitors: &[Rect], pet: Rect) -> Self {
+        let (cx, cy) = (pet.x + pet.width / 2, pet.y + pet.height / 2);
+        let Some(m) = monitors
+            .iter()
+            .find(|m| (m.x..m.right()).contains(&cx) && (m.y..m.bottom()).contains(&cy))
+        else {
+            return self;
+        };
+        let x = m.x.max(self.x);
+        let y = m.y.max(self.y);
+        let width = m.right().min(self.right()) - x;
+        let height = m.bottom().min(self.bottom()) - y;
+        if width > 0 && height > 0 {
+            Self {
+                x,
+                y,
+                width,
+                height,
+            }
+        } else {
+            *m
+        }
+    }
+
+    /// Position the sprite center and baseline relative to the usable desktop.
+    /// Clamp the entire surface, including room for speech, on small displays.
+    #[cfg(any(windows, test))]
+    pub(crate) fn pet_origin(
+        self,
+        width: i32,
+        height: i32,
+        baseline: i32,
+        scale: f32,
+    ) -> (i32, i32) {
+        let x = self.right() - (160. * scale).round() as i32 - width / 2;
+        let y = self.bottom() - (140. * scale).round() as i32 - baseline;
+        (
+            x.clamp(self.x, self.x + (self.width - width).max(0)),
+            y.clamp(self.y, self.y + (self.height - height).max(0)),
+        )
+    }
+
+    fn right(self) -> i32 {
+        self.x + self.width
+    }
+
+    fn bottom(self) -> i32 {
+        self.y + self.height
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ScreenAnchor {
+    pub pet: Rect,
+    pub work_area: Rect,
+    pub gap: i32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PanelEdge {
+    Above,
+    Below,
+}
+
+impl ScreenAnchor {
+    pub(crate) fn panel(
+        self,
+        width: i32,
+        height: i32,
+        edge: Option<PanelEdge>,
+    ) -> (Rect, PanelEdge) {
+        let Self {
+            pet,
+            work_area,
+            gap,
+        } = self;
+        let width = width.clamp(1, work_area.width.max(1));
+        let height = height.max(1);
+        let x = (pet.x + (pet.width - width) / 2).clamp(work_area.x, work_area.right() - width);
+        let above_end = (pet.y - gap).clamp(work_area.y, work_area.bottom());
+        let below_start = (pet.bottom() + gap).clamp(work_area.y, work_area.bottom());
+        let above = above_end - work_area.y;
+        let below = work_area.bottom() - below_start;
+
+        // Keep enough room for the header and one usable row. Taller pages
+        // can scroll in the remaining space without moving across the pet.
+        let min_usable = height.min((120 * width / crate::theme::PANEL_WIDTH as i32).max(120));
+        let chosen = match edge {
+            Some(PanelEdge::Above) if above >= min_usable => PanelEdge::Above,
+            Some(PanelEdge::Below) if below >= min_usable => PanelEdge::Below,
+            _ if height <= above => PanelEdge::Above,
+            _ if height <= below => PanelEdge::Below,
+            _ if above >= below => PanelEdge::Above,
+            _ => PanelEdge::Below,
+        };
+        let (y, height) = match chosen {
+            PanelEdge::Above => {
+                let height = height.min(above.max(1));
+                ((above_end - height).max(work_area.y), height)
+            }
+            PanelEdge::Below => (below_start, height.min(below.max(1))),
+        };
+        (
+            Rect {
+                x,
+                y,
+                width,
+                height,
+            },
+            chosen,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fresh_pet_uses_work_area_and_keeps_transparent_margins_inside() {
+        assert_eq!(AREA.pet_origin(174, 363, 227, 1.), (1193, 533));
+        assert_eq!(AREA.pet_origin(261, 545, 341, 1.5), (1070, 349));
+        let small = Rect {
+            x: 40,
+            y: 20,
+            width: 210,
+            height: 380,
+        };
+        assert_eq!(small.pet_origin(174, 363, 227, 1.), (40, 33));
+        assert_eq!(small.pet_origin(250, 430, 227, 1.), (40, 20));
+    }
+
+    const AREA: Rect = Rect {
+        x: 0,
+        y: 32,
+        width: 1440,
+        height: 868,
+    };
+
+    fn anchor(x: i32, y: i32) -> ScreenAnchor {
+        ScreenAnchor {
+            pet: Rect {
+                x,
+                y,
+                width: 130,
+                height: 140,
+            },
+            work_area: AREA,
+            gap: 10,
+        }
+    }
+
+    #[test]
+    fn zoomed_panel_stays_on_the_second_monitor_and_below_the_taskbar() {
+        let monitors = [
+            AREA,
+            Rect {
+                x: 1440,
+                y: 0,
+                width: 3840,
+                height: 2160,
+            },
+        ];
+        let work = Rect {
+            x: 0,
+            y: 32,
+            width: 5280,
+            height: 2128,
+        };
+        let mut second = anchor(1430, 1140);
+        second.work_area = work.on_monitor(&monitors, second.pet);
+        let (rect, _) = second.panel(643, 1144, None);
+        assert_eq!(rect.x, 1440);
+        assert!(rect.y >= 32 && rect.bottom() <= 2160);
+        assert_eq!(work.on_monitor(&monitors, anchor(1240, 700).pet), AREA);
+    }
+
+    #[test]
+    fn follows_the_pet_and_keeps_the_gap_as_pages_resize() {
+        let first = anchor(600, 540);
+        for height in [416, 485] {
+            let layout = first.panel(292, height, None).0;
+            assert_eq!(layout.bottom() + 10, first.pet.y);
+            assert_eq!(layout.height, height);
+        }
+        let moved = anchor(670, 580).panel(292, 416, None).0;
+        let original = first.panel(292, 416, None).0;
+        assert_eq!((moved.x - original.x, moved.y - original.y), (70, 40));
+    }
+
+    #[test]
+    fn flips_below_at_the_top_and_stays_inside_horizontal_edges() {
+        let top_left = anchor(14, 52);
+        let layout = top_left.panel(292, 416, None).0;
+        assert_eq!((layout.x, layout.y), (0, top_left.pet.bottom() + 10));
+        let top_right = anchor(1300, 52);
+        assert_eq!(top_right.panel(292, 416, None).0.right(), AREA.right());
+    }
+
+    #[test]
+    fn keeps_the_opening_edge_through_home_status_and_feeding() {
+        for (y, expected) in [
+            (50, PanelEdge::Below),
+            (410, PanelEdge::Above),
+            (680, PanelEdge::Above),
+        ] {
+            let pet = anchor(600, y);
+            let mut edge = None;
+            for height in [336, 482, 240, 482, 520] {
+                let (layout, next) = pet.panel(292, height, edge);
+                assert_eq!(next, expected);
+                match next {
+                    PanelEdge::Above => assert_eq!(layout.bottom() + 10, pet.pet.y),
+                    PanelEdge::Below => assert_eq!(layout.y, pet.pet.bottom() + 10),
+                }
+                assert!(layout.y >= AREA.y && layout.bottom() <= AREA.bottom());
+                edge = Some(next);
+            }
+        }
+    }
+
+    #[test]
+    fn switches_edge_when_a_drag_removes_usable_space() {
+        let top = anchor(600, 60);
+        let (_, edge) = top.panel(292, 485, Some(PanelEdge::Above));
+        assert_eq!(edge, PanelEdge::Below);
+    }
+
+    #[test]
+    fn a_narrow_display_gives_a_scrollable_panel_the_longer_vertical_side() {
+        let mut pet = anchor(130, 200);
+        pet.work_area.width = 380;
+        pet.work_area.height = 510;
+        let layout = pet.panel(292, 700, None).0;
+        assert_eq!(layout.y, pet.pet.bottom() + 10);
+        assert_eq!(layout.bottom(), pet.work_area.bottom());
+        assert!(layout.right() <= pet.work_area.right());
+    }
+}

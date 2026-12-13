@@ -1,11 +1,11 @@
 //! Durable room state: atomic JSON snapshots plus corrupt-file quarantine.
 //!
-//! Only token hashes are persisted, never plaintext credentials. Writes go to a
+//! Only credential hashes are persisted. Writes go to a
 //! mode-0600 temp file in the same directory, fsync, rename, then fsync the
 //! directory, so a crash leaves either the old or the new snapshot.
 
 use std::collections::HashSet;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -38,6 +38,10 @@ pub struct StoredRoom {
     pub created_at_ms: i64,
     pub seq: u64,
     pub host: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_players: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password_hash: Option<token::PasswordHash>,
     pub players: Vec<StoredPlayer>,
 }
 
@@ -119,6 +123,7 @@ impl Store {
     fn quarantine(&self, now_ms: i64, reason: String) -> io::Result<LoadResult> {
         let backup = self.unique_backup_path(now_ms);
         fs::rename(&self.path, &backup)?;
+        #[cfg(unix)]
         sync_parent(&backup)?;
         Ok(LoadResult::Corrupt { backup, reason })
     }
@@ -185,6 +190,7 @@ pub fn save_json_atomic<T: Serialize>(path: &Path, value: &T) -> io::Result<()> 
         file.sync_all()?;
         drop(file);
         fs::rename(&temp, path)?;
+        #[cfg(unix)]
         sync_parent(path)?;
         Ok(())
     })();
@@ -194,6 +200,7 @@ pub fn save_json_atomic<T: Serialize>(path: &Path, value: &T) -> io::Result<()> 
     result
 }
 
+#[cfg(unix)]
 fn sync_parent(path: &Path) -> io::Result<()> {
     let Some(parent) = path.parent() else {
         return Ok(());
@@ -203,7 +210,7 @@ fn sync_parent(path: &Path) -> io::Result<()> {
     } else {
         parent
     };
-    File::open(parent)?.sync_all()
+    fs::File::open(parent)?.sync_all()
 }
 
 /// Structural checks that must hold before a file is trusted.
@@ -235,6 +242,18 @@ pub fn validate(state: &StoredState) -> Result<(), String> {
         }
         if room.players.is_empty() {
             return Err(format!("room {} has no players", room.code));
+        }
+        if let Some(max) = room.max_players
+            && (!(1..=8).contains(&max) || room.players.iter().any(|p| p.seat >= max))
+        {
+            return Err(format!("room {} has invalid capacity", room.code));
+        }
+        if room
+            .password_hash
+            .as_ref()
+            .is_some_and(|hash| !hash.valid())
+        {
+            return Err(format!("room {} has invalid password hash", room.code));
         }
         let mut seats = HashSet::new();
         let mut host_players = 0;
@@ -308,6 +327,8 @@ mod tests {
                 created_at_ms: 1_765_000_000_000,
                 seq: 2,
                 host: "00000001".to_string(),
+                max_players: None,
+                password_hash: None,
                 players: vec![
                     StoredPlayer {
                         player_id: "00000001".to_string(),

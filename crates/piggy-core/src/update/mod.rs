@@ -11,6 +11,35 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+pub const RELEASE_API: &str = "https://api.github.com/repos/CLICGGER-TYPES/piggy/releases/latest";
+pub const RELEASES: &str = "https://github.com/CLICGGER-TYPES/piggy/releases";
+
+/// GitHub's releases endpoint is an index, never a trusted manifest.
+#[derive(Deserialize)]
+pub struct GithubRelease {
+    pub tag_name: String,
+    assets: Vec<ReleaseAsset>,
+}
+
+#[derive(Deserialize)]
+struct ReleaseAsset {
+    name: String,
+    browser_download_url: String,
+}
+
+impl GithubRelease {
+    pub fn manifest_url(&self) -> Option<&str> {
+        ["latest.json", "piggy.update.json"]
+            .into_iter()
+            .find_map(|name| {
+                self.assets
+                    .iter()
+                    .find(|a| a.name == name)
+                    .map(|a| a.browser_download_url.as_str())
+            })
+    }
+}
+
 /// Update manifest written by a release job or a local test fixture.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct UpdateManifest {
@@ -34,6 +63,14 @@ pub struct UpdateManifest {
     /// Release tag, e.g. `v0.1.1`; must match `version`.
     #[serde(default)]
     pub tag: Option<String>,
+    /// Alternative artifact URLs, in priority order. All must verify against
+    /// the same signed digest and size. Browser links are never installed.
+    #[serde(default)]
+    pub mirrors: Vec<String>,
+    #[serde(default)]
+    pub pan_url: Option<String>,
+    #[serde(default)]
+    pub pan_label: Option<String>,
 }
 
 /// Canonical bytes signed by a release manifest.
@@ -151,7 +188,33 @@ pub fn check_manifest(
     bytes: &[u8],
     current: &str,
 ) -> Result<Option<UpdateManifest>, serde_json::Error> {
-    let manifest: UpdateManifest = serde_json::from_slice(bytes)?;
+    let platform = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
+    check_manifest_for(bytes, current, &platform)
+}
+
+// A single latest.json serves both platforms. Older Linux clients still
+// consume the top-level signed manifest. Never fall back to the wrong OS
+// when a multi-platform release omits the requested architecture.
+fn check_manifest_for(
+    bytes: &[u8],
+    current: &str,
+    platform: &str,
+) -> Result<Option<UpdateManifest>, serde_json::Error> {
+    let mut document: serde_json::Value = serde_json::from_slice(bytes)?;
+    let selected = if let Some(platforms) = document.get_mut("platforms") {
+        platforms
+            .get_mut(platform)
+            .ok_or_else(|| {
+                <serde_json::Error as serde::de::Error>::custom("missing release platform")
+            })?
+            .take()
+    } else {
+        document
+    };
+    let manifest: UpdateManifest = serde_json::from_value(selected)?;
+    if split_version(&manifest.version).is_none() {
+        return Err(serde::de::Error::custom("invalid update version"));
+    }
     Ok(is_newer(&manifest.version, current).then_some(manifest))
 }
 
@@ -251,7 +314,14 @@ pub fn install_panel_binary(
     }
     let dir = root.join("updates").join("installed");
     fs::create_dir_all(&dir).map_err(|error| format!("创建更新目录失败：{error}"))?;
-    let binary = dir.join(format!("piggy-panel-{}", safe_version_name(version)));
+    let binary = dir.join(format!(
+        "piggy-panel-{}{}",
+        safe_version_name(version),
+        std::env::consts::EXE_SUFFIX
+    ));
+    #[cfg(windows)]
+    let binary =
+        std::path::absolute(binary).map_err(|error| format!("解析更新路径失败：{error}"))?;
     let temp = binary.with_extension(format!("tmp-{}", std::process::id()));
     fs::copy(downloaded, &temp).map_err(|error| format!("复制更新二进制失败：{error}"))?;
     #[cfg(unix)]

@@ -32,6 +32,10 @@ pub(crate) struct PanelView {
     pub(crate) time_scale: u8,
     pub(crate) offline_feed: bool,
     pub(crate) sound_on: bool,
+    pub(crate) sfx_on: bool,
+    pub(crate) progress_bar_style: ProgressBarStyle,
+    pub(crate) voice_on: bool,
+    pub(crate) work_events_on: bool,
     pub(crate) panel_scale: u8,
     pub(crate) onboarding_done: bool,
     pub(crate) bubble_scale: u8,
@@ -81,6 +85,7 @@ pub(crate) struct PanelView {
     pub(crate) achievements: Vec<piggy_core::achievements::AchievementView>,
     pub(crate) needed_cure: Option<String>,
     pub(crate) body_class: String,
+    pub(crate) body_locked: bool,
     pub(crate) worn: Vec<String>,
     pub(crate) ext_catalog: Vec<piggy_core::extensions::ExtStatus>,
     pub(crate) ext_shelves: Vec<piggy_core::extensions::ExtShelfView>,
@@ -88,7 +93,9 @@ pub(crate) struct PanelView {
     pub(crate) anim_intensity: u8,
     pub(crate) emoji_style: String,
     pub(crate) click_outside: bool,
+    pub(crate) always_on_top: bool,
     pub(crate) desktop_walk: bool,
+    pub(crate) pet_hand_enabled: bool,
     pub(crate) fullscreen: bool,
     pub(crate) proxy: String,
     pub(crate) cloud_save: bool,
@@ -97,6 +104,28 @@ pub(crate) struct PanelView {
 }
 
 impl PanelView {
+    pub(crate) fn body_weight(save: &NativeSave, xp: i64, weight_g: i32) -> (&str, bool) {
+        let body = &save.pig["bodyWeight"];
+        let valid = |class: &&str| matches!(*class, "normal" | "round" | "fat");
+        let locked = body["lockedClass"].as_str().filter(valid);
+        let class = locked
+            .or_else(|| body["class"].as_str().filter(valid))
+            .unwrap_or_else(|| {
+                let ratio = f64::from(weight_g) / f64::from(piggy_core::growth::ideal_weight_g(xp));
+                if ratio >= 1.6 {
+                    "fat"
+                } else if ratio >= 1.3 {
+                    "round"
+                } else {
+                    "normal"
+                }
+            });
+        (
+            class,
+            locked.is_some() || body["locked"].as_bool() == Some(true),
+        )
+    }
+
     /// Read the native save once at startup; fall back to demo data when the
     /// file is absent or unreadable. M1 never writes to the save.
     pub(crate) fn from_native(save: &NativeSave) -> Self {
@@ -185,29 +214,17 @@ impl PanelView {
             .and_then(Value::as_f64)
             .unwrap_or(1.)
             .clamp(1., 60.) as u8;
-        let sound_on = pig.get("soundOn").and_then(Value::as_bool).unwrap_or(false);
-        let onboarding_done = pig
-            .get("onboardingDone")
-            .and_then(Value::as_bool)
-            .unwrap_or(true);
-        let panel_scale = pig
-            .get("panelScale")
-            .and_then(Value::as_u64)
-            .and_then(|scale| u8::try_from(scale).ok())
-            .unwrap_or(100);
-        let bubble_scale = pig
-            .get("bubbleScale")
-            .and_then(Value::as_u64)
-            .and_then(|scale| u8::try_from(scale).ok())
-            .unwrap_or(100);
-        let scene_scale = pig
-            .get("sceneScale")
-            .and_then(Value::as_u64)
-            .and_then(|scale| u8::try_from(scale).ok())
-            .unwrap_or(100);
+        let sound_on = save.sound_on();
+        let panel_scale = save.percent("panelScale", save::PANEL_SCALE, 100);
+        let bubble_scale = save.percent("bubbleScale", save::BUBBLE_SCALE, 100);
+        let scene_scale = save.percent("sceneScale", save::PET_SCALE, 100);
         let window_x = pig.get("windowX").and_then(Value::as_i64).unwrap_or(0) as i32;
         let window_y = pig.get("windowY").and_then(Value::as_i64).unwrap_or(0) as i32;
-        let quiet = pig.get("quiet").and_then(Value::as_bool).unwrap_or(false);
+        let quiet = pig
+            .get("quiet")
+            .or_else(|| pig.get("dialogue")?.get("quiet"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         let raw_notify_enabled = pig
             .get("notifyEnabled")
             .and_then(Value::as_bool)
@@ -233,12 +250,12 @@ impl PanelView {
         let avatar_kind = pig
             .get("avatarKind")
             .and_then(Value::as_str)
-            .unwrap_or("emoji")
+            .unwrap_or("default")
             .to_string();
         let avatar_value = pig
             .get("avatarValue")
             .and_then(Value::as_str)
-            .unwrap_or("🐷")
+            .unwrap_or("")
             .to_string();
         let offline_feed = pig
             .get("isOfflineFeedEnabled")
@@ -393,6 +410,11 @@ impl PanelView {
             .unwrap_or(0);
 
         let hatched = piggy_core::life::hatched(save);
+        let onboarding_done = hatched
+            && pig
+                .get("onboardingDone")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
         let dead = piggy_core::life::dead(save);
         let illness = piggy_core::life::current_illness(save);
         let memories = piggy_core::life::memories(save);
@@ -417,6 +439,17 @@ impl PanelView {
         let birthday_today = birthday == Some(today);
         let cake_taken = piggy_core::life::cake_taken(save, &day_key);
 
+        let xp = number(pig, "xp");
+        let ideal_weight_g = piggy_core::growth::ideal_weight_g(xp);
+        let raw_weight_g = number(pig, "weightG").clamp(0, i64::from(i32::MAX)) as i32;
+        let weight_g = if raw_weight_g > 0 {
+            raw_weight_g
+        } else {
+            ideal_weight_g
+        };
+        let (body_class, body_locked) = Self::body_weight(save, xp, weight_g);
+        let body_class = body_class.to_string();
+
         Self {
             name: pig
                 .get("name")
@@ -425,7 +458,7 @@ impl PanelView {
                 .unwrap_or("猪猪")
                 .to_string(),
             coins: number(owner, "coins"),
-            xp: number(pig, "xp"),
+            xp,
             satiety: clamp_u8(number(pig, "satiety")),
             happiness: clamp_u8(number(pig, "happiness")),
             cleanliness: clamp_u8(number(pig, "cleanliness")),
@@ -434,7 +467,7 @@ impl PanelView {
             intel: trait_value("intel"),
             charm: trait_value("charm"),
             strong: trait_value("strong"),
-            weight_g: number(pig, "weightG").clamp(0, i64::from(i32::MAX)) as i32,
+            weight_g,
             sign_in_day: (sign_in_index % 7 + 1) as u8,
             sign_in_cycle: 7,
             personality,
@@ -452,6 +485,10 @@ impl PanelView {
             time_scale,
             offline_feed,
             sound_on,
+            sfx_on: save.sfx_on,
+            progress_bar_style: save.progress_bar_style,
+            voice_on: save.voice_on,
+            work_events_on: save.work_events_on,
             panel_scale,
             onboarding_done,
             bubble_scale,
@@ -501,12 +538,8 @@ impl PanelView {
             achievements: piggy_core::achievements::view(save),
             needed_cure: piggy_core::life::current_illness(save)
                 .map(|illness| illness.cure_key.to_string()),
-            body_class: pig
-                .get("bodyWeight")
-                .and_then(|body| body.get("class"))
-                .and_then(Value::as_str)
-                .unwrap_or("normal")
-                .to_string(),
+            body_class,
+            body_locked,
             worn: pig
                 .get("worn")
                 .and_then(Value::as_array)
@@ -518,18 +551,13 @@ impl PanelView {
                         .collect()
                 })
                 .unwrap_or_default(),
-            ext_catalog: piggy_core::extensions::statuses(save),
-            ext_shelves: piggy_core::extensions::shelves(save),
-            volume: pig
-                .get("volume")
-                .and_then(Value::as_u64)
-                .unwrap_or(70)
-                .min(100) as u8,
-            anim_intensity: pig
-                .get("animIntensity")
-                .and_then(Value::as_u64)
-                .unwrap_or(100)
-                .clamp(50, 150) as u8,
+            ext_catalog: pages::extensions::released_catalog(save),
+            ext_shelves: piggy_core::extensions::shelves(save)
+                .into_iter()
+                .filter(|s| pages::extensions::released(s.extension))
+                .collect(),
+            volume: save.percent("volume", save::VOLUME, 70),
+            anim_intensity: save.percent("animIntensity", save::ANIMATION, 100),
             emoji_style: pig
                 .get("emojiStyle")
                 .and_then(Value::as_str)
@@ -538,11 +566,16 @@ impl PanelView {
             click_outside: pig
                 .get("clickOutsideCollapse")
                 .and_then(Value::as_bool)
-                .unwrap_or(false),
+                .unwrap_or(true),
+            always_on_top: save.always_on_top,
             desktop_walk: pig
                 .get("desktopWalk")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
+            pet_hand_enabled: pig
+                .get("petHandEnabled")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
             fullscreen: pig
                 .get("fullscreen")
                 .and_then(Value::as_bool)
@@ -623,7 +656,11 @@ impl PanelView {
             ],
             time_scale: 1,
             offline_feed: true,
-            sound_on: false,
+            sound_on: true,
+            sfx_on: true,
+            progress_bar_style: ProgressBarStyle::Both,
+            voice_on: true,
+            work_events_on: true,
             panel_scale: 100,
             onboarding_done: true,
             bubble_scale: 100,
@@ -635,8 +672,8 @@ impl PanelView {
             notify_quiet: "22-8".to_string(),
             notify_interval_secs: 300,
             notify_warning: None,
-            avatar_kind: "emoji".to_string(),
-            avatar_value: "🐷".to_string(),
+            avatar_kind: "default".to_string(),
+            avatar_value: String::new(),
             dex: Value::Object(Default::default()),
             lessons: Value::Object(Default::default()),
             current_skin: "default".to_string(),
@@ -679,14 +716,17 @@ impl PanelView {
             achievements: piggy_core::achievements::view(&NativeSave::empty()),
             needed_cure: None,
             body_class: "normal".to_string(),
+            body_locked: false,
             worn: Vec::new(),
-            ext_catalog: Vec::new(),
+            ext_catalog: pages::extensions::released_catalog(&NativeSave::empty()),
             ext_shelves: Vec::new(),
             volume: 70,
             anim_intensity: 100,
             emoji_style: "color".to_string(),
-            click_outside: false,
+            click_outside: true,
+            always_on_top: true,
             desktop_walk: false,
+            pet_hand_enabled: true,
             fullscreen: false,
             proxy: String::new(),
             cloud_save: false,
@@ -696,133 +736,8 @@ impl PanelView {
     }
 }
 
-#[derive(Serialize, Deserialize)]
-pub(crate) struct FishSaleUndo {
-    pub(crate) snapshot: NativeSave,
-    pub(crate) at: i64,
-    pub(crate) count: usize,
-    pub(crate) coins: i64,
-}
-
-#[derive(Clone)]
-pub(crate) struct FishingPreview {
-    pub(crate) key: String,
-    pub(crate) label: String,
-    pub(crate) emoji: &'static str,
-    pub(crate) rarity: &'static str,
-    pub(crate) fight: piggy_core::fishing::fight::FightMode,
-}
-
-#[derive(Clone)]
-pub(crate) enum FishingPhase {
-    Idle,
-    Bite(FishingPreview),
-    Fight {
-        fish: FishingPreview,
-        mode: piggy_core::fishing::fight::FightMode,
-        misses: u8,
-        progress: u8,
-        gain: u8,
-        decay: u8,
-        pulls: u32,
-        ends_at: Instant,
-    },
-    Caught(FishingPreview),
-}
-
-pub(crate) struct PiggyPanel {
-    pub(crate) route: Route,
-    pub(crate) home_page: usize,
-    pub(crate) home_drag_start: Option<f32>,
-    pub(crate) home_drag_moved: bool,
-    pub(crate) view: PanelView,
-    pub(crate) notice: Option<String>,
-    pub(crate) bag_shelf: BagShelf,
-    pub(crate) bag_back: Route,
-    pub(crate) card_edit: Option<CardEdit>,
-    pub(crate) owner_edit: Option<Entity<TextField>>,
-    pub(crate) personality_picker: bool,
-    pub(crate) birthday_edit: Option<(Entity<TextField>, Entity<TextField>)>,
-    pub(crate) last_online_poll: i64,
-    pub(crate) online_clock_started: bool,
-    pub(crate) save: Option<NativeSave>,
-    pub(crate) store: Option<SaveStore>,
-    pub(crate) retry_save: Option<PendingSave>,
-    pub(crate) shop_shelf: Option<ShopShelf>,
-    pub(crate) shop_ext: Option<String>,
-    pub(crate) shop_pick: Option<ShopPick>,
-    pub(crate) dex_section: Option<DexSection>,
-    pub(crate) dex_detail: Option<DexDetail>,
-    pub(crate) work_trait: Option<&'static str>,
-    pub(crate) study_stage: Option<&'static str>,
-    pub(crate) switch_ask: Option<SwitchTarget>,
-    pub(crate) skin_guide: bool,
-    pub(crate) pomodoro: PomodoroState,
-    pub(crate) pomodoro_ticker_generation: Option<u64>,
-    pub(crate) frame_bench: Option<FrameBench>,
-    pub(crate) startup_logged: bool,
-    pub(crate) platform: crate::platform::Platform,
-    pub(crate) autostart_enabled: bool,
-    pub(crate) quiet_start_min: u32,
-    pub(crate) quiet_end_min: u32,
-    pub(crate) quiet_start_input: Option<Entity<TextField>>,
-    pub(crate) quiet_end_input: Option<Entity<TextField>>,
-    pub(crate) proxy_input: Option<Entity<TextField>>,
-    pub(crate) notifier: notify::Notifier,
-    pub(crate) status_notify_prev: Option<(u8, u8)>,
-    pub(crate) travel_generation: u64,
-    pub(crate) study_generation: u64,
-    pub(crate) work_generation: u64,
-    pub(crate) interest_generation: u64,
-    pub(crate) auto_fish_generation: u64,
-    pub(crate) fishing_phase: FishingPhase,
-    pub(crate) fishing_fight_generation: u64,
-    pub(crate) fishing_seed: u64,
-    pub(crate) selected_fish: Option<usize>,
-    pub(crate) dialogue_index: usize,
-    pub(crate) dialogue_input: Option<Entity<TextField>>,
-    pub(crate) dialogue_reply: Option<String>,
-    pub(crate) update_status: Option<String>,
-    pub(crate) update_manifest: Option<piggy_core::update::UpdateManifest>,
-    pub(crate) update_installed: Option<piggy_core::update::InstalledUpdate>,
-    pub(crate) update_error: Option<String>,
-    pub(crate) update_failures: u32,
-    pub(crate) update_progress: Option<(u64, u64)>,
-    pub(crate) update_fallback: Option<String>,
-    pub(crate) update_cancel: Option<Arc<AtomicBool>>,
-    pub(crate) update_rollback: Option<piggy_core::update::UpdateRollback>,
-    pub(crate) retry_state: Option<UpdateRetryState>,
-    pub(crate) retry_running: bool,
-    pub(crate) retry_watch_started: bool,
-    pub(crate) scene_ping_seq: i64,
-    pub(crate) scene_ping_watcher_started: bool,
-    pub(crate) panel_lock: piggy_core::panel_lock::PanelLock,
-    pub(crate) event_signer: Option<piggy_core::event_auth::ProcessSigner>,
-    pub(crate) _window_bounds_subscription: Option<gpui::Subscription>,
-    pub(crate) focus_lost_subscription: Option<gpui::Subscription>,
-    pub(crate) focus_lost_hooked: bool,
-    pub(crate) window_watch_since: Option<Instant>,
-    pub(crate) window_save_pending: Option<(i32, i32)>,
-    pub(crate) window_save_generation: u64,
-    pub(crate) stats_range: StatsRange,
-    pub(crate) offline_report: Option<OfflineReport>,
-    pub(crate) bag_confirm: Option<String>,
-    pub(crate) bag_confirm_qty: i64,
-    pub(crate) bag_souvenir: Option<usize>,
-    pub(crate) bag_hold_direction: i64,
-    pub(crate) bag_hold_generation: u64,
-    pub(crate) fish_sell_confirm: Option<Vec<usize>>,
-    pub(crate) fish_selected: Vec<usize>,
-    pub(crate) fish_sale_undo: Vec<FishSaleUndo>,
-    pub(crate) undo_tick_running: bool,
-    pub(crate) onboarding_step: u8,
-    pub(crate) onboarding_name: String,
-    pub(crate) onboarding_skin: String,
-    pub(crate) onboarding_input: Option<Entity<TextField>>,
-    pub(crate) recall_confirm: bool,
-    pub(crate) startup_settled: bool,
-    pub(crate) online: OnlineUiState,
-}
+mod panel;
+pub(crate) use self::panel::*;
 
 /// Local day key with the old client's 06:00 boundary.
 pub(crate) fn local_day_key(now: i64) -> String {

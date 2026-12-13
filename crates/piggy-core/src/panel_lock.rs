@@ -97,9 +97,8 @@ impl PanelLock {
 impl Drop for PanelLock {
     fn drop(&mut self) {
         if self.owned {
-            // Close the guard first so Windows lets us remove the files.
+            self.cleanup();
             self.guard.take();
-            cleanup_if_owned(&self.root, self.owner_pid.unwrap_or(0));
         }
     }
 }
@@ -128,8 +127,7 @@ fn try_lock(file: &File) -> Result<(), std::io::Error> {
     file.try_lock_exclusive()
 }
 
-/// Linux can check the process table directly; other platforms rely on the
-/// heartbeat age alone.
+/// Ignore stale heartbeats immediately when the owner has exited.
 pub fn pid_alive(pid: u32) -> bool {
     if pid == 0 {
         return false;
@@ -138,7 +136,24 @@ pub fn pid_alive(pid: u32) -> bool {
     {
         Path::new(&format!("/proc/{pid}")).exists()
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::{
+            Foundation::{CloseHandle, WAIT_TIMEOUT},
+            System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
+        };
+        // SAFETY: SYNCHRONIZE grants only wait access. Close every opened handle.
+        unsafe {
+            let process = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+            if process.is_null() {
+                return false;
+            }
+            let alive = WaitForSingleObject(process, 0) == WAIT_TIMEOUT;
+            CloseHandle(process);
+            alive
+        }
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
     {
         true
     }
@@ -150,12 +165,11 @@ pub fn active_panel_pid(root: &Path, now_ms: i64) -> Option<u32> {
     (pid_alive(pid) && now_ms.saturating_sub(at) < LOCK_TTL_MS).then_some(pid)
 }
 
-/// Remove the metadata and guard files if metadata still names `pid`.
+/// Remove the metadata file if metadata still names `pid`.
 pub fn cleanup_if_owned(root: &Path, pid: u32) {
     let path = lock_path(root);
     if read_lock(&path).is_some_and(|(owner, _)| owner == pid) {
         let _ = fs::remove_file(&path);
-        let _ = fs::remove_file(guard_path(root));
     }
 }
 
@@ -198,6 +212,20 @@ mod tests {
         assert!(first.refresh(pid, 3_000));
         drop(first);
         assert_eq!(active_panel_pid(&root, 4_000), None);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn cleanup_keeps_the_guard_inode_for_the_next_owner() {
+        let root = temp_root("guard");
+        let first = PanelLock::acquire(&root, std::process::id(), 1_000);
+        assert!(first.owned());
+        first.cleanup();
+        assert!(guard_path(&root).is_file());
+        #[cfg(not(windows))]
+        assert!(!PanelLock::acquire(&root, std::process::id(), 1_001).owned());
+        drop(first);
+        assert!(PanelLock::acquire(&root, std::process::id(), 1_002).owned());
         let _ = fs::remove_dir_all(&root);
     }
 

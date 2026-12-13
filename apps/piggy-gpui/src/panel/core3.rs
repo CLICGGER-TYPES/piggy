@@ -1,42 +1,50 @@
 use crate::*;
 
 impl PiggyPanel {
-    pub(crate) fn bag_height(&self) -> f32 {
-        let shelf = self.bag_shelf;
-        let rows = if shelf == BagShelf::Souvenir {
-            self.view
+    pub(crate) fn bag_shelf_count(&self, shelf: BagShelf) -> i64 {
+        match shelf {
+            BagShelf::Diary => self.bag_diary().len() as i64,
+            BagShelf::Fish => self.view.fish_bag,
+            BagShelf::Wallet => self.wallets().count() as i64,
+            BagShelf::Souvenir => self
+                .view
                 .souvenir_list
                 .as_array()
-                .map(|list| list.len())
-                .unwrap_or(0)
-                .div_ceil(3)
-        } else {
-            let kind = shelf.kind();
-            self.view
+                .map_or(0, |list| list.len() as i64),
+            _ => self
+                .view
                 .inventory
                 .iter()
-                .filter(|(key, _)| {
-                    item_by_key(key)
-                        .map(|item| Some(piggy_core::items::shelf_of(item.kind)) == kind)
-                        .unwrap_or(false)
+                .filter(|(key, count)| {
+                    *count > 0 && item_by_key(key).is_some_and(|item| shelf.contains(item.kind))
                 })
-                .count()
-                .div_ceil(3)
-        };
-        let wrap_extra = if self.panel_width() < theme::PANEL_WIDTH {
-            28.
-        } else {
-            0.
-        };
-        if rows == 0 {
-            APP_HEIGHT
-        } else {
-            BAG_BASE_HEIGHT + 56. + wrap_extra + (rows.saturating_sub(1) as f32) * BAG_ROW_HEIGHT
+                .map(|(_, count)| count)
+                .sum(),
         }
     }
 
+    pub(crate) fn bag_height(&self) -> f32 {
+        let shelf = self.bag_shelf;
+        let count = match shelf {
+            BagShelf::Overview => self.bag_categories().count(),
+            BagShelf::Diary | BagShelf::Souvenir => self.bag_shelf_count(shelf) as usize,
+            _ => self.bag_items(shelf).count(),
+        };
+        let stats = if count > 0 && shelf.shows_stats() {
+            pages::bag::STAT_STRIP_HEIGHT
+        } else {
+            0.
+        };
+        let extra = match shelf {
+            BagShelf::Diary if self.bag_diary_index.is_some() => 150.,
+            BagShelf::Souvenir | BagShelf::Medicine | BagShelf::Promotion if count > 0 => 18.,
+            _ => 0.,
+        };
+        NINE_GRID_HEIGHT + stats + pager_height(count) + extra
+    }
+
     pub(crate) fn home_pages(&self) -> usize {
-        AppKey::ALL.len().div_ceil(HOME_PAGE_SIZE)
+        (self.home_apps().count() + 1).div_ceil(HOME_PAGE_SIZE)
     }
 
     pub(crate) fn offline_change_from_candidate(&self, candidate: &NativeSave) -> PendingChange {
@@ -163,16 +171,19 @@ impl PiggyPanel {
         offline_decay_text(report)
     }
 
-    pub(crate) fn settle_offline_once(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn settle_offline_once(&mut self, cx: &mut Context<Self>) {
         if self.startup_settled {
             return;
         }
         self.startup_settled = true;
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
         let Some(mut candidate) = self.save.clone() else {
             return;
         };
-        let report = settle_offline(&mut candidate, now_ms());
+        let report = settle_offline_with_fishing(
+            &mut candidate,
+            now_ms(),
+            self.view.extension_enabled("fishing"),
+        );
         self.offline_report = Some(report.clone());
         if !report.changed {
             cx.notify();
@@ -184,152 +195,7 @@ impl PiggyPanel {
             Ok(_) => format!("{message}（已保存）"),
             Err(error) => format!("{message}；保存失败，可点重试：{error}"),
         });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
         cx.notify();
-    }
-
-    pub(crate) fn dialogue_bubble(&self, cx: &mut Context<Self>) -> AnyElement {
-        if self.view.quiet {
-            return div().into_any_element();
-        }
-        let mood = mood_for(self.view.satiety, self.view.happiness, self.view.health);
-        let line = self
-            .dialogue_reply
-            .clone()
-            .unwrap_or_else(|| line_for(mood, self.dialogue_index).to_string());
-        let text_size = 10. * f32::from(self.view.bubble_scale) / 100.;
-        div()
-            .mb(px(6.))
-            .px(px(9.))
-            .py(px(7.))
-            .rounded(px(12.))
-            .border_2()
-            .border_color(rgb(theme::BORDER_LIGHT))
-            .bg(rgb(theme::BG_INPUT))
-            .text_size(px(text_size))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgb(theme::TEXT_BODY))
-            .child(format!("🐷 {line}"))
-            .child(div().flex().justify_end().mt(px(4.)).child(
-                mini_button("dialogue-next", "换一句", false).on_click(cx.listener(
-                    |this, _, _, cx| {
-                        this.dialogue_index = this.dialogue_index.wrapping_add(1);
-                        cx.notify();
-                    },
-                )),
-            ))
-            .into_any_element()
-    }
-
-    pub(crate) fn dialogue_input_row(&mut self, cx: &mut Context<Self>) -> Div {
-        if self.view.quiet {
-            return div();
-        }
-        if self.dialogue_input.is_none() {
-            self.dialogue_input =
-                Some(cx.new(|cx| TextField::new(String::new(), "和猪猪说句话", Some(60), cx)));
-        }
-        let input = self.dialogue_input.clone().expect("input created");
-        div()
-            .flex()
-            .items_center()
-            .gap(px(4.))
-            .mb(px(6.))
-            .child(div().flex_1().min_w_0().child(input))
-            .child(
-                mini_button("dialogue-send", "说", true).on_click(cx.listener(|this, _, _, cx| {
-                    let Some(input) = this.dialogue_input.as_ref() else {
-                        return;
-                    };
-                    let text = input.read(cx).content().trim().to_string();
-                    if text.is_empty() {
-                        return;
-                    }
-                    let mood = mood_for(this.view.satiety, this.view.happiness, this.view.health);
-                    this.dialogue_reply = Some(reply_to(&text, mood));
-                    this.dialogue_input = None;
-                    cx.notify();
-                })),
-            )
-    }
-
-    pub(crate) fn persist_onboarding_progress(
-        &mut self,
-        step: u8,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(mut candidate) = self.save.clone() else {
-            return;
-        };
-        update_onboarding_progress_field(
-            &mut candidate,
-            step,
-            &self.onboarding_name,
-            &self.onboarding_skin,
-        );
-        stamp_last_seen(&mut candidate);
-        match self.write_candidate(&candidate) {
-            Ok(_) => {
-                self.save = Some(candidate);
-            }
-            Err(error) => {
-                self.notice = Some(format!("引导进度保存失败：{error}"));
-            }
-        }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
-        cx.notify();
-    }
-
-    pub(crate) fn finish_onboarding(
-        &mut self,
-        skip: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let name = if skip {
-            self.view.name.clone()
-        } else {
-            let typed = self.onboarding_name.trim().to_string();
-            if typed.is_empty() {
-                "猪猪".to_string()
-            } else {
-                typed
-            }
-        };
-        let skin = if skip {
-            self.view.current_skin.clone()
-        } else {
-            self.onboarding_skin.clone()
-        };
-        let change = PendingChange::Onboarding {
-            name: name.clone(),
-            skin: skin.clone(),
-        };
-        let result = match self.save.clone() {
-            Some(mut candidate) => {
-                update_onboarding_field(&mut candidate, &name, &skin);
-                self.save_change(candidate, change)
-            }
-            None => {
-                self.apply_change(change);
-                Ok(false)
-            }
-        };
-        match result {
-            Ok(_) => {
-                self.route = Route::Home;
-                self.onboarding_step = 0;
-                self.onboarding_input = None;
-                self.notice = Some(format!("欢迎，{name}！点图标开始和小猪生活。"));
-                window.resize(size(px(self.panel_width()), px(self.height_for())));
-                cx.notify();
-            }
-            Err(error) => {
-                self.notice = Some(format!("新手引导保存失败，可重试：{error}"));
-                cx.notify();
-            }
-        }
     }
 
     pub(crate) fn dex_acquired(&self, section: DexSection, key: &str) -> Option<i64> {
@@ -417,73 +283,10 @@ impl PiggyPanel {
             }
         };
         if on {
-            sound::play_click(self.view.volume);
+            self.play_sound(sound::Effect::Click);
         }
-        match result {
-            Ok(backed_up) => {
-                self.notice = Some(if !self.view.sound_on {
-                    "音效已关".to_string()
-                } else if backed_up {
-                    "音效已开（旧档已备份）".to_string()
-                } else {
-                    "音效已开（没有找到可写入的存档）".to_string()
-                });
-            }
-            Err(error) => self.notice = Some(format!("保存失败：{error}")),
-        }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
-        cx.notify();
-    }
-
-    pub(crate) fn apply_panel_scale(
-        &mut self,
-        scale: u8,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let mut candidate = self.save.clone();
-        if let Some(save) = candidate.as_mut() {
-            update_panel_scale_field(save, scale);
-        }
-        let change = PendingChange::PanelScale(scale);
-        let result = match candidate {
-            Some(candidate) => self.save_change(candidate, change),
-            None => {
-                self.apply_change(change);
-                Ok(false)
-            }
-        };
-        self.notice = Some(match result {
-            Ok(_) => format!("面板尺寸已设为 {scale}%（已保存）"),
-            Err(error) => format!("保存失败：{error}"),
-        });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
-        cx.notify();
-    }
-
-    pub(crate) fn apply_bubble_scale(
-        &mut self,
-        scale: u8,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let mut candidate = self.save.clone();
-        if let Some(save) = candidate.as_mut() {
-            update_bubble_scale_field(save, scale);
-        }
-        let change = PendingChange::BubbleScale(scale);
-        let result = match candidate {
-            Some(candidate) => self.save_change(candidate, change),
-            None => {
-                self.apply_change(change);
-                Ok(false)
-            }
-        };
-        self.notice = Some(match result {
-            Ok(_) => format!("气泡大小已设为 {scale}%（已保存）"),
-            Err(error) => format!("保存失败：{error}"),
-        });
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.notice = result.err().map(|error| format!("保存失败：{error}"));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 }

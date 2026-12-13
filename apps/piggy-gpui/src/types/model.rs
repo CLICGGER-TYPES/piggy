@@ -1,73 +1,79 @@
 use crate::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum BagShelf {
+    Overview,
     Food,
     Bath,
     Toy,
     Bait,
     Medicine,
-    Dress,
+    Promotion,
+    Diary,
     Souvenir,
+    Fish,
+    Wallet,
 }
 
 impl BagShelf {
-    pub(crate) const ALL: [Self; 7] = [
+    pub(crate) const ALL: [Self; 9] = [
         Self::Food,
         Self::Bath,
         Self::Toy,
         Self::Bait,
         Self::Medicine,
-        Self::Dress,
+        Self::Promotion,
+        Self::Diary,
         Self::Souvenir,
+        Self::Fish,
     ];
 
-    pub(crate) fn kind(self) -> Option<ItemKind> {
+    pub(crate) fn shop_shelf(self) -> Option<ShopShelf> {
         match self {
-            Self::Food => Some(ItemKind::Food),
-            Self::Bath => Some(ItemKind::Bath),
-            Self::Toy => Some(ItemKind::Toy),
-            Self::Bait => Some(ItemKind::Bait),
-            Self::Medicine => Some(ItemKind::Medicine),
-            Self::Dress => Some(ItemKind::Dress),
-            Self::Souvenir => None,
+            Self::Food => Some(ShopShelf::Food),
+            Self::Bath => Some(ShopShelf::Bath),
+            Self::Toy => Some(ShopShelf::Toy),
+            Self::Bait => Some(ShopShelf::Bait),
+            Self::Medicine => Some(ShopShelf::Medicine),
+            Self::Promotion => Some(ShopShelf::Promotion),
+            _ => None,
         }
     }
 
-    pub(crate) fn label(self) -> &'static str {
+    pub(crate) fn kind(self) -> Option<ItemKind> {
+        self.shop_shelf().map(ShopShelf::kind)
+    }
+
+    pub(crate) fn contains(self, kind: ItemKind) -> bool {
+        self.kind() == Some(piggy_core::items::shelf_of(kind))
+    }
+
+    pub(crate) fn shows_stats(self) -> bool {
+        matches!(self, Self::Food | Self::Bath | Self::Toy | Self::Medicine)
+    }
+
+    fn presentation(self) -> (&'static str, &'static str, TileColor) {
         match self {
-            Self::Food => "食物",
-            Self::Bath => "洗浴",
-            Self::Toy => "玩具",
-            Self::Bait => "鱼饵",
-            Self::Medicine => "药品",
-            Self::Dress => "家当",
-            Self::Souvenir => "纪念品",
+            Self::Overview => ("🎒", "背包", TileColor::Teal),
+            Self::Diary => ("📔", "日记", TileColor::Brown),
+            Self::Souvenir => ("🎁", "纪念品", TileColor::Blue),
+            Self::Fish => ("🐟", "鱼篓", TileColor::Teal),
+            Self::Wallet => ("👛", "钱包", TileColor::Yellow),
+            _ => {
+                let shelf = self.shop_shelf().expect("consumable");
+                (shelf.emoji(), shelf.label(), shelf.color())
+            }
         }
     }
 
     pub(crate) fn emoji(self) -> &'static str {
-        match self {
-            Self::Food => "🍎",
-            Self::Bath => "🧼",
-            Self::Toy => "🪀",
-            Self::Bait => "🪱",
-            Self::Medicine => "💊",
-            Self::Dress => "👕",
-            Self::Souvenir => "🎁",
-        }
+        self.presentation().0
     }
-
+    pub(crate) fn label(self) -> &'static str {
+        self.presentation().1
+    }
     pub(crate) fn color(self) -> TileColor {
-        match self {
-            Self::Food => TileColor::Pink,
-            Self::Bath => TileColor::Teal,
-            Self::Toy => TileColor::Yellow,
-            Self::Bait => TileColor::Blue,
-            Self::Medicine => TileColor::Green,
-            Self::Dress => TileColor::Orange,
-            Self::Souvenir => TileColor::Blue,
-        }
+        self.presentation().2
     }
 }
 
@@ -116,6 +122,16 @@ pub(crate) enum PendingChange {
         text: String,
     },
     TimeScale(u8),
+    Extension {
+        key: &'static str,
+        on: bool,
+        view: PanelView,
+    },
+    DevLifecycle {
+        view: PanelView,
+        reset_resident: bool,
+        offline: Option<OfflineReport>,
+    },
     OfflineFeed(bool),
     Sound(bool),
     PanelScale(u8),
@@ -135,6 +151,7 @@ pub(crate) enum PendingChange {
         value: String,
     },
     Bag {
+        item: &'static piggy_core::items::Item,
         satiety: u8,
         happiness: u8,
         cleanliness: u8,
@@ -156,10 +173,6 @@ pub(crate) enum PendingChange {
     },
     PomodoroClock,
     Skin(String),
-    Onboarding {
-        name: String,
-        skin: String,
-    },
     View(PanelView),
     StudyStart {
         coins: i64,
@@ -187,6 +200,7 @@ pub(crate) enum PendingChange {
         fish_list: Value,
     },
     FishAction {
+        food: Option<String>,
         coins: i64,
         satiety: u8,
         happiness: u8,
@@ -252,6 +266,7 @@ pub(crate) struct PomodoroState {
     pub(crate) minutes: u32,
     pub(crate) ends_at: Option<Instant>,
     pub(crate) ends_at_ms: Option<i64>,
+    pub(crate) paused: Option<Duration>,
     pub(crate) work_expired: bool,
     pub(crate) done_today: u32,
     pub(crate) generation: u64,
@@ -268,6 +283,7 @@ impl Default for PomodoroState {
             minutes: 25,
             ends_at: None,
             ends_at_ms: None,
+            paused: None,
             work_expired: false,
             done_today: 0,
             generation: 0,
@@ -280,6 +296,17 @@ impl Default for PomodoroState {
 }
 
 impl PomodoroState {
+    pub(crate) fn seconds_left(&self) -> u64 {
+        self.paused
+            .or_else(|| {
+                self.ends_at
+                    .map(|end| end.saturating_duration_since(Instant::now()))
+            })
+            .unwrap_or_default()
+            .as_millis()
+            .div_ceil(1000) as u64
+    }
+
     /// Count a finished pomodoro exactly once. Returns false on repeat calls.
     pub(crate) fn mark_settled(&mut self) -> bool {
         if self.settled {
@@ -332,27 +359,29 @@ impl FrameBench {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum ShopShelf {
     Food,
     Bath,
     Toy,
     Bait,
     Medicine,
-    Dress,
     Promotion,
 }
 
 impl ShopShelf {
-    pub(crate) const ALL: [Self; 7] = [
+    pub(crate) const ALL: [Self; 6] = [
         Self::Food,
         Self::Bath,
         Self::Toy,
         Self::Bait,
         Self::Medicine,
-        Self::Dress,
         Self::Promotion,
     ];
+
+    pub(crate) fn contains(self, kind: ItemKind) -> bool {
+        piggy_core::items::shelf_of(kind) == self.kind()
+    }
 
     pub(crate) fn kind(self) -> ItemKind {
         match self {
@@ -361,7 +390,6 @@ impl ShopShelf {
             Self::Toy => ItemKind::Toy,
             Self::Bait => ItemKind::Bait,
             Self::Medicine => ItemKind::Medicine,
-            Self::Dress => ItemKind::Dress,
             Self::Promotion => ItemKind::Promotion,
         }
     }
@@ -373,7 +401,6 @@ impl ShopShelf {
             Self::Toy => "玩具",
             Self::Bait => "鱼饵",
             Self::Medicine => "药品",
-            Self::Dress => "家当",
             Self::Promotion => "晋升",
         }
     }
@@ -383,22 +410,20 @@ impl ShopShelf {
             Self::Food => "🍎",
             Self::Bath => "🧼",
             Self::Toy => "🪀",
-            Self::Bait => "🪱",
+            Self::Bait => "🎣",
             Self::Medicine => "💊",
-            Self::Dress => "👕",
-            Self::Promotion => "👑",
+            Self::Promotion => "✨",
         }
     }
 
     pub(crate) fn color(self) -> TileColor {
         match self {
-            Self::Food => TileColor::Pink,
+            Self::Food => TileColor::Red,
             Self::Bath => TileColor::Teal,
             Self::Toy => TileColor::Yellow,
             Self::Bait => TileColor::Blue,
             Self::Medicine => TileColor::Green,
-            Self::Dress => TileColor::Orange,
-            Self::Promotion => TileColor::Purple,
+            Self::Promotion => TileColor::Blue,
         }
     }
 }
@@ -409,7 +434,7 @@ pub(crate) struct ShopPick {
     pub(crate) quantity: u32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum DexSection {
     Achievements,
     Forms,
@@ -477,6 +502,10 @@ impl DexSection {
 #[derive(Clone, Copy)]
 pub(crate) enum SwitchTarget {
     Study(&'static Subject),
+    Travel(&'static Trip),
+    Interest(&'static Interest),
+    Fishing,
+    AutoFishing(i64),
     Work(&'static Job, bool),
 }
 
@@ -521,11 +550,12 @@ pub(crate) enum AppKey {
     Stats,
     Online,
     Settings,
+    Dev,
 }
 
 impl AppKey {
     /// Old home order; settings stays last.
-    pub(crate) const ALL: [Self; 15] = [
+    pub(crate) const ALL: [Self; 14] = [
         Self::Status,
         Self::Card,
         Self::Dex,
@@ -538,7 +568,6 @@ impl AppKey {
         Self::Pomodoro,
         Self::Fishing,
         Self::Extensions,
-        Self::Stats,
         Self::Online,
         Self::Settings,
     ];
@@ -560,6 +589,7 @@ impl AppKey {
             Self::Stats => "stats",
             Self::Online => "online",
             Self::Settings => "settings",
+            Self::Dev => "dev",
         }
     }
 
@@ -580,6 +610,7 @@ impl AppKey {
             Self::Stats => "统计",
             Self::Online => "联机",
             Self::Settings => "设置",
+            Self::Dev => "调试",
         }
     }
 
@@ -600,6 +631,7 @@ impl AppKey {
             Self::Stats => "📊",
             Self::Online => "🌐",
             Self::Settings => "⚙️",
+            Self::Dev => "🔧",
         }
     }
 
@@ -617,6 +649,7 @@ impl AppKey {
             Self::Stats => TileColor::Blue,
             Self::Online => TileColor::Green,
             Self::Settings => TileColor::Peach,
+            Self::Dev => TileColor::Teal,
         }
     }
 }
@@ -644,4 +677,14 @@ impl StatsRange {
             Self::Month => "近 6 月金币",
         }
     }
+}
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(crate) enum SettingsSection {
+    SoundMotion,
+    Appearance,
+    Notifications,
+    SaveSync,
+    SystemNet,
+    Updates,
 }

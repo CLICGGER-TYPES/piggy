@@ -9,9 +9,11 @@ use piggy_ui::theme::{self, TileColor};
 fn theme_tokens_stay_frozen() {
     assert_eq!(theme::PANEL_WIDTH, 292.0);
     assert_eq!(theme::CONTENT_PAD_X, 15.0);
-    assert_eq!(theme::PRIMARY, 0x19c8b9);
-    assert_eq!(theme::BG, 0xf8f8f0);
-    assert_eq!(theme::TEXT, 0x794f27);
+    assert_eq!(theme::PRIMARY, 0x18a89a);
+    assert_eq!(theme::BG, 0xfffbf2);
+    assert_eq!(theme::TEXT, 0x4e3b2b);
+    assert_eq!(theme::BORDER_LIGHT, 0xe4d8c1);
+    assert_eq!(theme::CORAL, 0xff7e6b);
     assert_eq!(theme::RADIUS_CARD, 20.0);
     assert_eq!(theme::tile_shadow(3.0).offset.y, px(3.0));
     assert_eq!(theme::panel_shadow().blur_radius, px(24.0));

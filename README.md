@@ -1,116 +1,168 @@
-<p align="center"><img src="assets/pig.png" width="112" alt="piggy 的小猪"></p>
-
+<p align="center"><img src="assets/pig.png" width="96" alt="小猪"></p>
 <h1 align="center">piggy</h1>
-
-<p align="center">一只用 <b>GPUI + Bevy</b> 重做的原生桌面猪。</p>
-
 <p align="center">
-  <img src="https://img.shields.io/badge/status-alpha-orange" alt="status">
-  <img src="https://img.shields.io/badge/platform-Linux-2f6f4e" alt="platform">
-  <img src="https://img.shields.io/badge/Rust-1.97-000000?logo=rust" alt="rust">
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/CLICGGER-TYPES/piggy" alt="license"></a>
+  <a href="https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.0"><img alt="v0.1.0" src="https://img.shields.io/badge/release-v0.1.0-e07882"></a>
+  <img alt="Linux | Windows" src="https://img.shields.io/badge/Linux%20%7C%20Windows-x86__64-397b91">
+  <img alt="Rust 1.97" src="https://img.shields.io/badge/Rust-1.97-b65b29">
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-498561"></a>
 </p>
+<p align="center">在桌面养一只小猪，工作时一起专注，休息时去家园串门。</p>
 
-> **alpha 正在开发中，尚未发布。** 当前仓库先落合同、模块清单和工程基座。
+<table>
+  <tr>
+    <td width="34%"><img src="docs/screenshots/desktop-panel.png" alt="桌面上的小桃和麦芽，扩展页只上架了我的家园和番茄钟"></td>
+    <td width="66%"><img src="docs/screenshots/my-home-aero.png" alt="Frutiger Aero 家园，阳光玻璃屋中的小猪、鱼缸和气泡喷泉"></td>
+  </tr>
+  <tr>
+    <td align="center">桌宠与扩展面板</td>
+    <td align="center">我的家园 · 阳光玻璃屋</td>
+  </tr>
+</table>
 
-`piggy` 是 `dsh-piggy` 桌面客户端的全新原生实现：保留原来的猪、面板、玩法和视觉语言，但把桌面壳、UI、渲染和扩展运行时换到 Rust 技术栈。
+## 下载与安装（Windows & Linux）
 
-不是给 Electron 客户端打补丁，也不是把网页塞进一个新的壳；这一版要验证 GPUI + Bevy 能不能长期承载这只猪。
+### GitHub Releases
 
-## 为什么重做
+从 [GitHub Releases](https://github.com/CLICGGER-TYPES/piggy/releases/latest) 下载对应系统的 **x86_64 完整包**。解压时保留 `libexec/` 和 `piggy.update.pub`。首次使用无需安装 Rust，也无需单独启动房间服务。
 
-- **原生 UI**：GPUI 负责窗口、面板、控件和交互。
-- **原生渲染**：Bevy 负责猪、场景、动画和后续游戏能力。
-- **一个核心，两个壳**：Rust 核心同时服务 GPUI 原生壳和未来的 DSH WASM 壳。
-- **WASM 扩展**：扩展走能力白名单，默认拒绝，兼顾安全和性能。
-- **自建联机**：新协议 + 自建房间服务，不依赖官方托管。
-- **Linux alpha**：先把主人的 Linux 桌面跑通，再移植 Windows/macOS。
+| 系统 | v0.1.0 安装包 | 启动 |
+| --- | --- | --- |
+| Windows | [piggy-0.1.0-windows-x86_64.zip](https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.0/piggy-0.1.0-windows-x86_64.zip) | 全部解压后双击 `piggy.exe`。点击托盘小猪打开面板，右键可隐藏面板或退出。 |
+| Linux | [piggy-0.1.0-linux-x86_64.tar.gz](https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.0/piggy-0.1.0-linux-x86_64.tar.gz) | 用 `tar -xzf piggy-0.1.0-linux-x86_64.tar.gz` 解压，进入解压目录运行 `./piggy`。 |
 
-## 架构
+**第一次见面**，戳开纸盒，给小猪起个名字。左键摸摸，按住拖动，右键打开面板。解压目录可写时，存档放在旁边的 `save-data/`。只读安装会使用下文的用户数据目录。手动换包前先退出小猪并备份存档。
 
-| 模块 | 职责 |
-|---|---|
-| `apps/piggy-gpui` | GPUI 原生桌面壳 |
-| `crates/piggy-core` | 规则、存档、迁移、共享领域模型 |
-| `crates/piggy-ext-sdk` | WASM 扩展 SDK 与能力声明 |
-| `services/piggy-room` | 新自建房间服务 |
+### 国内网盘（夸克网盘）
 
-```text
-GPUI 壳 ──┐
-          ├── piggy-core（native / WASM 双目标）
-Bevy 场景 ┘
-DSH 壳 ────┘（alpha 后接入）
+- **首次下载（国内直链）**：前往 **[夸克网盘 · piggy v0.1.0](https://pan.quark.cn/s/2c97245679ad)** 下载与上表同名的完整包，并按同目录或 [v0.1.0 发布页](https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.0) 的 `SHA256SUMS.txt` 核对文件。
+- **已安装小猪**：可在「设置 → 版本更新」点「备用下载」，或在「配置镜像与网盘」填入此链接。网盘下载后需手动解压，保留已有的 `save-data/`。
+
+## v0.1.0 有什么好玩
+
+- **动森风 UI Juice** 让拿起、落地、翻页都有回弹。点击外部自动收起菜单，可在「设置 → 外观窗口」关闭。4K / 8K 屏可用滑块或输入百分比独立缩放面板和气泡（70%–220%），以及小猪（50%–250%）。
+- **小猪会主动聊天**。12 种性格共享 1,008 句对白，按时段、心情和照顾状态选词。空闲时约每分钟说一句，免打扰、专注、打开菜单或已有对话时暂停。逐字动森语在本机合成，问句会扬起尾音。总声音、交互音效、小猪说话声可分别开关，静音后保留字幕。
+- **3D「我的家园」** 让 2D 纸片小猪在 3D 家具间走动、坐沙发、睡觉、用电脑、喂小鱼。点击左上角场景名展开收拢式下拉菜单，切换 Frutiger Aero 玻璃风或暖木风，也能调整时段和天气。装修模式可摆放和旋转家具，来客在场时自动锁定。
+- **零配置局域网联机**。客户端内嵌房主服务，一键建房，自动发现附近房间。单输入框识别邀请码、地址和房间号。好友可以来桌面串门，进入家园实时打字聊天、挥手、摸摸和加油。
+- **番茄钟与进度条**。经典番茄红圆环支持 15、25、45 分钟和自定义时长，可暂停、继续。活动进度条可选「进度条 + 时间」「仅显示时间」「仅显示进度条」。
+- **工作联动**。原生兼容 `dsh-piggy`、`agy-piggy`、`opencode-piggy`，统一使用 `piggy-work-events` v1。每批最多 256 条，保留最多 10 万条去重收据。
+
+### 我的家园
+
+从「扩展 → 我的家园 → 打开」进入。家园只在打开时启动独立 3D 进程。
+
+| 世界菜单 · 场景、风格、时段和天气 | 房间聊天 · 来客与双人气泡 |
+| :---: | :---: |
+| [![家园世界菜单](docs/screenshots/my-home-menu.png)](docs/screenshots/my-home-menu.png) | [![小桃和麦芽的实时对话](docs/screenshots/my-home-chat.png)](docs/screenshots/my-home-chat.png) |
+
+| 操作 | 按键或手势 |
+| --- | --- |
+| 控猪 / 控镜头 | Tab 切换，WASD 移动，右键环绕，中键平移，滚轮缩放 |
+| 装修 | R 旋转，Esc 取消摆放 |
+| 聊天 | T 或回车打开，回车发送，Esc 收起并保留草稿 |
+| 和好友互动 | 点击挥手，Shift + 点击摸摸，Ctrl + 点击加油，需房间服务支持 `cheer` |
+
+### 渲染实测
+
+Linux 下使用 Vulkan、Mutter 120 Hz 虚拟屏和 1152 × 756 的家园窗口，release 构建预热 3 秒后连续采样 12 秒。
+
+| GPU | 应用平均帧率 | 帧耗时 P95 |
+| --- | ---: | ---: |
+| RTX 4060 Laptop | 200.37 FPS | 7.40 ms |
+| Intel RPL-S 核显 | 81.39 FPS | 19.60 ms |
+
+帧率按应用更新次数计算，实际可见帧数受屏幕刷新率限制。窗口退到后台会自动降频。此前在同机 RTX 4060 上切换焦点时，后台采样约每秒提交 4 次，整卡 GPU 利用率均值为 **0%**。分辨率、刷新率和其他 GPU 负载都会影响结果。
+
+## 系统与启动选项
+
+**Windows** 使用原生窗口置顶、托盘、系统音频和当前用户的开机自启设置。桌宠不占任务栏，置顶开关立即生效。家园使用 Bevy 的 DirectX 12 或 Vulkan 后端。桌宠在没有可用硬件显卡时会尝试 WARP 软件渲染。家园检测到 CPU 或虚拟 GPU 时使用 1 倍缩放、512 像素阴影贴图并关闭 MSAA。启动失败时，弹窗会列出原因和 `piggy-startup.log` 路径。日志优先写入存档目录，无法写入时使用 `%TEMP%`。
+
+**Linux** 需要 Wayland 或 X11 图形会话和 Vulkan 驱动。音频按顺序尝试 PipeWire、PulseAudio 和 ALSA 播放器。默认优先原生 Wayland，适合分数缩放。GNOME Wayland 下可按 Alt+Space → 总在最前。需要应用内实时置顶时，用 `PIGGY_BACKEND=x11 ./piggy` 启动 XWayland。独占全屏仍可能优先。双显卡设备可用 `PIGGY_GPU=integrated ./piggy` 或 `PIGGY_GPU=discrete ./piggy` 指定偏好。
+
+两端均可加 `--open-panel` 在启动时打开面板，或用 `--panel-only`、`--pet-only` 单独运行。每份存档只允许一个实例。
+
+### 联机
+
+「创建房间」自动启动本机局域网服务，随机分配 TCP 端口，通过 UDP 47826 发现房间。离开房间或退出程序会关服。局域网默认明文传输，仅在可信网络中使用。设置密码后房主复制的邀请码含密码，只分享给受邀者。
+
+「加入房间」可点附近房间，或在同一个输入框粘贴邀请码、输入 `主机:端口`、`主机:端口/房间号` 或六位房间号。仅输入地址适用于独立单房间主机。仅输入房间号会先查附近房间，再查手动配置的服务器。需要自建公网服务时，在可选设置中选择「服务器」，填写地址、TLS、接入密钥和 CA 路径。详见[房间服务](https://github.com/CLICGGER-TYPES/piggy/tree/v0.1.0/services/piggy-room)。
+
+### 版本更新
+
+「设置 → 版本更新」默认检查 [GitHub Releases](https://github.com/CLICGGER-TYPES/piggy/releases) 的最新稳定版，读取 `latest.json`，也兼容 `piggy.update.json`。完整包附带可信公钥 `piggy.update.pub`。自动更新只替换桌宠主程序。要同时更新家园和独立房间服务，请下载完整包。所有来源都校验稳定通道、标签、Ed25519 签名、大小和 SHA-256，沿用原子安装和启动失败回滚。
+
+- 在「配置镜像与网盘」保存镜像目录、清单网址或含 `{url}` 的代理模板。多个镜像用逗号分隔。可通过 `PIGGY_UPDATE_MIRRORS` 覆盖。网络代理在「系统网络」配置。
+- 下载先尝试清单的 `url`，再试 `mirrors` 中的完整文件网址，最后试本机配置的镜像。发布清单可附 `pan_url` 和 `pan_label` 供手动下载。
+- 自定义网盘地址可通过界面或 `PIGGY_FALLBACK_DOWNLOAD_URL` 设置。未配置时依次使用清单备用链接、镜像页、GitHub 最新发布页。浏览器下载的文件不参与自动安装。原有 `PIGGY_UPDATE_URL`、`PIGGY_UPDATE_MANIFEST` 和本地 `piggy.update.json` 仍优先于默认检查地址。
+
+## 从 dsh-piggy 切换
+
+**piggy 是新一代原生主力桌面端**，新功能、界面和玩法都在本仓库迭代。[dsh-piggy](https://github.com/CLICGGER-TYPES/dsh-piggy) 已冻结界面版本，继续维护 DeepSeek Harness 的事件转发和统一协议 [piggy-work-events v1](https://github.com/CLICGGER-TYPES/dsh-piggy/blob/main/runtime/work-events.js)，包括 [PR #155 的批量接口](https://github.com/CLICGGER-TYPES/dsh-piggy/pull/155)。
+
+### 先选存档
+
+- **直接开始**。按上面的方式启动，程序会使用可执行文件旁的 `save-data/`。安装目录或已有存档目录不可写，或没有 `libexec/` 和随包存档时，Windows 使用 `%LOCALAPPDATA%\Piggy`，Linux 使用 `${XDG_DATA_HOME:-~/.local/share}/piggy`。可用 `--save-dir` 或 `PIGGY_SAVE_DIR` 指定目录，命令行优先。
+- **带着原来的小猪搬家**。先退出旧客户端，将旧版 v4–v15 的 `state.json` 复制到一个空目录，再用 `./target/release/piggy --save-dir /路径/新存档` 启动。首次导入会备份源文件并生成 `piggy.save.json`，保留原文件。已有原生存档时不会自动覆盖。原生存档包可通过「设置 → 存档同步」导入或导出。
+- **两边共存**。分别保留各自的存档目录，选择一个桌面端接收事件。联动只转发工作事件，内嵌猪可以暂存并切回，两个存档不会自动合并。
+
+### 连接工作事件
+
+打开「设置 → 🌐 系统网络 → 本机工作事件接口」，确认显示「正在监听」。接口默认开启，只监听本机回环地址。切换开关可停止或恢复接收，已接收条数会保留。
+
+| 来源 | 接入方式 |
+| --- | --- |
+| `dsh-piggy` · DeepSeek Harness | 在 DSH 小猪的设置里选「一键联动本机 piggy」，或在「外部桌宠」中检测并连接。默认存档会在 `$DSH_HOME/dsh-piggy/desktop-app.json` 发布标记，未配置时 Windows 使用 `%USERPROFILE%\.dsh\dsh-piggy`，Linux 使用 `~/.dsh/dsh-piggy/`。 |
+| `agy-piggy` · Antigravity CLI | 在运行桌宠的同一台电脑启用工作事件钩子，将发现目录指向当前存档的 `work-endpoint/`，按下方协议读取端口和令牌。 |
+| `opencode-piggy` · OpenCode | 可把插件的 `gameDirectory` 指向 `work-endpoint/` 的绝对路径，或在启动 OpenCode 服务时设置 `PIGGY_USERDATA` 为该目录的父目录。 |
+
+指定独立存档或使用临时目录时，程序只在档内发布接口。要让 DSH 主动发现这份存档，可在启动 piggy 时设置 `PIGGY_DSH_MARKER_DIR="$HOME/.dsh/dsh-piggy"`。这个变量指向放置标记的目录。
+
+<details>
+<summary>查看声音动效和系统网络的实拍</summary>
+
+| 逐字配音 | 接口与已接收条数 |
+| :---: | :---: |
+| ![小猪说话声](docs/screenshots/settings-sound.png) | ![本机工作事件接口](docs/screenshots/settings-network.png) |
+
+</details>
+
+### 自定义钩子
+
+从 `<存档目录>/work-endpoint/endpoint.json` 读取 `port` 与 `token`。请求发往 `http://127.0.0.1:<port>`，带上 `Authorization: Bearer <token>`。请勿分享发现文件、打印令牌或附加 `Origin`。进程重启或收到 401 后应重新读取发现文件。
+
+| 请求 | 用途 |
+| --- | --- |
+| `GET /health` | 确认 `role` 为 `piggy-work-events`、`version` 为 1，读取 `eventTypes` 与 `batchLimit` |
+| `POST /events` | 单条 JSON，限 16 KiB，返回 `accepted`、`duplicate` 和 `id` |
+| `POST /events/batch` | `{"version":1,"events":[…]}`，每批 1–256 条，限 256 KiB，按输入顺序返回 `results` |
+
+POST 使用 `Content-Type: application/json`。每条事件只含五个字段，以下示例用当前毫秒时间生成一条事件。
+
+```js
+const event = { version: 1, source: "opencode", id: "session-42/turn-7", type: "turn", at: Date.now() }
 ```
 
-## 当前进度
+类型可选 `message`、`turn`、`tool`、`toolError`、`agentError`。不要发送对话正文、工具参数或输出。重试时保持原事件不变。桌宠按 `(source, id)` 去重，收据与累计进度落盘后才确认。接收窗口为过去 7 天至未来 5 分钟，最多保留 100,000 条收据、32 MiB。遇到 429 请遵守 `Retry-After: 60`。每 20 条新事件增加 1 点经验，连续工作时小猪最多每 45 秒出声鼓励一次。
 
-- [x] 合同、模块清单、性能基准
-- [x] M0.1：monorepo、workspace、CI 基座
-- [~] M0.2：GPUI 壳已能启动；Bevy 同窗口集成验证中
-- [ ] G0：架构验证
-- [ ] 全部面板迁移、WASM 番茄钟、联机、性能收口
+## 从源码构建
 
-## 开发
+仓库固定 Rust 1.97.1。Windows 需要 Visual Studio C++ 构建工具、Windows SDK 和 `fxc.exe`。Linux 依赖见 [CI 工作流](https://github.com/CLICGGER-TYPES/piggy/blob/v0.1.0/.github/workflows/ci.yml)。在仓库根目录构建两个工作区。Windows 构建、测试和 Clippy 都要显式指定 `--target x86_64-pc-windows-msvc`，让目标程序静态链接 CRT，宿主过程宏保持动态链接。在 PowerShell 中也可先设置 `$env:CARGO_BUILD_TARGET = "x86_64-pc-windows-msvc"`，再运行以下命令。
 
-要求 Rust 1.97.1，Linux + Wayland 优先。
-
-```bash
-cargo run -p piggy-gpui
-cargo test --workspace
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
+```sh
+cargo build --locked --release -p piggy-gpui --bin piggy -p piggy-room --bin piggy-room
+cargo build --locked --release --manifest-path apps/piggy-scene/Cargo.toml --bin piggy-scene
 ```
 
-CI 对每次提交强制跑 fmt、clippy、test、build。
+运行 `target/release/piggy` 或 `target\x86_64-pc-windows-msvc\release\piggy.exe`。开发版会查找场景的 release 目录，也可用 `PIGGY_3D_RUNTIME` 指定文件。Linux 可用 `scripts/check-linux-deps.sh target/release/piggy` 检查运行依赖。
 
-## 文档
+<details>
+<summary>维护者发布说明</summary>
 
-| 文档 | 内容 |
-|---|---|
-| [开发合同](docs/CONTRACT.md) | 目标、范围、约束、验收、验证 |
-| [模块清单](docs/ANNEX-A-MODULES.md) | 模块、依赖图、阶段门 |
-| [性能基准](docs/ANNEX-B-PERF-BASELINE.md) | 基准机器与测量方式 |
+同步 `VERSION`、两个 Cargo 清单和锁文件，执行 `scripts/check-version.sh` 与 `scripts/check-structure.sh`。为 [Release 工作流](https://github.com/CLICGGER-TYPES/piggy/blob/v0.1.0/.github/workflows/release.yml) 设置仓库 Secret `PIGGY_RELEASE_KEY_HEX`（32 字节 Ed25519 私钥种子，十六进制）和仓库变量 `PIGGY_RELEASE_PUBKEY_HEX`（对应公钥，十六进制）。可选变量 `PIGGY_FALLBACK_DOWNLOAD_URL` 指向夸克网盘分享页，工作流会把链接同时写入发布说明和更新清单。
 
-## 路线图
+推送与 `VERSION` 一致的 `v*` 标签或手动运行工作流即可发布。工作流会核对签名密钥、完整包和更新程序，在 GitHub Releases 上传两个平台的完整包、主程序更新文件、`latest.json` 和 `SHA256SUMS.txt`。
 
-alpha 按模块推进，不设总周期：
-
-| 阶段 | 内容 |
-|---|---|
-| G0 | GPUI + Bevy 同窗口、核心/存档、组件库、猪场景 |
-| G1 | 桌面壳 + 全部核心面板 |
-| G2 | WASM 运行时 + 番茄钟 |
-| G3 | 新房间服务 + 联机 + 管理面 |
-| G4 | 性能、逐页对等、迁移回滚、自用验收 |
-
-M3.1 已落地：房间协议 v1 + 服务核心在 `services/piggy-room`，设计见
-[docs/notes/m3.1-room-protocol.md](docs/notes/m3.1-room-protocol.md)。
-M3.2 已落地：持久化/重启恢复、`/health`、本地 admin socket、`scripts/room-serve.sh`，
-设计见 [docs/notes/m3.2-persist.md](docs/notes/m3.2-persist.md)。
-M3.3a 已落地：客户端网络层 `crates/piggy-room-client`（RoomClient/重连/错误映射），
-设计见 [docs/notes/m3.3a-client.md](docs/notes/m3.3a-client.md)。
-M3.3b 已落地：GPUI「联机」页两层入口与状态视图，
-设计见 [docs/notes/m3.3b-ui.md](docs/notes/m3.3b-ui.md)。
-M3.4 已落地：踢人/封禁/白名单/审计（本地 admin socket），
-设计见 [docs/notes/m3.4-admin.md](docs/notes/m3.4-admin.md)。
-M3.5 已落地：UDP LAN 发现 + 跨机 1v1（服务端在 222，客户端 222 侧为 headless），
-设计见 [docs/notes/m3.5-lan.md](docs/notes/m3.5-lan.md)。
-
-## 贡献者
-
-alpha 刚开工，贡献者名单暂时留空。
-
-| 贡献者 | 贡献 |
-|---|---|
-| 待补充 | 欢迎第一个贡献者 |
-
-欢迎报问题、提想法或直接提 PR：
-
-- [Issues](https://github.com/CLICGGER-TYPES/piggy/issues)
-- [Pull Requests](https://github.com/CLICGGER-TYPES/piggy/pulls)
+</details>
 
 ## 许可
 
-代码与文档采用 [MIT License](LICENSE)。
-
-小猪图片来自 `dsh-piggy`，按 Apache 2.0 使用；详见 [LICENSE-ASSETS.md](LICENSE-ASSETS.md) 和 [LICENSE-noto-emoji.txt](LICENSE-noto-emoji.txt)。后续新增素材会单独标注许可，不自动适用 MIT。
+代码与文档采用 [MIT](LICENSE)。小猪立绘和表情素材的授权见 [LICENSE-ASSETS.md](LICENSE-ASSETS.md) 和 [Noto Emoji 许可](LICENSE-noto-emoji.txt)。

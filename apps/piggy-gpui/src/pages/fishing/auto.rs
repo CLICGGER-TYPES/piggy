@@ -9,6 +9,10 @@ impl PiggyPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if on && self.has_activity() {
+            self.request_switch(SwitchTarget::AutoFishing(minutes), window, cx);
+            return;
+        }
         let minutes = minutes.clamp(30, 240);
         let every = if on { minutes * 60_000 } else { 0 };
         let at = if on { now_ms() + every } else { 0 };
@@ -36,12 +40,15 @@ impl PiggyPanel {
         if on && succeeded {
             self.start_auto_fish_timer(cx);
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
     pub(crate) fn start_auto_fish_timer(&mut self, cx: &mut Context<Self>) {
-        if !self.view.auto_fish || self.retry_save.is_some() {
+        if !self.view.extension_enabled("fishing")
+            || !self.view.auto_fish
+            || self.retry_save.is_some()
+        {
             return;
         }
         self.auto_fish_generation = self.auto_fish_generation.wrapping_add(1);
@@ -156,7 +163,7 @@ impl PiggyPanel {
             }
             Err(error) => self.notice = Some(error),
         }
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 
@@ -178,7 +185,7 @@ impl PiggyPanel {
                 Err(error) => format!("收鱼保存失败，可点重试：{error}"),
             },
         );
-        window.resize(size(px(self.panel_width()), px(self.height_for())));
+        self.resize_panel(window, cx);
         cx.notify();
     }
 }

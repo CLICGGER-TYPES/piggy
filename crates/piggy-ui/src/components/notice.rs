@@ -36,6 +36,7 @@ pub fn notice(
     let body: SharedString = body.into();
 
     let mut banner = div()
+        .flex_none()
         .mb(px(9.))
         .px(px(10.))
         .py(px(8.))
@@ -57,5 +58,5 @@ pub fn notice(
         );
     }
 
-    banner.child(div().child(body))
+    banner.child(div().child(super::inline_label(body, 10.5)))
 }

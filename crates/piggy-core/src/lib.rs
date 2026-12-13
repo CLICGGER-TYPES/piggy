@@ -15,9 +15,11 @@ mod tests {
 
 pub mod achievements;
 pub mod activity;
+pub mod animalese;
 pub mod dex_catalog;
 pub mod dialogue;
 pub mod event_auth;
+pub mod extension_ipc;
 pub mod extensions;
 pub mod fishing;
 pub mod gpu;
@@ -26,6 +28,7 @@ pub mod interests;
 pub mod items;
 pub mod jobs;
 pub mod life;
+pub mod motion;
 pub mod offline;
 pub mod panel_lock;
 pub mod profile;
@@ -36,3 +39,5 @@ pub mod skins;
 pub mod stats;
 pub mod travel;
 pub mod update;
+pub mod voice;
+pub mod work_events;
