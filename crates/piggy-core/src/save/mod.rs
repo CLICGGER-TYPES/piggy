@@ -46,6 +46,23 @@ impl Default for Provenance {
     }
 }
 
+/// Presentation of the timer below the desktop pet.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProgressBarStyle {
+    #[default]
+    Both,
+    TimeOnly,
+    BarOnly,
+}
+
+/// Percentages are shared by save decoding, settings and desktop rendering.
+pub const PANEL_SCALE: std::ops::RangeInclusive<u8> = 70..=220;
+pub const BUBBLE_SCALE: std::ops::RangeInclusive<u8> = 70..=220;
+pub const PET_SCALE: std::ops::RangeInclusive<u8> = 50..=250;
+pub const VOLUME: std::ops::RangeInclusive<u8> = 0..=100;
+pub const ANIMATION: std::ops::RangeInclusive<u8> = 0..=150;
+
 /// Native save envelope. Domain bodies stay JSON for M0.3 and become typed in
 /// M0.3/M1 as the corresponding panels are migrated.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -59,7 +76,11 @@ pub struct NativeSave {
     #[serde(default = "default_enabled")]
     pub always_on_top: bool,
     #[serde(default = "default_enabled")]
+    pub sfx_on: bool,
+    #[serde(default = "default_enabled")]
     pub voice_on: bool,
+    #[serde(default)]
+    pub progress_bar_style: ProgressBarStyle,
     #[serde(default = "default_enabled")]
     pub work_events_on: bool,
     #[serde(default)]
@@ -80,11 +101,26 @@ impl NativeSave {
             owner: Value::Object(Default::default()),
             pig: Value::Object(Default::default()),
             always_on_top: default_enabled(),
+            sfx_on: true,
             voice_on: true,
+            progress_bar_style: ProgressBarStyle::Both,
             work_events_on: true,
             extensions: Value::Object(Default::default()),
             legacy_opaque: Value::Object(Default::default()),
         }
+    }
+
+    /// Preserve the legacy pig.soundOn key as the single master switch.
+    pub fn sound_on(&self) -> bool {
+        self.pig["soundOn"].as_bool().unwrap_or(true)
+    }
+
+    pub fn percent(&self, key: &str, bounds: std::ops::RangeInclusive<u8>, default: u8) -> u8 {
+        self.pig[key]
+            .as_f64()
+            .unwrap_or(f64::from(default))
+            .round()
+            .clamp(f64::from(*bounds.start()), f64::from(*bounds.end())) as u8
     }
 
     /// Reject unknown formats and future native schemas instead of silently

@@ -216,6 +216,7 @@ pub(crate) fn set_pomodoro_work(
     let Some(pig) = save.pig.as_object_mut() else {
         return;
     };
+    pig.remove("pomodoroPausedMs");
     match ends_at_ms {
         Some(end_ms) => {
             pig.insert("pomodoroWorkEndsAtMs".to_string(), Value::from(end_ms));
@@ -271,7 +272,17 @@ pub(crate) fn pomodoro_from_save(save: Option<&NativeSave>, now_ms: i64) -> Pomo
         .get("pomodoroWorkRemainingSecs")
         .and_then(Value::as_u64)
         .unwrap_or(0);
-    if let Some(end_ms) = work_end_ms {
+    if let Some(ms) = pig
+        .get("pomodoroPausedMs")
+        .and_then(Value::as_u64)
+        .filter(|ms| *ms > 0)
+    {
+        state.minutes = work_minutes;
+        state.active = true;
+        state.paused = Some(Duration::from_millis(
+            ms.min(u64::from(work_minutes) * 60_000),
+        ));
+    } else if let Some(end_ms) = work_end_ms {
         state.minutes = work_minutes;
         if end_ms > now_ms {
             state.active = true;

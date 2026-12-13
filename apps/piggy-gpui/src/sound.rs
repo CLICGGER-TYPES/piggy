@@ -11,6 +11,7 @@ pub(crate) enum Effect {
     Pet,
     Play,
     Coin,
+    Chime,
     LevelUp,
 }
 
@@ -48,6 +49,7 @@ impl Effect {
             Self::Bathe => &[(460., 0, 87), (690., 42, 105), (940., 91, 100)],
             Self::Pet => &[(523., 0, 92), (660., 60, 132)],
             Self::Play => &[(660., 0, 70), (880., 72, 132)],
+            Self::Chime => &[(784., 0, 190), (988., 115, 230), (1175., 250, 420)],
             Self::Coin => &[(988., 0, 77), (1319., 38, 140)],
             Self::LevelUp => &[
                 (523., 0, 105),
@@ -86,8 +88,26 @@ fn effect_samples(effect: Effect, volume: u8) -> impl Iterator<Item = f32> {
     })
 }
 
-fn playback_volume(on: bool, quiet: bool, volume: u8) -> Option<u8> {
-    (on && !quiet && volume > 0).then_some(volume.min(100))
+impl crate::PanelView {
+    fn playback_volume(&self, channel_on: bool) -> Option<u8> {
+        (self.sound_on && channel_on && self.volume > 0).then_some(self.volume.min(100))
+    }
+
+    pub(crate) fn voice_volume(&self) -> Option<u8> {
+        self.playback_volume(self.voice_on)
+    }
+
+    pub(crate) fn sync_sound_levels(&self) {
+        #[cfg(target_os = "linux")]
+        output::set_levels(
+            self.sfx_volume().unwrap_or(0),
+            self.voice_volume().unwrap_or(0),
+        );
+    }
+
+    fn sfx_volume(&self) -> Option<u8> {
+        self.playback_volume(self.sfx_on)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -109,19 +129,28 @@ mod output {
     };
     use std::time::{Duration, Instant};
 
-    type Cue = (Sound, u8, Instant);
+    type Cue = (Sound, Instant);
+    // Apply per-channel gain at output time, so muting or dragging volume
+    // also affects queued syllables and the rest of a multi-bite effect.
+    use std::sync::atomic::{AtomicU16, Ordering};
+    static LEVELS: AtomicU16 = AtomicU16::new(0);
+
+    pub(super) fn set_levels(sfx: u8, voice: u8) {
+        LEVELS.store(u16::from_le_bytes([sfx, voice]), Ordering::Relaxed);
+    }
+
     const BLOCK: usize = RATE as usize / 100;
     const STEP: Duration = Duration::from_nanos(BLOCK as u64 * 1_000_000_000 / RATE as u64);
 
     // One bounded queue and one PCM stream for the entire burst, never a
     // player process per character. Drop stale audio after a slow device.
-    pub(super) fn enqueue(sound: Sound, volume: u8) {
+    pub(super) fn enqueue(sound: Sound) {
         static QUEUE: OnceLock<SyncSender<Cue>> = OnceLock::new();
         let queue = QUEUE.get_or_init(|| {
             let (tx, rx) = mpsc::sync_channel::<Cue>(12);
             std::thread::spawn(move || {
                 while let Ok(first) = rx.recv() {
-                    if first.2.elapsed() < Duration::from_millis(100) && !play(first, &rx) {
+                    if first.1.elapsed() < Duration::from_millis(100) && !play(first, &rx) {
                         // A missing sink should not launch three failed players per letter.
                         std::thread::sleep(Duration::from_secs(2));
                     }
@@ -129,17 +158,17 @@ mod output {
             });
             tx
         });
-        let _ = queue.try_send((sound, volume, Instant::now()));
+        let _ = queue.try_send((sound, Instant::now()));
     }
 
     #[derive(Default)]
     pub(super) struct Mixer {
-        pub samples: VecDeque<f32>,
+        pub samples: VecDeque<[f32; 2]>,
         last_voice: Option<Instant>,
     }
 
     impl Mixer {
-        pub fn add(&mut self, (sound, volume, at): Cue) {
+        pub fn add(&mut self, (sound, at): Cue) {
             match sound {
                 Sound::Voice(syllable) => {
                     if self.last_voice.is_some_and(|t| {
@@ -148,29 +177,32 @@ mod output {
                         return;
                     }
                     self.last_voice = Some(at);
-                    let gain = 0.23 * (f32::from(volume) / 100.).powi(2);
-                    self.mix(syllable.samples(RATE).map(|v| v * gain));
+                    self.mix(1, syllable.samples(RATE).map(|v| v * 0.23));
                 }
                 Sound::Effect(effect) => {
-                    self.mix(effect_samples(effect, volume));
+                    self.mix(0, effect_samples(effect, 100));
                 }
             }
         }
 
-        fn mix(&mut self, source: impl Iterator<Item = f32>) {
+        fn mix(&mut self, channel: usize, source: impl Iterator<Item = f32>) {
             for (i, sample) in source.enumerate() {
                 if let Some(current) = self.samples.get_mut(i) {
-                    *current += sample;
+                    current[channel] += sample;
                 } else {
-                    self.samples.push_back(sample);
+                    let mut frame = [0.; 2];
+                    frame[channel] = sample;
+                    self.samples.push_back(frame);
                 }
             }
         }
 
-        pub fn block(&mut self) -> [u8; BLOCK * 2] {
+        pub fn block(&mut self, levels: [u8; 2]) -> [u8; BLOCK * 2] {
+            let [sfx, voice] = levels.map(|v| (f32::from(v) / 100.).powi(2));
             let mut bytes = [0; BLOCK * 2];
             for pair in bytes.chunks_exact_mut(2) {
-                let sample = self.samples.pop_front().unwrap_or(0.);
+                let frame = self.samples.pop_front().unwrap_or_default();
+                let sample = frame[0] * sfx + frame[1] * voice;
                 pair.copy_from_slice(&((sample.tanh() * 32767.) as i16).to_le_bytes());
             }
             bytes
@@ -232,12 +264,15 @@ mod output {
             let mut idle = 0;
             while idle < 28 {
                 for cue in rx.try_iter().take(12) {
-                    if cue.2.elapsed() < Duration::from_millis(100) {
+                    if cue.1.elapsed() < Duration::from_millis(100) {
                         mix.add(cue);
                     }
                 }
                 idle = if mix.samples.is_empty() { idle + 1 } else { 0 };
-                if input.write_all(&mix.block()).is_err() {
+                if input
+                    .write_all(&mix.block(LEVELS.load(Ordering::Relaxed).to_le_bytes()))
+                    .is_err()
+                {
                     break;
                 }
                 next += STEP;
@@ -257,7 +292,7 @@ mod output {
                     }
                 }
             }
-            if first.2.elapsed() > Duration::from_millis(100) {
+            if first.1.elapsed() > Duration::from_millis(100) {
                 break;
             }
         }
@@ -267,24 +302,21 @@ mod output {
 
 #[cfg(not(target_os = "linux"))]
 mod output {
-    pub(super) fn enqueue(_: super::Sound, _: u8) {}
+    pub(super) fn enqueue(_: super::Sound) {}
 }
 
 impl crate::PiggyPanel {
     pub(crate) fn play_sound(&self, effect: Effect) {
-        if let Some(volume) = playback_volume(self.view.sound_on, self.view.quiet, self.view.volume)
-        {
-            output::enqueue(Sound::Effect(effect), volume);
+        if self.view.sfx_volume().is_some() {
+            self.view.sync_sound_levels();
+            output::enqueue(Sound::Effect(effect));
         }
     }
 
     pub(crate) fn chirp(&self, syllable: Syllable) {
-        if let Some(volume) = playback_volume(
-            self.view.sound_on && self.view.voice_on,
-            self.view.quiet,
-            self.view.volume,
-        ) {
-            output::enqueue(Sound::Voice(syllable), volume);
+        if self.view.voice_volume().is_some() {
+            self.view.sync_sound_levels();
+            output::enqueue(Sound::Voice(syllable));
         }
     }
 }
@@ -305,6 +337,7 @@ mod tests {
             Effect::Pet,
             Effect::Play,
             Effect::Coin,
+            Effect::Chime,
             Effect::LevelUp,
         ];
         let waves = effects.map(|effect| effect_samples(effect, 70).collect::<Vec<_>>());
@@ -343,26 +376,53 @@ mod tests {
             duration_ms: 55,
             gain: 1.,
         });
-        mixer.add((chirp, 100, now));
+        mixer.add((chirp, now));
         let single = mixer.samples.clone();
         for _ in 0..256 {
-            mixer.add((chirp, 100, now));
+            mixer.add((chirp, now));
         }
         assert_eq!(single, mixer.samples);
-        mixer.add((Sound::Effect(Effect::Pet), 100, now));
+        mixer.add((Sound::Effect(Effect::Pet), now));
         assert!(
             mixer
-                .block()
+                .block([100, 100])
                 .chunks_exact(2)
                 .all(|b| i16::from_le_bytes([b[0], b[1]]).abs() < i16::MAX)
         );
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
-    fn playback_honors_settings() {
-        assert_eq!(playback_volume(false, false, 70), None);
-        assert_eq!(playback_volume(true, true, 70), None);
-        assert_eq!(playback_volume(true, false, 0), None);
-        assert_eq!(playback_volume(true, false, 42), Some(42));
+    fn muting_one_channel_also_silences_queued_samples() {
+        let mut mixer = output::Mixer::default();
+        mixer.add((Sound::Effect(Effect::Chime), std::time::Instant::now()));
+        assert!(mixer.block([100, 0]).iter().any(|b| *b != 0));
+        assert!(mixer.block([0, 100]).iter().all(|b| *b == 0));
+        assert!(mixer.block([0, 0]).iter().all(|b| *b == 0));
+    }
+
+    #[test]
+    fn master_volume_and_channels_gate_each_sound_independently() {
+        let mut v = crate::PanelView::demo();
+        for master in [true, false] {
+            for sfx in [true, false] {
+                for voice in [true, false] {
+                    for volume in [0, 42] {
+                        v.sound_on = master;
+                        v.sfx_on = sfx;
+                        v.voice_on = voice;
+                        v.volume = volume;
+                        assert_eq!(
+                            v.sfx_volume(),
+                            (master && sfx && volume > 0).then_some(volume)
+                        );
+                        assert_eq!(
+                            v.voice_volume(),
+                            (master && voice && volume > 0).then_some(volume)
+                        );
+                    }
+                }
+            }
+        }
     }
 }

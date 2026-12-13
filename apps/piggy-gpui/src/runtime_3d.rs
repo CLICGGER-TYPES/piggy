@@ -159,7 +159,7 @@ impl From<&PiggyPanel> for Snapshot {
             happiness: view.happiness,
             satiety: view.satiety,
             room_commands: true,
-            scene_voice: view.voice_on && view.sound_on && !view.quiet && view.volume > 0,
+            scene_voice: view.voice_volume().is_some(),
             room_connected: session.is_some(),
             room_code: session.map(|me| me.room_code),
             room_chat: panel.online.recent_chat(),
@@ -368,9 +368,8 @@ mod voice_tests {
         panel.view.sound_on = false;
         assert!(!Snapshot::from(&panel).scene_voice);
         panel.view.sound_on = true;
-        panel.view.quiet = true;
-        assert!(!Snapshot::from(&panel).scene_voice);
-        panel.view.quiet = false;
+        panel.view.sfx_on = false;
+        assert!(Snapshot::from(&panel).scene_voice);
         panel.view.volume = 0;
         assert!(!Snapshot::from(&panel).scene_voice);
     }

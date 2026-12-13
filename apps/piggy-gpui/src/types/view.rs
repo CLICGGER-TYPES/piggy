@@ -32,6 +32,8 @@ pub(crate) struct PanelView {
     pub(crate) time_scale: u8,
     pub(crate) offline_feed: bool,
     pub(crate) sound_on: bool,
+    pub(crate) sfx_on: bool,
+    pub(crate) progress_bar_style: ProgressBarStyle,
     pub(crate) voice_on: bool,
     pub(crate) work_events_on: bool,
     pub(crate) panel_scale: u8,
@@ -212,22 +214,10 @@ impl PanelView {
             .and_then(Value::as_f64)
             .unwrap_or(1.)
             .clamp(1., 60.) as u8;
-        let sound_on = pig.get("soundOn").and_then(Value::as_bool).unwrap_or(false);
-        let panel_scale = pig
-            .get("panelScale")
-            .and_then(Value::as_u64)
-            .and_then(|scale| u8::try_from(scale).ok())
-            .unwrap_or(100);
-        let bubble_scale = pig
-            .get("bubbleScale")
-            .and_then(Value::as_u64)
-            .and_then(|scale| u8::try_from(scale).ok())
-            .unwrap_or(100);
-        let scene_scale = pig
-            .get("sceneScale")
-            .and_then(Value::as_u64)
-            .and_then(|scale| u8::try_from(scale).ok())
-            .unwrap_or(100);
+        let sound_on = save.sound_on();
+        let panel_scale = save.percent("panelScale", save::PANEL_SCALE, 100);
+        let bubble_scale = save.percent("bubbleScale", save::BUBBLE_SCALE, 100);
+        let scene_scale = save.percent("sceneScale", save::PET_SCALE, 100);
         let window_x = pig.get("windowX").and_then(Value::as_i64).unwrap_or(0) as i32;
         let window_y = pig.get("windowY").and_then(Value::as_i64).unwrap_or(0) as i32;
         let quiet = pig
@@ -495,6 +485,8 @@ impl PanelView {
             time_scale,
             offline_feed,
             sound_on,
+            sfx_on: save.sfx_on,
+            progress_bar_style: save.progress_bar_style,
             voice_on: save.voice_on,
             work_events_on: save.work_events_on,
             panel_scale,
@@ -564,16 +556,8 @@ impl PanelView {
                 .into_iter()
                 .filter(|s| pages::extensions::released(s.extension))
                 .collect(),
-            volume: pig
-                .get("volume")
-                .and_then(Value::as_u64)
-                .unwrap_or(70)
-                .min(100) as u8,
-            anim_intensity: pig
-                .get("animIntensity")
-                .and_then(Value::as_u64)
-                .unwrap_or(100)
-                .min(150) as u8,
+            volume: save.percent("volume", save::VOLUME, 70),
+            anim_intensity: save.percent("animIntensity", save::ANIMATION, 100),
             emoji_style: pig
                 .get("emojiStyle")
                 .and_then(Value::as_str)
@@ -582,7 +566,7 @@ impl PanelView {
             click_outside: pig
                 .get("clickOutsideCollapse")
                 .and_then(Value::as_bool)
-                .unwrap_or(false),
+                .unwrap_or(true),
             always_on_top: save.always_on_top,
             desktop_walk: pig
                 .get("desktopWalk")
@@ -672,7 +656,9 @@ impl PanelView {
             ],
             time_scale: 1,
             offline_feed: true,
-            sound_on: false,
+            sound_on: true,
+            sfx_on: true,
+            progress_bar_style: ProgressBarStyle::Both,
             voice_on: true,
             work_events_on: true,
             panel_scale: 100,
@@ -737,7 +723,7 @@ impl PanelView {
             volume: 70,
             anim_intensity: 100,
             emoji_style: "color".to_string(),
-            click_outside: false,
+            click_outside: true,
             always_on_top: true,
             desktop_walk: false,
             pet_hand_enabled: true,

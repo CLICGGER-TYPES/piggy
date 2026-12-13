@@ -33,7 +33,7 @@ use wayland_client::{
     Connection, Dispatch, Proxy, QueueHandle, delegate_noop,
     protocol::{
         wl_buffer, wl_compositor, wl_keyboard, wl_pointer, wl_registry, wl_seat, wl_shm,
-        wl_shm_pool, wl_surface,
+        wl_shm_pool, wl_subcompositor, wl_subsurface, wl_surface,
     },
 };
 use wayland_protocols::wp::cursor_shape::v1::client::{
@@ -49,6 +49,7 @@ use wayland_protocols::wp::primary_selection::zv1::client::{
     zwp_primary_selection_device_manager_v1, zwp_primary_selection_device_v1,
     zwp_primary_selection_source_v1,
 };
+use wayland_protocols::wp::single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1;
 use wayland_protocols::wp::text_input::zv3::client::zwp_text_input_v3::{
     ContentHint, ContentPurpose,
 };
@@ -115,6 +116,8 @@ pub struct Globals {
     pub(super) popups: Rc<RefCell<super::popup_stack::PopupStack<ObjectId, xdg_popup::XdgPopup>>>,
     pub shm: wl_shm::WlShm,
     pub seat: wl_seat::WlSeat,
+    pub subcompositor: Option<wl_subcompositor::WlSubcompositor>,
+    pub single_pixel: Option<WpSinglePixelBufferManagerV1>,
     pub viewporter: Option<wp_viewporter::WpViewporter>,
     pub fractional_scale_manager:
         Option<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1>,
@@ -166,6 +169,8 @@ impl Globals {
             seat,
             wm_base: globals.bind(&qh, 2..=5, ()).unwrap(),
             popups: Default::default(),
+            subcompositor: globals.bind(&qh, 1..=1, ()).ok(),
+            single_pixel: globals.bind(&qh, 1..=1, ()).ok(),
             viewporter: globals.bind(&qh, 1..=1, ()).ok(),
             fractional_scale_manager: globals.bind(&qh, 1..=1, ()).ok(),
             decoration_manager: globals.bind(&qh, 1..=1, ()).ok(),
@@ -243,6 +248,7 @@ pub(crate) struct WaylandClientState {
     scroll_event_received: bool,
     enter_token: Option<()>,
     button_pressed: Option<MouseButton>,
+    backdrop_focus: Option<ObjectId>,
     mouse_focused_window: Option<WaylandWindowStatePtr>,
     keyboard_focused_window: Option<WaylandWindowStatePtr>,
     loop_handle: LoopHandle<'static, WaylandClientStatePtr>,
@@ -634,6 +640,7 @@ impl WaylandClient {
             vertical_modifier: -1.0,
             horizontal_modifier: -1.0,
             button_pressed: None,
+            backdrop_focus: None,
             mouse_focused_window: None,
             keyboard_focused_window: None,
             loop_handle: handle.clone(),
@@ -743,6 +750,12 @@ impl LinuxClient for WaylandClient {
                 .is_some_and(|focused| focused.ptr_eq(parent))
         });
 
+        let press_serial = if state.click.last_click.elapsed() < std::time::Duration::from_secs(2) {
+            state.serial_tracker.get(SerialKind::MousePress)
+        } else {
+            0
+        };
+        let needs_backdrop = press_serial == 0 && params.anchored_popup.is_some_and(|p| p.grab);
         let (window, surface_id) = WaylandWindow::new(
             handle,
             state.globals.clone(),
@@ -751,8 +764,20 @@ impl LinuxClient for WaylandClient {
             params,
             state.common.appearance,
             parent,
-            popup_parent,
+            popup_parent.clone(),
+            press_serial,
         )?;
+        if needs_backdrop && let Some(parent) = popup_parent {
+            let mut width = 0;
+            let mut height = 0;
+            for output in state.outputs.values() {
+                width += output.bounds.size.width.0;
+                height += output.bounds.size.height.0;
+            }
+            if width > 0 && height > 0 {
+                window.0.install_backdrop(&parent.surface(), width, height);
+            }
+        }
         state.windows.insert(surface_id, window.0.clone());
         if popup_has_focus {
             window.0.set_focused(true);
@@ -998,6 +1023,9 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for WaylandClientStat
 
 delegate_noop!(WaylandClientStatePtr: ignore xdg_activation_v1::XdgActivationV1);
 delegate_noop!(WaylandClientStatePtr: ignore wl_compositor::WlCompositor);
+delegate_noop!(WaylandClientStatePtr: ignore wl_subcompositor::WlSubcompositor);
+delegate_noop!(WaylandClientStatePtr: ignore wl_subsurface::WlSubsurface);
+delegate_noop!(WaylandClientStatePtr: ignore WpSinglePixelBufferManagerV1);
 delegate_noop!(WaylandClientStatePtr: ignore wp_cursor_shape_device_v1::WpCursorShapeDeviceV1);
 delegate_noop!(WaylandClientStatePtr: ignore wp_cursor_shape_manager_v1::WpCursorShapeManagerV1);
 delegate_noop!(WaylandClientStatePtr: ignore wl_data_device_manager::WlDataDeviceManager);
@@ -1632,6 +1660,10 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                 state.mouse_location = Some(point(px(surface_x as f32), px(surface_y as f32)));
                 state.button_pressed = None;
 
+                state.backdrop_focus = state
+                    .windows
+                    .iter()
+                    .find_map(|(id, window)| window.owns_backdrop(&surface).then(|| id.clone()));
                 if let Some(window) = get_window(&mut state, &surface.id()) {
                     state.mouse_focused_window = Some(window.clone());
 
@@ -1668,6 +1700,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                 }
             }
             wl_pointer::Event::Leave { .. } => {
+                state.backdrop_focus = None;
                 if let Some(focused_window) = state.mouse_focused_window.clone() {
                     let input = PlatformInput::MouseExited(MouseExitEvent {
                         position: state.mouse_location.unwrap(),
@@ -1716,7 +1749,17 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                 state: WEnum::Value(button_state),
                 ..
             } => {
-                state.serial_tracker.update(SerialKind::MousePress, serial);
+                // Popup grabs require the initiating press, never its release.
+                if button_state == wl_pointer::ButtonState::Pressed {
+                    state.serial_tracker.update(SerialKind::MousePress, serial);
+                    if let Some(id) = state.backdrop_focus.take()
+                        && let Some(menu) = get_window(&mut state, &id)
+                    {
+                        drop(state);
+                        menu.close();
+                        return;
+                    }
+                }
                 let button = linux_button_to_gpui(button);
                 let Some(button) = button else { return };
                 if state.mouse_focused_window.is_none() {

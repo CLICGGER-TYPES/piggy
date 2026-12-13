@@ -47,7 +47,7 @@ use piggy_core::offline::{OfflineReport, settle_due_activity, settle_offline_wit
 use piggy_core::profile::{
     Personality, Zodiac, personality_by_key, stage_label, valid_birthday, zodiac_for,
 };
-use piggy_core::save::{NativeSave, SaveStore};
+use piggy_core::save::{self, NativeSave, ProgressBarStyle, SaveStore};
 use piggy_core::school::{SUBJECTS, StudyActivity, Subject, stage_for_next_lesson};
 use piggy_core::travel::{TRIPS, Trip, TripActivity, pick_souvenir, souvenir_by_key, trip_by_key};
 use piggy_ui::components::text_field::{
@@ -85,7 +85,7 @@ const NOTICE_HEIGHT: f32 = 39.0;
 /// Resident card height (header, 5 fields, footer).
 const CARD_HEIGHT: f32 = 408.0;
 /// Pomodoro page height (hero, options, stats).
-const POMODORO_HEIGHT: f32 = 311.;
+const POMODORO_HEIGHT: f32 = 412.;
 /// Rest after a finished pomodoro.
 const POMODORO_BREAK_MINUTES: u32 = 5;
 /// Destinations occupy three rows plus the page dots.

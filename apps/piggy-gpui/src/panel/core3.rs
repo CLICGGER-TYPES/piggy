@@ -285,70 +285,7 @@ impl PiggyPanel {
         if on {
             self.play_sound(sound::Effect::Click);
         }
-        match result {
-            Ok(backed_up) => {
-                self.notice = Some(if !self.view.sound_on {
-                    "音效已关".to_string()
-                } else if backed_up {
-                    "音效已开（旧档已备份）".to_string()
-                } else {
-                    "音效已开（没有找到可写入的存档）".to_string()
-                });
-            }
-            Err(error) => self.notice = Some(format!("保存失败：{error}")),
-        }
-        self.resize_panel(window, cx);
-        cx.notify();
-    }
-
-    pub(crate) fn apply_panel_scale(
-        &mut self,
-        scale: u8,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let mut candidate = self.save.clone();
-        if let Some(save) = candidate.as_mut() {
-            update_panel_scale_field(save, scale);
-        }
-        let change = PendingChange::PanelScale(scale);
-        let result = match candidate {
-            Some(candidate) => self.save_change(candidate, change),
-            None => {
-                self.apply_change(change);
-                Ok(false)
-            }
-        };
-        self.notice = Some(match result {
-            Ok(_) => format!("面板尺寸已设为 {scale}%（已保存）"),
-            Err(error) => format!("保存失败：{error}"),
-        });
-        self.resize_panel(window, cx);
-        cx.notify();
-    }
-
-    pub(crate) fn apply_bubble_scale(
-        &mut self,
-        scale: u8,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let mut candidate = self.save.clone();
-        if let Some(save) = candidate.as_mut() {
-            update_bubble_scale_field(save, scale);
-        }
-        let change = PendingChange::BubbleScale(scale);
-        let result = match candidate {
-            Some(candidate) => self.save_change(candidate, change),
-            None => {
-                self.apply_change(change);
-                Ok(false)
-            }
-        };
-        self.notice = Some(match result {
-            Ok(_) => format!("气泡大小已设为 {scale}%（已保存）"),
-            Err(error) => format!("保存失败：{error}"),
-        });
+        self.notice = result.err().map(|error| format!("保存失败：{error}"));
         self.resize_panel(window, cx);
         cx.notify();
     }

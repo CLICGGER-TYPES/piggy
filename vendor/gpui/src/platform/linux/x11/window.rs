@@ -1287,6 +1287,42 @@ impl PlatformWindow for X11Window {
         None
     }
 
+    fn set_menu_grab(&self, enabled: bool) -> bool {
+        // Use the same XI2 connection as the normal event loop. Owner events
+        // keep clicks on sibling windows (e.g. the parent) going to them.
+        let xcb = &self.0.xcb;
+        let Some(pointer) = xcb
+            .xinput_xi_get_client_pointer(self.0.x_window)
+            .ok()
+            .and_then(|cookie| cookie.reply().ok())
+        else {
+            return false;
+        };
+        if !enabled {
+            let _ = xcb.xinput_xi_ungrab_device(x11rb::CURRENT_TIME, pointer.deviceid);
+            xcb_flush(xcb);
+            return true;
+        }
+        let mask = xinput::XIEventMask::MOTION
+            | xinput::XIEventMask::BUTTON_PRESS
+            | xinput::XIEventMask::BUTTON_RELEASE
+            | xinput::XIEventMask::ENTER
+            | xinput::XIEventMask::LEAVE;
+        xcb.xinput_xi_grab_device(
+            self.0.x_window,
+            x11rb::CURRENT_TIME,
+            x11rb::NONE,
+            pointer.deviceid,
+            xproto::GrabMode::ASYNC,
+            xproto::GrabMode::ASYNC,
+            xinput::GrabOwner::OWNER,
+            &[mask.into()],
+        )
+        .ok()
+        .and_then(|cookie| cookie.reply().ok())
+        .is_some_and(|reply| reply.status == xproto::GrabStatus::SUCCESS)
+    }
+
     fn activate(&self) {
         let data = [1, xproto::Time::CURRENT_TIME.into(), 0, 0, 0];
         let message = xproto::ClientMessageEvent::new(

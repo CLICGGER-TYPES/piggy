@@ -115,9 +115,29 @@ pub struct WaylandWindowState {
     window_controls: WindowControls,
     client_inset: Option<Pixels>,
     transparent_top: Pixels,
+    transparent_left: Pixels,
+}
+
+// A menu launched without a pointer serial (for example at startup)
+// cannot use xdg_popup.grab. Place a transparent, single-pixel subsurface
+// *behind* its parent until dismissal. Both parent and menu keep their
+// normal input regions. No screen-sized buffers or fabricated serials.
+struct MenuBackdrop {
+    surface: wl_surface::WlSurface,
+    role: wayland_client::protocol::wl_subsurface::WlSubsurface,
+    viewport: wp_viewport::WpViewport,
+}
+
+impl Drop for MenuBackdrop {
+    fn drop(&mut self) {
+        self.viewport.destroy();
+        self.role.destroy();
+        self.surface.destroy();
+    }
 }
 
 pub(crate) struct Popup {
+    backdrop: Option<MenuBackdrop>,
     role: xdg_popup::XdgPopup,
     parent: AnyWindowHandle,
     anchor: Bounds<Pixels>,
@@ -273,6 +293,7 @@ impl WaylandWindowState {
             window_controls: WindowControls::default(),
             client_inset: None,
             transparent_top: px(0.),
+            transparent_left: px(0.),
         })
     }
 
@@ -304,7 +325,14 @@ impl WaylandWindowState {
             self.inset(),
             self.tiling,
         );
-        let top = self.transparent_top.min((rect.size.height - px(1.)).max(px(0.)));
+        let top = self
+            .transparent_top
+            .min((rect.size.height - px(1.)).max(px(0.)));
+        let left = self
+            .transparent_left
+            .min((rect.size.width - px(1.)).max(px(0.)));
+        rect.origin.x += left;
+        rect.size.width -= left;
         rect.origin.y += top;
         rect.size.height -= top;
         rect
@@ -341,6 +369,9 @@ impl Drop for WaylandWindow {
     fn drop(&mut self) {
         let mut state = self.0.state.borrow_mut();
         let surface_id = state.surface.id();
+        if let Some(popup) = &mut state.popup {
+            popup.backdrop.take();
+        }
         let dismissed = state.globals.dismiss_popups(&surface_id);
         let client = state.client.clone();
 
@@ -398,6 +429,7 @@ impl WaylandWindow {
         appearance: WindowAppearance,
         parent: Option<XdgToplevel>,
         popup_parent: Option<WaylandWindowStatePtr>,
+        press_serial: u32,
     ) -> anyhow::Result<(Self, ObjectId)> {
         let anchored = match (params.anchored_popup, popup_parent) {
             (Some(options), Some(parent)) => Some((options, parent)),
@@ -416,6 +448,9 @@ impl WaylandWindow {
                 &globals.qh,
                 surface.id(),
             );
+            if options.grab && press_serial != 0 {
+                role.grab(&globals.seat, press_serial);
+            }
             positioner.destroy();
             globals
                 .popups
@@ -424,6 +459,7 @@ impl WaylandWindow {
             (
                 None,
                 Some(Popup {
+                    backdrop: None,
                     role,
                     parent: options.parent,
                     anchor: options.anchor,
@@ -502,7 +538,48 @@ impl WaylandWindowStatePtr {
 
     pub fn is_live(&self) -> bool {
         let state = self.state.borrow();
-        state.surface.is_alive() && state.popup.as_ref().is_none_or(|popup| popup.role.is_alive())
+        state.surface.is_alive()
+            && state
+                .popup
+                .as_ref()
+                .is_none_or(|popup| popup.role.is_alive())
+    }
+
+    pub fn owns_backdrop(&self, surface: &wl_surface::WlSurface) -> bool {
+        self.state
+            .borrow()
+            .popup
+            .as_ref()
+            .and_then(|p| p.backdrop.as_ref())
+            .is_some_and(|backdrop| backdrop.surface == *surface)
+    }
+
+    pub fn install_backdrop(&self, parent: &wl_surface::WlSurface, width: i32, height: i32) {
+        let mut state = self.state.borrow_mut();
+        let g = &state.globals;
+        let (Some(sub), Some(single), Some(viewporter)) =
+            (&g.subcompositor, &g.single_pixel, &g.viewporter)
+        else {
+            return;
+        };
+        let surface = g.compositor.create_surface(&g.qh, ());
+        let role = sub.get_subsurface(&surface, parent, &g.qh, ());
+        role.place_below(parent);
+        role.set_position(-width, -height);
+        let viewport = viewporter.get_viewport(&surface, &g.qh, ());
+        viewport.set_destination(2 * width, 2 * height);
+        let buffer = single.create_u32_rgba_buffer(0, 0, 0, 0, &g.qh, ());
+        surface.attach(Some(&buffer), 0, 0);
+        surface.commit();
+        parent.commit();
+        buffer.destroy();
+        if let Some(popup) = &mut state.popup {
+            popup.backdrop = Some(MenuBackdrop {
+                surface,
+                role,
+                viewport,
+            });
+        }
     }
 
     pub fn popup_parent(&self) -> Option<AnyWindowHandle> {
@@ -589,11 +666,13 @@ impl WaylandWindowStatePtr {
                         configure.size = if got_unmaximized {
                             Some(state.window_bounds.size)
                         } else {
-                            compute_outer_size(state.inset(), configure.size, state.tiling)
-                                .map(|mut size| {
+                            compute_outer_size(state.inset(), configure.size, state.tiling).map(
+                                |mut size| {
+                                    size.width += state.transparent_left;
                                     size.height += state.transparent_top;
                                     size
-                                })
+                                },
+                            )
                         };
                         if let Some(size) = configure.size {
                             state.window_bounds = Bounds {
@@ -1047,11 +1126,15 @@ impl PlatformWindow for WaylandWindow {
             .detach();
     }
 
-    fn set_transparent_top_inset(&self, height: Pixels) {
+    fn set_transparent_insets(&self, left: Pixels, top: Pixels) {
         let mut state = self.borrow_mut();
-        let height = height.max(px(0.)).floor();
-        if state.toplevel.is_some() && height != state.transparent_top {
-            state.transparent_top = height;
+        let left = left.max(px(0.)).floor();
+        let top = top.max(px(0.)).floor();
+        if state.toplevel.is_some()
+            && (top != state.transparent_top || left != state.transparent_left)
+        {
+            state.transparent_top = top;
+            state.transparent_left = left;
             state.update_window_geometry(state.bounds.size);
         }
     }

@@ -463,8 +463,11 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn window_bounds(&self) -> WindowBounds;
     fn content_size(&self) -> Size<Pixels>;
     fn resize(&mut self, size: Size<Pixels>);
+    fn set_menu_grab(&self, _enabled: bool) -> bool {
+        false
+    }
     fn set_popup_anchor(&self, _anchor: Bounds<Pixels>) {}
-    fn set_transparent_top_inset(&self, _height: Pixels) {}
+    fn set_transparent_insets(&self, _left: Pixels, _top: Pixels) {}
     fn set_input_region(&self, _region: &[Bounds<Pixels>]) {}
     fn scale_factor(&self) -> f32;
     fn appearance(&self) -> WindowAppearance;
@@ -1090,7 +1093,7 @@ pub trait InputHandler: 'static {
 /// The variables that can be configured when creating a new window
 #[derive(Debug)]
 pub struct WindowOptions {
-    /// On Wayland, use an ungrabbed popup positioned above this parent rectangle.
+    /// On Wayland, use an anchored popup positioned above this parent rectangle.
     pub anchored_popup: Option<AnchoredPopup>,
     /// Specifies the state and bounds of the window in screen coordinates.
     /// - `None`: Inherit the bounds.
@@ -1257,6 +1260,8 @@ pub struct AnchoredPopup {
     pub parent: AnyWindowHandle,
     /// Placement rectangle relative to the parent’s window geometry (excluding CSD margins).
     pub anchor: Bounds<Pixels>,
+    /// Request compositor dismissal for a menu opened by a pointer press.
+    pub grab: bool,
 }
 
 /// The options that can be configured for a window's titlebar

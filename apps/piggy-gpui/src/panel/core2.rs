@@ -348,6 +348,8 @@ impl PiggyPanel {
                 {
                     self.play_sound(sound::Effect::LevelUp);
                     self.pet_celebration(was_hatched && next_level > previous_level);
+                } else if event == Some("focused") {
+                    self.play_sound(sound::Effect::Chime);
                 } else if coins_changed {
                     self.play_sound(sound::Effect::Coin);
                 }

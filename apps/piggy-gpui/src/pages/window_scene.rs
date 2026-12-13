@@ -97,36 +97,6 @@ impl PiggyPanel {
         .detach();
     }
 
-    pub(crate) fn apply_scene_scale(
-        &mut self,
-        scale: u8,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let mut candidate = self.save.clone();
-        if let Some(save) = candidate.as_mut() {
-            update_scene_scale_field(save, scale);
-        }
-        let change = PendingChange::SceneScale(scale);
-        let result = match candidate {
-            Some(candidate) => self.save_change(candidate, change),
-            None => {
-                self.apply_change(change);
-                Ok(false)
-            }
-        };
-        match result {
-            Ok(_) => {
-                self.notice = Some("小猪尺寸已保存".to_string());
-            }
-            Err(error) => {
-                self.notice = Some(format!("保存失败，可点重试：{error}"));
-            }
-        }
-        self.resize_panel(window, cx);
-        cx.notify();
-    }
-
     pub(crate) fn watch_window_bounds(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.window_watch_since = Some(Instant::now());
         self._window_bounds_subscription =

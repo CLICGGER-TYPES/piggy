@@ -266,6 +266,7 @@ pub(crate) struct PomodoroState {
     pub(crate) minutes: u32,
     pub(crate) ends_at: Option<Instant>,
     pub(crate) ends_at_ms: Option<i64>,
+    pub(crate) paused: Option<Duration>,
     pub(crate) work_expired: bool,
     pub(crate) done_today: u32,
     pub(crate) generation: u64,
@@ -282,6 +283,7 @@ impl Default for PomodoroState {
             minutes: 25,
             ends_at: None,
             ends_at_ms: None,
+            paused: None,
             work_expired: false,
             done_today: 0,
             generation: 0,
@@ -294,6 +296,17 @@ impl Default for PomodoroState {
 }
 
 impl PomodoroState {
+    pub(crate) fn seconds_left(&self) -> u64 {
+        self.paused
+            .or_else(|| {
+                self.ends_at
+                    .map(|end| end.saturating_duration_since(Instant::now()))
+            })
+            .unwrap_or_default()
+            .as_millis()
+            .div_ceil(1000) as u64
+    }
+
     /// Count a finished pomodoro exactly once. Returns false on repeat calls.
     pub(crate) fn mark_settled(&mut self) -> bool {
         if self.settled {

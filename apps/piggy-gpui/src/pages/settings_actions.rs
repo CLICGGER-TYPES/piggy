@@ -366,6 +366,11 @@ impl PiggyPanel {
         };
         if key == "always_on_top" {
             candidate.always_on_top = value.as_bool().unwrap_or(candidate.always_on_top);
+        } else if key == "sfx_on" {
+            candidate.sfx_on = value.as_bool().unwrap_or(candidate.sfx_on);
+        } else if key == "progress_bar_style" {
+            candidate.progress_bar_style =
+                serde_json::from_value(value).unwrap_or(candidate.progress_bar_style);
         } else if key == "voice_on" {
             candidate.voice_on = value.as_bool().unwrap_or(candidate.voice_on);
         } else if key == "work_events_on" {
@@ -375,10 +380,24 @@ impl PiggyPanel {
         }
         let view = PanelView::from_native(&candidate);
         let result = self.save_change(candidate, PendingChange::View(view));
-        self.notice = Some(match result {
-            Ok(_) => "设置已保存".to_string(),
-            Err(error) => format!("设置保存失败，可点重试：{error}"),
-        });
+        self.notice = match result {
+            Ok(_)
+                if matches!(
+                    self.settings_section,
+                    Some(SettingsSection::SoundMotion | SettingsSection::Appearance)
+                ) =>
+            {
+                None
+            }
+            Ok(_) => Some("设置已保存".into()),
+            Err(error) => Some(format!("设置保存失败，可点重试：{error}")),
+        };
+        if key == "clickOutsideCollapse" && self.notice.is_none() {
+            desktop::refresh_dismissal(cx);
+        }
+        if key == "sfx_on" {
+            self.play_sound(sound::Effect::Click);
+        }
         if key == "fullscreen" && self.view.fullscreen != window.is_fullscreen() {
             window.toggle_fullscreen();
         }

@@ -1,5 +1,118 @@
 use crate::*;
 use gpui::prelude::*;
+use piggy_ui::components::{Slider, SliderChange};
+
+#[derive(Clone, Copy)]
+enum Percent {
+    Volume,
+    Animation,
+    Panel,
+    Bubble,
+    Pet,
+}
+
+impl Percent {
+    fn control(self, view: &PanelView, cx: &Context<PiggyPanel>) -> Div {
+        let (title, range, value) = match self {
+            Self::Volume => ("音量", save::VOLUME, view.volume),
+            Self::Animation => ("手感 / 动画强度", save::ANIMATION, view.anim_intensity),
+            Self::Panel => ("面板尺寸", save::PANEL_SCALE, view.panel_scale),
+            Self::Bubble => ("气泡大小", save::BUBBLE_SCALE, view.bubble_scale),
+            Self::Pet => ("小猪大小", save::PET_SCALE, view.scene_scale),
+        };
+        let owner = cx.weak_entity();
+        let limits = format!("{}% – {}%", range.start(), range.end());
+        let control = Slider::new(title, range, value, move |change, cx| {
+            desktop::slider_drag(matches!(change, SliderChange::Preview(_)), cx);
+            let _ = owner.update(cx, |panel, cx| {
+                match change {
+                    // Resizing the grabbed popup changes its origin under the
+                    // pointer and may even flip it to the other side of the pet.
+                    // Preview its percentage inline, resize on release.
+                    SliderChange::Preview(_) if matches!(self, Self::Panel) => (),
+                    SliderChange::Preview(value) => self.preview(&mut panel.view, value),
+                    SliderChange::Commit(value) => self.commit(panel, value),
+                }
+                cx.notify();
+            });
+        });
+        div()
+            .flex_none()
+            .py(px(6.))
+            .border_b_1()
+            .border_dashed()
+            .border_color(rgb(theme::BORDER_LIGHT))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .mb(px(2.))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::BOLD)
+                            .child(title),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(rgb(theme::TEXT_MUTED))
+                            .child(limits),
+                    ),
+            )
+            .child(control)
+    }
+
+    fn preview(self, view: &mut PanelView, value: u8) {
+        match self {
+            Self::Volume => view.volume = value,
+            Self::Animation => view.anim_intensity = value,
+            Self::Panel => view.panel_scale = value,
+            Self::Bubble => view.bubble_scale = value,
+            Self::Pet => view.scene_scale = value,
+        }
+    }
+
+    fn commit(self, panel: &mut PiggyPanel, value: u8) {
+        let Some(mut candidate) = panel.save.clone() else {
+            self.preview(&mut panel.view, value);
+            panel.notice = Some("没有可写入的存档".into());
+            return;
+        };
+        let change = match self {
+            Self::Panel => {
+                update_panel_scale_field(&mut candidate, value);
+                PendingChange::PanelScale(value)
+            }
+            Self::Bubble => {
+                update_bubble_scale_field(&mut candidate, value);
+                PendingChange::BubbleScale(value)
+            }
+            Self::Pet => {
+                update_scene_scale_field(&mut candidate, value);
+                PendingChange::SceneScale(value)
+            }
+            Self::Volume | Self::Animation => {
+                let key = if matches!(self, Self::Volume) {
+                    "volume"
+                } else {
+                    "animIntensity"
+                };
+                candidate.pig[key] = Value::from(value);
+                PendingChange::View(PanelView::from_native(&candidate))
+            }
+        };
+        if let Err(error) = panel.save_change(candidate, change) {
+            if let Some(save) = &panel.save {
+                panel.view = PanelView::from_native(save);
+            }
+            panel.notice = Some(format!("保存失败，可点重试：{error}"));
+        } else if matches!(self, Self::Volume) {
+            panel.play_sound(sound::Effect::Click);
+        }
+    }
+}
 
 impl SettingsSection {
     const ALL: [Self; 6] = [
@@ -13,8 +126,8 @@ impl SettingsSection {
 
     fn summary(self) -> &'static str {
         match self {
-            Self::SoundMotion => "小猪说话声、音量、动画强度、摸摸小手与图标风格",
-            Self::Appearance => "窗口置顶、大小与位置，散步与昵称显示",
+            Self::SoundMotion => "总声音、提示音、小猪说话声、音量与动画强度",
+            Self::Appearance => "调整大小、点击外部收起菜单、活动进度条样式和置顶",
             Self::Notifications => "免打扰时段、提醒间隔，饥饿、心情和番茄钟提醒",
             Self::SaveSync => "导入或导出存档包，设置本地云存档和同步目录",
             Self::SystemNet => "本机工作事件、开机自启、代理、时间倍率与离线照顾",
@@ -90,32 +203,11 @@ impl PiggyPanel {
                 this.apply_setting("voice_on", Value::Bool(!this.view.voice_on), window, cx);
             },
         ));
-        let mut volume_control = segmented_control();
-        for volume in [0u8, 50, 70, 100] {
-            volume_control = volume_control.child(
-                segment_button(
-                    gpui::SharedString::from(format!("volume-{volume}")),
-                    format!("{volume}%"),
-                    self.view.volume == volume,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.apply_setting("volume", Value::from(volume), window, cx);
-                })),
-            );
-        }
-        let mut anim_control = segmented_control();
-        for intensity in [0u8, 50, 100, 150] {
-            anim_control = anim_control.child(
-                segment_button(
-                    gpui::SharedString::from(format!("anim-{intensity}")),
-                    format!("{intensity}%"),
-                    self.view.anim_intensity == intensity,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.apply_setting("animIntensity", Value::from(intensity), window, cx);
-                })),
-            );
-        }
+        let sfx =
+            switch("setting-sfx", self.view.sfx_on).on_click(cx.listener(|this, _, window, cx| {
+                this.apply_setting("sfx_on", Value::Bool(!this.view.sfx_on), window, cx);
+            }));
+        let muted = !self.view.sound_on;
         let mut emoji_control = segmented_control();
         for (key, label) in [("color", "内置"), ("text", "系统自带")] {
             emoji_control = emoji_control.child(
@@ -141,25 +233,32 @@ impl PiggyPanel {
         );
         content
             .child(setting_switch_block(
-                "音效",
-                "播放提示音和小猪说话声",
+                "🔊 总声音开关",
+                if muted {
+                    "已静音，保留下方两项偏好"
+                } else {
+                    "控制所有提示音和小猪说话声"
+                },
                 sound,
             ))
-            .child(setting_switch_block(
-                "🗣️ 小猪说话声",
-                "动森风逐字配音，冒泡说话时自动发声",
-                voice,
-            ))
-            .child(setting_body_block(
-                "音量",
-                "选择音量，0% 静音",
-                volume_control,
-            ))
-            .child(setting_body_block(
-                "手感 / 动画强度",
-                "调整拖动、落地和摸摸时的回弹",
-                anim_control,
-            ))
+            .child(
+                div()
+                    .flex_none()
+                    .pl(px(10.))
+                    .when(muted, |d| d.opacity(0.55))
+                    .child(setting_switch_block(
+                        "🔔 交互提示音",
+                        "点击、喂食、签到和番茄钟提示",
+                        sfx,
+                    ))
+                    .child(setting_switch_block(
+                        "🗣️ 小猪说话声",
+                        "说话时播放动森风逐字配音",
+                        voice,
+                    )),
+            )
+            .child(Percent::Volume.control(&self.view, cx))
+            .child(Percent::Animation.control(&self.view, cx))
             .child(setting_switch_block(
                 "摸摸小手",
                 "按住小猪时显示摸摸的手",
@@ -193,48 +292,26 @@ impl PiggyPanel {
                 "GNOME Wayland 禁止应用强制盖过全屏窗口。可按 Alt+Space → 总在最前，或用 PIGGY_BACKEND=x11 启动，通过 XWayland 实时切换置顶。"
             }
         };
-        let mut panel_control = segmented_control();
-        for scale in [90u8, 100, 110] {
-            panel_control = panel_control.child(
-                segment_button(
-                    gpui::SharedString::from(format!("panel-scale-{scale}")),
-                    format!("{scale}%"),
-                    self.view.panel_scale == scale,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.apply_panel_scale(scale, window, cx);
-                })),
+        let mut styles = segmented_control();
+        for (style, label) in [
+            (ProgressBarStyle::Both, "进度条 + 时间"),
+            (ProgressBarStyle::TimeOnly, "仅显示时间"),
+            (ProgressBarStyle::BarOnly, "仅显示进度条"),
+        ] {
+            styles = styles.child(
+                segment_button(label, label, self.view.progress_bar_style == style)
+                    .text_size(px(10.5))
+                    .whitespace_nowrap()
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.apply_setting(
+                            "progress_bar_style",
+                            serde_json::json!(style),
+                            window,
+                            cx,
+                        );
+                    })),
             );
         }
-
-        let mut bubble_control = segmented_control();
-        for scale in [80u8, 100, 120] {
-            bubble_control = bubble_control.child(
-                segment_button(
-                    gpui::SharedString::from(format!("bubble-scale-{scale}")),
-                    format!("{scale}%"),
-                    self.view.bubble_scale == scale,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.apply_bubble_scale(scale, window, cx);
-                })),
-            );
-        }
-
-        let mut scene_control = segmented_control();
-        for scale in [70u8, 80, 100, 120, 130] {
-            scene_control = scene_control.child(
-                segment_button(
-                    gpui::SharedString::from(format!("scene-scale-{scale}")),
-                    format!("{scale}%"),
-                    self.view.scene_scale == scale,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.apply_scene_scale(scale, window, cx);
-                })),
-            );
-        }
-
         let click_outside = switch("setting-click-outside", self.view.click_outside).on_click(
             cx.listener(|this, _, window, cx| {
                 this.apply_setting(
@@ -279,32 +356,25 @@ impl PiggyPanel {
         );
 
         content
-            .child(setting_switch_block("📌 窗口置顶", pin_note, pin))
-            .child(setting_body_block(
-                "面板尺寸",
-                "宽度即时生效",
-                panel_control,
-            ))
-            .child(setting_body_block(
-                "气泡大小",
-                "一起调整桌宠气泡的文字和内边距",
-                bubble_control,
-            ))
-            .child(setting_body_block(
-                "小猪大小",
-                "桌面小猪立即调整",
-                scene_control,
-            ))
-            .child(setting_switch_block("全屏", "切换窗口全屏", fullscreen))
+            .child(Percent::Panel.control(&self.view, cx))
+            .child(Percent::Bubble.control(&self.view, cx))
+            .child(Percent::Pet.control(&self.view, cx))
             .child(setting_switch_block(
-                "点击外部收起",
+                "🖱️ 点击外部收起菜单",
                 if desktop::panel_is_attached(cx) {
-                    "点击桌宠和面板以外的位置时收起"
+                    "点击桌宠和菜单以外的位置时收起"
                 } else {
-                    "点击面板外时回到首页"
+                    "面板失去焦点时回到首页"
                 },
                 click_outside,
             ))
+            .child(setting_body_block(
+                "⏳ 活动进度条样式",
+                "旅游、打工、学习和番茄钟",
+                styles,
+            ))
+            .child(setting_switch_block("📌 窗口置顶", pin_note, pin))
+            .child(setting_switch_block("全屏", "切换窗口全屏", fullscreen))
             .child(setting_switch_block(
                 "桌面散步",
                 "允许桌面猪在屏幕上散步",
@@ -861,7 +931,7 @@ impl PiggyPanel {
 
         let (url, label) = self.update_sources.fallback(self.update_manifest.as_ref());
         let copy_url = url.clone();
-        let content_width = self.panel_width() - 2. * theme::CONTENT_PAD_X - 4.;
+        let content_width = theme::PANEL_WIDTH - 2. * theme::CONTENT_PAD_X - 4.;
         let mut links = div()
             .w(px(content_width))
             .flex()
@@ -1027,13 +1097,14 @@ fn setting_switch_block(
                         .flex()
                         .flex_col()
                         .gap(px(2.))
+                        .flex_1()
                         .min_w_0()
                         .child(
                             div()
                                 .text_size(px(12.))
                                 .font_weight(FontWeight(700.))
                                 .text_color(rgb(theme::TEXT))
-                                .child(title),
+                                .child(emoji_label(title.into(), 12.)),
                         )
                         .child(
                             div()
@@ -1069,7 +1140,7 @@ fn setting_body_block(
                         .text_size(px(12.))
                         .font_weight(FontWeight(700.))
                         .text_color(rgb(theme::TEXT))
-                        .child(title),
+                        .child(emoji_label(title.into(), 12.)),
                 )
                 .child(
                     div()
@@ -1147,4 +1218,87 @@ fn format_cloud_time(ms: i64) -> String {
         .single()
         .map(|dt| dt.format("%Y-%m-%d %H:%M").to_string())
         .unwrap_or_else(|| "刚刚".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn absent_preferences_default_and_explicit_mutes_survive_round_trip() {
+        let mut old = serde_json::to_value(NativeSave::empty()).unwrap();
+        for key in ["sfx_on", "voice_on", "progress_bar_style"] {
+            old.as_object_mut().unwrap().remove(key);
+        }
+        let mut save: NativeSave = serde_json::from_value(old).unwrap();
+        let view = PanelView::from_native(&save);
+        assert!(view.click_outside && view.sound_on && view.sfx_on && view.voice_on);
+        assert_eq!(view.progress_bar_style, ProgressBarStyle::Both);
+        assert_eq!(
+            [
+                view.volume,
+                view.anim_intensity,
+                view.panel_scale,
+                view.bubble_scale,
+                view.scene_scale
+            ],
+            [70, 100, 100, 100, 100]
+        );
+        save.pig["soundOn"] = false.into();
+        save.pig["clickOutsideCollapse"] = false.into();
+        save.sfx_on = false;
+        for (style, wire) in [
+            (ProgressBarStyle::Both, "both"),
+            (ProgressBarStyle::TimeOnly, "time_only"),
+            (ProgressBarStyle::BarOnly, "bar_only"),
+        ] {
+            save.progress_bar_style = style;
+            let json = serde_json::to_value(&save).unwrap();
+            assert_eq!(json["progress_bar_style"], wire);
+            let view = PanelView::from_native(&serde_json::from_value(json).unwrap());
+            assert_eq!(view.progress_bar_style, style);
+            assert!(!view.click_outside && !view.sound_on && !view.sfx_on && view.voice_on);
+        }
+    }
+
+    #[test]
+    fn imported_percentages_clamp_before_narrowing_and_zoom_both_axes() {
+        let mut save = NativeSave::empty();
+        let mut panel = PiggyPanel::new();
+        for (value, expected) in [
+            (-1, [0, 0, 70, 70, 50]),
+            (185, [100, 150, 185, 185, 185]),
+            (999, [100, 150, 220, 220, 250]),
+        ] {
+            for key in [
+                "volume",
+                "animIntensity",
+                "panelScale",
+                "bubbleScale",
+                "sceneScale",
+            ] {
+                save.pig[key] = value.into();
+            }
+            panel.view = PanelView::from_native(&save);
+            let v = &panel.view;
+            assert_eq!(
+                [
+                    v.volume,
+                    v.anim_intensity,
+                    v.panel_scale,
+                    v.bubble_scale,
+                    v.scene_scale
+                ],
+                expected
+            );
+            let scale = f32::from(v.panel_scale) / 100.;
+            assert_eq!(
+                panel.panel_size(),
+                size(
+                    px((theme::PANEL_WIDTH * scale).ceil()),
+                    px((panel.height_for() * scale).ceil())
+                )
+            );
+        }
+    }
 }

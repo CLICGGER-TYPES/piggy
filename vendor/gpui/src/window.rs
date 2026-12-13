@@ -885,6 +885,7 @@ pub struct Window {
     modifiers: Modifiers,
     capslock: Capslock,
     scale_factor: f32,
+    content_scale: f32,
     pub(crate) bounds_observers: SubscriberSet<(), AnyObserver>,
     appearance: WindowAppearance,
     pub(crate) appearance_observers: SubscriberSet<(), AnyObserver>,
@@ -1154,9 +1155,12 @@ impl Window {
         }));
         platform_window.on_input({
             let mut cx = cx.to_async();
-            Box::new(move |event| {
+            Box::new(move |mut event| {
                 handle
-                    .update(&mut cx, |_, window, cx| window.dispatch_event(event, cx))
+                    .update(&mut cx, |_, window, cx| {
+                        event.scale_position(window.content_scale.recip());
+                        window.dispatch_event(event, cx)
+                    })
                     .log_err()
                     .unwrap_or(DispatchEventResult::default())
             })
@@ -1271,6 +1275,7 @@ impl Window {
             modifiers,
             capslock,
             scale_factor,
+            content_scale: 1.,
             bounds_observers: SubscriberSet::new(),
             appearance,
             appearance_observers: SubscriberSet::new(),
@@ -1705,8 +1710,11 @@ impl Window {
     }
 
     fn bounds_changed(&mut self, cx: &mut App) {
-        self.scale_factor = self.platform_window.scale_factor();
-        self.viewport_size = self.platform_window.content_size();
+        self.scale_factor = self.platform_window.scale_factor() * self.content_scale;
+        self.viewport_size = self
+            .platform_window
+            .content_size()
+            .map(|p| p / self.content_scale);
         self.display_id = self.platform_window.display().map(|display| display.id());
 
         self.refresh();
@@ -1721,10 +1729,37 @@ impl Window {
         self.platform_window.bounds()
     }
 
-    /// Exclude transparent headroom from Wayland toplevel geometry. Rendering
+    /// Exclude transparent left and top margins from Wayland toplevel geometry. Rendering
     /// and pointer events still use the full surface. Applied on the next commit.
-    pub fn set_transparent_top_inset(&self, height: Pixels) {
-        self.platform_window.set_transparent_top_inset(height);
+    pub fn set_transparent_insets(&self, left: Pixels, top: Pixels) {
+        self.platform_window.set_transparent_insets(left, top);
+    }
+
+    /// Zoom layout, rasterization and pointer coordinates together. Native
+    /// window sizes and input regions remain in the platform's logical pixels.
+    pub fn set_content_scale(&mut self, scale: f32) {
+        if self.content_scale != scale && scale.is_finite() && scale > 0. {
+            self.mouse_position = self.mouse_position * (self.content_scale / scale);
+            self.content_scale = scale;
+            self.scale_factor = self.platform_window.scale_factor() * scale;
+            self.viewport_size = self.platform_window.content_size().map(|p| p / scale);
+            self.refresh();
+        }
+    }
+
+    /// Native dimensions before content zoom.
+    pub fn platform_size(&self) -> Size<Pixels> {
+        self.platform_window.content_size()
+    }
+
+    /// Output scaling independent of per-window zoom.
+    pub fn platform_scale_factor(&self) -> f32 {
+        self.platform_window.scale_factor()
+    }
+
+    /// Route outside button presses to a transient X11 menu until unmapped.
+    pub fn set_menu_grab(&self, enabled: bool) -> bool {
+        self.platform_window.set_menu_grab(enabled)
     }
 
     /// Adjust the anchor relative to the parent's Wayland window geometry.
@@ -4284,6 +4319,7 @@ impl Window {
         self.on_next_frame(|window, cx| {
             if let Some(mut input_handler) = window.platform_window.take_input_handler() {
                 if let Some(bounds) = input_handler.selected_bounds(window, cx) {
+                    let bounds = bounds.map(|v| v * window.content_scale);
                     window.platform_window.update_ime_position(bounds);
                 }
                 window.platform_window.set_input_handler(input_handler);

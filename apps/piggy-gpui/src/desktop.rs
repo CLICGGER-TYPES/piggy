@@ -85,6 +85,8 @@ struct Desktop {
     last_x11_layout: Option<Rect>,
     panel_x11_edge: Option<PanelEdge>,
     last_requested_size: Option<gpui::Size<gpui::Pixels>>,
+    menu_grab: bool,
+    dragging_slider: bool,
     panel_input_size: Option<gpui::Size<gpui::Pixels>>,
     trace_attachment: bool,
 }
@@ -115,6 +117,8 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
         last_x11_layout: None,
         panel_x11_edge: None,
         last_requested_size: None,
+        menu_grab: false,
+        dragging_slider: false,
         panel_input_size: None,
         trace_attachment: std::env::var_os("PIGGY_TRACE_ATTACHMENT").is_some(),
     });
@@ -146,12 +150,18 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
         } else if let Some(panel) = cx.global::<Desktop>().panel
             && !windows.contains(&panel.into())
         {
+            // Mutter sends popup_done instead of pointer-up on an
+            // overshoot. The gesture began on a slider, not outside.
+            if cx.global::<Desktop>().dragging_slider {
+                cx.global_mut::<Desktop>().open_pending = true;
+            }
             // GPUI runs close observers before dropping the platform window.
             // Keep the slot occupied until its xdg_popup has been destroyed.
             cx.defer(move |cx| {
                 let desktop = cx.global_mut::<Desktop>();
                 if desktop.panel == Some(panel) {
                     desktop.panel = None;
+                    desktop.panel_x11 = None;
                     let pending = desktop.open_pending;
                     let model = desktop.model.clone();
                     model.update(cx, |_, cx| cx.notify());
@@ -220,9 +230,22 @@ pub(crate) fn toggle_panel(cx: &mut App) {
     }
 }
 
+// A Wayland grab can only be requested before the popup's first commit.
+// Remap just the platform window, preserving the model and current route.
+pub(crate) fn refresh_dismissal(cx: &mut App) {
+    if panel_is_attached(cx) && platform::PlatformKind::detect() == platform::PlatformKind::Wayland
+    {
+        cx.defer(|cx| {
+            hide_panel(cx);
+            show_panel(cx);
+        });
+    }
+}
+
 fn hide_panel(cx: &mut App) {
     let desktop = cx.global_mut::<Desktop>();
     desktop.open_pending = false;
+    desktop.dragging_slider = false;
     desktop.panel_x11 = None;
     desktop.last_x11_layout = None;
     desktop.panel_x11_edge = None;
@@ -267,7 +290,7 @@ pub(crate) fn panel_font(cx: &App) -> Option<&'static str> {
     cx.global::<Desktop>().panel_font
 }
 
-/// The menu and speech share one ungrabbed popup slot. Destroy the previous
+/// The menu and speech share one popup slot. Destroy the previous
 /// role before mapping the next one so input always goes to the right window.
 pub(crate) fn sync_speech(next: Option<FloatingSpeech>, cx: &mut App) {
     let desktop = cx.global::<Desktop>();
@@ -299,6 +322,7 @@ pub(crate) fn sync_speech(next: Option<FloatingSpeech>, cx: &mut App) {
             anchored_popup: Some(gpui::AnchoredPopup {
                 parent: pet.parent,
                 anchor: pet.speech_anchor,
+                grab: false,
             }),
             window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                 Default::default(),
@@ -362,8 +386,8 @@ pub(crate) fn show_panel(cx: &mut App) {
                     save.pig.get("windowY")?.as_i64()? as i32,
                 ))
             }),
-            state.panel_width(),
-            state.height_for(),
+            f32::from(state.panel_size().width),
+            f32::from(state.panel_size().height),
         )
     };
     let coordinate = |name| std::env::var(name).ok().and_then(|v| v.parse::<f32>().ok());
@@ -378,6 +402,7 @@ pub(crate) fn show_panel(cx: &mut App) {
         attachment.map(|pet| gpui::AnchoredPopup {
             parent: pet.parent,
             anchor: pet.anchor,
+            grab: model.read(cx).dismiss_on_outside(),
         })
     } else {
         None
@@ -398,11 +423,13 @@ pub(crate) fn show_panel(cx: &mut App) {
             ..Default::default()
         },
         |window, cx| {
+            window.set_content_scale(model.read(cx).panel_zoom());
             window.set_window_title("小猪面板");
             window.request_decorations(WindowDecorations::Client);
             model.update(cx, |state, cx| {
                 state.focus_lost_hooked = false;
-                state.panel_location = None;
+                // Reopening the same page keeps its measured height and scroll.
+                // A changed route invalidates both in update_panel_transition.
                 if panel_only {
                     state.watch_window_bounds(window, cx);
                 }
@@ -419,6 +446,8 @@ pub(crate) fn show_panel(cx: &mut App) {
             desktop.last_x11_layout = None;
             desktop.panel_x11_edge = None;
             desktop.last_requested_size = None;
+            desktop.menu_grab = false;
+            desktop.dragging_slider = false;
             desktop.panel_input_size = None;
             if !panel_only {
                 // A static pet also needs to swap popup speech for inline text.
@@ -441,7 +470,7 @@ pub(crate) fn show_panel(cx: &mut App) {
                     Timer::after(Duration::from_millis(120)).await;
                     let _ = panel.update(cx, |_, window, _| {
                         if let Some(x11) =
-                            desktop_x11::PetX11::find("piggy-panel", window.scale_factor())
+                            desktop_x11::PetX11::find("piggy-panel", window.platform_scale_factor())
                         {
                             x11.move_to(x11.pixels(x), x11.pixels(y), width, height);
                         }
@@ -459,21 +488,16 @@ pub(crate) fn show_panel(cx: &mut App) {
     }
 }
 
-pub(crate) fn sync_pet_width(window: &mut Window, last_width: &mut f32, width: f32, height: f32) {
-    // Resize the content in place so its existing attachment stays relative
-    // to the host pig, including when using a native Wayland popup.
-    if *last_width != width {
-        *last_width = width;
-        window.resize(size(px(width), px(height)));
-    }
-}
-
 pub(crate) fn update_attachment(pet: PetAttachment, cx: &mut App) {
     let desktop = cx.global_mut::<Desktop>();
     if desktop.trace_attachment {
         eprintln!("PIGGY_ATTACHMENT {:?}", pet.anchor);
     }
-    let first_attachment = desktop.attachment.replace(pet).is_none();
+    let previous = desktop.attachment.replace(pet);
+    if previous.and_then(|pet| pet.screen) != pet.screen {
+        desktop.last_x11_layout = None;
+    }
+    let first_attachment = previous.is_none();
     if first_attachment && desktop.open_pending {
         cx.spawn(async move |cx| {
             // The parent must have committed its initial buffer before the
@@ -510,11 +534,12 @@ fn layout_x11_panel(cx: &mut App) {
     if let (Some(panel), Some(anchor)) =
         (desktop.panel, desktop.attachment.and_then(|pet| pet.screen))
     {
-        let Ok((scale, requested, above)) = panel.update(cx, |state, window, _| {
+        let Ok((scale, requested, above, radius)) = panel.update(cx, |state, window, _| {
             (
-                window.scale_factor(),
-                size(px(state.panel_width()), px(state.height_for())),
+                window.platform_scale_factor(),
+                state.panel_size(),
                 state.view.always_on_top,
+                theme::RADIUS_CARD * state.panel_zoom(),
             )
         }) else {
             return;
@@ -535,15 +560,20 @@ fn layout_x11_panel(cx: &mut App) {
         desktop.panel_x11_edge = Some(edge);
         if desktop.last_x11_layout != Some(layout) {
             x11.place_panel(layout);
-            x11.shape_panel(layout.width, layout.height, x11.pixels(theme::RADIUS_CARD));
+            x11.shape_panel(layout.width, layout.height, x11.pixels(radius));
+            x11.menu_backdrop(desktop.menu_grab, layout, anchor.pet);
             desktop.last_x11_layout = Some(layout);
         }
     }
 }
 
 impl PiggyPanel {
+    pub(crate) fn dismiss_on_outside(&self) -> bool {
+        self.view.click_outside && !self.view.needs_name()
+    }
+
     pub(crate) fn resize_panel(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let desired = size(px(self.panel_width()), px(self.height_for()));
+        let desired = self.panel_size();
         if let Some(desktop) = cx.try_global::<Desktop>()
             && !desktop.panel_only
             && desktop.attachment.is_some_and(|pet| pet.screen.is_some())
@@ -555,6 +585,24 @@ impl PiggyPanel {
         } else {
             window.resize(desired);
         }
+    }
+}
+
+pub(crate) fn slider_drag(active: bool, cx: &mut App) {
+    let desktop = cx.global_mut::<Desktop>();
+    desktop.dragging_slider = active && desktop.attachment.is_some_and(|p| p.screen.is_none());
+}
+
+pub(crate) fn sync_menu_grab(window: &Window, state: &PiggyPanel, cx: &mut App) {
+    let desktop = cx.global_mut::<Desktop>();
+    if !desktop.panel_only
+        && platform::PlatformKind::detect() == platform::PlatformKind::X11
+        && desktop.menu_grab != state.dismiss_on_outside()
+        && window.set_menu_grab(state.dismiss_on_outside())
+    {
+        desktop.menu_grab = state.dismiss_on_outside();
+        desktop.last_x11_layout = None;
+        desktop.last_requested_size = None;
     }
 }
 
@@ -577,12 +625,14 @@ pub(crate) fn sync_panel_size(
     cx: &mut Context<PiggyPanel>,
 ) {
     let desktop = cx.global_mut::<Desktop>();
-    let requested = size(px(state.panel_width()), px(state.height_for()));
+    let requested = state.panel_size();
     if desktop.panel_only || desktop.attachment.is_none_or(|pet| pet.screen.is_none()) {
         // A background settlement or timer may change page height without a click.
         // Request each size once: a compositor can legitimately constrain a popup.
         if desktop.last_requested_size.replace(requested) != Some(requested)
-            && window.viewport_size() != requested
+            // A pending popup reposition can differ from the last configured
+            // viewport. Always replace that pending target, even on a resize back.
+            && (!desktop.panel_only || window.platform_size() != requested)
             && !window.is_fullscreen()
         {
             window.resize(requested);
@@ -607,7 +657,8 @@ pub(crate) fn panel_is_attached(cx: &App) -> bool {
 
 pub(crate) fn close_panel_if_group_inactive(panel: gpui::AnyWindowHandle, cx: &mut App) {
     let desktop = cx.global::<Desktop>();
-    if desktop.panel.map(Into::into) != Some(panel) || desktop.model.read(cx).view.needs_name() {
+    if desktop.panel.map(Into::into) != Some(panel) || !desktop.model.read(cx).dismiss_on_outside()
+    {
         return;
     }
     let active = cx.active_window();
@@ -626,7 +677,7 @@ pub(crate) fn shape_panel_input(window: &Window, cx: &mut App) {
         return;
     }
     let desktop = cx.global_mut::<Desktop>();
-    let size = window.viewport_size();
+    let size = window.platform_size();
     if desktop.panel_input_size == Some(size) {
         return;
     }
@@ -634,7 +685,8 @@ pub(crate) fn shape_panel_input(window: &Window, cx: &mut App) {
     let regions: Vec<_> = desktop_x11::rounded_rows(
         f32::from(size.width).round() as i32,
         f32::from(size.height).round() as i32,
-        theme::RADIUS_CARD as i32,
+        (theme::RADIUS_CARD * window.scale_factor() / window.platform_scale_factor()).round()
+            as i32,
     )
     .into_iter()
     .map(|rect| {

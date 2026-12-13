@@ -5,6 +5,7 @@ pub(crate) enum ActivityKind {
     Trip,
     Study,
     Work,
+    Pomodoro,
 }
 
 pub(crate) type Rect = (f32, f32, f32, f32);
@@ -18,22 +19,32 @@ pub(crate) struct ActivityProgress {
 }
 
 impl ActivityProgress {
-    pub(crate) fn label(self) -> String {
-        match self.seconds {
-            0..=59 => format!("{} {}秒", self.icon, self.seconds),
-            60..=3599 => format!(
-                "{} {}分{:02}秒",
-                self.icon,
-                self.seconds / 60,
-                self.seconds % 60
-            ),
-            _ => format!(
-                "{} {}时{}分",
-                self.icon,
-                self.seconds / 3600,
-                self.seconds / 60 % 60
-            ),
+    pub(crate) fn time(self) -> String {
+        let seconds = self.seconds;
+        if seconds < 3600 || matches!(self.kind, ActivityKind::Pomodoro) {
+            format!("{:02}:{:02}", seconds / 60, seconds % 60)
+        } else {
+            format!(
+                "{}:{:02}:{:02}",
+                seconds / 3600,
+                seconds / 60 % 60,
+                seconds % 60
+            )
         }
+    }
+
+    pub(crate) fn size(self, style: ProgressBarStyle, scale: f32) -> (f32, f32) {
+        let clock = if style == ProgressBarStyle::BarOnly {
+            0.
+        } else {
+            self.time().len() as f32 * 6.6 + 5.
+        };
+        let bar = match style {
+            ProgressBarStyle::Both => 43.,
+            ProgressBarStyle::BarOnly => 72.,
+            ProgressBarStyle::TimeOnly => 0.,
+        };
+        (((32. + clock + bar) * scale).ceil(), (24. * scale).ceil())
     }
 }
 
@@ -61,14 +72,21 @@ pub(crate) fn activity_progress(
         .interest_activity
         .as_ref()
         .map(|task| ("🎨", ActivityKind::Study, task.started_at, task.ends_at));
-    let focus = pomodoro.ends_at_ms.filter(|_| pomodoro.active).map(|end| {
-        (
-            "🍅",
-            ActivityKind::Study,
-            end - i64::from(pomodoro.minutes) * 60_000,
-            end,
-        )
-    });
+    let focus = pomodoro
+        .active
+        .then(|| {
+            let end = pomodoro
+                .paused
+                .map(|left| now.saturating_add(left.as_millis() as i64))
+                .or(pomodoro.ends_at_ms)?;
+            Some((
+                "🍅",
+                ActivityKind::Pomodoro,
+                end.saturating_sub(i64::from(pomodoro.minutes) * 60_000),
+                end,
+            ))
+        })
+        .flatten();
     [trip, study, work, interest, focus]
         .into_iter()
         .flatten()
@@ -128,7 +146,7 @@ pub(crate) fn burst(effect: sound::Effect) -> &'static [&'static str] {
         Pet => &["❤️", "✨"],
         Play => &["🎾", "⭐"],
         LevelUp => &["🎉", "⭐"],
-        Click | Coin => &[],
+        Click | Coin | Chime => &[],
     }
 }
 
@@ -153,10 +171,37 @@ mod tests {
         };
         let progress = activity_progress(&view, &focus, 11000).unwrap();
         assert_eq!(progress.icon, "🍅");
-        assert_eq!(progress.label(), "🍅 1秒");
+        assert_eq!(progress.time(), "00:01");
         assert!(activity_progress(&view, &focus, 12000).is_none());
         view.dead = true;
         assert!(activity_progress(&view, &focus, 1000).is_none());
+    }
+
+    #[test]
+    fn all_floating_indicators_size_only_the_selected_content() {
+        use ProgressBarStyle::*;
+        for kind in [
+            ActivityKind::Trip,
+            ActivityKind::Study,
+            ActivityKind::Work,
+            ActivityKind::Pomodoro,
+        ] {
+            for seconds in [1, 59, 60, 3599, 3600, 10800, 86400] {
+                let item = ActivityProgress {
+                    kind,
+                    icon: "",
+                    fraction: 0.75,
+                    seconds,
+                };
+                for scale in [0.7, 1., 1.8, 2.2] {
+                    let (both, h) = item.size(Both, scale);
+                    let (time, th) = item.size(TimeOnly, scale);
+                    let (bar, bh) = item.size(BarOnly, scale);
+                    assert!(time < both && bar < both && both <= 168. * scale);
+                    assert_eq!((h, h), (th, bh));
+                }
+            }
+        }
     }
 
     #[test]

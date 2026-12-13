@@ -11,6 +11,32 @@ pub(crate) struct Rect {
 }
 
 impl Rect {
+    /// _NET_WORKAREA spans the X screen. Keep an attached panel on the
+    /// monitor containing its pet even when the outputs have different sizes.
+    pub fn on_monitor(self, monitors: &[Rect], pet: Rect) -> Self {
+        let (cx, cy) = (pet.x + pet.width / 2, pet.y + pet.height / 2);
+        let Some(m) = monitors
+            .iter()
+            .find(|m| (m.x..m.right()).contains(&cx) && (m.y..m.bottom()).contains(&cy))
+        else {
+            return self;
+        };
+        let x = m.x.max(self.x);
+        let y = m.y.max(self.y);
+        let width = m.right().min(self.right()) - x;
+        let height = m.bottom().min(self.bottom()) - y;
+        if width > 0 && height > 0 {
+            Self {
+                x,
+                y,
+                width,
+                height,
+            }
+        } else {
+            *m
+        }
+    }
+
     fn right(self) -> i32 {
         self.x + self.width
     }
@@ -55,7 +81,7 @@ impl ScreenAnchor {
 
         // Keep enough room for the header and one usable row. Taller pages
         // can scroll in the remaining space without moving across the pet.
-        let min_usable = height.min(120);
+        let min_usable = height.min((120 * width / crate::theme::PANEL_WIDTH as i32).max(120));
         let chosen = match edge {
             Some(PanelEdge::Above) if above >= min_usable => PanelEdge::Above,
             Some(PanelEdge::Below) if below >= min_usable => PanelEdge::Below,
@@ -105,6 +131,31 @@ mod tests {
             work_area: AREA,
             gap: 10,
         }
+    }
+
+    #[test]
+    fn zoomed_panel_stays_on_the_second_monitor_and_below_the_taskbar() {
+        let monitors = [
+            AREA,
+            Rect {
+                x: 1440,
+                y: 0,
+                width: 3840,
+                height: 2160,
+            },
+        ];
+        let work = Rect {
+            x: 0,
+            y: 32,
+            width: 5280,
+            height: 2128,
+        };
+        let mut second = anchor(1430, 1140);
+        second.work_area = work.on_monitor(&monitors, second.pet);
+        let (rect, _) = second.panel(643, 1144, None);
+        assert_eq!(rect.x, 1440);
+        assert!(rect.y >= 32 && rect.bottom() <= 2160);
+        assert_eq!(work.on_monitor(&monitors, anchor(1240, 700).pet), AREA);
     }
 
     #[test]

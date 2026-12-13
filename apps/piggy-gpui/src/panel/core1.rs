@@ -266,8 +266,13 @@ impl PiggyPanel {
         }
     }
 
-    pub(crate) fn panel_width(&self) -> f32 {
-        theme::PANEL_WIDTH * (f32::from(self.view.panel_scale) / 100.)
+    pub(crate) fn panel_zoom(&self) -> f32 {
+        f32::from(self.view.panel_scale) / 100.
+    }
+
+    pub(crate) fn panel_size(&self) -> gpui::Size<gpui::Pixels> {
+        let scaled = |value: f32| px((value * self.panel_zoom()).ceil());
+        size(scaled(theme::PANEL_WIDTH), scaled(self.height_for()))
     }
 
     pub(crate) fn height_for(&self) -> f32 {
@@ -285,6 +290,7 @@ impl PiggyPanel {
             Route::Home if self.view.hatched => HOME_HEIGHT,
             Route::Home => BOX_HEIGHT + if self.dev.enabled { 28. } else { 0. },
             Route::App(AppKey::Status) => STATUS_HEIGHT,
+            Route::App(AppKey::Settings) if self.settings_section.is_some() => theme::PANEL_HEIGHT,
             Route::App(AppKey::Card) => CARD_HEIGHT + self.crown_extra_height(),
             Route::App(AppKey::Extensions) => {
                 NINE_GRID_HEIGHT + 32. + if self.ext_selected.is_some() { 52. } else { 0. }
@@ -300,7 +306,7 @@ impl PiggyPanel {
             }
             Route::App(AppKey::Pomodoro) => {
                 if self.pomodoro.active {
-                    280.
+                    375.
                 } else {
                     POMODORO_HEIGHT
                         + if self.pomodoro.break_ends_at.is_some() {

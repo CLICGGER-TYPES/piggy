@@ -17,16 +17,15 @@ impl Render for PiggyPanel {
                 cx.quit();
             });
         }
+        self.view.sync_sound_levels();
+        window.set_content_scale(self.panel_zoom());
         self.benchmark_frame(window, cx);
         piggy_ui::juice::configure(window, cx, self.view.anim_intensity);
         if !self.focus_lost_hooked {
             self.focus_lost_hooked = true;
             self.focus_lost_subscription =
                 Some(cx.observe_window_activation(window, |this, window, cx| {
-                    if this.view.click_outside
-                        && !this.view.needs_name()
-                        && !window.is_window_active()
-                    {
+                    if this.dismiss_on_outside() && !window.is_window_active() {
                         if desktop::panel_is_attached(cx) {
                             let panel = window.window_handle();
                             cx.spawn(async move |_, cx| {
@@ -49,7 +48,8 @@ impl Render for PiggyPanel {
         }
         self.maintain_toast(window, cx);
         self.update_panel_transition();
-        desktop::sync_panel_level(self.view.always_on_top, window.scale_factor(), cx);
+        desktop::sync_panel_level(self.view.always_on_top, window.platform_scale_factor(), cx);
+        desktop::sync_menu_grab(window, self, cx);
         desktop::shape_panel_input(window, cx);
         self.maintain_care(cx);
         desktop::sync_panel_size(window, self, cx);
@@ -76,7 +76,13 @@ impl Render for PiggyPanel {
             Route::App(AppKey::Dev) => self.render_dev(cx).into_any_element(),
         };
         let top = self.top_button(cx);
-        let shell = panel_shell_width(self.panel_width())
+        let shell = panel_shell_width(theme::PANEL_WIDTH)
+            .w_full()
+            .on_mouse_down_out(cx.listener(|this, _, window, cx| {
+                if this.dismiss_on_outside() && desktop::panel_is_attached(cx) {
+                    window.remove_window();
+                }
+            }))
             .relative()
             .on_mouse_up(
                 MouseButton::Right,
@@ -266,7 +272,10 @@ impl PiggyPanel {
         let measured = self.measured_height;
         move |height, cx| {
             let height = height.ceil().min(theme::PANEL_HEIGHT);
-            if measured != Some(height) {
+            // Fractional zoom rounds the top and bottom separately during
+            // entry motion. Keep the larger measurement across a 1px wobble
+            // instead of repositioning the popup on every animation frame.
+            if measured.is_none_or(|old| height > old || height < old - 1.) {
                 let panel = panel.clone();
                 cx.defer(move |cx| {
                     let _ = panel.update(cx, |this, cx| {
@@ -505,11 +514,7 @@ impl PiggyPanel {
         self.ensure_auto_fish_timer(cx);
         self.ensure_pomodoro_state(cx);
         let tip = if self.pomodoro.active {
-            let seconds = self
-                .pomodoro
-                .ends_at
-                .map(|end| end.saturating_duration_since(Instant::now()).as_secs())
-                .unwrap_or(0);
+            let seconds = self.pomodoro.seconds_left();
             format!("番茄 {:02}:{:02}", seconds / 60, seconds % 60)
         } else if let Some(end) = self.pomodoro.break_ends_at {
             let seconds = end.saturating_duration_since(Instant::now()).as_secs();

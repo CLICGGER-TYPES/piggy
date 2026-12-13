@@ -1,178 +1,179 @@
 use crate::*;
 use gpui::{PathBuilder, canvas, linear_color_stop, linear_gradient, prelude::*};
 
+const TOMATO: u32 = 0xfc736d;
+
 impl PiggyPanel {
     pub(crate) fn render_pomodoro(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         self.refresh_pomodoro_day();
-        let on_back = cx.listener(Self::back_click);
-        let seconds = |end: Instant| {
-            end.saturating_duration_since(Instant::now())
-                .as_millis()
-                .div_ceil(1000) as u64
+        let active = self.pomodoro.active;
+        let paused = self.pomodoro.paused.is_some();
+        let custom = self.pomodoro_custom.clone();
+        let minutes = custom.as_ref().map_or(self.pomodoro.minutes, |field| {
+            custom_minutes(field.read(cx).content())
+        });
+        let total = u64::from(minutes) * 60;
+        let remaining = if active {
+            self.pomodoro.seconds_left()
+        } else {
+            total
         };
-        let done = self.pomodoro.done_today;
+        let progress = if active {
+            (1. - remaining as f32 / total.max(1) as f32).clamp(0., 1.)
+        } else {
+            1.
+        };
+        let status = if paused {
+            "已暂停"
+        } else if active {
+            "专注中"
+        } else {
+            "准备专注"
+        };
+        let note = if active {
+            format!("{minutes} 分钟 · 到点提醒")
+        } else {
+            format!("完成后休息 {POMODORO_BREAK_MINUTES} 分钟")
+        };
         let stats = div()
             .grid()
             .grid_cols(2)
             .gap(px(8.))
             .flex_none()
             .px(px(12.))
-            .py(px(8.))
+            .py(px(9.))
+            .mt(px(10.))
             .rounded(px(16.))
             .border_2()
             .border_color(rgb(theme::BORDER_LIGHT))
             .bg(rgb(theme::BG_INPUT))
-            .child(pomo_stat("今天完成", format!("{done} 个")))
-            .child(pomo_stat("每个完成", "+8 🪙 · +6 💗".into()));
+            .child(pomo_stat(
+                "今天完成",
+                format!("{} 个", self.pomodoro.done_today),
+            ))
+            .child(pomo_stat("每个奖励", "+8 🪙 · +6 💗".into()));
         let content = self
             .panel_frame(cx)
-            .header(app_header("🍅", "番茄钟", None, on_back));
-        if self.pomodoro.active {
-            let remaining = self.pomodoro.ends_at.map_or(0, seconds);
-            return content
-                .child(pomo_focus(self.pomodoro.minutes, remaining))
-                .child(stats)
-                .child(
-                    mini_button("pomodoro-cancel", "放弃这一个", false)
-                        .mt(px(8.))
-                        .on_click(cx.listener(|this, _, _, cx| this.cancel_pomodoro(cx))),
-                );
-        }
-        let content = content
-            .when_some(self.pomodoro.break_ends_at, |content, end| {
-                content.child(
+            .header(app_header(
+                "🍅",
+                "番茄钟",
+                None,
+                cx.listener(Self::back_click),
+            ))
+            .when_some(self.pomodoro.break_ends_at, |frame, end| {
+                let rest = end
+                    .saturating_duration_since(Instant::now())
+                    .as_millis()
+                    .div_ceil(1000) as u64;
+                frame.child(
                     div()
                         .flex_none()
-                        .mb(px(10.))
+                        .mb(px(8.))
                         .px(px(12.))
-                        .py(px(9.))
+                        .py(px(8.))
                         .rounded(px(16.))
                         .border_2()
                         .border_color(rgb(0xcdeee8))
                         .bg(rgb(0xe9faf6))
-                        .text_color(rgb(0x0e8378))
+                        .text_color(rgb(theme::PRIMARY_ACTIVE))
                         .child(emoji_label(
-                            format!("☕ 休息 {} · 也可以直接开下一个", clock_text(seconds(end)))
-                                .into(),
+                            format!("☕ 休息 {} · 也可以直接开下一个", clock_text(rest)).into(),
                             10.5,
                         )),
                 )
-            })
+            });
+        let mut card = div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .p(px(12.))
+            .pb(px(15.))
+            .rounded(px(22.))
+            .border_2()
+            .border_color(rgb(0xf3d0c7))
+            .bg(pomo_gradient())
             .child(
                 div()
                     .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(px(9.))
-                    .mb(px(10.))
-                    .p(px(11.))
-                    .rounded(px(20.))
-                    .border_2()
-                    .border_color(rgb(0xf3d9cf))
-                    .bg(pomo_gradient())
-                    .child(
-                        div()
-                            .size(px(43.))
-                            .flex_none()
-                            .rounded_full()
-                            .bg(rgb(0xfffaf0))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .shadow(vec![theme::tile_shadow(3.)])
-                            .child(emoji_span("🍅", 26.)),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w_0()
-                            .gap(px(2.))
-                            .child(
-                                div()
-                                    .text_size(px(14.))
-                                    .font_weight(FontWeight(800.))
-                                    .child("专注多久？"),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(10.5))
-                                    .text_color(rgb(theme::TEXT_2))
-                                    .child("挑个时长，我陪你"),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .px(px(7.))
-                            .py(px(4.))
-                            .rounded_full()
-                            .bg(rgb(0xe6f9f6))
-                            .text_size(px(9.5))
-                            .text_color(rgb(0x0e9c90))
-                            .child(emoji_label(
-                                format!("☕ 休息 {POMODORO_BREAK_MINUTES} 分钟").into(),
-                                9.5,
-                            )),
-                    ),
-            );
-        let custom = self.pomodoro_custom.clone();
-        let options = [15u32, 25, 45].into_iter().fold(
-            div()
-                .grid()
-                .grid_cols(3)
-                .gap(px(8.))
-                .flex_none()
-                .mb(px(10.)),
-            |options, minutes| {
-                options.child(
-                    pomodoro_option(minutes)
-                        .id(gpui::SharedString::from(format!("pomo-{minutes}")))
-                        .on_click(
-                            cx.listener(move |this, _, _, cx| this.start_pomodoro(minutes, cx)),
-                        ),
-                )
-            },
-        );
-        content
-            .when(custom.is_none(), |content| content.child(options))
-            .child(
-                div()
-                    .id("pomodoro-custom")
-                    .flex()
-                    .flex_none()
                     .items_center()
                     .justify_between()
-                    .mb(px(8.))
-                    .px(px(12.))
-                    .py(px(7.))
-                    .rounded(px(14.))
-                    .border_2()
-                    .border_dashed()
-                    .border_color(rgb(0xe3cbbd))
-                    .text_color(rgb(theme::TEXT_2))
-                    .cursor_pointer()
-                    .child("自定义时长")
-                    .child(if custom.is_some() {
-                        "收起"
-                    } else {
-                        "1–180 分钟"
-                    })
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        if this.pomodoro_custom.take().is_none() {
-                            let input = cx.new(|cx| TextField::new("30", "分钟", Some(3), cx));
-                            cx.observe(&input, |_, _, cx| cx.notify()).detach();
-                            window.focus(&input.read(cx).focus_handle(cx));
-                            this.pomodoro_custom = Some(input);
-                        }
-                        cx.notify();
-                    })),
+                    .mb(px(6.))
+                    .child(
+                        div()
+                            .flex()
+                            .gap(px(5.))
+                            .items_center()
+                            .px(px(9.))
+                            .py(px(3.))
+                            .rounded_full()
+                            .bg(rgb(0xfffaf0))
+                            .text_color(rgb(0xc94c43))
+                            .font_weight(FontWeight::BOLD)
+                            .child(div().size(px(6.)).rounded_full().bg(rgb(TOMATO)))
+                            .child(status),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(rgb(theme::TEXT_MUTED))
+                            .child(note),
+                    ),
             )
-            .when_some(custom, |content, input| {
-                content.child(self.pomo_custom_editor(input, cx))
-            })
-            .child(stats)
+            .child(pomo_dial(remaining, progress, active, paused));
+        if active {
+            card = card.child(
+                div()
+                    .flex()
+                    .gap(px(8.))
+                    .child(
+                        pomo_button(
+                            "pomodoro-pause",
+                            if paused { "继续专注" } else { "暂停" },
+                            true,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_pomodoro_pause(cx))),
+                    )
+                    .child(
+                        pomo_button("pomodoro-cancel", "结束", false)
+                            .on_click(cx.listener(|this, _, _, cx| this.cancel_pomodoro(cx))),
+                    ),
+            );
+        } else {
+            let mut options = div().flex().gap(px(5.)).mb(px(10.)).flex_none();
+            for n in [15, 25, 45] {
+                options = options.child(
+                    pomo_choice(format!("{n} 分"), custom.is_none() && minutes == n).on_click(
+                        cx.listener(move |this, _, _, cx| {
+                            this.pomodoro_custom = None;
+                            this.pomodoro.minutes = n;
+                            cx.notify();
+                        }),
+                    ),
+                );
+            }
+            options = options.child(pomo_choice("自定义".into(), custom.is_some()).on_click(
+                cx.listener(|this, _, window, cx| {
+                    if this.pomodoro_custom.take().is_none() {
+                        let input = cx.new(|cx| TextField::new("30", "分钟", Some(3), cx));
+                        cx.observe(&input, |_, _, cx| cx.notify()).detach();
+                        window.focus(&input.read(cx).focus_handle(cx));
+                        this.pomodoro_custom = Some(input);
+                    }
+                    cx.notify();
+                }),
+            ));
+            card = card.child(options);
+            if let Some(field) = custom {
+                card = card.child(self.pomo_custom_editor(field, cx));
+            } else {
+                card = card.child(div().flex().child(
+                    pomo_button("pomodoro-start", "开始专注", true).on_click(
+                        cx.listener(move |this, _, _, cx| this.start_pomodoro(minutes, cx)),
+                    ),
+                ));
+            }
+        }
+        content.child(card).child(stats)
     }
 
     fn pomo_custom_editor(&self, input: Entity<TextField>, cx: &mut Context<Self>) -> Div {
@@ -274,152 +275,149 @@ fn pomo_stat(label: &'static str, value: String) -> Div {
         )
 }
 
-fn pomodoro_option(minutes: u32) -> Div {
-    let featured = minutes == 25;
+fn pomo_button(id: &'static str, label: &'static str, primary: bool) -> gpui::Stateful<Div> {
+    let edge = if primary { 0xdf5750 } else { 0xeacfc2 };
     div()
-        .relative()
+        .id(id)
         .flex()
-        .flex_col()
         .items_center()
         .justify_center()
-        .min_h(px(67.))
-        .rounded(px(18.))
-        .border_2()
-        .border_color(rgb(if featured {
-            0xf3b7ad
-        } else {
-            theme::BORDER_LIGHT
-        }))
-        .bg(if featured {
-            pomo_gradient()
-        } else {
-            rgb(theme::BG_INPUT).into()
-        })
-        .shadow(vec![theme::tile_shadow(3.)])
+        .flex_1()
+        .h(px(33.))
+        .rounded_full()
         .cursor_pointer()
-        .hover(|style| style.border_color(rgb(0xef9a90)))
-        .child(
-            div()
-                .text_size(px(25.))
-                .line_height(px(27.))
-                .font_weight(FontWeight(800.))
-                .child(minutes.to_string()),
-        )
-        .child(
-            div()
-                .text_size(px(10.))
-                .text_color(rgb(theme::TEXT_2))
-                .child("分钟"),
-        )
-        .when(featured, |card| {
-            card.child(
-                div()
-                    .absolute()
-                    .right(px(5.))
-                    .top(px(-6.))
-                    .px(px(5.))
-                    .py(px(1.))
-                    .rounded_full()
-                    .bg(rgb(theme::CORAL))
-                    .text_color(gpui::white())
-                    .text_size(px(9.))
-                    .child("推荐"),
-            )
-        })
+        .bg(rgb(if primary { TOMATO } else { 0xfffaf0 }))
+        .text_color(rgb(if primary { 0xffffff } else { 0x9e5347 }))
+        .font_weight(FontWeight(800.))
+        .text_size(px(12.))
+        .shadow(vec![gpui::BoxShadow {
+            color: rgb(edge).into(),
+            blur_radius: px(0.6),
+            ..theme::tile_shadow(3.)
+        }])
+        .hover(move |s| s.bg(rgb(if primary { 0xf86860 } else { 0xffffff })))
+        .child(label)
 }
 
-fn pomo_focus(minutes: u32, remaining: u64) -> Div {
-    let ratio = (1. - remaining as f32 / (minutes * 60).max(1) as f32).clamp(0., 1.);
-    const EDGE: f32 = 104.;
-    const STROKE: f32 = 7.;
+fn pomo_choice(label: String, selected: bool) -> gpui::Stateful<Div> {
     div()
+        .id(gpui::SharedString::from(label.clone()))
         .flex()
-        .flex_none()
         .items_center()
-        .gap(px(11.))
-        .p(px(8.))
-        .mb(px(9.))
-        .rounded(px(20.))
-        .border_2()
-        .border_color(rgb(0xf3d0c7))
-        .bg(pomo_gradient())
+        .justify_center()
+        .flex_1()
+        .h(px(27.))
+        .rounded_full()
+        .border_1()
+        .border_color(rgb(if selected { TOMATO } else { 0xf3d9cf }))
+        .text_color(rgb(if selected { 0xc94c43 } else { theme::TEXT_BODY }))
+        .bg(rgb(if selected { 0xffddd4 } else { 0xfffaf0 }))
+        .font_weight(FontWeight::BOLD)
+        .cursor_pointer()
+        .hover(|s| s.border_color(rgb(TOMATO)))
+        .child(label)
+}
+
+fn pomo_dial(remaining: u64, progress: f32, active: bool, paused: bool) -> Div {
+    const EDGE: f32 = 154.;
+    const STROKE: f32 = 10.;
+    let label = if paused {
+        "休息一会儿"
+    } else if active {
+        "剩余时间"
+    } else {
+        "专注时长"
+    };
+    let subtitle = if paused {
+        "准备好了就继续"
+    } else if active {
+        "这段时间我不吵你"
+    } else {
+        "挑个时长，我陪你"
+    };
+    div()
+        .flex_none()
+        .mx_auto()
+        .mb(px(16.))
+        .relative()
+        .size(px(EDGE))
+        .rounded_full()
+        .bg(rgb(0xf3e2d8))
+        .shadow(vec![gpui::BoxShadow {
+            color: gpui::rgba(0xfc736d1a).into(),
+            blur_radius: px(0.6),
+            ..theme::tile_shadow(6.)
+        }])
         .child(
-            div()
-                .relative()
-                .flex()
-                .flex_col()
-                .flex_none()
-                .items_center()
-                .justify_center()
-                .size(px(EDGE))
-                .bg(rgb(0xfffaf0))
-                .rounded_full()
-                .border(px(STROKE))
-                .border_color(rgb(0xf3e2d8))
-                .shadow(vec![theme::tile_shadow(4.)])
-                .child(
-                    canvas(
-                        |_, _, _| (),
-                        move |bounds, (), window, _| {
-                            if ratio <= 0. {
-                                return;
-                            }
-                            let center = bounds.center();
-                            let radius = (EDGE - STROKE) / 2.;
-                            let at = |step: f32| {
-                                let angle =
-                                    -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * step;
-                                center + point(px(radius * angle.cos()), px(radius * angle.sin()))
-                            };
-                            let segments = (ratio * 100.).ceil() as u32;
-                            let mut path = PathBuilder::stroke(px(STROKE));
-                            path.move_to(at(0.));
-                            for step in 1..=segments {
-                                path.line_to(at(ratio * step as f32 / segments as f32));
-                            }
-                            if let Ok(arc) = path.build() {
-                                window.paint_path(arc, rgb(theme::CORAL));
-                            }
-                        },
-                    )
-                    .absolute()
-                    .inset(px(-STROKE)),
-                )
-                .child(
-                    div()
-                        .text_size(px(10.))
-                        .text_color(rgb(0xc94c43))
-                        .child("剩余时间"),
-                )
-                .child(
-                    div()
-                        .text_size(px(21.))
-                        .font_weight(FontWeight(800.))
-                        .child(clock_text(remaining)),
-                ),
+            canvas(
+                |_, _, _| (),
+                move |bounds, (), window, _| {
+                    let center = bounds.center();
+                    let radius = (EDGE - STROKE) / 2.;
+                    let at = |fraction: f32| {
+                        let angle = std::f32::consts::TAU * fraction - std::f32::consts::FRAC_PI_2;
+                        center + point(px(radius * angle.cos()), px(radius * angle.sin()))
+                    };
+                    // Split at the half-way point: an SVG arc with coincident ends is empty.
+                    let mut path = PathBuilder::stroke(px(STROKE));
+                    path.move_to(at(0.));
+                    let radii = point(px(radius), px(radius));
+                    if progress > 0.5 {
+                        path.arc_to(radii, px(0.), false, true, at(0.5));
+                    }
+                    path.arc_to(radii, px(0.), false, true, at(progress));
+                    if progress > 0.
+                        && let Ok(arc) = path.build()
+                    {
+                        window.paint_path(arc, rgb(TOMATO));
+                    }
+                    for end in [0., progress] {
+                        window.paint_quad(
+                            gpui::fill(
+                                Bounds::centered_at(at(end), size(px(STROKE), px(STROKE))),
+                                rgb(TOMATO),
+                            )
+                            .corner_radii(px(STROKE / 2.)),
+                        );
+                    }
+                },
+            )
+            .absolute()
+            .inset_0(),
         )
         .child(
             div()
-                .flex_1()
+                .absolute()
+                .inset(px(STROKE))
+                .rounded_full()
+                .bg(rgb(0xfffaf0))
                 .flex()
                 .flex_col()
-                .gap(px(6.))
-                .child(
-                    div()
-                        .text_color(rgb(0xc94c43))
-                        .font_weight(FontWeight::BOLD)
-                        .child("● 专注中"),
-                )
-                .child(
-                    div()
-                        .font_weight(FontWeight::BOLD)
-                        .child(format!("{minutes} 分钟 · 到点提醒")),
-                )
+                .items_center()
+                .justify_center()
+                .gap(px(2.))
+                .child(emoji_span("🍅", 22.))
                 .child(
                     div()
                         .text_size(px(10.))
-                        .text_color(rgb(theme::TEXT_2))
-                        .child("这期间我不吵你。"),
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(0xc94c43))
+                        .child(label),
+                )
+                .child(
+                    div()
+                        .text_size(px(29.))
+                        .line_height(px(34.))
+                        .font_family("DejaVu Sans")
+                        .font_weight(FontWeight(800.))
+                        .text_color(rgb(theme::TEXT))
+                        .child(clock_text(remaining)),
+                )
+                .child(
+                    div()
+                        .text_size(px(9.5))
+                        .text_color(rgb(theme::TEXT_MUTED))
+                        .child(subtitle),
                 ),
         )
 }
@@ -438,6 +436,7 @@ impl PiggyPanel {
         if !self.pomodoro.mark_settled() {
             return;
         }
+        self.pomodoro.paused = None;
         self.pomodoro.active = false;
         self.pomodoro.ends_at = None;
         self.pomodoro.ends_at_ms = None;
@@ -518,6 +517,7 @@ impl PiggyPanel {
         self.pomodoro.generation = self.pomodoro.generation.wrapping_add(1);
         let seconds = pomodoro_work_seconds(minutes);
         let end_ms = now_ms() + (seconds as i64) * 1000;
+        self.pomodoro.paused = None;
         self.pomodoro.active = true;
         self.pomodoro.minutes = minutes;
         self.pomodoro.settled = false;
@@ -528,12 +528,37 @@ impl PiggyPanel {
         self.pomodoro.ends_at = Some(Instant::now() + Duration::from_secs(seconds));
         self.notice = None;
         if let Some(mut save) = self.save.clone() {
-            set_pomodoro_work(&mut save, Some(end_ms), minutes, seconds);
+            save_focus(&mut save, &self.pomodoro);
             if let Err(error) = self.persist_pomodoro_clock(save) {
                 self.notice = Some(format!("番茄计时保存失败：{error}"));
             }
         }
         self.start_pomodoro_work_ticker(cx);
+        cx.notify();
+    }
+
+    fn toggle_pomodoro_pause(&mut self, cx: &mut Context<Self>) {
+        let now = Instant::now();
+        if let Some(left) = self.pomodoro.paused.take() {
+            self.pomodoro.ends_at = Some(now + left);
+            self.pomodoro.ends_at_ms = Some(now_ms() + left.as_millis() as i64);
+        } else if let Some(end) = self.pomodoro.ends_at
+            && end > now
+        {
+            self.pomodoro.paused = Some(end - now);
+            self.pomodoro.ends_at = None;
+            self.pomodoro.ends_at_ms = None;
+        } else {
+            return;
+        }
+        self.pomodoro.generation = self.pomodoro.generation.wrapping_add(1);
+        if let Some(mut save) = self.save.clone() {
+            save_focus(&mut save, &self.pomodoro);
+            if let Err(error) = self.persist_pomodoro_clock(save) {
+                self.notice = Some(format!("番茄计时保存失败：{error}"));
+            }
+        }
+        self.ensure_pomodoro_state(cx);
         cx.notify();
     }
 
@@ -607,6 +632,9 @@ impl PiggyPanel {
             self.start_pomodoro_rest_ticker(cx);
             return;
         }
+        if self.pomodoro.paused.is_some() {
+            return;
+        }
         if self.pomodoro.active {
             self.start_pomodoro_work_ticker(cx);
         } else {
@@ -615,6 +643,7 @@ impl PiggyPanel {
     }
 
     pub(crate) fn cancel_pomodoro(&mut self, cx: &mut Context<Self>) {
+        self.pomodoro.paused = None;
         self.pomodoro.active = false;
         self.pomodoro.ends_at = None;
         self.pomodoro.ends_at_ms = None;
@@ -681,9 +710,45 @@ impl PiggyPanel {
     }
 }
 
+fn save_focus(save: &mut NativeSave, state: &PomodoroState) {
+    set_pomodoro_work(save, state.ends_at_ms, state.minutes, state.seconds_left());
+    if let Some(left) = state.paused {
+        clear_pomodoro_rest(save);
+        save.pig["pomodoroWorkMinutes"] = Value::from(state.minutes);
+        save.pig["pomodoroPausedMs"] = Value::from(left.as_millis().max(1) as u64);
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{clock_text, custom_minutes};
+    use super::*;
+
+    #[test]
+    fn paused_clock_is_frozen_across_restart_and_cleared_by_resume_or_cancel() {
+        let mut save = NativeSave::empty();
+        let left = Duration::from_millis(485_100);
+        let clock = PomodoroState {
+            active: true,
+            paused: Some(left),
+            ..Default::default()
+        };
+        save_focus(&mut save, &clock);
+        for now in [1_000, 999_000_000] {
+            let loaded = pomodoro_from_save(Some(&save), now);
+            assert!(loaded.active && !loaded.work_expired && loaded.ends_at.is_none());
+            assert_eq!(loaded.paused, Some(left));
+            assert_eq!(loaded.seconds_left(), 486);
+            let progress =
+                desktop_visuals::activity_progress(&PanelView::demo(), &loaded, now).unwrap();
+            assert_eq!(progress.time(), "08:06");
+        }
+        set_pomodoro_work(&mut save, Some(3_000), 25, 2);
+        let resumed = pomodoro_from_save(Some(&save), 1_000);
+        assert!(resumed.paused.is_none() && resumed.ends_at.is_some());
+        save_focus(&mut save, &clock);
+        set_pomodoro_work(&mut save, None, 0, 0);
+        assert!(!pomodoro_from_save(Some(&save), 1_000).active);
+    }
 
     #[test]
     fn custom_start_label_and_action_use_the_same_clamped_minutes() {

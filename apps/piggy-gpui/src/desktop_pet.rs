@@ -91,7 +91,7 @@ pub(crate) struct DesktopPet {
     cached_custom: bool,
     flight: Option<InteractiveMove>,
     last_input: Option<[Option<Rect>; 8]>,
-    window_width: f32,
+    layout: PetLayout,
     visitor_art: HashMap<String, SkinMask>,
     last_attachment: Option<desktop::PetAttachment>,
     walk_offset: f32,
@@ -225,16 +225,58 @@ fn position(save: Option<&NativeSave>) -> Option<(i32, i32)> {
 
 fn sprite_size(view: &PanelView) -> f32 {
     let base = if view.hatched { PIG_SIZE } else { BOX_SIZE };
-    base * f32::from(view.scene_scale.clamp(70, 130)) / 100.
+    base * f32::from(view.scene_scale) / 100.
+}
+
+/// Surface coordinates are logical pixels. Grow the transparent margins
+/// independently of the sprite so either percentage can reach its maximum.
+#[derive(Clone, Copy, PartialEq)]
+struct PetLayout {
+    host_width: f32,
+    width: f32,
+    baseline: f32,
+    height: f32,
+}
+
+impl PetLayout {
+    fn new(view: &PanelView, visitors: usize) -> Self {
+        let bubble = f32::from(view.bubble_scale) / 100.;
+        let pig = sprite_size(view);
+        let host_width = WIDTH
+            .max((pig * 1.55).ceil())
+            .max((168. * bubble).ceil() + 6.);
+        // Keep the center integral as speech grows, so adjacent percentages
+        // don't alternate between two anchors during a drag.
+        let host_width = (host_width * 0.5).ceil() * 2.;
+        let baseline = BASELINE.max((pig + 120. * bubble + 42.).ceil());
+        Self {
+            host_width,
+            width: host_width + desktop_pet_width(visitors) - WIDTH,
+            baseline,
+            height: baseline + (HEIGHT - BASELINE).max((104. * bubble).ceil() + 18.),
+        }
+    }
+
+    fn offset(self) -> (f32, f32) {
+        (
+            (self.host_width - WIDTH) / 2.,
+            self.baseline - BASELINE + HEADROOM,
+        )
+    }
+
+    fn size(self) -> gpui::Size<Pixels> {
+        size(px(self.width), px(self.height))
+    }
 }
 
 pub(crate) fn open(model: &Entity<PiggyPanel>, cx: &mut App) -> gpui::Result<()> {
     let saved = position(model.read(cx).save.as_ref());
+    let layout = PetLayout::new(&model.read(cx).view, 0);
     cx.open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                 point(px(0.), px(0.)),
-                size(px(WIDTH), px(HEIGHT)),
+                layout.size(),
             ))),
             titlebar: None,
             focus: false,
@@ -265,7 +307,8 @@ pub(crate) fn open(model: &Entity<PiggyPanel>, cx: &mut App) -> gpui::Result<()>
                     }
                 })
                 .detach();
-                let mut pet = DesktopPet::new(model.clone(), observe, started, saved, window);
+                let mut pet =
+                    DesktopPet::new(model.clone(), observe, started, saved, window, layout);
                 let state = model.read(cx);
                 pet.prepare_art(&state.view, state.dev.art);
                 pet
@@ -282,6 +325,7 @@ impl DesktopPet {
         started: Instant,
         initial_position: Option<(i32, i32)>,
         window: &Window,
+        layout: PetLayout,
     ) -> Self {
         let mut life = DesktopLife::new(now_ms() as u64);
         if std::env::var_os("PIGGY_TRACE_ATTACHMENT").is_some()
@@ -328,7 +372,7 @@ impl DesktopPet {
             cached_custom: false,
             flight: None,
             last_input: None,
-            window_width: WIDTH,
+            layout,
             visitor_art: HashMap::new(),
             last_attachment: None,
             walk_offset: 0.,
@@ -348,8 +392,13 @@ impl DesktopPet {
                 x11.pixels(INITIAL_POSITION.0 as f32),
                 x11.pixels(INITIAL_POSITION.1 as f32),
             ));
-            self.x11_origin =
-                Some(x11.move_to(x, y.saturating_sub(x11.pixels(HEADROOM)), WIDTH, HEIGHT));
+            let (dx, dy) = self.layout.offset();
+            self.x11_origin = Some(x11.move_to(
+                x.saturating_sub(x11.pixels(dx)),
+                y.saturating_sub(x11.pixels(dy)),
+                self.layout.width,
+                self.layout.height,
+            ));
             self.x11 = Some(x11);
             let model = self.model.clone();
             let state = model.read(cx);
@@ -571,7 +620,8 @@ impl DesktopPet {
                 (press.pointer, press.origin, x11.pointer())
         {
             let (dx, dy) = (current.0 - pointer.0, current.1 - pointer.1);
-            self.x11_origin = Some(x11.move_to(x + dx, y + dy, WIDTH, HEIGHT));
+            self.x11_origin =
+                Some(x11.move_to(x + dx, y + dy, self.layout.width, self.layout.height));
         } else if !was_moved {
             self.moved_on_wayland = self.wayland;
             window.start_window_move();
@@ -593,9 +643,10 @@ impl DesktopPet {
             && let Some((x, y)) = self.x11_origin
         {
             self.model.update(cx, |state, cx| {
+                let (dx, dy) = self.layout.offset();
                 state.persist_pet_position(
-                    x,
-                    y + self.x11.as_ref().map_or(0, |x11| x11.pixels(HEADROOM)),
+                    x + self.x11.as_ref().map_or(0, |x11| x11.pixels(dx)),
+                    y + self.x11.as_ref().map_or(0, |x11| x11.pixels(dy)),
                 );
                 cx.notify();
             });
@@ -646,7 +697,7 @@ impl DesktopPet {
 
     fn walk(&mut self, now: Duration, eligible: bool, pig: f32) -> Option<(bool, Duration)> {
         let native = self.x11.as_ref().zip(self.x11_origin);
-        let margin = ((WIDTH - pig) * 0.5 - 7.).max(0.);
+        let margin = ((self.layout.host_width - pig) * 0.5 - 7.).max(0.);
         let sample = self
             .life
             .walk(now, eligible, if native.is_some() { 300. } else { margin });
@@ -654,7 +705,7 @@ impl DesktopPet {
             if !self.walked {
                 self.walk_home = self.x11_origin;
                 self.walk_direction = native.map_or(-self.walk_direction, |(x11, (x, _))| {
-                    x11.toward_center(x, WIDTH)
+                    x11.toward_center(x, self.layout.width)
                 });
             }
             self.walked = true;
@@ -665,7 +716,8 @@ impl DesktopPet {
                 let step = x11.pixels(offset);
                 let desired = home_x + step;
                 if origin.0 != desired {
-                    self.x11_origin = Some(x11.move_to(desired, home_y, WIDTH, HEIGHT));
+                    self.x11_origin =
+                        Some(x11.move_to(desired, home_y, self.layout.width, self.layout.height));
                 }
             } else {
                 self.walk_offset = offset;
@@ -678,7 +730,8 @@ impl DesktopPet {
             && let (Some((x11, origin)), Some(home)) = (native, self.walk_home)
             && origin != home
         {
-            self.x11_origin = Some(x11.move_to(home.0, home.1, WIDTH, HEIGHT));
+            self.x11_origin =
+                Some(x11.move_to(home.0, home.1, self.layout.width, self.layout.height));
         }
         self.walked = false;
         self.walk_home = None;
@@ -771,17 +824,21 @@ fn input_changed<const N: usize>(previous: &[Option<Rect>; N], next: &[Option<Re
 
 /// The xdg_positioner anchor is geometry-local. Round both edges before
 /// subtraction so fractional pet scales cannot shift the lower edge by a pixel.
-fn popup_geometry(top: f32, bottom: f32) -> (f32, f32) {
+fn popup_geometry(top: f32, bottom: f32, height: f32) -> (f32, f32) {
     let inset = (top - desktop_placement::GAP).max(0.).round();
-    let end = (bottom + desktop_placement::GAP).min(HEIGHT).round();
+    let end = (bottom + desktop_placement::GAP).min(height).round();
     (inset, end - inset)
 }
 
-fn input_bounds((x, y, width, height): Rect, window_width: f32) -> Bounds<Pixels> {
+fn input_bounds(
+    (x, y, width, height): Rect,
+    window_width: f32,
+    window_height: f32,
+) -> Bounds<Pixels> {
     let left = (x - INPUT_MARGIN).floor().max(0.);
     let top = (y - INPUT_MARGIN).floor().max(0.);
     let right = (x + width + INPUT_MARGIN).ceil().min(window_width);
-    let bottom = (y + height + INPUT_MARGIN).ceil().min(HEIGHT);
+    let bottom = (y + height + INPUT_MARGIN).ceil().min(window_height);
     Bounds::new(
         point(px(left), px(top)),
         size(px(right - left), px(bottom - top)),
@@ -816,14 +873,15 @@ impl<'a> VisitorFrame<'a> {
     fn new(
         visitor: &'a DesktopVisitor,
         art: &'a SkinMask,
-        index: usize,
+        slot: (usize, PetLayout),
         now: Duration,
         intensity: f32,
         scale: f32,
         names: bool,
     ) -> Self {
-        let left = WIDTH + index as f32 * VISITOR_SLOT;
-        let [name, bubble, reaction] = visitor_bounds(left, scale);
+        let (index, layout) = slot;
+        let left = layout.host_width + index as f32 * VISITOR_SLOT;
+        let [name, bubble, reaction] = visitor_bounds(left, scale, layout.baseline);
         let (y, sx, sy) = breathing(
             now + Duration::from_millis(index as u64 * 450),
             Duration::from_millis(2400),
@@ -845,7 +903,7 @@ impl<'a> VisitorFrame<'a> {
             art,
             sprite: (
                 left + 7.,
-                BASELINE - VISITOR_SIZE,
+                layout.baseline - VISITOR_SIZE,
                 VISITOR_SIZE,
                 VISITOR_SIZE,
             ),
@@ -918,23 +976,26 @@ impl<'a> VisitorFrame<'a> {
     }
 }
 
-fn centered_pill(center: f32, y: f32, width: f32, height: f32) -> Rect {
+fn centered_pill(available: f32, center: f32, y: f32, width: f32, height: f32) -> Rect {
+    let width = width.min(available - 6.);
     (
-        (center - width / 2.).clamp(3., WIDTH - 3. - width).round(),
+        (center - width / 2.)
+            .clamp(3., available - 3. - width)
+            .round(),
         y.round(),
         width,
         height,
     )
 }
 
-fn visitor_bounds(left: f32, scale: f32) -> [Rect; 3] {
+fn visitor_bounds(left: f32, scale: f32, baseline: f32) -> [Rect; 3] {
     let line = (12. * scale).ceil();
     let h = line + 10.;
-    let top = BASELINE - VISITOR_SIZE;
+    let top = baseline - VISITOR_SIZE;
     let reaction_y = top - h - 6.;
     let chat_height = line * 3. + 10.;
     [
-        (left + 3., BASELINE + 3., 76., h),
+        (left + 3., baseline + 3., 76., h),
         (left + 2., reaction_y - 4. - chat_height, 78., chat_height),
         (left + 4., reaction_y, 74., h),
     ]
@@ -979,6 +1040,67 @@ fn pill(bounds: Rect) -> Div {
         .justify_center()
 }
 
+fn activity_pill(
+    progress: crate::desktop_visuals::ActivityProgress,
+    rect: Rect,
+    style: ProgressBarStyle,
+    scale: f32,
+) -> Div {
+    let tomato = matches!(progress.kind, ActivityKind::Pomodoro);
+    let accent = if tomato { 0xfc736d } else { theme::PRIMARY };
+    let badge = div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .size(px(17. * scale))
+        .rounded_full()
+        .bg(rgb(if tomato { 0xfffaf0 } else { 0xffebc5 }))
+        .child(emoji_span(progress.icon, 12. * scale));
+    pill(rect)
+        .rounded_full()
+        .whitespace_nowrap()
+        .gap(px(5. * scale))
+        .shadow(vec![theme::tile_shadow(2.)])
+        .bg(rgb(if tomato { accent } else { 0xfffaf0 }))
+        .border_color(rgb(if tomato { 0xea5d54 } else { 0xe9c88f }))
+        .text_color(rgb(if tomato { 0xffffff } else { theme::TEXT }))
+        .child(badge)
+        .when(style != ProgressBarStyle::BarOnly, |d| {
+            d.child(
+                div()
+                    .flex_none()
+                    .font_family("DejaVu Sans Mono")
+                    .font_weight(FontWeight::BOLD)
+                    .text_size(px(10.5 * scale))
+                    .line_height(px(13. * scale))
+                    .child(progress.time()),
+            )
+        })
+        .when(style != ProgressBarStyle::TimeOnly, |d| {
+            let width = if style == ProgressBarStyle::Both {
+                38.
+            } else {
+                67.
+            } * scale;
+            d.child(
+                div()
+                    .flex_none()
+                    .w(px(width))
+                    .h(px(5. * scale))
+                    .rounded_full()
+                    .bg(rgb(if tomato { 0xdb534c } else { 0xefe0c7 }))
+                    .child(
+                        div()
+                            .h_full()
+                            .w(px(width * progress.fraction))
+                            .rounded_full()
+                            .bg(rgb(if tomato { 0xfffaf0 } else { accent })),
+                    ),
+            )
+        })
+}
+
 // Wayland does not expose the toplevel's screen position after a move.
 // Let the compositor flip speech below the pet when headroom is offscreen.
 #[derive(Clone, PartialEq)]
@@ -1012,6 +1134,8 @@ struct SpeechStyle {
     x: f32,
     y: f32,
     limit: f32,
+    max_width: f32,
+    min_width: f32,
 }
 
 impl SpeechStyle {
@@ -1022,20 +1146,36 @@ impl SpeechStyle {
             x: (11. * scale).ceil(),
             y: (6. * scale).ceil(),
             limit: 104. * scale,
+            max_width: (168. * scale).ceil(),
+            min_width: (76. * scale).ceil(),
         }
     }
 
-    fn bounds(self, text_width: f32, lines: usize, center: f32, bottom: f32) -> Rect {
-        let width = (text_width.ceil() + 2. * self.x + 6.).clamp(76., WIDTH - 6.);
+    fn bounds(
+        self,
+        text_width: f32,
+        lines: usize,
+        center: f32,
+        bottom: f32,
+        available: f32,
+    ) -> Rect {
+        let width = (text_width.ceil() + 2. * self.x + 6.).clamp(self.min_width, self.max_width);
         let inset = 2. * self.y + 4.;
         let max_lines = ((self.limit.min(bottom - 3.) - inset) / self.line)
             .floor()
             .max(1.);
         let height = (lines.max(1) as f32).min(max_lines) * self.line + inset;
-        centered_pill(center, bottom - height, width, height)
+        centered_pill(available, center, bottom - height, width, height)
     }
 
-    fn measure(self, window: &Window, text: &str, center: f32, bottom: f32) -> Rect {
+    fn measure(
+        self,
+        window: &Window,
+        text: &str,
+        center: f32,
+        bottom: f32,
+        available: f32,
+    ) -> Rect {
         let mut font = window.text_style().font();
         font.weight = FontWeight::SEMIBOLD;
         let run = gpui::TextRun {
@@ -1046,7 +1186,7 @@ impl SpeechStyle {
             underline: None,
             strikethrough: None,
         };
-        let inner = WIDTH - 6. - 2. * self.x - 6.;
+        let inner = self.max_width - 2. * self.x - 6.;
         let lines = window
             .text_system()
             .shape_text(
@@ -1062,7 +1202,7 @@ impl SpeechStyle {
             .map(|l| f32::from(l.width()))
             .fold(0., f32::max);
         let count = lines.iter().map(|l| l.wrap_boundaries.len() + 1).sum();
-        self.bounds(width, count, center, bottom)
+        self.bounds(width, count, center, bottom, available)
     }
 
     fn render(self, bounds: Rect, text: String, alpha: f32) -> Div {
@@ -1236,8 +1376,26 @@ impl Render for DesktopPet {
         self.prepare_platform(window, cx);
         let now = self.started.elapsed();
         let mut visitors = self.model.read(cx).online.desktop_visitors();
-        let width = desktop_pet_width(visitors.len());
-        desktop::sync_pet_width(window, &mut self.window_width, width, HEIGHT);
+        let layout = PetLayout::new(&self.model.read(cx).view, visitors.len());
+        let resized = self.layout != layout;
+        if resized {
+            if let (Some(x11), Some((x, y))) = (&self.x11, self.x11_origin) {
+                let (old_x, old_y) = self.layout.offset();
+                let (new_x, new_y) = layout.offset();
+                self.x11_origin = Some(x11.move_to(
+                    x + x11.pixels(old_x - new_x),
+                    y + x11.pixels(old_y - new_y),
+                    layout.width,
+                    layout.height,
+                ));
+            }
+            self.layout = layout;
+            self.last_input = None;
+            if !self.wayland {
+                window.resize(layout.size());
+            }
+        }
+        let width = layout.width;
         self.prepare_visitor_art(&visitors, window);
         let model = self.model.read(cx);
         let view = &model.view;
@@ -1372,8 +1530,8 @@ impl Render for DesktopPet {
             .as_ref()
             .filter(|fx| !boxed && !dead && fx.active());
         let mirrored = walk.is_some_and(|(left, _)| !left);
-        let stable_x = (WIDTH - pig) * 0.5 + self.walk_offset;
-        let stable_y = BASELINE
+        let stable_x = (layout.host_width - pig) * 0.5 + self.walk_offset;
+        let stable_y = layout.baseline
             - pig
             - if boxed {
                 17.
@@ -1398,10 +1556,10 @@ impl Render for DesktopPet {
             _ if let Some((_, age)) = walk => Some((Clip::Walk, age)),
             _ if let Some(progress) = progress => Some((
                 match (progress.kind, royal) {
-                    (ActivityKind::Study, true) => Clip::KingStudy,
+                    (ActivityKind::Study | ActivityKind::Pomodoro, true) => Clip::KingStudy,
                     (ActivityKind::Work, true) => Clip::KingWork,
                     (ActivityKind::Trip, true) => Clip::KingWalk,
-                    (ActivityKind::Study, false) => Clip::Read,
+                    (ActivityKind::Study | ActivityKind::Pomodoro, false) => Clip::Read,
                     (ActivityKind::Trip, false) => Clip::Trip,
                     _ => Clip::Type,
                 },
@@ -1496,12 +1654,13 @@ impl Render for DesktopPet {
             (frame, rect, pivot, pose.degrees)
         });
         let stable_center = stable_x + pig / 2.;
-        let scale = f32::from(view.bubble_scale.clamp(80, 120)) / 100.;
+        let scale = f32::from(view.bubble_scale) / 100.;
         let speech = SpeechStyle::new(scale);
         let hint = boxed.then(|| {
             (
                 model.box_prompt(),
                 centered_pill(
+                    layout.host_width,
                     stable_center,
                     stable_y + pig + 4.,
                     (87. * scale).ceil(),
@@ -1557,18 +1716,18 @@ impl Render for DesktopPet {
         let panel_open = desktop::pet_panel_open(cx);
         let mut bubble = line.map(|(text, visible)| {
             let bottom = stable_y - 6. - if gift { daily_height + 7. } else { 0. };
-            let mut bounds = speech.measure(window, text, stable_center, bottom);
+            let mut bounds = speech.measure(window, text, stable_center, bottom, layout.host_width);
             if panel_open && !boxed {
                 // An xdg menu already occupies the popup slot and may cover
                 // the headroom. Use the strip between sprite and menu instead.
-                bounds.1 = BASELINE + 3.;
+                bounds.1 = layout.baseline + 3.;
             }
             // Reserve the final bounds, so the anchored popup stays put.
             (visible.to_owned(), bounds)
         });
         typing |= self.speech.typing();
         let bubble_alpha = self.speech.opacity(instant, intensity > 0.);
-        let daily = if !boxed && !dead && !quiet && !view.needs_name() {
+        let daily = if !panel_open && !boxed && !dead && !quiet && !view.needs_name() {
             match (
                 view.birthday_today && !view.cake_taken,
                 view.daily.unclaimed > 0,
@@ -1586,6 +1745,7 @@ impl Render for DesktopPet {
             (
                 reward,
                 centered_pill(
+                    layout.host_width,
                     stable_center,
                     stable_y - daily_height - 5.,
                     (44. * scale).ceil() + 24.,
@@ -1606,7 +1766,11 @@ impl Render for DesktopPet {
             (PetMotionState::Sleep, _) => Some("💤"),
             _ => feedback
                 .and_then(|f| f.prop)
-                .or_else(|| progress.map(|p| p.icon))
+                .or_else(|| {
+                    progress
+                        .filter(|p| !matches!(p.kind, ActivityKind::Pomodoro))
+                        .map(|p| p.icon)
+                })
                 .or(fishing.then_some("🎣")),
         };
         let prop = prop_icon.map(|icon| {
@@ -1617,7 +1781,7 @@ impl Render for DesktopPet {
             }
             .sample(now, intensity);
             let edge = (pig * 0.38).clamp(22., 34.);
-            let px = (right + motion.x).min(WIDTH - edge - 3.);
+            let px = (right + motion.x).min(layout.host_width - edge - 3.);
             (
                 icon,
                 (px, stable_y + pig * 0.12 + motion.y, edge, edge),
@@ -1650,15 +1814,12 @@ impl Render for DesktopPet {
             )
         };
         let below = panel_open && !boxed && bubble.is_some();
+        let style = view.progress_bar_style;
         let progress = progress.filter(|_| !below).map(|progress| {
+            let (w, h) = progress.size(style, scale);
             (
                 progress,
-                centered_pill(
-                    stable_center,
-                    BASELINE + 2.,
-                    (68. * scale).ceil() + 26.,
-                    (12. * scale).ceil() + 10.,
-                ),
+                centered_pill(layout.host_width, stable_center, layout.baseline + 3., w, h),
             )
         });
         let show_names = model.device.show_names
@@ -1666,8 +1827,9 @@ impl Render for DesktopPet {
             && model.online.state() == piggy_room_client::client::ConnectionState::Joined;
         let nickname = (show_names && !below).then(|| {
             centered_pill(
+                layout.host_width,
                 stable_center,
-                progress.map_or(BASELINE + 3., |(_, r)| r.1 + r.3 + 3.),
+                progress.map_or(layout.baseline + 3., |(_, r)| r.1 + r.3 + 3.),
                 (pig + 44.).ceil(),
                 (12. * scale).ceil() + 10.,
             )
@@ -1711,7 +1873,7 @@ impl Render for DesktopPet {
                 if let Some(age) = age.checked_sub(offset) {
                     let phase = (age.as_secs_f32() / 1.35).min(1.);
                     let x = 7. + index as f32 * 27. + phase * 9. * intensity;
-                    let y = -18. + phase * phase * HEIGHT * 1.15;
+                    let y = -18. + phase * phase * layout.height * 1.15;
                     ornaments.push((
                         if index % 2 == 0 { glyph } else { "✨" },
                         (x, y, 20., 20.),
@@ -1790,10 +1952,10 @@ impl Render for DesktopPet {
                 VisitorFrame::new(
                     visitor,
                     &self.visitor_art[visitor_art_key(visitor)],
-                    index,
+                    (index, layout),
                     now,
                     intensity,
-                    scale,
+                    scale.min(1.2),
                     show_names,
                 )
             })
@@ -1804,7 +1966,7 @@ impl Render for DesktopPet {
         let inline_bottom = bubble
             .as_ref()
             .filter(|_| !boxed)
-            .map(|(_, rect)| BASELINE + 3. + rect.3);
+            .map(|(_, rect)| layout.baseline + 3. + rect.3);
         if self.moved_on_wayland {
             let next = if !panel_open && self.flight.is_none() {
                 bubble.take().map(|(text, (_, _, w, h))| FloatingSpeech {
@@ -1892,7 +2054,7 @@ impl Render for DesktopPet {
             // A move may be grabbed right at the edge of the sprite. Keep
             // pointer re-entry possible until the compositor gives it back.
             if self.flight.is_some() {
-                input[0] = Some((0., 0., WIDTH, HEIGHT));
+                input[0] = Some((0., 0., self.layout.width, self.layout.height));
             }
             for (index, visitor) in visitor_frames.iter().enumerate() {
                 input[5 + index] = Some(visitor.sprite);
@@ -1906,7 +2068,13 @@ impl Render for DesktopPet {
                     .into_iter()
                     .enumerate()
                     .filter_map(|(index, rect)| {
-                        rect.map(|rect| input_bounds(rect, if index < 5 { WIDTH } else { width }))
+                        rect.map(|rect| {
+                            input_bounds(
+                                rect,
+                                if index < 5 { layout.host_width } else { width },
+                                layout.height,
+                            )
+                        })
                     })
                     .collect();
                 window.set_input_region(&region);
@@ -1929,27 +2097,47 @@ impl Render for DesktopPet {
             )
         });
         if screen.is_some() || self.wayland {
-            let (inset, height) = popup_geometry(anchor_top, anchor_bottom);
-            let (_, speech_height) = popup_geometry(anchor_top, speech_bottom);
+            let (inset, height) = popup_geometry(anchor_top, anchor_bottom, layout.height);
+            let (_, speech_height) = popup_geometry(anchor_top, speech_bottom, layout.height);
             // Use the resting sprite for the inset, independent of speech.
+            let left_inset = layout
+                .offset()
+                .0
+                .min(((layout.host_width - pig) / 2. - INPUT_MARGIN).max(0.))
+                .floor();
             if self.wayland {
-                window.set_transparent_top_inset(px(inset));
+                window.set_transparent_insets(px(left_inset), px(inset));
+                if resized {
+                    window.resize(layout.size());
+                }
             }
             let pet = desktop::PetAttachment {
                 parent: window.window_handle(),
                 anchor: Bounds::new(
-                    point(px(stable_x.round()), px(0.)),
+                    point(px(stable_x.round() - left_inset), px(0.)),
                     size(px(pig.round()), px(height)),
                 ),
                 speech_anchor: Bounds::new(
-                    point(px(stable_x.round()), px(0.)),
+                    point(px(stable_x.round() - left_inset), px(0.)),
                     size(px(pig.round()), px(speech_height)),
                 ),
                 screen,
             };
             if self.last_attachment != Some(pet) {
                 self.last_attachment = Some(pet);
-                cx.defer(move |cx| desktop::update_attachment(pet, cx));
+                if self.wayland {
+                    // A positioner must be inside the *committed* parent
+                    // geometry. Mutter dismisses the popup if we race the
+                    // new buffer when growing the pet or its speech margins.
+                    cx.on_next_frame(window, move |this, _, cx| {
+                        if this.last_attachment == Some(pet) {
+                            desktop::update_attachment(pet, cx);
+                        }
+                    });
+                    window.request_animation_frame();
+                } else {
+                    cx.defer(move |cx| desktop::update_attachment(pet, cx));
+                }
             }
         }
 
@@ -1982,26 +2170,40 @@ impl Render for DesktopPet {
                 || food.is_some(),
         );
         let sprite = |image: Arc<gpui::RenderImage>, opacity: f32| {
-            placed((0., 0., WIDTH, HEIGHT)).opacity(opacity).child(
-                gpui::canvas(
-                    |_, _, _| (),
-                    move |bounds, (), window, _| {
-                        // Flexbox aligns to whole pixels. The canvas leaves the
-                        // sprite's origin and scale fractional for GPU sampling.
-                        let base = Bounds::new(
-                            bounds.origin + point(px(x), px(y)),
-                            size(px(pig), px(pig)),
-                        );
-                        paint_sprite(window, base, image, transform, origin);
-                    },
+            placed((0., 0., layout.host_width, layout.height))
+                .opacity(opacity)
+                .child(
+                    gpui::canvas(
+                        |_, _, _| (),
+                        move |bounds, (), window, _| {
+                            // Flexbox aligns to whole pixels. The canvas leaves the
+                            // sprite's origin and scale fractional for GPU sampling.
+                            let base = Bounds::new(
+                                bounds.origin + point(px(x), px(y)),
+                                size(px(pig), px(pig)),
+                            );
+                            paint_sprite(window, base, image, transform, origin);
+                        },
+                    )
+                    .size_full(),
                 )
-                .size_full(),
-            )
         };
         let opacity = transform.opacity;
         div()
             .size_full()
             .relative()
+            .when(!boxed && !dead, |root| {
+                root.child(
+                    placed((
+                        stable_center - pig * 0.30,
+                        layout.baseline - pig * 0.085,
+                        pig * 0.60,
+                        pig * 0.085,
+                    ))
+                    .rounded_full()
+                    .bg(gpui::rgba(0x39230f25)),
+                )
+            })
             .when(boxed && self.x11.is_none(), |root| {
                 root.child(placed((x, y, pig, pig)).child(box_shadow(pig)))
             })
@@ -2053,7 +2255,7 @@ impl Render for DesktopPet {
             }))
             .when_some(hand, |root, (image, rect, pivot, angle)| {
                 root.child(
-                    placed((0., 0., WIDTH, HEIGHT)).child(
+                    placed((0., 0., layout.host_width, layout.height)).child(
                         gpui::canvas(
                             |_, _, _| (),
                             move |bounds, (), window, _| {
@@ -2101,38 +2303,7 @@ impl Render for DesktopPet {
                 root.child(speech.render(bounds, line, bubble_alpha))
             })
             .when_some(progress, |root, (progress, rect)| {
-                root.child(
-                    pill(rect)
-                        .px(px(9.))
-                        .py(px(4.))
-                        .whitespace_nowrap()
-                        .gap(px(5.))
-                        .line_height(px((12. * scale).ceil()))
-                        .text_size(px(9. * scale))
-                        .child(if royal || prop.is_some() {
-                            progress
-                                .label()
-                                .split_once(' ')
-                                .map_or_else(String::new, |(_, time)| time.into())
-                        } else {
-                            progress.label()
-                        })
-                        .child(
-                            div()
-                                .h(px(3.))
-                                .w(px(25.))
-                                .rounded(px(3.))
-                                .overflow_hidden()
-                                .bg(rgb(0xeadac4))
-                                .child(
-                                    div()
-                                        .h_full()
-                                        .w(px(25. * progress.fraction))
-                                        .rounded(px(3.))
-                                        .bg(rgb(0x6fb3a0)),
-                                ),
-                        ),
-                )
+                root.child(activity_pill(progress, rect, style, scale))
             })
             .children(ornaments.into_iter().map(|(glyph, rect, motion, image)| {
                 let overlay = placed(rect).opacity(motion.opacity);
@@ -2427,14 +2598,42 @@ mod tests {
 
     #[test]
     fn speech_headroom_is_outside_window_geometry_at_every_pet_scale() {
-        for percent in 70..=130 {
+        for percent in save::PET_SCALE {
             let top = BASELINE - PIG_SIZE * percent as f32 / 100.;
-            let (inset, height) = popup_geometry(top - INPUT_MARGIN, BASELINE);
+            let (inset, height) = popup_geometry(top - INPUT_MARGIN, BASELINE, HEIGHT);
             assert!((top - inset - INPUT_MARGIN - desktop_placement::GAP).abs() <= 0.51);
             assert_eq!(inset + height, BASELINE + desktop_placement::GAP);
             assert!(height > 0. && inset + height <= HEIGHT);
         }
-        assert_eq!(popup_geometry(151., BASELINE), (141., 96.));
+        assert_eq!(popup_geometry(151., BASELINE, HEIGHT), (141., 96.));
+    }
+
+    #[test]
+    fn margins_keep_extreme_scales_inside_the_host_and_input_region() {
+        let mut view = PanelView::demo();
+        for pet in [50, 100, 180, 220, 250] {
+            for bubble in [70, 100, 185, 220] {
+                view.scene_scale = pet;
+                view.bubble_scale = bubble;
+                let layout = PetLayout::new(&view, 3);
+                let pig = sprite_size(&view);
+                let x = (layout.host_width - pig) / 2.;
+                let y = layout.baseline - pig;
+                let hit = input_bounds((x, y, pig, pig), layout.host_width, layout.height);
+                assert!(hit.left() > px(0.) && hit.right() < px(layout.host_width));
+                assert!(hit.contains(&point(px(x + pig / 2.), px(y + pig / 2.))));
+                let speech = SpeechStyle::new(f32::from(bubble) / 100.);
+                assert!(speech.max_width + 6. <= layout.host_width);
+                assert!(y > speech.limit + 20.);
+                let (inset, h) = popup_geometry(
+                    y - INPUT_MARGIN,
+                    layout.baseline + speech.limit + 3.,
+                    layout.height,
+                );
+                assert!(inset + h <= layout.height && inset < y);
+                assert_eq!(layout.width, layout.host_width + 3. * VISITOR_SLOT);
+            }
+        }
     }
 
     #[test]
@@ -2592,13 +2791,17 @@ mod overlay_tests {
     use super::*;
     #[test]
     fn speech_reserves_whole_lines_and_padding_at_all_scales() {
-        for scale in [0.8, 1., 1.2] {
+        for scale in [0.7, 0.8, 1., 1.2, 1.8, 2.2] {
             let style = SpeechStyle::new(scale);
-            let bottom = BASELINE - PIG_SIZE * 1.3 - 6. - ((16. * scale).ceil() + 19.);
-            for center in [25., WIDTH / 2., WIDTH - 25.] {
+            let mut view = PanelView::demo();
+            view.scene_scale = 250;
+            view.bubble_scale = (100. * scale).round() as u8;
+            let layout = PetLayout::new(&view, 0);
+            let bottom = layout.baseline - sprite_size(&view) - 6. - ((16. * scale).ceil() + 19.);
+            for center in [25., layout.width / 2., layout.width - 25.] {
                 for (w, n) in [(20., 1), (120., 2), (2200., 40)] {
-                    let (x, y, width, height) = style.bounds(w, n, center, bottom);
-                    assert!(x >= 3. && x + width <= WIDTH - 3.);
+                    let (x, y, width, height) = style.bounds(w, n, center, bottom, layout.width);
+                    assert!(x >= 3. && x + width <= layout.width - 3.);
                     assert!(y >= 3. && (y + height - bottom).abs() <= 0.51);
                     assert!(height <= style.limit);
                     assert_eq!((height - 2. * style.y - 4.) % style.line, 0.);
@@ -2615,7 +2818,7 @@ mod overlay_tests {
         for scale in [0.8_f32, 1., 1.2] {
             for slot in 0..3 {
                 let left = WIDTH + slot as f32 * VISITOR_SLOT;
-                let [name, chat, reaction] = visitor_bounds(left, scale);
+                let [name, chat, reaction] = visitor_bounds(left, scale, BASELINE);
                 for r in [name, chat, reaction] {
                     assert!(r.0 > left && r.0 + r.2 < left + VISITOR_SLOT);
                     assert!(r.1 >= 0. && r.1 + r.3 < HEIGHT);

@@ -26,7 +26,7 @@ subtle = "2"
 tokio = { version = "1", features = ["rt", "time", "macros", "net", "sync"] }
 url = "2"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
-x11rb = { version = "0.13", features = ["shape"] }
+x11rb = { version = "0.13", features = ["shape", "randr"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ksni = { version = "0.3", features = ["blocking"] }

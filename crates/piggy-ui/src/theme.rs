@@ -43,6 +43,7 @@ pub const BG: u32 = 0xfffbf2;
 pub const BG_CONTENT: u32 = 0xf7f3df;
 pub const BG_INPUT: u32 = 0xfffbf2;
 pub const BG_DISABLED: u32 = 0xf0ece2;
+pub const SAND: u32 = 0xefe6d4;
 
 /// Borders.
 pub const BORDER: u32 = 0xe4d8c1;

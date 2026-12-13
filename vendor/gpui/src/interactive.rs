@@ -566,6 +566,23 @@ pub enum PlatformInput {
 }
 
 impl PlatformInput {
+    pub(crate) fn scale_position(&mut self, scale: f32) {
+        let position = match self {
+            Self::MouseDown(e) => &mut e.position,
+            Self::MouseUp(e) => &mut e.position,
+            Self::MouseMove(e) => &mut e.position,
+            Self::MouseExited(e) => &mut e.position,
+            Self::ScrollWheel(e) => &mut e.position,
+            Self::FileDrop(
+                FileDropEvent::Entered { position, .. }
+                | FileDropEvent::Pending { position }
+                | FileDropEvent::Submit { position },
+            ) => position,
+            _ => return,
+        };
+        *position = *position * scale;
+    }
+
     pub(crate) fn mouse_event(&self) -> Option<&dyn Any> {
         match self {
             PlatformInput::KeyDown { .. } => None,

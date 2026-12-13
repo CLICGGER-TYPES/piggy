@@ -3,8 +3,27 @@
 use crate::desktop_placement::{GAP, Rect, ScreenAnchor};
 use piggy_core::motion::desktop::Transform;
 use x11rb::connection::Connection;
-use x11rb::protocol::{shape, xproto::*};
+use x11rb::protocol::{randr, shape, xproto::*};
 use x11rb::rust_connection::RustConnection;
+
+fn monitors(c: &RustConnection, root: Window) -> Vec<Rect> {
+    randr::get_monitors(c, root, true)
+        .ok()
+        .and_then(|request| request.reply().ok())
+        .map(|reply| {
+            reply
+                .monitors
+                .into_iter()
+                .map(|m| Rect {
+                    x: m.x.into(),
+                    y: m.y.into(),
+                    width: m.width.into(),
+                    height: m.height.into(),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
 
 pub(crate) struct PetX11 {
     connection: RustConnection,
@@ -17,8 +36,10 @@ pub(crate) struct PetX11 {
     last_shape: Vec<Rectangle>,
     last_input: Vec<Rectangle>,
     work_area: Rect,
+    monitors: Vec<Rect>,
     panel_shape_size: Option<(i32, i32)>,
     above: Option<bool>,
+    backdrop: Option<Window>,
 }
 
 impl PetX11 {
@@ -79,7 +100,13 @@ impl PetX11 {
             id,
             &ChangeWindowAttributesAux::new().event_mask(EventMask::STRUCTURE_NOTIFY),
         );
+        let _ = randr::select_input(
+            &connection,
+            root,
+            randr::NotifyMask::SCREEN_CHANGE | randr::NotifyMask::CRTC_CHANGE,
+        );
         let window = Self {
+            monitors: monitors(&connection, root),
             connection,
             root,
             id,
@@ -92,14 +119,48 @@ impl PetX11 {
             work_area,
             panel_shape_size: None,
             above: None,
+            backdrop: None,
         };
         Some(window)
     }
 
     pub(crate) fn sync_level(&mut self, on: bool) {
         let mut restored = false;
+        let mut changed = false;
         while let Ok(Some(event)) = self.connection.poll_for_event() {
-            restored |= matches!(event, x11rb::protocol::Event::MapNotify(_));
+            use x11rb::protocol::Event;
+            restored |= matches!(event, Event::MapNotify(_));
+            changed |= matches!(
+                event,
+                Event::RandrScreenChangeNotify(_) | Event::RandrNotify(_)
+            );
+        }
+        if changed {
+            self.monitors = monitors(&self.connection, self.root);
+            if let Some(bounds) = self
+                .connection
+                .get_geometry(self.root)
+                .ok()
+                .and_then(|c| c.reply().ok())
+            {
+                self.width = i32::from(bounds.width);
+                self.height = i32::from(bounds.height);
+                self.work_area = rect_property(&self.connection, self.root, b"_NET_WORKAREA")
+                    .unwrap_or(Rect {
+                        x: 0,
+                        y: 0,
+                        width: self.width,
+                        height: self.height,
+                    });
+                if let Some(id) = self.backdrop {
+                    let _ = self.connection.configure_window(
+                        id,
+                        &ConfigureWindowAux::new()
+                            .width(self.width as u32)
+                            .height(self.height as u32),
+                    );
+                }
+            }
         }
         if self.above.replace(on) != Some(on) || (on && restored) {
             self.set_keep_above(on);
@@ -132,15 +193,16 @@ impl PetX11 {
         width: f32,
         height: f32,
     ) -> ScreenAnchor {
+        let pet = Rect {
+            x: root_x + self.pixels(x),
+            y: root_y + self.pixels(y),
+            width: self.pixels(width),
+            height: self.pixels(height),
+        };
         ScreenAnchor {
-            pet: Rect {
-                x: root_x + self.pixels(x),
-                y: root_y + self.pixels(y),
-                width: self.pixels(width),
-                height: self.pixels(height),
-            },
+            pet,
             gap: self.pixels(GAP),
-            work_area: self.work_area,
+            work_area: self.work_area.on_monitor(&self.monitors, pet),
         }
     }
 
@@ -200,6 +262,119 @@ impl PetX11 {
                 .height(layout.height as u32),
         );
         let _ = self.connection.flush();
+    }
+
+    /// Rootless Xwayland only receives events over mapped X surfaces, even
+    /// during an XI2 grab. Supply a transparent surface for the duration of
+    /// the menu, cutting out both the actual panel and its parent. The grab
+    /// routes those outside clicks to GPUI. Closing the connection also
+    /// destroys the backdrop, including on an unexpected popup close.
+    pub(crate) fn menu_backdrop(&mut self, enabled: bool, panel: Rect, pet: Rect) {
+        let c = &self.connection;
+        if !enabled {
+            if let Some(id) = self.backdrop.take() {
+                let _ = c.destroy_window(id);
+                let _ = c.flush();
+            }
+            return;
+        }
+        let id = match self.backdrop {
+            Some(id) => id,
+            None => {
+                let Some(id) = self.create_backdrop() else {
+                    return;
+                };
+                self.backdrop = Some(id);
+                id
+            }
+        };
+        let full = Rectangle {
+            x: 0,
+            y: 0,
+            width: self.width as u16,
+            height: self.height as u16,
+        };
+        let _ = shape::rectangles(
+            c,
+            shape::SO::SET,
+            shape::SK::INPUT,
+            ClipOrdering::UNSORTED,
+            id,
+            0,
+            0,
+            &[full],
+        );
+        let _ = shape::combine(
+            c,
+            shape::SO::SUBTRACT,
+            shape::SK::INPUT,
+            shape::SK::INPUT,
+            id,
+            panel.x as i16,
+            panel.y as i16,
+            self.id,
+        );
+        let gap = self.pixels(GAP);
+        let hole = Rectangle {
+            x: (pet.x - gap) as i16,
+            y: pet.y as i16,
+            width: (pet.width + 2 * gap) as u16,
+            height: pet.height as u16,
+        };
+        let _ = shape::rectangles(
+            c,
+            shape::SO::SUBTRACT,
+            shape::SK::INPUT,
+            ClipOrdering::UNSORTED,
+            id,
+            0,
+            0,
+            &[hole],
+        );
+        let _ = c.map_window(id);
+        let _ = c.flush();
+    }
+
+    fn create_backdrop(&self) -> Option<Window> {
+        let c = &self.connection;
+        if !c.query_extension(b"XWAYLAND").ok()?.reply().ok()?.present {
+            return None;
+        }
+        let screen = c.setup().roots.iter().find(|s| s.root == self.root)?;
+        let visual = screen
+            .allowed_depths
+            .iter()
+            .find(|d| d.depth == 32)?
+            .visuals
+            .first()?
+            .visual_id;
+        let map = c.generate_id().ok()?;
+        c.create_colormap(ColormapAlloc::NONE, map, self.root, visual)
+            .ok()?;
+        let id = c.generate_id().ok()?;
+        let attrs = CreateWindowAux::new()
+            .background_pixel(0)
+            .border_pixel(0)
+            .override_redirect(1)
+            .colormap(map);
+        c.create_window(
+            32,
+            id,
+            self.root,
+            0,
+            0,
+            self.width as u16,
+            self.height as u16,
+            0,
+            WindowClass::INPUT_OUTPUT,
+            visual,
+            &attrs,
+        )
+        .ok()?
+        .check()
+        .ok()?;
+        let _ = c.free_colormap(map);
+        Some(id)
     }
 
     pub(crate) fn shape_panel(&mut self, width: i32, height: i32, radius: i32) {
