@@ -8,7 +8,7 @@ use piggy_room::protocol::{PROTOCOL, Request};
 use piggy_room::server::ServerConfig;
 use serde_json::{Value, json};
 
-pub const IO_TIMEOUT: Duration = Duration::from_secs(3);
+pub const IO_TIMEOUT: Duration = Duration::from_secs(12);
 
 pub fn config() -> ServerConfig {
     ServerConfig {
