@@ -378,24 +378,26 @@ pub fn draw_room_details(model: &mut Model, scene: SceneId) {
 
 impl Portal {
     fn center(self, scene: SceneId) -> Vec3 {
-        let y = if scene == SceneId::Loft
-            && self.kind != PortalKind::StairUp
-            && self.kind != PortalKind::StairDown
-        {
-            1.8
-        } else {
-            1.08
+        let y = match (scene, self.kind) {
+            (SceneId::Loft, PortalKind::Door | PortalKind::Outdoor) => 1.075,
+            (_, PortalKind::Door | PortalKind::Outdoor) => 1.45,
+            (_, PortalKind::StairUp | PortalKind::StairDown) => 1.0,
         };
-        vec3(self.x, y, self.z)
+        let z = if matches!(self.kind, PortalKind::StairUp | PortalKind::StairDown) {
+            self.z - 0.55
+        } else {
+            self.z
+        };
+        vec3(self.x, y, z)
     }
 
     fn half_extents(self, scene: SceneId) -> Vec3 {
         match self.kind {
             PortalKind::Door | PortalKind::Outdoor if scene == SceneId::Loft => {
-                vec3(0.4, 1.2, 0.24)
+                vec3(0.55, 1.025, 0.24)
             }
-            PortalKind::Door | PortalKind::Outdoor => vec3(0.43, 1.12, 0.35),
-            PortalKind::StairUp | PortalKind::StairDown => vec3(0.53, 1.0, 0.52),
+            PortalKind::Door | PortalKind::Outdoor => vec3(0.55, 1.45, 0.35),
+            PortalKind::StairUp | PortalKind::StairDown => vec3(0.48, 0.9, 0.7),
         }
     }
 }
@@ -483,6 +485,274 @@ fn portals(scene: SceneId) -> Vec<Portal> {
     }
 }
 
+fn destination_color(destination: SceneId) -> u32 {
+    match destination {
+        SceneId::ParlorOne => 0xd47d68,
+        SceneId::ParlorTwo => 0x679d6c,
+        SceneId::ParlorThree => 0x5d7fb4,
+        SceneId::Porch => 0x389a91,
+        SceneId::Garden => 0x65a65e,
+        SceneId::Riverside => 0x4d9abb,
+        _ => 0xb28554,
+    }
+}
+
+fn destination_marker(model: &mut Model, portal: Portal, main_hall: bool) {
+    let x = portal.x;
+    let z = portal.z + 0.105;
+    let y = if main_hall { 1.52 } else { 2.31 };
+    let color = destination_color(portal.destination);
+    let icon = 0xffedbb;
+    let plaque_size = if main_hall {
+        vec3(0.56, 0.2, 0.12)
+    } else {
+        vec3(0.62, 0.2, 0.14)
+    };
+    model.block(vec3(x, y, z), plaque_size, 0.045, color);
+    let icon_y = y + 0.24;
+    match portal.destination {
+        SceneId::Garden => {
+            model.block(
+                vec3(x, icon_y - 0.035, z + 0.01),
+                vec3(0.07, 0.13, 0.07),
+                0.025,
+                0x806044,
+            );
+            model.orb(
+                vec3(x, icon_y + 0.055, z + 0.01),
+                vec3(0.29, 0.24, 0.2),
+                icon,
+            );
+        }
+        SceneId::Riverside => {
+            model.rod(
+                vec3(x - 0.12, icon_y - 0.09, z),
+                vec3(x + 0.1, icon_y + 0.12, z),
+                0.025,
+                icon,
+            );
+            model.rod(
+                vec3(x + 0.1, icon_y + 0.12, z),
+                vec3(x + 0.2, icon_y - 0.04, z),
+                0.01,
+                icon,
+            );
+            model.orb(
+                vec3(x + 0.21, icon_y - 0.09, z),
+                vec3(0.13, 0.08, 0.07),
+                0x74d7e8,
+            );
+        }
+        SceneId::ParlorOne => {
+            model.block(
+                vec3(x, icon_y - 0.04, z),
+                vec3(0.27, 0.07, 0.07),
+                0.025,
+                icon,
+            );
+            model.block(
+                vec3(x, icon_y + 0.025, z),
+                vec3(0.27, 0.07, 0.07),
+                0.025,
+                icon,
+            );
+        }
+        SceneId::ParlorTwo => {
+            model.block(
+                vec3(x, icon_y - 0.02, z),
+                vec3(0.055, 0.15, 0.055),
+                0.02,
+                icon,
+            );
+            model.orb(vec3(x, icon_y + 0.09, z), Vec3::splat(0.13), icon);
+        }
+        SceneId::ParlorThree => {
+            model.block(
+                vec3(x - 0.065, icon_y, z),
+                vec3(0.12, 0.18, 0.04),
+                0.015,
+                icon,
+            );
+            model.block(
+                vec3(x + 0.065, icon_y, z),
+                vec3(0.12, 0.18, 0.04),
+                0.015,
+                icon,
+            );
+        }
+        SceneId::Loft | SceneId::Porch => {
+            model.block(
+                vec3(x, icon_y - 0.01, z),
+                vec3(0.07, 0.16, 0.06),
+                0.02,
+                icon,
+            );
+            model.block(
+                vec3(x - 0.095, icon_y - 0.055, z),
+                vec3(0.06, 0.12, 0.06),
+                0.02,
+                icon,
+            );
+            model.block(
+                vec3(x + 0.095, icon_y - 0.055, z),
+                vec3(0.06, 0.12, 0.06),
+                0.02,
+                icon,
+            );
+            model.rod(
+                vec3(x - 0.16, icon_y + 0.06, z),
+                vec3(x, icon_y + 0.19, z),
+                0.035,
+                icon,
+            );
+            model.rod(
+                vec3(x, icon_y + 0.19, z),
+                vec3(x + 0.16, icon_y + 0.06, z),
+                0.035,
+                icon,
+            );
+        }
+        _ => {
+            model.orb(vec3(x, icon_y, z), Vec3::splat(0.14), icon);
+        }
+    }
+}
+
+fn stair_arrow(model: &mut Model, x: f32, z: f32, center_y: f32, up: bool) {
+    let color = if up { 0xffe2a0 } else { 0x85cde0 };
+    model.block(
+        vec3(x, center_y, z + 0.1),
+        vec3(0.06, 0.23, 0.055),
+        0.02,
+        color,
+    );
+    let (tip_y, wing_y) = if up {
+        (center_y + 0.21, center_y + 0.06)
+    } else {
+        (center_y - 0.21, center_y - 0.06)
+    };
+    model.rod(
+        vec3(x - 0.12, wing_y, z + 0.1),
+        vec3(x, tip_y, z + 0.1),
+        0.045,
+        color,
+    );
+    model.rod(
+        vec3(x + 0.12, wing_y, z + 0.1),
+        vec3(x, tip_y, z + 0.1),
+        0.045,
+        color,
+    );
+}
+
+fn stair_rails(model: &mut Model, x: f32, z: f32, up: bool, color: u32) {
+    let (front_y, back_y) = if up { (0.08, 0.78) } else { (0.78, 0.08) };
+    for side in [-0.43, 0.43] {
+        let front = vec3(x + side, front_y, z + 0.18);
+        let back = vec3(x + side, back_y, z - 1.1);
+        model.rod(front, back, 0.045, color);
+        for step in [0.0, 0.5, 1.0] {
+            let p = front.lerp(back, step);
+            model.rod(p, vec3(p.x, p.y - 0.17, p.z), 0.028, color);
+        }
+    }
+}
+
+fn draw_stairs(model: &mut Model, x: f32, z: f32, up: bool) {
+    let wood = if up { 0xc49358 } else { 0x805f4a };
+    let tread_light = if up { 0xf0c783 } else { 0xb18862 };
+    let run = 0.27;
+    if up {
+        for i in 0..5 {
+            let step = i as f32;
+            let top = 0.14 + step * 0.15;
+            let step_z = z + 0.09 - step * run;
+            model.block(
+                vec3(x, top - 0.05, step_z),
+                vec3(0.56, 0.1, 0.23),
+                0.025,
+                if i % 2 == 0 { tread_light } else { wood },
+            );
+            if i < 4 {
+                model.block(
+                    vec3(x, top - 0.13, step_z - 0.13),
+                    vec3(0.53, 0.16, 0.035),
+                    0.012,
+                    wood,
+                );
+            }
+        }
+        model.block(vec3(x, 0.08, z - 1.18), vec3(0.62, 0.16, 0.28), 0.035, wood);
+        stair_rails(model, x, z, true, 0x9c744d);
+        let sign_x = x + 0.22;
+        let sign_z = z - 0.63;
+        model.block(
+            vec3(sign_x, 1.35, sign_z),
+            vec3(0.34, 0.27, 0.09),
+            0.045,
+            0x977143,
+        );
+        model.rod(
+            vec3(x + 0.43, 0.12, sign_z),
+            vec3(x + 0.43, 1.21, sign_z),
+            0.035,
+            0x9c744d,
+        );
+        model.rod(
+            vec3(x + 0.43, 1.21, sign_z),
+            vec3(sign_x, 1.35, sign_z),
+            0.035,
+            0x9c744d,
+        );
+        stair_arrow(model, sign_x, sign_z, 1.35, true);
+    } else {
+        // The dark inset under separated tread slabs reads as an opening;
+        // narrow rails expose the descending run instead of a solid stair box.
+        model.mat(vec3(x, 0.008, z - 0.48), 0.72, 1.5, 0x403746);
+        for side in [-0.39, 0.39] {
+            model.block(
+                vec3(x + side, 0.055, z - 0.55),
+                vec3(0.07, 0.11, 1.5),
+                0.025,
+                0x5b4a40,
+            );
+        }
+        for i in 0..5 {
+            let step = i as f32;
+            let top = 0.69 - step * 0.135;
+            let step_z = z + 0.1 - step * run;
+            model.block(
+                vec3(x, top - 0.05, step_z),
+                vec3(0.54, 0.1, 0.23),
+                0.022,
+                if i % 2 == 0 { tread_light } else { wood },
+            );
+        }
+        stair_rails(model, x, z, false, 0x755844);
+        let sign_x = x + 0.22;
+        let sign_z = z - 0.63;
+        model.block(
+            vec3(sign_x, 1.35, sign_z),
+            vec3(0.34, 0.27, 0.09),
+            0.045,
+            0x446b79,
+        );
+        model.rod(
+            vec3(x + 0.43, 0.12, sign_z),
+            vec3(x + 0.43, 1.21, sign_z),
+            0.035,
+            0x755844,
+        );
+        model.rod(
+            vec3(x + 0.43, 1.21, sign_z),
+            vec3(sign_x, 1.35, sign_z),
+            0.035,
+            0x755844,
+        );
+        stair_arrow(model, sign_x, sign_z, 1.35, false);
+    }
+}
+
 /// Add recognizable door and stair models. Their positions and clickable
 /// bounds are shared with `pick`, so visuals cannot drift away from input.
 pub fn draw_portals(model: &mut Model, scene: SceneId) {
@@ -491,163 +761,62 @@ pub fn draw_portals(model: &mut Model, scene: SceneId) {
         let z = portal.z;
         match portal.kind {
             PortalKind::Door | PortalKind::Outdoor => {
-                let wood = if portal.kind == PortalKind::Outdoor {
-                    0x6f9f75
-                } else {
-                    0x9a6342
-                };
-                if scene == SceneId::Loft {
-                    // The main room uses low, open thresholds and partial
-                    // arch frames. Six tall slabs would hide the furnished
-                    // room and make normal ground clicks hard to target.
-                    model.block(vec3(x - 0.46, 0.64, z), vec3(0.11, 1.28, 0.12), 0.035, wood);
-                    model.block(vec3(x + 0.46, 0.64, z), vec3(0.11, 1.28, 0.12), 0.035, wood);
-                    model.block(vec3(x, 1.3, z), vec3(1.02, 0.12, 0.15), 0.04, 0xe6bd79);
+                let main_hall = scene == SceneId::Loft;
+                let frame = if main_hall { 0x8d6849 } else { 0x76583f };
+                let panel = destination_color(portal.destination);
+                let jamb_y = if main_hall { 0.7 } else { 1.05 };
+                let jamb_h = if main_hall { 1.4 } else { 2.2 };
+                let jamb_width = if main_hall { 0.11 } else { 0.14 };
+                model.block(
+                    vec3(x - 0.46, jamb_y, z),
+                    vec3(jamb_width, jamb_h, 0.13),
+                    0.035,
+                    frame,
+                );
+                model.block(
+                    vec3(x + 0.46, jamb_y, z),
+                    vec3(jamb_width, jamb_h, 0.13),
+                    0.035,
+                    frame,
+                );
+                let header_y = if main_hall { 1.41 } else { 2.12 };
+                model.block(vec3(x, header_y, z), vec3(1.02, 0.12, 0.15), 0.04, 0xe5c58f);
+                if main_hall {
+                    // Low colored half door leaves the room open above the
+                    // panel and keeps the front row from becoming a fence.
+                    model.block(vec3(x, 0.36, z + 0.07), vec3(0.69, 0.64, 0.1), 0.035, panel);
                     model.block(
-                        vec3(x, 0.05, z + 0.08),
-                        vec3(0.82, 0.08, 0.38),
+                        vec3(x, 0.68, z + 0.07),
+                        vec3(0.69, 0.06, 0.11),
+                        0.018,
+                        0xffe1a1,
+                    );
+                    model.orb(vec3(x + 0.24, 0.41, z + 0.14), Vec3::splat(0.065), 0xffe7b1);
+                    model.block(
+                        vec3(x, 0.055, z + 0.09),
+                        vec3(0.82, 0.08, 0.34),
                         0.025,
-                        0xe6bd79,
+                        0xe5c58f,
                     );
                 } else {
-                    model.block(vec3(x - 0.48, 1.05, z), vec3(0.14, 2.2, 0.14), 0.04, wood);
-                    model.block(vec3(x + 0.48, 1.05, z), vec3(0.14, 2.2, 0.14), 0.04, wood);
-                    model.block(vec3(x, 2.12, z), vec3(1.1, 0.16, 0.18), 0.05, 0xe6bd79);
                     model.block(
-                        vec3(x, 1.02, z + 0.035),
-                        vec3(0.79, 1.96, 0.07),
+                        vec3(x, 1.02, z + 0.045),
+                        vec3(0.79, 1.96, 0.075),
                         0.035,
-                        wood,
+                        panel,
                     );
-                    model.orb(vec3(x + 0.27, 1.0, z + 0.09), Vec3::splat(0.11), 0xf5d279);
-                }
-                // A bright sign above the frame marks this as an entrance.
-                model.block(vec3(x, 2.34, z), vec3(0.62, 0.14, 0.19), 0.05, 0xe5f0cc);
-                match portal.destination {
-                    SceneId::Garden => {
-                        model.block(vec3(x, 2.58, z), vec3(0.09, 0.23, 0.09), 0.035, 0x805337);
-                        model.orb(vec3(x, 2.78, z), vec3(0.36, 0.31, 0.28), 0x62ad72);
-                    }
-                    SceneId::Riverside => {
-                        model.rod(
-                            vec3(x - 0.16, 2.52, z),
-                            vec3(x + 0.13, 2.88, z),
-                            0.035,
-                            0x79573a,
-                        );
-                        model.orb(vec3(x + 0.23, 2.67, z), vec3(0.19, 0.11, 0.09), 0x68bfe0);
-                        model.rod(
-                            vec3(x + 0.13, 2.88, z),
-                            vec3(x + 0.26, 2.69, z),
-                            0.012,
-                            0xe8e1ba,
-                        );
-                    }
-                    SceneId::ParlorOne => {
-                        model.block(
-                            vec3(x, 2.39, z + 0.13),
-                            vec3(0.3, 0.1, 0.09),
-                            0.025,
-                            0xdd947a,
-                        );
-                        model.block(
-                            vec3(x, 2.49, z + 0.17),
-                            vec3(0.3, 0.1, 0.09),
-                            0.025,
-                            0xdd947a,
-                        );
-                    }
-                    SceneId::ParlorTwo => {
-                        model.block(
-                            vec3(x, 2.5, z + 0.13),
-                            vec3(0.07, 0.25, 0.07),
-                            0.025,
-                            0x8b6b4c,
-                        );
-                        model.orb(vec3(x, 2.66, z + 0.13), Vec3::splat(0.19), 0x75af71);
-                    }
-                    SceneId::ParlorThree => {
-                        model.block(
-                            vec3(x - 0.08, 2.52, z + 0.14),
-                            vec3(0.13, 0.18, 0.06),
-                            0.02,
-                            0x5e78ae,
-                        );
-                        model.block(
-                            vec3(x + 0.08, 2.52, z + 0.14),
-                            vec3(0.13, 0.18, 0.06),
-                            0.02,
-                            0xe8c66d,
-                        );
-                    }
-                    SceneId::Loft => {
-                        model.block(
-                            vec3(x, 2.58, z + 0.14),
-                            vec3(0.35, 0.08, 0.08),
-                            0.03,
-                            0xa6754f,
-                        );
-                        model.block(
-                            vec3(x - 0.12, 2.48, z + 0.14),
-                            vec3(0.08, 0.18, 0.08),
-                            0.025,
-                            0xa6754f,
-                        );
-                        model.block(
-                            vec3(x + 0.12, 2.48, z + 0.14),
-                            vec3(0.08, 0.18, 0.08),
-                            0.025,
-                            0xa6754f,
-                        );
-                    }
-                    SceneId::Porch => {
-                        model.block(
-                            vec3(x, 2.57, z + 0.14),
-                            vec3(0.36, 0.1, 0.08),
-                            0.03,
-                            0x7a9f74,
-                        );
-                        model.block(
-                            vec3(x - 0.12, 2.47, z + 0.14),
-                            vec3(0.08, 0.18, 0.08),
-                            0.025,
-                            0x7a9f74,
-                        );
-                        model.block(
-                            vec3(x + 0.12, 2.47, z + 0.14),
-                            vec3(0.08, 0.18, 0.08),
-                            0.025,
-                            0x7a9f74,
-                        );
-                    }
-                    _ => {}
-                }
-            }
-            PortalKind::StairUp | PortalKind::StairDown => {
-                for step in 0..5 {
-                    let i = step as f32;
-                    let height = if matches!(portal.kind, PortalKind::StairUp) {
-                        0.18 + i * 0.22
-                    } else {
-                        1.06 - i * 0.18
-                    };
-                    let depth = 0.42;
                     model.block(
-                        vec3(x, height * 0.5, z - i * 0.31),
-                        vec3(0.92, height, depth),
-                        0.045,
-                        if matches!(portal.kind, PortalKind::StairUp) {
-                            0xb98b5e
-                        } else {
-                            0x846546
-                        },
+                        vec3(x, 1.0, z + 0.092),
+                        vec3(0.52, 0.86, 0.025),
+                        0.022,
+                        0xf0d39b,
                     );
+                    model.orb(vec3(x + 0.27, 1.0, z + 0.12), Vec3::splat(0.075), 0xffe7b1);
                 }
-                let rail_start = vec3(x - 0.53, 0.12, z + 0.2);
-                let rail_end = vec3(x - 0.53, 1.28, z - 1.24);
-                model.rod(rail_start, rail_end, 0.075, 0xe1c592);
-                model.orb(vec3(x, 1.78, z - 0.68), vec3(0.42, 0.32, 0.15), 0xf3d789);
+                destination_marker(model, portal, main_hall);
             }
+            PortalKind::StairUp => draw_stairs(model, x, z, true),
+            PortalKind::StairDown => draw_stairs(model, x, z, false),
         }
     }
 }
