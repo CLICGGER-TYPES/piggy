@@ -1,9 +1,9 @@
+pub use super::Interaction;
 use super::{
     model::{Decal, Library, Prop},
     surface::Pattern,
     *,
 };
-pub use super::Interaction;
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit},
     light::NotShadowCaster,
@@ -25,6 +25,11 @@ pub enum PigActivity {
         bed_pos: Vec3,
         started: f32,
     },
+    Showering {
+        prop: usize,
+        started: f32,
+        origin: Vec3,
+    },
     UsingDesk {
         prop: usize,
         started: f32,
@@ -41,6 +46,7 @@ impl PigActivity {
             Self::Free => None,
             Self::Sitting { prop, .. }
             | Self::Napping { prop, .. }
+            | Self::Showering { prop, .. }
             | Self::UsingDesk { prop, .. }
             | Self::PlayingWith { prop, .. } => Some(prop),
         }
@@ -59,6 +65,7 @@ impl PigActivity {
     pub fn marker(self) -> Option<&'static str> {
         match self {
             Self::Napping { .. } => Some("💤"),
+            Self::Showering { .. } => Some("🚿"),
             Self::UsingDesk { .. } => Some("🎵"),
             Self::PlayingWith { kind, .. } => match kind {
                 Interaction::Refresh => Some("🍹"),
@@ -73,6 +80,7 @@ impl PigActivity {
         match self {
             Self::Sitting { .. } => Some(("🛋", "站起来")),
             Self::Napping { .. } => Some(("☀", "起床")),
+            Self::Showering { .. } => Some(("🫧", "结束洗澡")),
             Self::UsingDesk { .. } => Some(("💻", "结束冲浪")),
             _ => None,
         }
@@ -203,14 +211,29 @@ impl Game {
             i != except && (a.activity.prop() == Some(prop) || a.target == Some(prop))
         })
     }
-    pub fn go(&mut self, cell: IVec2, pick: Option<usize>) {
+    pub fn go(&mut self, cell: IVec2, pick: Option<usize>, now: f32) {
+        if pick.is_some_and(|prop| {
+            matches!(self.actors[0].activity, PigActivity::Showering { prop: active, .. } if active == prop)
+        }) {
+            self.stop_shower(0, now);
+            return;
+        }
+        if matches!(self.actors[0].activity, PigActivity::Showering { .. }) {
+            self.stop_shower(0, now);
+        }
         let start = tile(self.actors[0].pos);
         let path = match pick {
             Some(i) if self.reserved(i, 0) => {
                 self.hint("小伙伴正在这里玩哦～");
                 return;
             }
-            Some(i) => self.grid.approach(start, self.items()[i]),
+            Some(i) if self.items()[i].surface == super::house::Surface::Floor => {
+                self.grid.approach(start, self.items()[i])
+            }
+            Some(i) => {
+                let target = super::house::walk_target(self.scene, self.items()[i]);
+                self.grid.path(start, target)
+            }
             None => self.grid.path(start, cell),
         };
         let Some(mut path) = path else {
@@ -235,6 +258,9 @@ impl Game {
             return;
         }
         if matches!(command, Edit::Toggle) {
+            if !self.editor.active {
+                self.stop_shower_for_room_change();
+            }
             self.editor.toggle();
             for actor in &mut self.actors {
                 actor.reset(&self.grid);
@@ -330,7 +356,7 @@ impl Game {
         }
     }
 
-    fn steer(&mut self, keys: &ButtonInput<KeyCode>, rig: &mut Rig, dt: f32) {
+    fn steer(&mut self, keys: &ButtonInput<KeyCode>, rig: &mut Rig, dt: f32, now: f32) {
         use KeyCode::*;
         if keys.just_pressed(Tab) && !self.editor.active {
             self.toggle_mode();
@@ -346,6 +372,12 @@ impl Game {
         }
         if input == Vec2::ZERO {
             return;
+        }
+        if self.mode == ControlMode::Pig
+            && !self.editor.active
+            && matches!(self.actors[0].activity, PigActivity::Showering { .. })
+        {
+            self.stop_shower(0, now);
         }
         let rotation = Quat::from_rotation_y(rig.current.yaw);
         let direction = rotation * vec3(input.x, 0., input.y);
@@ -406,7 +438,7 @@ impl Rig {
 #[allow(clippy::too_many_arguments)]
 pub fn controls(
     window: Single<&Window, With<PrimaryWindow>>,
-    hud: Res<hud::Hud>,
+    mut hud: ResMut<hud::Hud>,
     mut rig: ResMut<Rig>,
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -414,14 +446,43 @@ pub fn controls(
     motion: Res<AccumulatedMouseMotion>,
     wheel: Res<AccumulatedMouseScroll>,
     mut camera: Single<(&mut Transform, &mut Projection), With<Camera3d>>,
+    portal_camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut game: ResMut<Game>,
 ) {
     use KeyCode::*;
     let dt = time.delta_secs();
+    let portal_hint = if window.focused
+        && !hud.chat.open
+        && !hud.block_controls
+        && !hud.menu
+        && !game.editor.active
+        && !rig.over_ui
+    {
+        window
+            .cursor_position()
+            .and_then(|cursor| {
+                portal_camera
+                    .0
+                    .viewport_to_world(portal_camera.1, cursor)
+                    .ok()
+            })
+            .and_then(|ray| super::house::portal_target(game.scene, ray))
+            .map(portal_hint_text)
+    } else {
+        None
+    };
+    if hud.portal_hint != portal_hint {
+        hud.portal_hint = portal_hint;
+    }
     if window.focused && !hud.chat.open && !hud.block_controls {
         let press = |a| if keys.pressed(a) { 1. } else { 0. };
         let axis = |a, b| press(a) - press(b);
         if game.editor.active {
+            if keys.just_pressed(BracketLeft) {
+                hud.category = adjacent_category(hud.category, -1);
+            } else if keys.just_pressed(BracketRight) {
+                hud.category = adjacent_category(hud.category, 1);
+            }
             if keys.just_pressed(KeyR) {
                 game.edit(Edit::Rotate);
             }
@@ -437,7 +498,7 @@ pub fn controls(
                 game.edit(command);
             }
         }
-        game.steer(&keys, &mut rig, dt);
+        game.steer(&keys, &mut rig, dt, time.elapsed_secs());
         let delta = if rig.over_ui {
             Vec2::ZERO
         } else {
@@ -490,6 +551,30 @@ pub fn controls(
     }
 }
 
+fn portal_hint_text(destination: SceneId) -> &'static str {
+    match destination {
+        SceneId::Loft => "🏡 回主厅",
+        SceneId::ParlorOne => "🚪 去小客厅一",
+        SceneId::ParlorTwo => "🚪 去小客厅二",
+        SceneId::ParlorThree => "🚪 去小客厅三",
+        SceneId::Upstairs => "🪜 上楼",
+        SceneId::Basement => "🪜 下楼",
+        SceneId::Porch => "🚪 去门廊",
+        SceneId::Garden => "🌳 去公园",
+        SceneId::Riverside => "🎣 去钓鱼台",
+    }
+}
+
+fn adjacent_category(current: Category, direction: i32) -> Category {
+    let categories = Category::ALL;
+    let index = categories
+        .iter()
+        .position(|category| *category == current)
+        .unwrap_or_default() as i32;
+    let next = (index + direction).rem_euclid(categories.len() as i32) as usize;
+    categories[next]
+}
+
 #[derive(Component)]
 pub struct Card(usize);
 #[derive(Component)]
@@ -502,6 +587,7 @@ pub fn picking(
     window: Single<&Window, With<PrimaryWindow>>,
     cam: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
     mouse: Res<ButtonInput<MouseButton>>,
+    time: Res<Time>,
     rig: Res<Rig>,
     session: Res<Session>,
     mut game: ResMut<Game>,
@@ -524,19 +610,27 @@ pub fn picking(
     let Ok(ray) = cam.0.viewport_to_world(cam.1, cursor) else {
         return;
     };
-    let Some(distance) = ray.intersect_plane(Vec3::ZERO, InfinitePlane3d::new(Vec3::Y)) else {
-        return;
-    };
-    let cell = tile(ray.get_point(distance));
     if let Some((_, t)) = &mut game.editor.selection {
-        let (w, d) = t.size();
-        t.x = cell.x - w / 2;
-        t.z = cell.y - d / 2;
-        if click {
-            game.edit(Edit::Place);
+        if let Some(point) = super::house::placement_surface(game.scene, t.kind, ray) {
+            let (w, d) = t.size();
+            if t.surface != point.surface {
+                t.surface = point.surface;
+                t.rotation = point.rotation;
+            }
+            t.x = point.x - w / 2;
+            t.z = point.z - d / 2;
+            if click {
+                game.edit(Edit::Place);
+            }
+        } else if click {
+            game.hint("把家具对准可安装的墙面或地面");
         }
         return;
     }
+    let cell = ray
+        .intersect_plane(Vec3::ZERO, InfinitePlane3d::new(Vec3::Y))
+        .filter(|distance| *distance >= 0.)
+        .map(|distance| tile(ray.get_point(distance)));
     let filter = |e| {
         props.get(e).is_ok_and(|p| {
             game.items()
@@ -547,10 +641,18 @@ pub fn picking(
                 .get(e)
                 .is_ok_and(|c| c.0 > 0 && c.0 < game.actors.len()))
     };
-    let hit = raycast
-        .cast_ray(ray, &MeshRayCastSettings::default().with_filter(&filter))
-        .first()
-        .map(|(e, _)| *e);
+    let hits = raycast.cast_ray(ray, &MeshRayCastSettings::default().with_filter(&filter));
+    let hit = hits.first().map(|(entity, _)| *entity);
+    let hit_distance = hits.first().map(|(_, intersection)| intersection.distance);
+    let portal_distance = super::house::portal_distance(game.scene, ray);
+    if click
+        && portal_distance.is_some_and(|distance| {
+            hit_distance.is_none_or(|prop_distance| distance < prop_distance)
+        })
+        && super::house::pick(&mut game, ray)
+    {
+        return;
+    }
     if let Some(friend) = hit.and_then(|e| cards.get(e).ok()) {
         let name = game.actors[friend.0].name.clone();
         let (action, icon, line) =
@@ -587,16 +689,22 @@ pub fn picking(
         .and_then(|e| props.get(e).ok())
         .map(|p| p.0)
         .or_else(|| {
-            game.items()
-                .iter()
-                .rposition(|t| !t.kind.is_rug() && t.contains(cell))
+            cell.and_then(|cell| {
+                game.items().iter().rposition(|t| {
+                    t.surface == super::house::Surface::Floor
+                        && !t.kind.is_rug()
+                        && t.contains(cell)
+                })
+            })
         });
     if game.editor.active {
         if let Some(i) = index {
             game.edit(Edit::Select(i));
         }
-    } else if index.is_some() || game.grid.open(cell) {
-        game.go(cell, index);
+    } else if let Some(cell) = cell
+        && (index.is_some() || game.grid.open(cell))
+    {
+        game.go(cell, index, time.elapsed_secs());
     }
 }
 pub fn speech(mut game: ResMut<Game>, mut link: Option<ResMut<Connection>>) {
@@ -711,6 +819,8 @@ impl Game {
                 a.feet = a.pos;
             } else if let Some(id) = a.target.take() {
                 self.interact(i, id, now);
+            } else if let PigActivity::Showering { origin, .. } = a.activity {
+                a.feet = origin;
             } else if let Some((dest, started)) = a.activity.elevated() {
                 a.feet = hop(a.pos, dest, now - started);
                 if i > 0 && now - started > 8. {
@@ -852,6 +962,48 @@ pub fn animate(
 mod tests {
     use super::*;
 
+    #[test]
+    fn category_shortcuts_wrap_across_all_tabs() {
+        let categories = Category::ALL;
+        assert_eq!(categories.len(), 15);
+        assert_eq!(adjacent_category(categories[0], -1), categories[14]);
+        assert_eq!(adjacent_category(categories[14], 1), categories[0]);
+    }
+
+    fn shower_room() -> Game {
+        let (mut game, _) = room();
+        game.layouts
+            .insert(SceneId::Loft, vec![item(Kind::Shower, 7, 7, 0)]);
+        game
+    }
+
+    #[test]
+    fn clicking_same_shower_stops_it_without_restarting() {
+        let mut game = shower_room();
+        game.interact(0, 0, 1.);
+        assert!(game.effects[&0].running);
+        game.go(ivec2(0, 0), Some(0), 2.);
+        assert!(!game.effects[&0].running);
+        assert_eq!(game.actors[0].activity, PigActivity::Free);
+    }
+
+    #[test]
+    fn steering_and_entering_decor_stop_the_shower() {
+        let mut game = shower_room();
+        let mut rig = Rig::default();
+        game.interact(0, 0, 1.);
+        let mut keys = ButtonInput::default();
+        keys.press(KeyCode::KeyD);
+        game.steer(&keys, &mut rig, 0.05, 2.);
+        assert!(!game.effects[&0].running);
+        assert_eq!(game.actors[0].activity, PigActivity::Free);
+
+        game.interact(0, 0, 3.);
+        game.edit(Edit::Toggle);
+        assert!(!game.effects[&0].running);
+        assert!(game.editor.active);
+    }
+
     fn room() -> (Game, Rig) {
         let mut game = Game::default();
         game.sync(Snapshot::default());
@@ -866,18 +1018,25 @@ mod tests {
             (Kind::Pouf, Sit),
             (Kind::Easel, Read),
             (Kind::FloorMirror, Admire),
-            (Kind::Fridge, Refresh),
-            (Kind::Range, Refresh),
+            (Kind::Shower, Shower),
+            (Kind::Bathtub, Refresh),
+            (Kind::Fridge, ToggleDevice),
+            (Kind::Range, ToggleDevice),
             (Kind::Sink, Refresh),
             (Kind::Cupboard, Refresh),
-            (Kind::CoffeeCart, Refresh),
-            (Kind::Piano, Relax),
-            (Kind::Tv, Relax),
-            (Kind::RecordPlayer, Relax),
-            (Kind::Arcade, Relax),
+            (Kind::CoffeeCart, ToggleDevice),
+            (Kind::Piano, PlayMusic),
+            (Kind::Tv, ToggleDevice),
+            (Kind::RecordPlayer, ToggleDevice),
+            (Kind::Arcade, PlayToy),
             (Kind::PlantStand, Water),
             (Kind::Cactus, Water),
             (Kind::MoonLamp, ToggleLight),
+            (Kind::Curtains, ToggleCurtains),
+            (Kind::CeilingFan, ToggleFan),
+            (Kind::Guitar, PlayMusic),
+            (Kind::Washer, ToggleDevice),
+            (Kind::Toaster, UseAppliance),
         ] {
             assert_eq!(kind.interaction(), expected, "{kind:?}");
         }
@@ -915,9 +1074,9 @@ mod tests {
             keys.press(key);
             let start = game.actors[0].pos;
             let focus = rig.goal.focus;
-            game.go(ivec2(8, 10), None);
+            game.go(ivec2(8, 10), None, 0.);
             assert!(!game.actors[0].route.is_empty());
-            game.steer(&keys, &mut rig, 0.05);
+            game.steer(&keys, &mut rig, 0.05, 1.);
             let pig = &game.actors[0];
             assert!(pig.walking && pig.route.is_empty() && pig.pos != start);
             assert_eq!(pig.feet, pig.pos);
@@ -952,13 +1111,13 @@ mod tests {
             let mut keys = ButtonInput::default();
             keys.press(KeyCode::Tab);
             keys.press(key);
-            game.steer(&keys, &mut rig, 0.05);
+            game.steer(&keys, &mut rig, 0.05, 1.);
             assert_eq!(game.mode, ControlMode::Camera);
             assert_ne!(rig.goal.focus, focus);
             assert_eq!(game.actors[0].pos, start);
-            game.go(ivec2(8, 10), None);
+            game.go(ivec2(8, 10), None, 0.);
             keys.clear();
-            game.steer(&keys, &mut rig, 0.05);
+            game.steer(&keys, &mut rig, 0.05, 1.);
             game.advance(0.05, 1., rig.current.yaw, true);
             assert_ne!(game.actors[0].pos, start);
             assert_eq!(game.mode, ControlMode::Camera);
@@ -975,7 +1134,7 @@ mod tests {
             let seated = game.actors[0].feet;
             let mut keys = ButtonInput::default();
             keys.press(KeyCode::KeyD);
-            game.steer(&keys, &mut rig, 0.05);
+            game.steer(&keys, &mut rig, 0.05, 1.);
             assert_eq!(game.actors[0].feet, seated);
             assert_eq!(game.actors[0].activity, PigActivity::Free);
             assert!(game.actors[0].bubble().is_none());

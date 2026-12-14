@@ -68,6 +68,7 @@ pub struct Hud {
     pub block_controls: bool,
     pub chat: chat::Chat,
     pub(super) category: Category,
+    pub(super) portal_hint: Option<&'static str>,
     pub(super) hovered: Option<Action>,
     pub(super) pressed: Option<Action>,
 }
@@ -144,6 +145,7 @@ pub enum Root {
     Chat,
     Menu,
     Catalog,
+    PortalHint,
 }
 #[derive(Component)]
 pub struct Label(usize);
@@ -223,7 +225,13 @@ impl Action {
             }
             Self::Mode => game.toggle_mode(),
             Self::Stand => {
-                if let Some(a) = game.actors.first_mut() {
+                if game
+                    .actors
+                    .first()
+                    .is_some_and(|a| matches!(a.activity, play::PigActivity::Showering { .. }))
+                {
+                    game.stop_shower_for_room_change();
+                } else if let Some(a) = game.actors.first_mut() {
                     a.stand();
                 }
             }
@@ -384,6 +392,9 @@ impl Painter<'_, '_, '_> {
             .next()
             .and_then(|key| ICONS.chars().position(|c| c == key))
         else {
+            // Use the text fallback font for newer furniture glyphs that are
+            // not present in the shipped legacy icon atlas.
+            self.text(parent, key, size, INK);
             return;
         };
         let min = vec2((index % 8) as f32, (index / 8) as f32) * 72.;
@@ -425,10 +436,10 @@ impl Painter<'_, '_, '_> {
         let small = action.in_menu() || action.in_chat();
         let node = if category {
             Node {
-                width: px(64),
-                height: px(38),
-                padding: UiRect::horizontal(px(3)),
-                border_radius: BorderRadius::all(px(12)),
+                width: px(50),
+                height: px(34),
+                padding: UiRect::horizontal(px(2)),
+                border_radius: BorderRadius::all(px(10)),
                 column_gap: px(2),
                 ..row()
             }
@@ -470,24 +481,24 @@ impl Painter<'_, '_, '_> {
                 shadow,
             ))
             .id();
-        self.icon(
-            e,
-            icon,
-            if category {
-                17.
-            } else if catalog {
-                37.
-            } else if small {
-                23.
-            } else {
-                28.
-            },
-        );
+        if !category {
+            self.icon(
+                e,
+                icon,
+                if catalog {
+                    37.
+                } else if small {
+                    23.
+                } else {
+                    28.
+                },
+            );
+        }
         self.text(
             e,
             label,
             if category {
-                13.
+                12.
             } else if catalog {
                 15.
             } else if small {
@@ -611,23 +622,30 @@ impl Painter<'_, '_, '_> {
             if !title.is_empty() {
                 self.text(menu, title, 16., INK);
             }
-            let line = self
-                .c
-                .spawn((
-                    ChildOf(menu),
-                    Node {
-                        justify_content: JustifyContent::Start,
-                        column_gap: px(8),
-                        ..row()
-                    },
-                ))
-                .id();
-            for (action, icon, label) in choices {
-                let e = self.button(line, action, PAPER, icon, label);
-                self.c
-                    .entity(e)
-                    .insert(UiJuice::new(Cue::Choice(index), false));
-                index += 1;
+            let row_size = if title == "场景" {
+                3
+            } else {
+                choices.len().max(1)
+            };
+            for row_choices in choices.chunks(row_size) {
+                let line = self
+                    .c
+                    .spawn((
+                        ChildOf(menu),
+                        Node {
+                            justify_content: JustifyContent::Start,
+                            column_gap: px(8),
+                            ..row()
+                        },
+                    ))
+                    .id();
+                for &(action, icon, label) in row_choices {
+                    let e = self.button(line, action, PAPER, icon, label);
+                    self.c
+                        .entity(e)
+                        .insert(UiJuice::new(Cue::Choice(index), false));
+                    index += 1;
+                }
             }
         }
     }
@@ -648,24 +666,24 @@ impl Painter<'_, '_, '_> {
         self.c
             .entity(catalog)
             .insert(UiJuice::new(Cue::Catalog, false));
-        let tabs = self.c.spawn((ChildOf(catalog), row())).id();
-        for category in Category::ALL {
-            let button = self.button(
-                tabs,
-                Action::Category(category),
-                if category == active { MINT } else { PAPER },
-                match category {
-                    Category::Living => "🛋",
-                    Category::Study => "📚",
-                    Category::Kitchen => "☕",
-                    Category::Play => "🎵",
-                    Category::Garden => "🌷",
-                    Category::Plants => "🪴",
-                    Category::Soft => "🧶",
-                },
-                category.title(),
-            );
-            self.c.entity(button).insert(UiJuice::still());
+        self.text(
+            catalog,
+            "R 旋转 · Delete 收回 · Esc 取消 · [ ] 换类",
+            13.,
+            MUTED,
+        );
+        for row_categories in Category::ALL.chunks(8) {
+            let tabs = self.c.spawn((ChildOf(catalog), row())).id();
+            for &category in row_categories {
+                let button = self.button(
+                    tabs,
+                    Action::Category(category),
+                    PAPER,
+                    "",
+                    category.title(),
+                );
+                self.c.entity(button).insert(UiJuice::still());
+            }
         }
         let cards = self.c.spawn((ChildOf(catalog), row())).id();
         for (i, kind) in active.items().into_iter().enumerate() {
@@ -677,9 +695,42 @@ impl Painter<'_, '_, '_> {
         }
     }
 
+    fn portal_hint(&mut self, line: &str) {
+        let root = self
+            .c
+            .spawn((
+                Root::PortalHint,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: percent(50),
+                    top: px(67),
+                    ..default()
+                },
+                UiTransform::from_xy(percent(-50), px(0)),
+                GlobalZIndex(12),
+            ))
+            .id();
+        let pill = self
+            .c
+            .spawn((
+                ChildOf(root),
+                Node {
+                    padding: UiRect::axes(px(15), px(8)),
+                    border_radius: BorderRadius::all(px(18)),
+                    ..row()
+                },
+                BackgroundColor(rgb(CREAM).with_alpha(0.96)),
+                BorderColor::all(rgb(SAND)),
+                UiJuice::still(),
+                shade(),
+            ))
+            .id();
+        self.text(pill, line, 16., INK);
+    }
+
     fn footer(&mut self, game: &Game, dock: &Dock, old: Option<&Dock>) {
         let building = game.editor.active;
-        let bottom = if building { 175. } else { 24. };
+        let bottom = if building { 245. } else { 24. };
         let right = self.strip(Root::Dock, AlignSelf::End, bottom);
         self.button(right, Action::Home, CREAM, "📷", "重置");
         let (icon, label, fill) = if game.editor.locked {
@@ -717,8 +768,8 @@ impl Painter<'_, '_, '_> {
             ));
         }
         if building {
-            self.button(left, Action::Build(Edit::Rotate), CREAM, "↻", "旋转");
-            self.button(left, Action::Build(Edit::Stash), CREAM, "🗑", "收起");
+            self.button(left, Action::Build(Edit::Rotate), CREAM, "↻", "旋转 R");
+            self.button(left, Action::Build(Edit::Stash), CREAM, "🗑", "收回 Del");
             self.button(left, Action::Build(Edit::Reset), CREAM, "↺", "重置布局");
         } else {
             let stats = self.panel(
@@ -1056,6 +1107,7 @@ pub struct Cache {
     message: Option<String>,
     labels: Vec<(String, Option<String>, Option<&'static str>)>,
     category: Option<Category>,
+    portal_hint: Option<Option<&'static str>>,
 }
 
 #[derive(PartialEq, Eq)]
@@ -1098,6 +1150,7 @@ pub fn render(
     let message = game.message.as_ref().map(|(s, _)| s.as_str());
     let head_changed = cache.header != Some(header);
     let category_changed = cache.category != Some(hud.category);
+    let portal_hint_changed = cache.portal_hint != Some(hud.portal_hint);
     let dock_changed = cache.dock.as_ref() != Some(&dock) || cache.message.as_deref() != message;
     let labels_changed = !cache
         .labels
@@ -1110,7 +1163,13 @@ pub fn render(
                 a.activity.marker(),
             )
         }));
-    if !chat_changed && !head_changed && !dock_changed && !labels_changed && !category_changed {
+    if !chat_changed
+        && !head_changed
+        && !dock_changed
+        && !labels_changed
+        && !category_changed
+        && !portal_hint_changed
+    {
         return;
     }
     for (entity, root) in &roots {
@@ -1120,6 +1179,7 @@ pub fn render(
             Root::Labels => labels_changed,
             Root::Chat => chat_changed,
             Root::Catalog => category_changed,
+            Root::PortalHint => portal_hint_changed,
             Root::Menu => false,
         } {
             c.entity(entity).despawn();
@@ -1135,6 +1195,12 @@ pub fn render(
     if category_changed {
         paint.catalog(hud.category);
         cache.category = Some(hud.category);
+    }
+    if portal_hint_changed {
+        if let Some(line) = hud.portal_hint {
+            paint.portal_hint(line);
+        }
+        cache.portal_hint = Some(hud.portal_hint);
     }
     if chat_changed {
         paint.chat(&game, hud.chat.open);

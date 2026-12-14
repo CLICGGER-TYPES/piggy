@@ -517,8 +517,8 @@ impl Atelier<'_, '_> {
         }
     }
 }
-fn pose(t: Item) -> Transform {
-    Transform::from_translation(t.center()).with_rotation(Quat::from_rotation_y(t.angle()))
+fn pose(scene: SceneId, t: Item) -> Transform {
+    super::house::item_pose(scene, t)
 }
 pub fn rebuild(
     mut art: Atelier,
@@ -599,7 +599,7 @@ pub fn rebuild(
         }
         let mut model = Model::new(game.style);
         let (w, d) = t.kind.info_size();
-        if !t.kind.is_rug() {
+        if t.surface == super::house::Surface::Floor && !t.kind.is_rug() {
             model.shade(Vec3::Y * 0.043, w * 1.54, d * 1.61, 117);
         }
         model.furniture(
@@ -607,7 +607,7 @@ pub fn rebuild(
             game.effects.get(&i).copied().unwrap_or_default(),
             mood,
         );
-        art.draw(model, pose(t), Some(i), None, mood);
+        art.draw(model, pose(game.scene, t), Some(i), None, mood);
     }
 }
 impl Kind {
@@ -639,7 +639,7 @@ pub fn preview(
             && item.kind == prior.kind
             && style == old_style
         {
-            transform.set_if_neq(pose(item));
+            transform.set_if_neq(pose(game.scene, item));
             if valid != was_valid {
                 let tint = &art.lib.materials[&Tint(valid)];
                 for child in children.iter() {
@@ -656,8 +656,10 @@ pub fn preview(
         let mut model = Model::new(game.style);
         model.furniture(t.kind, PropState::default(), game.mood);
         let (w, d) = t.kind.info_size();
-        model.block(Vec3::Y * 0.059, vec3(w, 0.015, d), 0.006, Matte(0));
-        art.draw(model, pose(t), None, Some(valid), game.mood);
+        if t.surface == super::house::Surface::Floor {
+            model.block(Vec3::Y * 0.059, vec3(w, 0.015, d), 0.006, Matte(0));
+        }
+        art.draw(model, pose(game.scene, t), None, Some(valid), game.mood);
     }
 }
 pub fn shimmer(
