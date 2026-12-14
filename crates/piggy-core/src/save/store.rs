@@ -296,7 +296,7 @@ impl SaveStore {
     /// The legacy source is copied to `backups/` first and never modified.
     pub fn import_legacy_file(&self, now_ms: i64) -> Result<NativeSave, SaveError> {
         let source = self.legacy_path();
-        let bytes = fs::read(&source)?;
+        let bytes = super::transfer::read_bounded(&source, super::transfer::MAX_FILE_BYTES)?;
         let save = import_legacy(&bytes)?;
         fs::create_dir_all(self.backup_dir())?;
         let version = save

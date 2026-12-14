@@ -33,11 +33,14 @@ impl PiggyPanel {
             return None;
         }
         let value = self.view.avatar_value.trim();
-        if value.is_empty() || value.contains('/') || value.contains('\\') {
+        if (value != "avatar.png" && !value.starts_with("avatar-"))
+            || !value.ends_with(".png")
+            || value.contains(['/', '\\', ':'])
+        {
             return None;
         }
         let path = save_root()?.join(value);
-        path.exists().then_some(path)
+        path.is_file().then_some(path)
     }
 
     pub(crate) fn avatar_inner(&self, size: f32) -> AnyElement {

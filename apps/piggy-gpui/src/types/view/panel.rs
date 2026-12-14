@@ -66,6 +66,7 @@ pub(crate) struct PiggyPanel {
     pub(crate) last_online_poll: i64,
     pub(crate) save: Option<NativeSave>,
     pub(crate) store: Option<SaveStore>,
+    pub(crate) importing: bool,
     pub(crate) retry_save: Option<PendingSave>,
     pub(crate) shop_shelf: Option<ShopShelf>,
     pub(crate) shop_ext: Option<String>,

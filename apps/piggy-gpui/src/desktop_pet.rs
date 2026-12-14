@@ -777,11 +777,7 @@ impl DesktopPet {
 }
 
 pub(crate) fn custom_skin_path(key: &str) -> Option<PathBuf> {
-    if !key.starts_with("custom-")
-        || !key
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-    {
+    if !piggy_core::skins::valid_key(key) || skin_art::bytes(key).is_some() {
         return None;
     }
     let path = save_root()?.join("skins").join(key).join("idle.png");

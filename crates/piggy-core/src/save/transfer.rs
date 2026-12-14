@@ -13,6 +13,8 @@ use sha2::{Digest, Sha256};
 
 use crate::save::NativeSave;
 
+mod dsh;
+
 pub const PACK_FORMAT: &str = "piggy-save-pack";
 pub const MANIFEST: &str = "piggy-save-manifest.json";
 pub const SAVE: &str = "piggy.save.json";
@@ -58,7 +60,7 @@ pub enum TransferError {
 impl TransferError {
     pub fn zh(&self) -> String {
         match self {
-            Self::TooLarge => "存档包超过 40 MB".to_string(),
+            Self::TooLarge => "存档过大（单文件上限 20 MB，存档包上限 40 MB）".to_string(),
             Self::BadZip => "ZIP 目录损坏".to_string(),
             Self::MissingManifest => "缺少存档包清单".to_string(),
             Self::BadManifest => "存档包清单格式不对".to_string(),
@@ -66,7 +68,7 @@ impl TransferError {
             Self::UnsafePath => "存档包含不安全路径".to_string(),
             Self::TooManyFiles => "存档包文件过多".to_string(),
             Self::HashMismatch => "存档包内容校验失败".to_string(),
-            Self::BadSave => "存档包里的 piggy.save.json 无效".to_string(),
+            Self::BadSave => "无法识别存档，请选择小猪存档 JSON 或 ZIP".to_string(),
             Self::Io(error) => format!("读写失败：{error}"),
         }
     }
@@ -79,7 +81,14 @@ fn hash(bytes: &[u8]) -> String {
 }
 
 fn safe_path(path: &str) -> bool {
-    if path.is_empty() || path.starts_with('/') || path.contains('\\') || path.contains("..") {
+    if path.is_empty()
+        || path.contains([':', '\0'])
+        || path
+            .split('/')
+            .any(|s| s.is_empty() || s.ends_with(['.', ' ']))
+        || path.contains('\\')
+        || path.contains("..")
+    {
         return false;
     }
     Path::new(path)
@@ -89,6 +98,7 @@ fn safe_path(path: &str) -> bool {
 
 fn collect_files(root: &Path) -> Result<Vec<(String, Vec<u8>)>, TransferError> {
     let mut out = Vec::new();
+    let mut remaining = MAX_PACK_BYTES;
     let mut add = |path: &Path| -> Result<(), TransferError> {
         let rel = path
             .strip_prefix(root)
@@ -98,14 +108,15 @@ fn collect_files(root: &Path) -> Result<Vec<(String, Vec<u8>)>, TransferError> {
         if !safe_path(&rel) {
             return Err(TransferError::UnsafePath);
         }
-        let meta = std::fs::metadata(path).map_err(|error| TransferError::Io(error.to_string()))?;
-        if meta.len() as usize > MAX_FILE_BYTES {
-            return Err(TransferError::TooLarge);
+        if out.len() >= 1999 {
+            return Err(TransferError::TooManyFiles);
         }
-        out.push((
-            rel,
-            std::fs::read(path).map_err(|error| TransferError::Io(error.to_string()))?,
-        ));
+        let bytes =
+            read_bounded(path, MAX_FILE_BYTES).map_err(|e| TransferError::Io(e.to_string()))?;
+        remaining = remaining
+            .checked_sub(bytes.len())
+            .ok_or(TransferError::TooLarge)?;
+        out.push((rel, bytes));
         Ok(())
     };
     let save = root.join(SAVE);
@@ -124,6 +135,9 @@ fn collect_files(root: &Path) -> Result<Vec<(String, Vec<u8>)>, TransferError> {
             {
                 let entry = entry.map_err(|error| TransferError::Io(error.to_string()))?;
                 let path = entry.path();
+                if path.is_symlink() {
+                    return Err(TransferError::UnsafePath);
+                }
                 if path.is_dir() {
                     stack.push(path);
                 } else if path.is_file() {
@@ -178,10 +192,16 @@ pub fn export_pack(root: &Path, now_ms: i64) -> Result<Vec<u8>, TransferError> {
             .compression_method(zip::CompressionMethod::Deflated);
         zip.start_file(MANIFEST, options)
             .map_err(|_| TransferError::BadZip)?;
-        zip.write_all(
-            &serde_json::to_vec_pretty(&manifest).map_err(|_| TransferError::BadManifest)?,
-        )
-        .map_err(|_| TransferError::BadZip)?;
+        let metadata =
+            serde_json::to_vec_pretty(&manifest).map_err(|_| TransferError::BadManifest)?;
+        if metadata.len() > MAX_FILE_BYTES
+            || files.iter().map(|(_, data)| data.len()).sum::<usize>() + metadata.len()
+                > MAX_PACK_BYTES
+        {
+            return Err(TransferError::TooLarge);
+        }
+        zip.write_all(&metadata)
+            .map_err(|_| TransferError::BadZip)?;
         for (path, bytes) in files {
             zip.start_file(path, options)
                 .map_err(|_| TransferError::BadZip)?;
@@ -189,18 +209,84 @@ pub fn export_pack(root: &Path, now_ms: i64) -> Result<Vec<u8>, TransferError> {
         }
         zip.finish().map_err(|_| TransferError::BadZip)?;
     }
+    if cursor.get_ref().len() > MAX_PACK_BYTES {
+        return Err(TransferError::TooLarge);
+    }
     Ok(cursor.into_inner())
+}
+
+pub(super) fn read_bounded(path: &Path, limit: usize) -> std::io::Result<Vec<u8>> {
+    if !std::fs::metadata(path)?.is_file() {
+        return Err(std::io::Error::other("请选择普通文件"));
+    }
+    let file = std::fs::File::open(path)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() || meta.len() > limit as u64 {
+        return Err(std::io::Error::other("不是普通文件或存档过大"));
+    }
+    let mut bytes = Vec::new();
+    file.take(limit as u64 + 1).read_to_end(&mut bytes)?;
+    if bytes.len() > limit {
+        return Err(std::io::Error::other("存档过大"));
+    }
+    Ok(bytes)
+}
+
+/// Read and verify on a worker. The caller still owns the panel lock and
+/// commits the preflighted model and files together on the UI thread.
+pub fn read_import(path: &Path) -> Result<(ImportedPack, NativeSave), TransferError> {
+    let bytes = read_bounded(path, MAX_PACK_BYTES).map_err(|e| TransferError::Io(e.to_string()))?;
+    let mut pack = validate_pack(&bytes)?;
+    let mut save: NativeSave =
+        serde_json::from_slice(pack.files.get(SAVE).ok_or(TransferError::BadSave)?)
+            .map_err(|_| TransferError::BadSave)?;
+    save.validate().map_err(|_| TransferError::BadSave)?;
+    super::legacy::normalize(&mut save);
+    crate::life::migrate(&mut save);
+    let output = encode(&save)?;
+    let record = pack
+        .manifest
+        .files
+        .iter_mut()
+        .find(|f| f.path == SAVE)
+        .ok_or(TransferError::BadManifest)?;
+    record.size = output.len() as u64;
+    record.sha256 = hash(&output);
+    pack.files.insert(SAVE.to_string(), output);
+    Ok((pack, save))
+}
+
+fn encode(save: &NativeSave) -> Result<Vec<u8>, TransferError> {
+    let bytes = serde_json::to_vec(save).map_err(|_| TransferError::BadSave)?;
+    if bytes.len() > MAX_FILE_BYTES {
+        return Err(TransferError::TooLarge);
+    }
+    // Adding the native envelope must not push a deeply nested legacy
+    // payload beyond serde's recursion limit on the next launch.
+    serde_json::from_slice::<NativeSave>(&bytes).map_err(|_| TransferError::BadSave)?;
+    Ok(bytes)
 }
 
 pub fn validate_pack(bytes: &[u8]) -> Result<ImportedPack, TransferError> {
     if bytes.len() > MAX_PACK_BYTES {
         return Err(TransferError::TooLarge);
     }
+    if !bytes.starts_with(b"PK") {
+        return dsh::pack(bytes, None);
+    }
     let mut archive =
         zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| TransferError::BadZip)?;
     if archive.len() > 2_000 {
         return Err(TransferError::TooManyFiles);
     }
+    if archive.has_duplicate_names()
+        || archive
+            .has_overlapping_entries()
+            .map_err(|_| TransferError::BadZip)?
+    {
+        return Err(TransferError::BadZip);
+    }
+    let mut remaining = MAX_PACK_BYTES;
     let mut manifest_bytes = None;
     let mut files = BTreeMap::new();
     for index in 0..archive.len() {
@@ -209,43 +295,56 @@ pub fn validate_pack(bytes: &[u8]) -> Result<ImportedPack, TransferError> {
         if !safe_path(&name) {
             return Err(TransferError::UnsafePath);
         }
-        if entry.size() as usize > MAX_FILE_BYTES {
+        let limit = remaining.min(MAX_FILE_BYTES);
+        if entry.size() > limit as u64 {
             return Err(TransferError::TooLarge);
         }
         let mut buffer = Vec::new();
         entry
+            .by_ref()
+            .take(limit as u64 + 1)
             .read_to_end(&mut buffer)
             .map_err(|_| TransferError::BadZip)?;
+        if buffer.len() > limit {
+            return Err(TransferError::TooLarge);
+        }
+        if buffer.len() as u64 != entry.size() {
+            return Err(TransferError::BadZip);
+        }
+        remaining -= buffer.len();
         if name == MANIFEST {
             manifest_bytes = Some(buffer);
         } else {
             files.insert(name, buffer);
         }
     }
-    let manifest: PackManifest = serde_json::from_slice(
-        manifest_bytes
-            .as_deref()
-            .ok_or(TransferError::MissingManifest)?,
-    )
-    .map_err(|_| TransferError::BadManifest)?;
+    let Some(manifest_bytes) = manifest_bytes else {
+        return dsh::archive(files);
+    };
+    let manifest: PackManifest =
+        serde_json::from_slice(&manifest_bytes).map_err(|_| TransferError::BadManifest)?;
     if manifest.format != PACK_FORMAT {
         return Err(TransferError::BadManifest);
     }
-    if manifest.version != crate::VERSION {
+    if manifest.version != crate::VERSION
+        || u32::from(manifest.schema) != super::NATIVE_SCHEMA_VERSION
+    {
         return Err(TransferError::UnsupportedVersion);
     }
+    let mut seen = std::collections::HashSet::new();
+    if manifest.files.len() != files.len() {
+        return Err(TransferError::BadManifest);
+    }
     for file in &manifest.files {
-        if !safe_path(&file.path) {
+        if !seen.insert(&file.path) {
+            return Err(TransferError::BadManifest);
+        }
+        if !installable(&file.path) {
             return Err(TransferError::UnsafePath);
         }
         let bytes = files.get(&file.path).ok_or(TransferError::HashMismatch)?;
         if bytes.len() as u64 != file.size || hash(bytes) != file.sha256 {
             return Err(TransferError::HashMismatch);
-        }
-    }
-    for path in files.keys() {
-        if !manifest.files.iter().any(|file| &file.path == path) {
-            return Err(TransferError::BadManifest);
         }
     }
     let save = files.get(SAVE).ok_or(TransferError::BadSave)?;
@@ -254,73 +353,109 @@ pub fn validate_pack(bytes: &[u8]) -> Result<ImportedPack, TransferError> {
     Ok(ImportedPack { manifest, files })
 }
 
-/// Apply a validated pack. The current save is copied to `backups/` first;
-/// individual file swaps are rolled back on failure.
+fn installable(path: &str) -> bool {
+    safe_path(path)
+        && (path == SAVE
+            || path == "piggy.scene-event.json"
+            || path.starts_with("skins/")
+            || path.starts_with("backups/")
+            || (path.starts_with("avatar-") && !path.contains('/')))
+}
+
+/// Keep the live save readable until the last atomic rename. An open or
+/// read-only destination on Windows must not strand the original in staging.
 pub fn apply_pack(root: &Path, pack: &ImportedPack, now_ms: i64) -> Result<PathBuf, TransferError> {
-    std::fs::create_dir_all(root).map_err(|error| TransferError::Io(error.to_string()))?;
+    use std::fs;
+    let io = |e: std::io::Error| TransferError::Io(e.to_string());
     let native = root.join(SAVE);
-    let mut backup = PathBuf::new();
-    if native.exists() {
-        let dir = root.join("backups");
-        std::fs::create_dir_all(&dir).map_err(|error| TransferError::Io(error.to_string()))?;
-        backup = dir.join(format!("piggy.save-pre-import-{now_ms}.json"));
-        std::fs::copy(&native, &backup).map_err(|error| TransferError::Io(error.to_string()))?;
+    if !pack.files.contains_key(SAVE) {
+        return Err(TransferError::BadSave);
     }
-    let staging = root.join(format!(".import-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&staging);
-    std::fs::create_dir_all(&staging).map_err(|error| TransferError::Io(error.to_string()))?;
-    for (path, bytes) in &pack.files {
-        if !safe_path(path) {
-            let _ = std::fs::remove_dir_all(&staging);
+    for path in pack.files.keys() {
+        if !installable(path) {
             return Err(TransferError::UnsafePath);
         }
-        let target = staging.join(path);
-        if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|error| TransferError::Io(error.to_string()))?;
+        let mut target = root.to_owned();
+        for part in path.split('/') {
+            target.push(part);
+            if target.is_symlink() {
+                return Err(TransferError::UnsafePath);
+            }
         }
-        std::fs::write(&target, bytes).map_err(|error| TransferError::Io(error.to_string()))?;
     }
+    fs::create_dir_all(root).map_err(io)?;
+    let staging = root.join(format!(".import-{}-{now_ms}", std::process::id()));
+    fs::create_dir(&staging).map_err(io)?;
     let mut installed: Vec<(PathBuf, Option<PathBuf>)> = Vec::new();
-    let result = (|| -> Result<(), TransferError> {
-        for path in pack.files.keys() {
-            let source = staging.join(path);
+    let result = (|| {
+        let mut backup = PathBuf::new();
+        if native.exists() {
+            let dir = root.join("backups");
+            if dir.is_symlink() {
+                return Err(TransferError::UnsafePath);
+            }
+            fs::create_dir_all(&dir).map_err(io)?;
+            let mut suffix = 0;
+            loop {
+                let name = format!("piggy.save-pre-import-{now_ms}-{suffix}.json");
+                backup = dir.join(&name);
+                if !backup.try_exists().map_err(io)?
+                    && !backup.is_symlink()
+                    && !pack.files.contains_key(&format!("backups/{name}"))
+                {
+                    break;
+                }
+                suffix += 1;
+            }
+            fs::copy(&native, &backup).map_err(io)?;
+        }
+        for (index, data) in pack.files.values().enumerate() {
+            let source = staging.join(format!("new-{index}"));
+            let mut file = fs::File::create(&source).map_err(io)?;
+            file.write_all(data).map_err(io)?;
+            file.sync_all().map_err(io)?;
+        }
+        let mut commit = None;
+        for (index, path) in pack.files.keys().enumerate() {
+            let source = staging.join(format!("new-{index}"));
+            if path == SAVE {
+                commit = Some(source);
+                continue;
+            }
             let target = root.join(path);
             if let Some(parent) = target.parent() {
-                std::fs::create_dir_all(parent)
-                    .map_err(|error| TransferError::Io(error.to_string()))?;
+                fs::create_dir_all(parent).map_err(io)?;
             }
-            let old = if target.exists() {
-                let old = target.with_extension(format!("pre-import-{}", std::process::id()));
-                std::fs::rename(&target, &old)
-                    .map_err(|error| TransferError::Io(error.to_string()))?;
+            let old = if target.try_exists().map_err(io)? {
+                let old = staging.join(format!("old-{index}"));
+                fs::copy(&target, &old).map_err(io)?;
                 Some(old)
             } else {
                 None
             };
-            std::fs::rename(&source, &target)
-                .map_err(|error| TransferError::Io(error.to_string()))?;
+            fs::rename(source, &target).map_err(io)?;
             installed.push((target, old));
         }
-        Ok(())
+        fs::rename(commit.ok_or(TransferError::BadSave)?, native).map_err(io)?;
+        Ok(backup)
     })();
-    if let Err(error) = result {
+    if result.is_err() {
         for (target, old) in installed.into_iter().rev() {
-            let _ = std::fs::remove_file(&target);
-            if let Some(old) = old {
-                let _ = std::fs::rename(old, &target);
+            let restored = if let Some(old) = old {
+                fs::rename(old, target)
+            } else {
+                fs::remove_file(target)
+            };
+            if let Err(err) = restored {
+                return Err(TransferError::Io(format!(
+                    "回滚失败，已保留 {}：{err}",
+                    staging.display()
+                )));
             }
         }
-        let _ = std::fs::remove_dir_all(&staging);
-        return Err(error);
     }
-    for (_, old) in installed {
-        if let Some(old) = old {
-            let _ = std::fs::remove_file(old);
-        }
-    }
-    let _ = std::fs::remove_dir_all(&staging);
-    Ok(backup)
+    let _ = fs::remove_dir_all(staging);
+    result
 }
 
 /// Local cloud-save stand-in: copy the native save into a directory.

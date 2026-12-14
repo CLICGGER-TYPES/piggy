@@ -175,8 +175,7 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
             if cx.global::<Desktop>().dragging_slider {
                 cx.global_mut::<Desktop>().open_pending = true;
             }
-            // GPUI runs close observers before dropping the platform window.
-            // Keep the slot occupied until its xdg_popup has been destroyed.
+            // Keep the slot occupied until GPUI destroys the xdg_popup.
             cx.defer(move |cx| {
                 let desktop = cx.global_mut::<Desktop>();
                 if desktop.panel == Some(panel) {
@@ -250,8 +249,7 @@ pub(crate) fn toggle_panel(cx: &mut App) {
     }
 }
 
-// A Wayland grab can only be requested before the popup's first commit.
-// Remap just the platform window, preserving the model and current route.
+// Changing the grab requires remapping the Wayland popup.
 pub(crate) fn refresh_dismissal(cx: &mut App) {
     if panel_is_attached(cx) && platform::PlatformKind::detect() == platform::PlatformKind::Wayland
     {
@@ -262,7 +260,7 @@ pub(crate) fn refresh_dismissal(cx: &mut App) {
     }
 }
 
-fn hide_panel(cx: &mut App) {
+pub(crate) fn hide_panel(cx: &mut App) {
     let desktop = cx.global_mut::<Desktop>();
     desktop.open_pending = false;
     desktop.dragging_slider = false;
@@ -375,6 +373,15 @@ pub(crate) fn sync_speech(next: Option<FloatingSpeech>, cx: &mut App) {
     }
 }
 
+// Let the pet publish its post-import anchor after committing its new size.
+pub(crate) fn reopen_after_import(cx: &mut App) {
+    let desktop = cx.global_mut::<Desktop>();
+    if desktop.panel.is_none() && desktop.attachment.is_some_and(|pet| pet.screen.is_none()) {
+        desktop.attachment = None;
+    }
+    show_panel(cx);
+}
+
 pub(crate) fn show_panel(cx: &mut App) {
     let desktop = cx.global::<Desktop>();
     if !desktop.panel_allowed || desktop.opening {
@@ -389,8 +396,7 @@ pub(crate) fn show_panel(cx: &mut App) {
     let attachment = desktop.attachment;
     let model = desktop.model.clone();
     if let Some(panel) = desktop.panel {
-        // update also fails while the window is being updated. Never use
-        // that as a signal to create a second attached window.
+        // A busy window must not be mistaken for a closed window.
         if !cx.windows().contains(&panel.into()) {
             cx.global_mut::<Desktop>().open_pending = true;
             return;
@@ -616,7 +622,7 @@ fn layout_native_panel(cx: &mut App) {
 
 impl PiggyPanel {
     pub(crate) fn dismiss_on_outside(&self) -> bool {
-        self.view.click_outside && !self.view.needs_name()
+        !self.importing && self.view.click_outside && !self.view.needs_name()
     }
 
     pub(crate) fn resize_panel(&self, window: &mut Window, cx: &mut Context<Self>) {

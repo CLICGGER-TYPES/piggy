@@ -346,52 +346,19 @@ impl PanelView {
             .and_then(Value::as_str)
             .unwrap_or("default")
             .to_string();
-        let custom_skins = pig
-            .get("customSkins")
-            .and_then(Value::as_array)
-            .map(|entries| {
-                entries
-                    .iter()
-                    .filter_map(|entry| {
-                        let key = entry.get("key").and_then(Value::as_str)?;
-                        Some(CustomSkin {
-                            key: key.to_string(),
-                            label: entry
-                                .get("label")
-                                .and_then(Value::as_str)
-                                .unwrap_or(key)
-                                .to_string(),
-                            emoji: entry
-                                .get("emoji")
-                                .and_then(Value::as_str)
-                                .unwrap_or("🎨")
-                                .to_string(),
-                            description: entry
-                                .get("description")
-                                .and_then(Value::as_str)
-                                .unwrap_or("")
-                                .to_string(),
-                            author: entry
-                                .get("author")
-                                .and_then(Value::as_str)
-                                .unwrap_or("玩家")
-                                .to_string(),
-                            scenes: entry
-                                .get("scenes")
-                                .and_then(Value::as_array)
-                                .map(|scenes| {
-                                    scenes
-                                        .iter()
-                                        .filter_map(Value::as_str)
-                                        .map(str::to_string)
-                                        .collect()
-                                })
-                                .unwrap_or_else(|| vec!["idle".to_string()]),
-                        })
-                    })
-                    .collect()
+        let mut seen = std::collections::HashSet::new();
+        let custom_skins = pig["customSkins"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(piggy_core::skins::custom_skin_from_value)
+            .filter(|skin| {
+                skin.key != "default"
+                    && !SKINS.iter().any(|item| item.key == skin.key)
+                    && seen.insert(skin.key.clone())
             })
-            .unwrap_or_default();
+            .take(128)
+            .collect();
         let graduations = pig
             .get("lessons")
             .and_then(Value::as_object)

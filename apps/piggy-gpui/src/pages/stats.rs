@@ -41,8 +41,14 @@ impl PiggyPanel {
                 ..Default::default()
             });
         let coin_history = coin_history_buckets(&self.save, self.stats_range, now_ms());
-        let range_income: i64 = coin_history.iter().map(|(_, income, _)| *income).sum();
-        let range_expense: i64 = coin_history.iter().map(|(_, _, expense)| *expense).sum();
+        let range_income: i64 = coin_history
+            .iter()
+            .map(|(_, income, _)| *income)
+            .fold(0, i64::saturating_add);
+        let range_expense: i64 = coin_history
+            .iter()
+            .map(|(_, _, expense)| *expense)
+            .fold(0, i64::saturating_add);
         let mut range_control = div().flex().gap(px(4.)).mb(px(4.));
         for range in [StatsRange::Day, StatsRange::Week, StatsRange::Month] {
             range_control = range_control.child(

@@ -515,15 +515,7 @@ pub(crate) struct DexDetail {
     pub(crate) key: String,
 }
 
-#[derive(Debug, Clone)]
-pub(crate) struct CustomSkin {
-    pub(crate) key: String,
-    pub(crate) label: String,
-    pub(crate) emoji: String,
-    pub(crate) description: String,
-    pub(crate) author: String,
-    pub(crate) scenes: Vec<String>,
-}
+pub(crate) use piggy_core::skins::CustomSkin;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Route {

@@ -138,6 +138,7 @@ impl PiggyPanel {
             last_online_poll: 0,
             save,
             store,
+            importing: false,
             retry_save: None,
             shop_shelf: None,
             shop_ext: None,

@@ -262,7 +262,10 @@ pub(crate) fn pomodoro_from_save(save: Option<&NativeSave>, now_ms: i64) -> Pomo
             .unwrap_or(0)
             .min(999) as u32;
     }
-    let work_end_ms = pig.get("pomodoroWorkEndsAtMs").and_then(Value::as_i64);
+    let work_end_ms = pig
+        .get("pomodoroWorkEndsAtMs")
+        .and_then(Value::as_i64)
+        .map(|end| end.min(now_ms.saturating_add(86_400_000)));
     let work_minutes = pig
         .get("pomodoroWorkMinutes")
         .and_then(Value::as_u64)
@@ -271,7 +274,8 @@ pub(crate) fn pomodoro_from_save(save: Option<&NativeSave>, now_ms: i64) -> Pomo
     let work_remaining = pig
         .get("pomodoroWorkRemainingSecs")
         .and_then(Value::as_u64)
-        .unwrap_or(0);
+        .unwrap_or(0)
+        .min(u64::from(work_minutes) * 60);
     if let Some(ms) = pig
         .get("pomodoroPausedMs")
         .and_then(Value::as_u64)
@@ -294,17 +298,21 @@ pub(crate) fn pomodoro_from_save(save: Option<&NativeSave>, now_ms: i64) -> Pomo
     } else if work_remaining > 0 {
         state.minutes = work_minutes;
         state.active = true;
-        state.ends_at_ms = Some(now_ms + (work_remaining as i64) * 1000);
+        state.ends_at_ms = Some(now_ms.saturating_add((work_remaining as i64) * 1000));
         state.ends_at = Some(Instant::now() + Duration::from_secs(work_remaining));
     }
     if state.active || state.work_expired {
         return state;
     }
-    let end_ms = pig.get("pomodoroRestEndsAtMs").and_then(Value::as_i64);
+    let end_ms = pig
+        .get("pomodoroRestEndsAtMs")
+        .and_then(Value::as_i64)
+        .map(|end| end.min(now_ms.saturating_add(86_400_000)));
     let remaining = pig
         .get("pomodoroRestRemainingSecs")
         .and_then(Value::as_u64)
-        .unwrap_or(0);
+        .unwrap_or(0)
+        .min(86400);
     if let Some(end_ms) = end_ms {
         if end_ms > now_ms {
             state.break_ends_at_ms = Some(end_ms);
@@ -312,7 +320,7 @@ pub(crate) fn pomodoro_from_save(save: Option<&NativeSave>, now_ms: i64) -> Pomo
                 Some(Instant::now() + Duration::from_millis((end_ms - now_ms) as u64));
         }
     } else if remaining > 0 {
-        state.break_ends_at_ms = Some(now_ms + (remaining as i64) * 1000);
+        state.break_ends_at_ms = Some(now_ms.saturating_add((remaining as i64) * 1000));
         state.break_ends_at = Some(Instant::now() + Duration::from_secs(remaining));
     }
     state

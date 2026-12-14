@@ -1,7 +1,8 @@
 //! Save-file schema and legacy inspection for the native client.
 //!
-//! M0.3 starts with the envelope and safe inspection. Full v4..v15 migration
-//! and domain mapping land in follow-up commits.
+//! Legacy documents are projected onto the flat state before upgrading.
+
+mod legacy;
 
 pub mod store;
 pub mod transfer;
@@ -154,6 +155,9 @@ impl NativeSave {
         if self.schema_version > NATIVE_SCHEMA_VERSION {
             return Err(SaveError::SchemaTooNew(self.schema_version));
         }
+        if !self.owner.is_object() || !self.pig.is_object() || !self.extensions.is_object() {
+            return Err(SaveError::NotObject);
+        }
         Ok(())
     }
 }
@@ -176,11 +180,13 @@ pub enum SaveError {
     InvalidJson(#[from] serde_json::Error),
     #[error("save I/O failed: {0}")]
     Io(#[from] std::io::Error),
-    #[error("save root must be a JSON object")]
+    #[error("unrecognized or invalid legacy save document")]
+    InvalidDocument,
+    #[error("save root and domain bodies must be JSON objects")]
     NotObject,
     #[error("legacy save version {0} is newer than supported ({LEGACY_MAX_VERSION})")]
     LegacyTooNew(u64),
-    #[error("legacy save version {0:?} is not supported yet; M0.3 currently imports v15")]
+    #[error("unsupported legacy save version {0:?}")]
     UnsupportedLegacyVersion(Option<u16>),
     #[error("legacy field {field} has the wrong type; expected {expected}")]
     InvalidField {
@@ -256,6 +262,8 @@ const PIG_KEYS: &[&str] = &[
     "profileEdits",
     "birthday",
     "realWorkGrowth",
+    "unlockedForms",
+    "profile",
 ];
 
 const V11_SUBJECT_OF: &[(&str, &str)] = &[
@@ -346,27 +354,37 @@ fn old_job_pay(key: &str) -> Option<i64> {
         .map(|(_, pay)| *pay)
 }
 
-/// Import a legacy v15 flat save into the native envelope. Unknown data is
+/// Import a legacy flat save or owner document into the native envelope. Unknown data is
 /// preserved under `legacy_opaque`; `pending` is intentionally not persisted.
 pub fn import_legacy(bytes: &[u8]) -> Result<NativeSave, SaveError> {
     migrate_legacy(bytes, 0)
 }
 
-/// Apply the legacy v4..v15 structural migration steps, then split the
+/// Apply the legacy v1..v15 structural migration steps, then split the
 /// normalized v15 shape into the native envelope.
 pub fn migrate_legacy(bytes: &[u8], _now_ms: i64) -> Result<NativeSave, SaveError> {
-    let value: Value = serde_json::from_slice(bytes)?;
-    let mut object = value.as_object().cloned().ok_or(SaveError::NotObject)?;
+    legacy::decode(bytes, false)
+}
+
+fn migrate_flat(mut object: serde_json::Map<String, Value>) -> Result<NativeSave, SaveError> {
     let original = object.get("version").and_then(Value::as_u64).unwrap_or(7);
     if original > u64::from(LEGACY_MAX_VERSION) {
         return Err(SaveError::LegacyTooNew(original));
     }
-    if original < 4 {
+    if original < 4 && !legacy::recognizable(&object) {
         return Err(SaveError::UnsupportedLegacyVersion(Some(original as u16)));
     }
-    validate_legacy_fields(&object, original)?;
+    if !legacy::recognizable(&object) && original < 15 && !object.contains_key("name") {
+        return Err(SaveError::InvalidDocument);
+    }
+    legacy::prepare(&mut object, original);
+    legacy::validate_legacy_fields(&object, original)?;
     let mut version = original;
     let mut steps = Vec::new();
+    if version < 4 {
+        steps.push(format!("v{version}->v4"));
+        version = 4;
+    }
 
     // v5: starting coins moved from 60 to 500; the top-up is applied after
     // the v10 medicine refund, matching the old on-disk-version check.
@@ -416,19 +434,22 @@ pub fn migrate_legacy(bytes: &[u8], _now_ms: i64) -> Result<NativeSave, SaveErro
     // v10: refund the four retired generic medicines, drop riskMinutes, and
     // seed the new outing/rest counters.
     if version < 10 {
-        let mut refund = 0;
+        let mut refund = 0i64;
         if let Some(inventory) = object.get_mut("inventory").and_then(Value::as_object_mut) {
             for &(key, price) in V10_REFUND {
                 if let Some(value) = inventory.get(key).and_then(Value::as_f64) {
                     let count = value.max(0.0).floor() as i64;
-                    refund += count * price;
+                    refund = refund.saturating_add(count.saturating_mul(price));
                     inventory.remove(key);
                 }
             }
         }
         if refund > 0 {
             let coins = object.get("coins").and_then(Value::as_i64).unwrap_or(0);
-            object.insert("coins".to_string(), Value::from(coins + refund));
+            object.insert(
+                "coins".to_string(),
+                Value::from(coins.saturating_add(refund)),
+            );
         }
         object.remove("riskMinutes");
         object
@@ -461,7 +482,7 @@ pub fn migrate_legacy(bytes: &[u8], _now_ms: i64) -> Result<NativeSave, SaveErro
                     continue;
                 }
                 let current = lessons.get(into).and_then(Value::as_i64).unwrap_or(0);
-                lessons.insert(into.to_string(), Value::from(current + count));
+                lessons.insert(into.to_string(), Value::from(current.saturating_add(count)));
             }
         }
         object.insert("lessons".to_string(), Value::Object(lessons));
@@ -559,101 +580,9 @@ pub fn migrate_legacy(bytes: &[u8], _now_ms: i64) -> Result<NativeSave, SaveErro
         }
     }
     object.insert("version".to_string(), Value::from(15));
-    Ok(import_v15_object(&object, original as u16, steps))
-}
-
-/// Reject shapes that the old UI would have written with a different type.
-/// Missing optional fields keep their historical defaults, but a present field
-/// must have the expected JSON type; v15 must also carry a usable pig name.
-fn validate_legacy_fields(
-    object: &serde_json::Map<String, Value>,
-    version: u64,
-) -> Result<(), SaveError> {
-    fn expect(
-        object: &serde_json::Map<String, Value>,
-        field: &'static str,
-        ok: impl Fn(&Value) -> bool,
-        expected: &'static str,
-    ) -> Result<(), SaveError> {
-        if let Some(value) = object.get(field)
-            && !ok(value)
-        {
-            return Err(SaveError::InvalidField { field, expected });
-        }
-        Ok(())
-    }
-
-    if let Some(value) = object.get("version")
-        && value.as_u64().is_none()
-    {
-        return Err(SaveError::InvalidField {
-            field: "version",
-            expected: "non-negative integer",
-        });
-    }
-    expect(object, "name", Value::is_string, "string")?;
-    expect(object, "coins", Value::is_i64, "integer")?;
-    for field in [
-        "xp",
-        "satiety",
-        "happiness",
-        "cleanliness",
-        "health",
-        "weightG",
-        "lastSeenAt",
-    ] {
-        expect(object, field, Value::is_number, "number")?;
-    }
-    expect(object, "hatched", Value::is_boolean, "boolean")?;
-    expect(object, "dead", Value::is_boolean, "boolean")?;
-    for field in [
-        "inventory",
-        "lessons",
-        "courses",
-        "dialogue",
-        "economy",
-        "fishing",
-    ] {
-        expect(
-            object,
-            field,
-            |value| value.is_object() || value.is_null(),
-            "object",
-        )?;
-    }
-    expect(
-        object,
-        "activity",
-        |value| value.is_object() || value.is_null(),
-        "object or null",
-    )?;
-    expect(
-        object,
-        "memories",
-        |value| {
-            value
-                .as_array()
-                .is_some_and(|rows| rows.iter().all(Value::is_string))
-        },
-        "array of strings",
-    )?;
-    expect(
-        object,
-        "stage",
-        |value| value.is_string() || value.is_null(),
-        "string",
-    )?;
-
-    if version >= 15 {
-        let name = object.get("name").and_then(Value::as_str).unwrap_or("");
-        if name.trim().is_empty() {
-            return Err(SaveError::InvalidField {
-                field: "name",
-                expected: "non-empty string",
-            });
-        }
-    }
-    Ok(())
+    let mut save = import_v15_object(&object, original as u16, steps);
+    legacy::finish(&mut save);
+    Ok(save)
 }
 
 fn import_v15_object(

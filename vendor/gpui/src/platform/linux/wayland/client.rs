@@ -947,9 +947,26 @@ impl LinuxClient for WaylandClient {
             }
         }
 
-        let client_state = self.0.borrow();
-        let active_window = client_state.keyboard_focused_window.as_ref();
-        inner(active_window.map(|aw| aw.surface()))
+        let Ok(mut client_state) = self.0.try_borrow_mut() else {
+            return inner(None);
+        };
+        // A portal round trip ends the initiating pointer grab. Even a
+        // fast response must use the no-serial backdrop when remapping.
+        client_state.serial_tracker.update(SerialKind::MousePress, 0);
+        // xdg-foreign export_toplevel is invalid for an xdg_popup. The
+        // focused popup may also have closed while starting the portal.
+        let active_window = client_state
+            .keyboard_focused_window
+            .as_ref()
+            .filter(|window| window.is_live());
+        let parent = active_window.and_then(|window| match window.popup_parent() {
+            Some(handle) => client_state
+                .windows
+                .values()
+                .find(|w| w.is_live() && w.handle() == handle),
+            None => Some(window),
+        });
+        inner(parent.filter(|w| w.toplevel().is_some()).map(|w| w.surface()))
     }
 }
 

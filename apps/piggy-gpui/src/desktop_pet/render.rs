@@ -41,18 +41,23 @@ impl Render for DesktopPet {
             .filter(|fx| !boxed && !dead && fx.active());
         let x = stable_x + transform.x;
         let y = stable_y + transform.y;
+        // An import can invalidate the previous resident's sprite between
+        // frames. Keep a valid silhouette while the observer refreshes it.
         let mask = if let Some(preview) = self.cached_preview {
-            &self.art_cache[preview][0]
+            self.art_cache.get(preview).map(|pair| &pair[0])
         } else if boxed {
-            &self.box_art
+            None
         } else {
             let key = if dead {
                 "soul"
             } else {
                 &self.art_keys[pose as usize]
             };
-            &self.art_cache[key][usize::from(mirrored)]
-        };
+            self.art_cache
+                .get(key)
+                .map(|pair| &pair[usize::from(mirrored)])
+        }
+        .unwrap_or(&self.box_art);
         let unit = pig / mask.extent as f32;
         let left = x + mask.left * unit;
         let top = y + mask.top * unit;
@@ -445,7 +450,9 @@ impl Render for DesktopPet {
             // Blinks use the resting silhouette, and transforms of either
             // the hand or body never change the input rectangle.
             let hit = if pose == Pose::Blink {
-                &self.art_cache[&self.art_keys[Pose::Idle as usize]][usize::from(mirrored)]
+                self.art_cache
+                    .get(&self.art_keys[Pose::Idle as usize])
+                    .map_or(mask, |pair| &pair[usize::from(mirrored)])
             } else {
                 mask
             };
@@ -540,7 +547,7 @@ impl Render for DesktopPet {
                 ),
                 screen,
             };
-            if self.last_attachment != Some(pet) {
+            if self.last_attachment != Some(pet) || !desktop::panel_is_attached(cx) {
                 self.last_attachment = Some(pet);
                 if self.wayland {
                     // A positioner must be inside the *committed* parent

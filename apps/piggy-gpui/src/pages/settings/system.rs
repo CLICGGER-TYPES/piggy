@@ -119,7 +119,7 @@ impl PiggyPanel {
         content
             .child(setting_body_block(
                 "存档包",
-                "导出/导入完整存档 ZIP；导入失败不覆盖当前存档",
+                "支持旧版 JSON 和 ZIP，导入前自动备份",
                 div()
                     .flex()
                     .items_center()
@@ -129,7 +129,7 @@ impl PiggyPanel {
                             .on_click(cx.listener(|this, _, _, cx| this.export_save_pack(cx))),
                     )
                     .child(
-                        mini_button("import-save-pack", "导入 ZIP", true)
+                        mini_button("import-save-pack", "导入存档", true)
                             .on_click(cx.listener(|this, _, _, cx| this.import_save_pack(cx))),
                     ),
             ))

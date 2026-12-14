@@ -107,9 +107,9 @@ pub(crate) fn coin_history_buckets(
             };
             let slot = map.entry(bucket).or_default();
             if delta >= 0 {
-                slot.0 += delta;
+                slot.0 = slot.0.saturating_add(delta);
             } else {
-                slot.1 += -delta;
+                slot.1 = slot.1.saturating_sub(delta);
             }
         }
     }

@@ -132,7 +132,6 @@ impl PiggyPanel {
     }
 
     pub(crate) fn custom_skin_art_path(key: &str) -> Option<PathBuf> {
-        let path = save_root()?.join("skins").join(key).join("idle.png");
-        path.exists().then_some(path)
+        crate::desktop_pet::custom_skin_path(key)
     }
 }

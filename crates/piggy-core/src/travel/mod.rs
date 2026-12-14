@@ -89,8 +89,8 @@ fn proportional(amount: i64, remaining: i64, total: i64) -> i64 {
         return 0;
     }
     let sign = amount.signum();
-    let abs = amount.abs();
-    sign * ((abs.saturating_mul(remaining) + total / 2) / total)
+    let abs = amount.saturating_abs();
+    sign * (abs.saturating_mul(remaining).saturating_add(total / 2) / total)
 }
 
 /// The trip currently in progress, as stored in `pig.activity`.
@@ -136,7 +136,7 @@ impl TripActivity {
         let ends_at = value
             .get("endsAt")
             .and_then(Value::as_i64)
-            .unwrap_or_else(|| started_at + i64::from(trip.minutes) * 60_000);
+            .unwrap_or_else(|| started_at.saturating_add(i64::from(trip.minutes) * 60_000));
         if ends_at <= 0 {
             return None;
         }
@@ -197,7 +197,7 @@ impl TripActivity {
         TripRefund {
             coins: proportional(self.cost, remaining, total),
             happiness: proportional(self.happiness, remaining, total),
-            satiety: proportional(-self.satiety, remaining, total),
+            satiety: proportional(self.satiety.saturating_neg(), remaining, total),
         }
     }
 

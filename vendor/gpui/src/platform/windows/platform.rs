@@ -451,12 +451,24 @@ impl Platform for WindowsPlatform {
         options: PathPromptOptions,
     ) -> Receiver<Result<Option<Vec<PathBuf>>>> {
         let (tx, rx) = oneshot::channel();
-        let window = self.find_current_active_window();
-        self.foreground_executor()
-            .spawn(async move {
-                let _ = tx.send(file_open_dialog(options, window));
+        // Show runs a nested modal message loop. Keep that loop off GPUI's
+        // dispatcher and initialize an STA on the thread owning the dialog.
+        let window = self.find_current_active_window().map(SafeHwnd::from);
+        if let Err(err) = std::thread::Builder::new()
+            .name("GPUI file picker".into())
+            .spawn(move || {
+                let result = unsafe { OleInitialize(None) }
+                    .context("unable to initialize the file picker")
+                    .and_then(|()| {
+                        let result = file_open_dialog(options, window.map(|handle| handle.as_raw()));
+                        unsafe { OleUninitialize() };
+                        result
+                    });
+                let _ = tx.send(result);
             })
-            .detach();
+        {
+            log::error!("failed to start file picker: {err}");
+        }
 
         rx
     }
@@ -929,9 +941,11 @@ fn file_open_dialog(
             folder_dialog.SetOkButtonLabel(&HSTRING::from(prompt))?;
         }
 
-        if folder_dialog.Show(window).is_err() {
-            // User cancelled
-            return Ok(None);
+        if let Err(err) = folder_dialog.Show(window) {
+            if err.code() == HRESULT::from_win32(ERROR_CANCELLED.0) {
+                return Ok(None);
+            }
+            return Err(err.into());
         }
     }
 
@@ -944,8 +958,10 @@ fn file_open_dialog(
     let mut paths = Vec::with_capacity(file_count as usize);
     for i in 0..file_count {
         let item = unsafe { results.GetItemAt(i)? };
-        let path = unsafe { item.GetDisplayName(SIGDN_FILESYSPATH)?.to_string()? };
-        paths.push(PathBuf::from(path));
+        let name = unsafe { item.GetDisplayName(SIGDN_FILESYSPATH)? };
+        let path = unsafe { name.to_string() };
+        unsafe { CoTaskMemFree(Some(name.0.cast())) };
+        paths.push(PathBuf::from(path?));
     }
 
     Ok(Some(paths))
