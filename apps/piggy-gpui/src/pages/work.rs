@@ -129,7 +129,7 @@ impl PiggyPanel {
             job,
             piggy_core::growth::level_for(self.view.xp),
             &self.view.lessons,
-            &self.view.interests,
+            &self.view.pig_interests,
             self.view.satiety,
             self.view.health,
         )
@@ -140,7 +140,7 @@ impl PiggyPanel {
             job,
             piggy_core::growth::level_for(self.view.xp),
             &self.view.lessons,
-            &self.view.interests,
+            &self.view.pig_interests,
             100,
             5,
         )
@@ -162,7 +162,7 @@ impl PiggyPanel {
             job,
             piggy_core::growth::level_for(self.view.xp),
             &self.view.lessons,
-            &self.view.interests,
+            &self.view.pig_interests,
         );
         let mut detail = div()
             .flex_none()
@@ -253,7 +253,7 @@ impl PiggyPanel {
             job,
             level,
             &self.view.lessons,
-            &self.view.interests,
+            &self.view.pig_interests,
             self.view.satiety,
             self.view.health,
         ) {

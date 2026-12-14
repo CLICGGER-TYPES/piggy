@@ -55,6 +55,42 @@ fn native_save_maps_to_panel_view() {
 }
 
 #[test]
+fn imported_interest_certificates_follow_the_active_pig_and_survive_native_readback() {
+    let mut save = piggy_core::save::import_legacy(
+        r#"{"version":15,"name":"团子","coins":500,"xp":5000,"interests":{"photography":5,"fitness":2}}"#
+            .as_bytes(),
+    )
+    .unwrap();
+
+    // The owner map can contain older/shared data, but it must not grant this
+    // resident a certificate that is absent from its own history.
+    save.owner["interests"] = serde_json::json!({"photography": 1, "coding": 5});
+    let root = tempfile::tempdir().unwrap();
+    let store = piggy_core::save::SaveStore::new(root.path());
+    store.write_native(&save).unwrap();
+    let reopened = store.read_native().unwrap().unwrap();
+    let view = PanelView::from_native(&reopened);
+
+    assert_eq!(view.pig_interests["photography"], 5);
+    assert_eq!(view.pig_interests["fitness"], 2);
+    assert_eq!(view.certificates, 1);
+
+    let requirement_met = |certificate: &str| {
+        let job = JOBS
+            .iter()
+            .find(|job| job.certificate == Some(certificate))
+            .unwrap();
+        work_requirements(job, job.level, &view.lessons, &view.pig_interests)
+            .into_iter()
+            .find(|row| row.label.ends_with("证书"))
+            .unwrap()
+            .met
+    };
+    assert!(requirement_met("photography"));
+    assert!(!requirement_met("coding"));
+}
+
+#[test]
 fn dex_sections_count_unlocked_entries() {
     let mut panel = PiggyPanel::new();
     panel.view.dex = serde_json::json!({

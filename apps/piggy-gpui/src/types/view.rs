@@ -60,7 +60,6 @@ pub(crate) struct PanelView {
     pub(crate) owned_rods: Vec<u8>,
     pub(crate) extensions: Value,
     pub(crate) extensions_removed: Vec<String>,
-    pub(crate) interests: Value,
     pub(crate) souvenir_list: Value,
     pub(crate) activity: Option<TripActivity>,
     pub(crate) study_activity: Option<StudyActivity>,
@@ -181,16 +180,16 @@ impl PanelView {
             Some(age_ms) => (age_ms / 86_400_000).max(0),
             None => born_at_age_days(number(pig, "bornAt")),
         };
-        let certificates = owner
+        let pig_interests = pig
             .get("interests")
-            .and_then(Value::as_object)
-            .map(|interests| {
-                interests
-                    .values()
-                    .filter(|value| value.as_i64().unwrap_or(0) >= 5)
-                    .count() as i64
+            .cloned()
+            .unwrap_or_else(|| Value::Object(Default::default()));
+        let certificates = INTERESTS
+            .iter()
+            .filter(|interest| {
+                pig_interests[interest.key].as_u64().unwrap_or(0) >= u64::from(CERTIFICATE_AFTER)
             })
-            .unwrap_or(0);
+            .count() as i64;
         let souvenirs = owner
             .get("souvenirs")
             .and_then(Value::as_array)
@@ -277,10 +276,6 @@ impl PanelView {
         let study_activity = pig.get("activity").and_then(StudyActivity::from_value);
         let work_activity = pig.get("activity").and_then(WorkActivity::from_value);
         let interest_activity = pig.get("activity").and_then(InterestActivity::from_value);
-        let pig_interests = pig
-            .get("interests")
-            .cloned()
-            .unwrap_or_else(|| Value::Object(Default::default()));
         let auto_fish = pig
             .get("autoFish")
             .and_then(Value::as_bool)
@@ -304,10 +299,6 @@ impl PanelView {
             .and_then(Value::as_u64)
             .map(|cap| (cap as usize).clamp(20, 500))
             .unwrap_or(FISH_BAG_CAP);
-        let interests = owner
-            .get("interests")
-            .cloned()
-            .unwrap_or_else(|| Value::Object(Default::default()));
         let extensions = owner
             .get("extensions")
             .cloned()
@@ -480,7 +471,6 @@ impl PanelView {
             owned_rods,
             extensions,
             extensions_removed,
-            interests,
             souvenir_list,
             activity,
             study_activity,
@@ -652,7 +642,6 @@ impl PanelView {
             owned_rods: vec![1],
             extensions: Value::Object(Default::default()),
             extensions_removed: Vec::new(),
-            interests: Value::Object(Default::default()),
             souvenir_list: Value::Array(Vec::new()),
             activity: None,
             study_activity: None,
