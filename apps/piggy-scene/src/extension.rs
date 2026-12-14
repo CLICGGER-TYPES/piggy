@@ -2,10 +2,12 @@
 //! private socket, or a local fixture in standalone mode.
 mod bench;
 mod chat;
+mod catalog;
 mod effects;
 mod environment;
 mod furniture;
 mod hud;
+mod interactions;
 mod juice;
 mod layout;
 mod model;
@@ -25,6 +27,7 @@ use bevy::{
     window::PresentMode,
 };
 use layout::*;
+pub use interactions::Interaction;
 use piggy_core::extension_ipc::{Message, Peer, Role, Snapshot, VisitorSnapshot};
 use std::{collections::HashMap, io, path::PathBuf, time::Instant};
 
