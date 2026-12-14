@@ -2,6 +2,54 @@ use crate::*;
 
 mod sources;
 pub(crate) use sources::{Sources, parse_mirrors, update_source, web_link};
+pub(crate) mod history;
+pub(crate) use sources::{StableRelease, offline_history_releases};
+
+pub(crate) fn update_read_version_path(root: &Path) -> PathBuf {
+    root.join("updates").join("discovery-read-version.json")
+}
+
+pub(crate) fn read_update_read_version(root: &Path) -> Option<String> {
+    std::fs::read(update_read_version_path(root))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<String>(&bytes).ok())
+        .filter(|version| !version.trim().is_empty())
+}
+
+pub(crate) fn mark_update_read(root: &Path, version: &str) -> Result<(), String> {
+    write_update_json(&update_read_version_path(root), &version)
+}
+
+pub(crate) fn compare_versions(left: &str, right: &str) -> std::cmp::Ordering {
+    let parse = |version: &str| {
+        version
+            .split('.')
+            .map(|part| part.parse::<u64>().unwrap_or(0))
+            .collect::<Vec<_>>()
+    };
+    parse(left).cmp(&parse(right))
+}
+
+#[cfg(test)]
+mod discovery_state_tests {
+    use super::*;
+
+    #[test]
+    fn read_state_persists_the_exact_version() {
+        let root = tempfile::tempdir().unwrap();
+        assert_eq!(read_update_read_version(root.path()), None);
+        mark_update_read(root.path(), "0.1.3").unwrap();
+        assert_eq!(
+            read_update_read_version(root.path()).as_deref(),
+            Some("0.1.3")
+        );
+        mark_update_read(root.path(), "0.1.4").unwrap();
+        assert_eq!(
+            read_update_read_version(root.path()).as_deref(),
+            Some("0.1.4")
+        );
+    }
+}
 
 impl PiggyPanel {
     pub(crate) fn update_sources(&self) -> Sources {

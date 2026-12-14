@@ -3,6 +3,10 @@ use super::*;
 use piggy_core::update::{GithubRelease, RELEASE_API, RELEASES, UpdateManifest, check_manifest};
 use url::Url;
 
+pub(crate) const DEFAULT_PAN_URL: &str = "https://pan.quark.cn/s/2c97245679ad";
+const RELEASE_LIST_API: &str =
+    "https://api.github.com/repos/CLICGGER-TYPES/piggy/releases?per_page=100";
+
 /// Update source: HTTP(S) URL or a local manifest path.
 pub(crate) fn update_source() -> String {
     if let Ok(url) = std::env::var("PIGGY_UPDATE_URL") {
@@ -20,13 +24,92 @@ pub(crate) fn update_source() -> String {
     RELEASE_API.to_string()
 }
 
-#[derive(Default, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Sources {
     pub mirrors: Vec<String>,
     pub pan_url: String,
     #[serde(skip)]
     pub proxy: String,
+}
+
+impl Default for Sources {
+    fn default() -> Self {
+        Self {
+            mirrors: Vec::new(),
+            pan_url: DEFAULT_PAN_URL.to_owned(),
+            proxy: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct StableRelease {
+    pub(crate) version: String,
+    pub(crate) tag: String,
+    pub(crate) url: String,
+    pub(crate) notes: String,
+    pub(crate) assets: Vec<ReleaseAssetInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct ReleaseAssetInfo {
+    pub(crate) name: String,
+    pub(crate) url: String,
+}
+
+pub(crate) fn offline_history_releases() -> Vec<StableRelease> {
+    let mut releases = [piggy_core::VERSION, "0.1.2", "0.1.0"]
+        .into_iter()
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .map(|version| StableRelease {
+            version: version.to_owned(),
+            tag: format!("v{version}"),
+            url: format!("{RELEASES}/tag/v{version}"),
+            notes: "官方历史稳定版".to_owned(),
+            assets: if matches!(version, "0.1.0" | "0.1.2") {
+                ["linux-x86_64.tar.gz", "windows-x86_64.zip"]
+                    .into_iter()
+                    .map(|platform| {
+                        let name = format!("piggy-{version}-{platform}");
+                        ReleaseAssetInfo {
+                            url: format!("{RELEASES}/download/v{version}/{name}"),
+                            name,
+                        }
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            },
+        })
+        .collect::<Vec<_>>();
+    releases.sort_by(|left, right| super::compare_versions(&right.version, &left.version));
+    releases
+}
+
+#[derive(Deserialize)]
+struct GithubReleaseInfo {
+    tag_name: String,
+    body: Option<String>,
+    draft: bool,
+    prerelease: bool,
+    assets: Vec<GithubAssetInfo>,
+}
+
+#[derive(Deserialize)]
+struct GithubAssetInfo {
+    name: String,
+    browser_download_url: String,
+}
+
+pub(crate) fn stable_version(tag: &str) -> Option<String> {
+    let version = tag.strip_prefix('v')?;
+    let mut components = version.split('.');
+    let major = components.next()?.parse::<u64>().ok()?;
+    let minor = components.next()?.parse::<u64>().ok()?;
+    let patch = components.next()?.parse::<u64>().ok()?;
+    (components.next().is_none()).then(|| format!("{major}.{minor}.{patch}"))
 }
 
 pub(crate) fn web_link(link: &str) -> bool {
@@ -57,6 +140,9 @@ impl Sources {
         if let Ok(value) = std::env::var("PIGGY_FALLBACK_DOWNLOAD_URL") {
             sources.pan_url = value.trim().to_owned();
         }
+        if sources.pan_url.trim().is_empty() {
+            sources.pan_url = DEFAULT_PAN_URL.to_owned();
+        }
         sources
     }
 
@@ -75,7 +161,7 @@ impl Sources {
         let pan = manifest
             .and_then(|m| m.pan_url.as_deref())
             .filter(|url| web_link(url));
-        if web_link(custom) {
+        if web_link(custom) && custom != DEFAULT_PAN_URL {
             return (custom.into(), "自定义备用下载".into());
         }
         if let Some(url) = pan {
@@ -83,6 +169,9 @@ impl Sources {
                 .and_then(|m| m.pan_label.as_deref())
                 .unwrap_or("发布方备用下载");
             return (url.into(), label.chars().take(24).collect());
+        }
+        if web_link(custom) {
+            return (custom.into(), "夸克网盘备用下载".into());
         }
         if let Some(url) = self.mirrors.iter().find(|m| web_link(m)) {
             let page = if url.contains("{url}") {
@@ -212,6 +301,57 @@ impl Sources {
         }
         Err(error)
     }
+
+    pub(crate) fn discover_releases(&self) -> Result<Vec<StableRelease>, String> {
+        let agent = self.agent(12)?;
+        let mut response = agent
+            .get(RELEASE_LIST_API)
+            .call()
+            .map_err(|_| "暂时无法连接版本源")?;
+        let bytes = response
+            .body_mut()
+            .with_config()
+            .limit(2 * 1024 * 1024)
+            .read_to_vec()
+            .map_err(|_| "版本列表暂不可用")?;
+        parse_release_list(&bytes)
+    }
+}
+
+fn parse_release_list(bytes: &[u8]) -> Result<Vec<StableRelease>, String> {
+    let releases: Vec<GithubReleaseInfo> =
+        serde_json::from_slice(bytes).map_err(|_| "版本列表暂不可用")?;
+    let mut stable = releases
+        .into_iter()
+        .filter_map(|release| {
+            if release.draft || release.prerelease {
+                return None;
+            }
+            let version = stable_version(&release.tag_name)?;
+            Some(StableRelease {
+                version,
+                tag: release.tag_name.clone(),
+                url: format!("{RELEASES}/tag/{}", release.tag_name),
+                notes: release.body.unwrap_or_default().trim().to_owned(),
+                assets: release
+                    .assets
+                    .into_iter()
+                    .filter(|asset| {
+                        Url::parse(&asset.browser_download_url).is_ok_and(|url| {
+                            url.scheme() == "https" && url.host_str() == Some("github.com")
+                        })
+                    })
+                    .map(|asset| ReleaseAssetInfo {
+                        name: asset.name,
+                        url: asset.browser_download_url,
+                    })
+                    .collect(),
+            })
+        })
+        .collect::<Vec<_>>();
+    stable.sort_by(|left, right| super::compare_versions(&right.version, &left.version));
+    stable.dedup_by(|left, right| left.version == right.version);
+    Ok(stable)
 }
 
 fn read_manifest(
@@ -260,6 +400,54 @@ pub(super) fn verify_stable(manifest: &UpdateManifest) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stable_release_discovery_filters_prereleases_and_sorts_numeric_versions() {
+        let releases = parse_release_list(
+            br###"[
+                {"tag_name":"v0.1.10","html_url":"https://github.com/releases/tag/v0.1.10","body":"## Fixes\n- Better [save](https://example.org)","draft":false,"prerelease":false,"assets":[{"name":"piggy-0.1.10-linux-x86_64.tar.gz","browser_download_url":"https://github.com/a.tar.gz"}]},
+                {"tag_name":"v0.1.11-rc.1","html_url":"https://github.com/releases/tag/v0.1.11-rc.1","body":"pre","draft":false,"prerelease":true,"assets":[]},
+                {"tag_name":"v0.1.2","html_url":"https://github.com/releases/tag/v0.1.2","body":"","draft":false,"prerelease":false,"assets":[]},
+                {"tag_name":"not-a-version","html_url":"https://github.com/releases/tag/no","body":"","draft":false,"prerelease":false,"assets":[]}
+            ]"###,
+        )
+        .unwrap();
+        assert_eq!(
+            releases
+                .iter()
+                .map(|release| release.version.as_str())
+                .collect::<Vec<_>>(),
+            ["0.1.10", "0.1.2"]
+        );
+        assert_eq!(
+            releases[0].assets[0].name,
+            "piggy-0.1.10-linux-x86_64.tar.gz"
+        );
+        assert_eq!(stable_version("v0.1.10"), Some("0.1.10".into()));
+        assert_eq!(stable_version("0.1.10-rc.1"), None);
+    }
+
+    #[test]
+    fn quark_is_default_but_a_saved_custom_link_wins() {
+        let mut sources = Sources::default();
+        assert_eq!(sources.fallback(None).0, DEFAULT_PAN_URL);
+        sources.pan_url = "https://pan.example/custom".into();
+        assert_eq!(sources.fallback(None).0, sources.pan_url);
+        let offline = offline_history_releases();
+        let versions = offline
+            .iter()
+            .map(|release| release.version.as_str())
+            .collect::<Vec<_>>();
+        assert!(versions.contains(&"0.1.0"));
+        assert!(versions.contains(&"0.1.2"));
+        assert!(!versions.contains(&"0.1.1"));
+        assert!(
+            offline
+                .iter()
+                .find(|release| release.version == "0.1.2")
+                .is_some_and(|release| release.assets.len() == 2)
+        );
+    }
 
     #[test]
     fn github_asset_is_read_then_mirrors_are_tried_in_order() {
@@ -323,10 +511,7 @@ mod tests {
         sources.pan_url = "https://mirror.example/releases".into();
         assert_eq!(sources.fallback(Some(&m)).0, sources.pan_url);
         m.pan_url = Some("file:///unsafe".into());
-        assert_eq!(
-            Sources::default().fallback(Some(&m)).0,
-            format!("{RELEASES}/latest")
-        );
+        assert_eq!(Sources::default().fallback(Some(&m)).0, DEFAULT_PAN_URL);
         for link in [
             "javascript:alert(1)",
             "--help",

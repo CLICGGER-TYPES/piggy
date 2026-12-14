@@ -1,5 +1,52 @@
 use super::*;
 
+fn release_summary(text: &str) -> String {
+    let mut lines = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with("<!--"))
+        .map(|line| {
+            let line = line.trim_start_matches(['#', '-', '*', ' ', '>', '`']);
+            let mut clean = String::new();
+            let mut rest = line;
+            while let Some(open) = rest.find('[') {
+                clean.push_str(&rest[..open]);
+                let after = &rest[open + 1..];
+                let Some(close) = after.find("](") else {
+                    clean.push_str(&rest[open..]);
+                    rest = "";
+                    break;
+                };
+                let title = &after[..close];
+                clean.push_str(title);
+                let after_url = &after[close + 2..];
+                let Some(end) = after_url.find(')') else {
+                    rest = "";
+                    break;
+                };
+                rest = &after_url[end + 1..];
+            }
+            clean.push_str(rest);
+            let mut compact = clean.trim().to_owned();
+            if let Some(start) = compact.find("http://").or_else(|| compact.find("https://")) {
+                compact.truncate(start);
+            }
+            compact
+        })
+        .filter(|line| !line.is_empty())
+        .take(2)
+        .collect::<Vec<_>>();
+    if lines.is_empty() {
+        return "官方稳定版本".into();
+    }
+    for line in &mut lines {
+        if line.chars().count() > 92 {
+            *line = line.chars().take(89).collect::<String>() + "…";
+        }
+    }
+    lines.join(" · ")
+}
+
 impl PiggyPanel {
     pub(super) fn save_settings(
         &mut self,
@@ -309,6 +356,7 @@ impl PiggyPanel {
         content: PanelFrame,
         cx: &mut Context<Self>,
     ) -> PanelFrame {
+        self.mark_discovery_read();
         if self.update_status.is_none() {
             self.start_update_check(cx);
         }
@@ -320,6 +368,7 @@ impl PiggyPanel {
         let check_update = mini_button("check-update", "重新检查", true).on_click(cx.listener(
             |this, _, _, cx| {
                 this.start_update_check(cx);
+                this.refresh_release_list(cx);
             },
         ));
         let download = self.update_manifest.clone().filter(|manifest| {
@@ -377,6 +426,189 @@ impl PiggyPanel {
                         this.start_update_download(manifest.clone(), cx);
                     }),
                 ));
+        }
+
+        let latest_version = self
+            .stable_releases
+            .first()
+            .map(|release| release.version.clone());
+        let current_is_newer = latest_version.as_deref().is_some_and(|latest| {
+            update_helpers::compare_versions(piggy_core::VERSION, latest)
+                == std::cmp::Ordering::Greater
+        });
+        let history_busy = self
+            .history_switch_status
+            .as_deref()
+            .is_some_and(|status| status.starts_with("正在准备"));
+        let mut history_rows = div().flex().flex_col().gap(px(8.)).w_full();
+        for release in self.stable_releases.clone() {
+            let current = release.version == piggy_core::VERSION;
+            let latest =
+                !current_is_newer && latest_version.as_deref() == Some(release.version.as_str());
+            let supported = update_helpers::history::supported(&release.version);
+            let mut row = div()
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .rounded(px(8.))
+                .border_1()
+                .border_color(rgb(theme::BORDER_LIGHT))
+                .p(px(7.))
+                .child(div().text_size(px(12.)).child(format!(
+                    "v{}{}{}",
+                    release.version,
+                    if current { " · 当前版本" } else { "" },
+                    if latest { " · 最新稳定版" } else { "" }
+                )));
+            if !release.notes.is_empty() {
+                row = row.child(
+                    div()
+                        .text_size(px(10.5))
+                        .line_height(px(14.))
+                        .text_color(rgb(theme::TEXT_2))
+                        .child(release_summary(&release.notes)),
+                );
+            }
+            let version = release.version.clone();
+            let version_id = version.replace('.', "-");
+            let select_version = version.clone();
+            let mut actions = div().flex().flex_wrap().gap(px(5.));
+            actions = actions.child(
+                mini_button(
+                    gpui::SharedString::from(format!(
+                        "select-history-{}",
+                        version.replace('.', "-")
+                    )),
+                    if self.selected_history_version.as_deref() == Some(&version) {
+                        "已选中"
+                    } else {
+                        "选择版本"
+                    },
+                    self.selected_history_version.as_deref() != Some(&version),
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.selected_history_version = Some(select_version.clone());
+                    this.confirm_history_version = None;
+                    this.history_switch_status = None;
+                    cx.notify();
+                })),
+            );
+            actions = actions.child(
+                mini_button(
+                    gpui::SharedString::from(format!("release-history-page-{version_id}")),
+                    "官方发布页",
+                    false,
+                )
+                .on_click(cx.listener({
+                    let url = release.url.clone();
+                    move |this, _, _, cx| this.open_download_link(&url, cx)
+                })),
+            );
+            for (label, needle) in [("Linux 包", "linux"), ("Windows 包", "windows")] {
+                if let Some(asset) = release
+                    .assets
+                    .iter()
+                    .find(|asset| asset.name.to_ascii_lowercase().contains(needle))
+                {
+                    let link = asset.url.clone();
+                    actions = actions.child(
+                        mini_button(
+                            gpui::SharedString::from(format!(
+                                "release-asset-{needle}-{}",
+                                release.version.replace('.', "-")
+                            )),
+                            label,
+                            false,
+                        )
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.open_download_link(&link, cx)),
+                        ),
+                    );
+                }
+            }
+            if supported && !current && history_busy {
+                actions = actions.child(div().text_size(px(10.)).child("切换处理中…"));
+            } else if supported && !current {
+                actions = actions.child(
+                    mini_button(
+                        gpui::SharedString::from(format!("prepare-history-version-{version_id}")),
+                        "切换体验",
+                        true,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.confirm_history_version = Some(version.clone());
+                        cx.notify();
+                    })),
+                );
+            }
+            row = row.child(actions);
+            history_rows = history_rows.child(row);
+        }
+        let count = self.stable_releases.len();
+        let mut history = div().flex().flex_col().gap(px(6.)).child(
+            mini_button(
+                "toggle-release-history",
+                if self.history_list_open {
+                    "收起历史版本"
+                } else {
+                    "选择历史版本"
+                },
+                false,
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.history_list_open = !this.history_list_open;
+                cx.notify();
+            })),
+        );
+        if self.history_list_open {
+            history = history
+                .child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(rgb(theme::TEXT_2))
+                        .child(format!(
+                            "{count} 个稳定版本 · 历史体验使用独立存档副本，不覆盖当前进度。"
+                        )),
+                )
+                .child(history_rows);
+        }
+        if let Some(version) = self.confirm_history_version.clone() {
+            history = history.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(5.))
+                    .rounded(px(8.))
+                    .p(px(7.))
+                    .child(format!(
+                        "再次确认：下载并启动官方 v{version}，创建独立存档副本；不会修改当前版或原进度。返回时关闭旧版窗口，再启动当前版本。"
+                    ))
+                    .child(
+                        div()
+                            .flex()
+                            .gap(px(5.))
+                            .child(
+                                mini_button("launch-history-version", "打开旧版（独立存档）", true)
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.start_history_switch(version.clone(), cx)
+                                    })),
+                            )
+                            .child(mini_button("cancel-history-version", "取消", false).on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    this.confirm_history_version = None;
+                                    cx.notify();
+                                }),
+                            )),
+                    ),
+            );
+        }
+        if let Some(status) = self.history_switch_status.clone() {
+            history = history.child(
+                div()
+                    .text_size(px(10.5))
+                    .text_color(rgb(theme::TEXT_2))
+                    .child(status),
+            );
         }
 
         let (url, label) = self.update_sources.fallback(self.update_manifest.as_ref());
@@ -520,6 +752,11 @@ impl PiggyPanel {
                 "备用下载",
                 "自动更新会依次尝试可用镜像。网盘需手动下载。",
                 links,
+            ))
+            .child(setting_body_block(
+                "稳定版本与历史体验",
+                "官方稳定版本列表；历史体验会独立下载、校验并使用副本存档。",
+                history,
             ))
     }
 }

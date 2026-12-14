@@ -14,6 +14,7 @@ const MAX_UNPACKED: u64 = 512 * 1024 * 1024;
 #[derive(Clone, Copy)]
 struct Release {
     version: &'static str,
+    #[allow(dead_code)]
     linux: Artifact,
     #[allow(dead_code)]
     windows: Artifact,
@@ -248,12 +249,13 @@ fn verified_archive(
         }
     }
     let url = format!("{GH_RELEASES}/v{version}/{}", artifact.name);
-    let agent = ureq::Agent::config_builder()
+    let agent: ureq::Agent = ureq::Agent::config_builder()
         .user_agent(concat!("piggy-history/", env!("CARGO_PKG_VERSION")))
         .timeout_global(Some(std::time::Duration::from_secs(300)))
         .timeout_connect(Some(std::time::Duration::from_secs(15)))
         .timeout_recv_response(Some(std::time::Duration::from_secs(60)))
-        .build();
+        .build()
+        .into();
     let response = agent
         .get(&url)
         .call()
@@ -438,7 +440,7 @@ fn unpack_verified(
         let mut entry = zip
             .by_index(index)
             .map_err(|e| format!("读取 Windows 包条目失败：{e}"))?;
-        let Some(path) = entry.enclosed_name().map(Path::to_path_buf) else {
+        let Some(path) = entry.enclosed_name() else {
             return Err("Windows 包包含不安全路径".into());
         };
         validate_archive_path(&path)?;

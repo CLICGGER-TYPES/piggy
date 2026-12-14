@@ -130,7 +130,22 @@ impl PiggyPanel {
     }
 
     pub(crate) fn update_badge(&self) -> bool {
-        !self.dev.update_read && (self.dev.fake_update || self.update_manifest.is_some())
+        if self.dev.fake_update {
+            return !self.dev.update_read;
+        }
+        let version = self
+            .latest_update_release()
+            .map(|release| release.version.as_str())
+            .or_else(|| {
+                self.update_manifest
+                    .as_ref()
+                    .map(|manifest| manifest.version.as_str())
+            });
+        version.is_some_and(|version| {
+            update_helpers::compare_versions(version, piggy_core::VERSION)
+                == std::cmp::Ordering::Greater
+                && self.update_read_version.as_deref() != Some(version)
+        })
     }
 }
 
@@ -153,5 +168,22 @@ mod tests {
         assert_eq!(mode.tap(now + Duration::from_millis(3400)), Tap::Open);
         assert!(mode.enabled);
         assert!(!DevMode::default().enabled);
+    }
+
+    #[test]
+    fn update_badge_is_new_release_scoped_and_stops_after_reading() {
+        let mut panel = PiggyPanel::new();
+        panel.stable_releases = vec![update_helpers::StableRelease {
+            version: "0.1.3".into(),
+            tag: "v0.1.3".into(),
+            url: "https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.3".into(),
+            notes: String::new(),
+            assets: Vec::new(),
+        }];
+        assert!(panel.update_badge());
+        panel.update_read_version = Some("0.1.3".into());
+        assert!(!panel.update_badge());
+        panel.stable_releases[0].version = "0.1.4".into();
+        assert!(panel.update_badge());
     }
 }

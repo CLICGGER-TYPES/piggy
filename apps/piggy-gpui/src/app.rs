@@ -470,6 +470,7 @@ impl PiggyPanel {
         self.sync_work_events();
         self.maintain_care(cx);
         self.start_online_clock(cx);
+        self.start_release_discovery(cx);
         self.start_update_heartbeat(cx);
         self.start_rollback_retry(cx);
         if LEGACY_PANEL {

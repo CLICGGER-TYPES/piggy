@@ -179,6 +179,17 @@ impl PiggyPanel {
             fishing_basket_back: None,
             update_sources: update_helpers::Sources::load(),
             update_check_id: 0,
+            release_discovery_started: false,
+            release_discovery_refreshing: false,
+            release_discovery_available: false,
+            stable_releases: update_helpers::offline_history_releases(),
+            update_read_version: lock_root
+                .as_deref()
+                .and_then(update_helpers::read_update_read_version),
+            selected_history_version: None,
+            history_list_open: false,
+            confirm_history_version: None,
+            history_switch_status: None,
             source_editor: None,
             update_status: None,
             update_manifest: None,

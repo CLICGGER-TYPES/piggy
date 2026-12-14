@@ -94,18 +94,54 @@ impl PiggyPanel {
                 )
                 .on_click(cx.listener(|_, _, _, cx| cx.quit())),
         );
-        panel_content()
-            .child(
-                section_title(
-                    format!(
-                        "{} Lv.{}",
-                        self.view.name,
-                        level_progress(self.view.xp).level
-                    ),
-                    Some(format!("🪙 {}", self.view.coins).into()),
-                )
-                .flex_none(),
+        let update_notice = self
+            .latest_update_release()
+            .filter(|_| self.update_badge())
+            .cloned();
+        let mut content = panel_content().child(
+            section_title(
+                format!(
+                    "{} Lv.{}",
+                    self.view.name,
+                    level_progress(self.view.xp).level
+                ),
+                Some(format!("🪙 {}", self.view.coins).into()),
             )
+            .flex_none(),
+        );
+        if let Some(release) = update_notice {
+            content = content.child(
+                div()
+                    .id("home-update-notice")
+                    .w_full()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.))
+                    .rounded(px(9.))
+                    .border_1()
+                    .border_color(rgb(theme::CORAL))
+                    .px(px(10.))
+                    .py(px(8.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::BOLD)
+                            .child(format!("🎉 稳定版 v{} 已发布", release.version)),
+                    )
+                    .child(mini_button("open-update-notice", "查看更新", true))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.mark_discovery_read();
+                        this.route = Route::App(AppKey::Settings);
+                        this.settings_section = Some(SettingsSection::Updates);
+                        this.reset_scroll();
+                        this.resize_panel(window, cx);
+                        cx.notify();
+                    })),
+            );
+        }
+        content
             .child(self.paged_tiles(Grid::Home, grid, cx))
             .child(self.version_row(cx))
             .into_any_element()

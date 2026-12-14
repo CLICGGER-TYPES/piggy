@@ -3,15 +3,181 @@ use crate::*;
 use gpui::prelude::*;
 
 impl PiggyPanel {
+    pub(crate) fn start_release_discovery(&mut self, cx: &mut Context<Self>) {
+        if self.release_discovery_started {
+            return;
+        }
+        self.release_discovery_started = true;
+        cx.spawn(async move |this, cx| {
+            loop {
+                let _ = this.update(cx, |state, cx| state.refresh_release_list(cx));
+                Timer::after(Duration::from_secs(6 * 60 * 60)).await;
+            }
+        })
+        .detach();
+    }
+
+    pub(crate) fn refresh_release_list(&mut self, cx: &mut Context<Self>) {
+        if self.release_discovery_refreshing {
+            return;
+        }
+        self.release_discovery_refreshing = true;
+        let sources = self.update_sources();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(sources.discover_releases());
+        });
+        cx.spawn(async move |this, cx| {
+            loop {
+                Timer::after(Duration::from_millis(150)).await;
+                match rx.try_recv() {
+                    Ok(Ok(mut releases)) => {
+                        for known in update_helpers::offline_history_releases() {
+                            if !releases
+                                .iter()
+                                .any(|release| release.version == known.version)
+                            {
+                                releases.push(known);
+                            }
+                        }
+                        releases.sort_by(|left, right| {
+                            update_helpers::compare_versions(&right.version, &left.version)
+                        });
+                        let _ = this.update(cx, |state, cx| {
+                            state.stable_releases = releases;
+                            state.release_discovery_refreshing = false;
+                            state.release_discovery_available = true;
+                            state.update_status = Some(match state.latest_update_release() {
+                                Some(release) => {
+                                    format!("有新版 v{}，可下载完整包升级", release.version)
+                                }
+                                None => format!("已是最新稳定版 v{}", piggy_core::VERSION),
+                            });
+                            cx.notify();
+                        });
+                        break;
+                    }
+                    Ok(Err(_)) | Err(TryRecvError::Disconnected) => {
+                        let _ = this.update(cx, |state, cx| {
+                            state.release_discovery_refreshing = false;
+                            state.release_discovery_available = false;
+                            state.update_status =
+                                Some("网络暂不可用；可查看内置历史版本和官方入口".into());
+                            cx.notify();
+                        });
+                        break;
+                    }
+                    Err(TryRecvError::Empty) => continue,
+                }
+            }
+        })
+        .detach();
+    }
+
+    pub(crate) fn mark_discovery_read(&mut self) {
+        let version = self
+            .latest_update_release()
+            .map(|release| release.version.clone())
+            .or_else(|| {
+                self.update_manifest
+                    .as_ref()
+                    .map(|manifest| manifest.version.clone())
+            });
+        let Some(version) = version else {
+            return;
+        };
+        if self.update_read_version.as_deref() == Some(&version) {
+            return;
+        }
+        if let Some(root) = save_root()
+            && update_helpers::mark_update_read(&root, &version).is_ok()
+        {
+            self.update_read_version = Some(version);
+        }
+    }
+
+    pub(crate) fn latest_update_release(&self) -> Option<&update_helpers::StableRelease> {
+        self.stable_releases.iter().find(|release| {
+            update_helpers::compare_versions(&release.version, piggy_core::VERSION)
+                == std::cmp::Ordering::Greater
+        })
+    }
+
+    pub(crate) fn start_history_switch(&mut self, version: String, cx: &mut Context<Self>) {
+        if self
+            .history_switch_status
+            .as_deref()
+            .is_some_and(|status| status.starts_with("正在准备"))
+        {
+            return;
+        }
+        if !update_helpers::history::supported(&version) {
+            self.history_switch_status = Some("此版本仅支持查看官方发布页。".into());
+            cx.notify();
+            return;
+        }
+        let Some(root) = save_root() else {
+            self.history_switch_status = Some("当前无法创建独立版本目录。".into());
+            cx.notify();
+            return;
+        };
+        self.confirm_history_version = None;
+        self.history_switch_status = Some(format!("正在准备 v{version} 独立版本…"));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let launch_version = version.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(update_helpers::history::launch(&launch_version, &root));
+        });
+        let version_for_ui = version.clone();
+        cx.spawn(async move |this, cx| {
+            loop {
+                Timer::after(Duration::from_millis(150)).await;
+                match rx.try_recv() {
+                    Ok(Ok(())) => {
+                        let _ = this.update(cx, |state, cx| {
+                            state.history_switch_status = Some(format!(
+                                "已请求打开 v{version_for_ui} 独立版本；如需返回，请关闭该版本窗口并照常启动当前版。"
+                            ));
+                            cx.notify();
+                        });
+                        break;
+                    }
+                    Ok(Err(error)) => {
+                        let _ = this.update(cx, |state, cx| {
+                            state.history_switch_status = Some(
+                                format!("切换未完成：{error}。当前版本与原存档未更改。"),
+                            );
+                            cx.notify();
+                        });
+                        break;
+                    }
+                    Err(TryRecvError::Disconnected) => {
+                        let _ = this.update(cx, |state, cx| {
+                            state.history_switch_status = Some(
+                                "切换进程异常结束；当前版本与原存档未更改。".into(),
+                            );
+                            cx.notify();
+                        });
+                        break;
+                    }
+                    Err(TryRecvError::Empty) => continue,
+                }
+            }
+        })
+        .detach();
+        cx.notify();
+    }
+
     pub(crate) fn start_update_check(&mut self, cx: &mut Context<Self>) {
         if self.update_progress.is_some() {
             return;
         }
         self.update_check_id = self.update_check_id.wrapping_add(1);
         let check_id = self.update_check_id;
+        let official_source = update_source() == piggy_core::update::RELEASE_API;
         let sources = self.update_sources();
         self.update_status = Some(
-            if update_source() == piggy_core::update::RELEASE_API {
+            if official_source {
                 "正在检查 GitHub…"
             } else {
                 "正在检查自定义源…"
@@ -45,11 +211,40 @@ impl PiggyPanel {
                                     state.update_manifest = Some(manifest);
                                 }
                                 Ok((source, None)) => {
-                                    state.update_status = Some(format!("{source} · 已是最新"));
+                                    state.update_status =
+                                        Some(match state.latest_update_release() {
+                                            Some(release) => format!(
+                                                "有新版 v{}，可下载完整包升级",
+                                                release.version
+                                            ),
+                                            None if official_source => format!(
+                                                "{source} · 已是最新稳定版 v{}",
+                                                piggy_core::VERSION
+                                            ),
+                                            None => format!("{source} · 暂无可用更新"),
+                                        });
                                     state.update_manifest = None;
                                 }
-                                Err(error) => {
-                                    state.update_status = Some(error);
+                                Err(_) => {
+                                    if !state.release_discovery_refreshing {
+                                        state.update_status = Some(if !official_source {
+                                            "自定义更新源不可用或清单校验未通过；当前版本未更改"
+                                                .into()
+                                        } else if state.release_discovery_available {
+                                            match state.latest_update_release() {
+                                                Some(release) => format!(
+                                                    "有新版 v{}，可下载完整包升级",
+                                                    release.version
+                                                ),
+                                                None => format!(
+                                                    "已是最新稳定版 v{}；暂无签名自动安装包",
+                                                    piggy_core::VERSION
+                                                ),
+                                            }
+                                        } else {
+                                            "网络暂不可用；可查看内置历史版本和官方入口".into()
+                                        });
+                                    }
                                     state.update_manifest = None;
                                 }
                             }
