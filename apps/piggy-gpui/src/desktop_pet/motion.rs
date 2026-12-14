@@ -23,18 +23,19 @@ impl DesktopPet {
         cx: &mut Context<Self>,
     ) -> (Vec<DesktopVisitor>, bool) {
         self.prepare_platform(window, cx);
-        let visitors = self.model.read(cx).online.desktop_visitors();
-        let layout = PetLayout::new(&self.model.read(cx).view, visitors.len());
+        let model = self.model.read(cx);
+        let visitors = model.online.desktop_visitors();
+        let layout = PetLayout::new(&model.view, visitors.len());
         let resized = self.layout != layout;
         if resized {
             if let (Some(native), Some((x, y))) = (&self.native, self.native_origin) {
                 let (old_x, old_y) = self.layout.offset();
                 let (new_x, new_y) = layout.offset();
-                self.native_origin = Some(native.move_to(
+                let visible = super::placement::visible_bounds(layout, &model.view);
+                self.native_origin = Some(native.move_pet_to(
                     x + native.pixels(old_x - new_x),
                     y + native.pixels(old_y - new_y),
-                    layout.width,
-                    layout.height,
+                    visible,
                 ));
             }
             self.layout = layout;
@@ -157,6 +158,7 @@ impl DesktopPet {
             now,
             forced_walk.is_some() || (own_time && view.desktop_walk && !quiet),
             pig,
+            view,
         );
         let forced_idle = forced_motion
             .filter(|(clip, _, age)| *clip != Clip::Walk && *age < clip.idle_duration())

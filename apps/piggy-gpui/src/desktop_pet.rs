@@ -2,6 +2,7 @@ mod art;
 mod care;
 mod eat;
 mod motion;
+mod placement;
 mod render;
 mod speech;
 #[cfg(test)]
@@ -406,16 +407,18 @@ impl DesktopPet {
             )));
             #[cfg(windows)]
             let position = self.initial_position;
+            let visible = placement::visible_bounds(self.layout, &self.model.read(cx).view);
             self.native_origin = if let Some((x, y)) = position {
                 let (dx, dy) = self.layout.offset();
-                Some(native.move_to(
+                Some(native.move_pet_to(
                     x.saturating_sub(native.pixels(dx)),
                     y.saturating_sub(native.pixels(dy)),
-                    self.layout.width,
-                    self.layout.height,
+                    visible,
                 ))
             } else {
-                native.origin()
+                native
+                    .origin()
+                    .map(|(x, y)| native.move_pet_to(x, y, visible))
             };
             self.native = Some(native);
             let model = self.model.clone();
@@ -426,7 +429,10 @@ impl DesktopPet {
         if let Some(native) = &mut self.native
             && native.update_scale(window)
         {
-            self.native_origin = native.origin();
+            let visible = placement::visible_bounds(self.layout, &self.model.read(cx).view);
+            self.native_origin = native
+                .origin()
+                .map(|(x, y)| native.move_pet_to(x, y, visible));
             self.visitor_art.clear();
             let state = self.model.read(cx);
             self.prepare_art(&state.view, state.dev.art);
@@ -648,8 +654,8 @@ impl DesktopPet {
                 (press.pointer, press.origin, native.pointer())
         {
             let (dx, dy) = (current.0 - pointer.0, current.1 - pointer.1);
-            self.native_origin =
-                Some(native.move_to(x + dx, y + dy, self.layout.width, self.layout.height));
+            let visible = placement::visible_bounds(self.layout, &self.model.read(cx).view);
+            self.native_origin = Some(native.move_pet_to(x + dx, y + dy, visible));
         } else if !was_moved {
             self.moved_on_wayland = self.wayland;
             window.start_window_move();
@@ -723,7 +729,13 @@ impl DesktopPet {
             .clone()
     }
 
-    fn walk(&mut self, now: Duration, eligible: bool, pig: f32) -> Option<(bool, Duration)> {
+    fn walk(
+        &mut self,
+        now: Duration,
+        eligible: bool,
+        pig: f32,
+        view: &PanelView,
+    ) -> Option<(bool, Duration)> {
         let native = self.native.as_ref().zip(self.native_origin);
         let margin = ((self.layout.host_width - pig) * 0.5 - 7.).max(0.);
         let sample = self
@@ -744,12 +756,8 @@ impl DesktopPet {
                 let step = native.pixels(offset);
                 let desired = home_x + step;
                 if origin.0 != desired {
-                    self.native_origin = Some(native.move_to(
-                        desired,
-                        home_y,
-                        self.layout.width,
-                        self.layout.height,
-                    ));
+                    let visible = placement::visible_bounds(self.layout, view);
+                    self.native_origin = Some(native.move_pet_to(desired, home_y, visible));
                 }
             } else {
                 self.walk_offset = offset;
@@ -762,8 +770,8 @@ impl DesktopPet {
             && let (Some((native, origin)), Some(home)) = (native, self.walk_home)
             && origin != home
         {
-            self.native_origin =
-                Some(native.move_to(home.0, home.1, self.layout.width, self.layout.height));
+            let visible = placement::visible_bounds(self.layout, view);
+            self.native_origin = Some(native.move_pet_to(home.0, home.1, visible));
         }
         self.walked = false;
         self.walk_home = None;

@@ -1,4 +1,5 @@
 use super::*;
+mod hand;
 
 impl Render for DesktopPet {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -127,14 +128,25 @@ impl Render for DesktopPet {
         let gift = !boxed && !dead && !quiet && !view.needs_name() && view.daily.unclaimed > 0;
         let daily_height = (16. * scale).ceil() + 12.;
         let panel_open = desktop::pet_panel_open(cx);
+        let style = view.progress_bar_style;
+        let pixels_per_unit = self.native.as_ref().map(|_| window.platform_scale_factor());
+        let sprite_screen = self
+            .native
+            .as_ref()
+            .zip(self.native_origin)
+            .map(|(native, origin)| native.screen_anchor(origin, stable_x, stable_y, pig, pig));
+        let placement = placement::Frame::new(
+            sprite_screen,
+            pixels_per_unit,
+            layout.baseline,
+            stable_y,
+            pig,
+        );
+        let progress_layout = placement.progress(progress, style, scale);
         let mut bubble = line.map(|(text, visible)| {
             let bottom = stable_y - 6. - if gift { daily_height + 7. } else { 0. };
             let mut bounds = speech.measure(window, text, stable_center, bottom, layout.host_width);
-            if panel_open && !boxed {
-                // An xdg menu already occupies the popup slot and may cover
-                // the headroom. Use the strip between sprite and menu instead.
-                bounds.1 = layout.baseline + 3.;
-            }
+            bounds.1 = placement.speech_y(bounds, panel_open, boxed, &progress_layout);
             // Reserve the final bounds, so the anchored popup stays put.
             (visible.to_owned(), bounds)
         });
@@ -227,14 +239,16 @@ impl Render for DesktopPet {
             )
         };
         let below = panel_open && !boxed && bubble.is_some();
-        let style = view.progress_bar_style;
-        let progress = progress.filter(|_| !below).map(|progress| {
-            let (w, h) = progress.size(style, scale);
-            (
-                progress,
-                centered_pill(layout.host_width, stable_center, layout.baseline + 3., w, h),
-            )
-        });
+        let progress = progress
+            .filter(|_| !below)
+            .zip(progress_layout.size)
+            .zip(progress_layout.y)
+            .map(|((progress, (w, h)), y)| {
+                (
+                    progress,
+                    centered_pill(layout.host_width, stable_center, y, w, h),
+                )
+            });
         let name = model
             .online
             .client
@@ -501,12 +515,20 @@ impl Render for DesktopPet {
                 self.last_input = Some(input);
             }
         }
-        let anchor_top = (stable_y - INPUT_MARGIN).max(0.);
-        let speech_bottom = nickname
-            .or_else(|| hint.map(|(_, rect)| rect))
-            .or_else(|| progress.map(|(_, rect)| rect))
-            .map_or(stable_y + pig, |(_, y, _, h)| y + h);
-        let anchor_bottom = inline_bottom.unwrap_or(speech_bottom);
+        let (anchor_top, speech_bottom) = placement.anchor_bounds(
+            INPUT_MARGIN,
+            [
+                bubble.as_ref().map(|(_, rect)| *rect),
+                hint.map(|(_, rect)| rect),
+                nickname,
+                progress.map(|(_, rect)| rect),
+                daily.map(|(_, rect)| rect),
+            ]
+            .into_iter()
+            .flatten(),
+            inline_bottom,
+        );
+        let anchor_bottom = speech_bottom;
         let screen = self
             .native
             .as_ref()
@@ -677,32 +699,7 @@ impl Render for DesktopPet {
                     .justify_center()
                     .child(emoji_span(glyph, rect.2 * 0.88))
             }))
-            .when_some(hand, |root, (image, rect, pivot, angle)| {
-                root.child(
-                    placed((0., 0., layout.host_width, layout.height)).child(
-                        gpui::canvas(
-                            |_, _, _| (),
-                            move |bounds, (), window, _| {
-                                let art = Bounds::new(
-                                    bounds.origin + point(px(rect.0), px(rect.1)),
-                                    size(px(rect.2), px(rect.3)),
-                                );
-                                let _ = window.paint_image_rotated(
-                                    art,
-                                    image,
-                                    art.origin
-                                        + point(
-                                            art.size.width * pivot.0,
-                                            art.size.height * pivot.1,
-                                        ),
-                                    gpui::Radians(angle.to_radians()),
-                                );
-                            },
-                        )
-                        .size_full(),
-                    ),
-                )
-            })
+            .when_some(hand, |root, hand| root.child(hand::layer(hand, layout)))
             .when_some(hint, |root, (line, bounds)| {
                 root.child(
                     pill((

@@ -11,6 +11,22 @@ pub(crate) struct Rect {
 }
 
 impl Rect {
+    /// Clamp a transparent surface so its visible content stays in the work
+    /// area. The surface itself may extend past the screen edges.
+    pub(crate) fn clamp_surface_origin(self, (x, y): (i32, i32), visible: Self) -> (i32, i32) {
+        let axis = |origin: i32, start: i32, extent: i32, inset: i32, visible: i32| {
+            if visible >= extent {
+                start + (extent - visible) / 2 - inset
+            } else {
+                origin.clamp(start - inset, start + extent - inset - visible)
+            }
+        };
+        (
+            axis(x, self.x, self.width, visible.x, visible.width),
+            axis(y, self.y, self.height, visible.y, visible.height),
+        )
+    }
+
     /// _NET_WORKAREA spans the X screen. Keep an attached panel on the
     /// monitor containing its pet even when the outputs have different sizes.
     #[cfg(any(target_os = "linux", test))]
@@ -144,6 +160,70 @@ mod tests {
         };
         assert_eq!(small.pet_origin(174, 363, 227, 1.), (40, 33));
         assert_eq!(small.pet_origin(250, 430, 227, 1.), (40, 20));
+    }
+
+    #[test]
+    fn draggable_surface_clamps_the_visible_sprite_to_all_work_area_edges() {
+        let area = Rect {
+            x: 0,
+            y: 32,
+            width: 1280,
+            height: 708,
+        };
+        let window = (174, 363);
+        let sprite = Rect {
+            x: 51,
+            y: 155,
+            width: 72,
+            height: 72,
+        };
+        let corners = [
+            ((-2_000, -2_000), (-51, -123)),
+            ((2_000, -2_000), (1_157, -123)),
+            ((-2_000, 2_000), (-51, 513)),
+            ((2_000, 2_000), (1_157, 513)),
+        ];
+        for ((x, y), expected) in corners {
+            let actual = area.clamp_surface_origin((x, y), sprite);
+            assert_eq!(actual, expected);
+            let visible = Rect {
+                x: actual.0 + sprite.x,
+                y: actual.1 + sprite.y,
+                ..sprite
+            };
+            assert!(visible.x >= area.x && visible.y >= area.y);
+            assert!(visible.right() <= area.right() && visible.bottom() <= area.bottom());
+            assert!(
+                actual.0 < area.x
+                    || actual.0 + window.0 > area.right()
+                    || (actual.0 == area.x && sprite.x == 0)
+            );
+        }
+    }
+
+    #[test]
+    fn draggable_surface_supports_monitors_with_negative_origins() {
+        let area = Rect {
+            x: -1280,
+            y: -80,
+            width: 1280,
+            height: 720,
+        };
+        let sprite = Rect {
+            x: 51,
+            y: 155,
+            width: 72,
+            height: 72,
+        };
+        let origin = area.clamp_surface_origin((2_000, -2_000), sprite);
+        assert_eq!(origin, (-123, -235));
+        let visible = Rect {
+            x: origin.0 + sprite.x,
+            y: origin.1 + sprite.y,
+            ..sprite
+        };
+        assert!(visible.x >= area.x && visible.y >= area.y);
+        assert!(visible.right() <= area.right() && visible.bottom() <= area.bottom());
     }
 
     const AREA: Rect = Rect {

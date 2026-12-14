@@ -174,6 +174,22 @@ impl NativeWindow {
         (x, y)
     }
 
+    pub(crate) fn move_pet_to(&self, x: i32, y: i32, visible: (f32, f32, f32, f32)) -> (i32, i32) {
+        let visible = Rect {
+            x: self.pixels(visible.0),
+            y: self.pixels(visible.1),
+            width: self.pixels(visible.2),
+            height: self.pixels(visible.3),
+        };
+        let area = work_area(
+            x.saturating_add(visible.x + visible.width / 2),
+            y.saturating_add(visible.y + visible.height / 2),
+        );
+        let origin = area.clamp_surface_origin((x, y), visible);
+        self.position(origin.0, origin.1, None);
+        origin
+    }
+
     pub(crate) fn place_panel(&self, rect: Rect) {
         self.position(rect.x, rect.y, Some((rect.width, rect.height)));
     }

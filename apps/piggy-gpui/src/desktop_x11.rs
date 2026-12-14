@@ -252,6 +252,27 @@ impl PetX11 {
         (x, y)
     }
 
+    pub(crate) fn move_pet_to(&self, x: i32, y: i32, visible: (f32, f32, f32, f32)) -> (i32, i32) {
+        let visible = Rect {
+            x: self.pixels(visible.0),
+            y: self.pixels(visible.1),
+            width: self.pixels(visible.2),
+            height: self.pixels(visible.3),
+        };
+        let on_screen = Rect {
+            x: x.saturating_add(visible.x),
+            y: y.saturating_add(visible.y),
+            ..visible
+        };
+        let area = self.work_area.on_monitor(&self.monitors, on_screen);
+        let origin = area.clamp_surface_origin((x, y), visible);
+        let _ = self
+            .connection
+            .configure_window(self.id, &ConfigureWindowAux::new().x(origin.0).y(origin.1));
+        let _ = self.connection.flush();
+        origin
+    }
+
     pub(crate) fn place_panel(&self, layout: Rect) {
         let _ = self.connection.configure_window(
             self.id,
