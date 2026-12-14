@@ -16,7 +16,7 @@ pub(super) fn vase(m: &mut Model) {
         Glaze(if m.aero { 0x72c6c0 } else { 0xf2c08c }),
     );
     m.drum(vec3(0., 0.7, 0.), 0.28, 0.035, Glaze(WHITE));
-    for i in 0..5 {
+    for i in 0usize..5 {
         let a = i as f32 * TAU / 5.;
         let end = vec3(a.cos() * 0.28, 1.13 + (i % 2) as f32 * 0.08, a.sin() * 0.28);
         m.rod(vec3(0., 0.72, 0.), end, 0.024, GREEN);

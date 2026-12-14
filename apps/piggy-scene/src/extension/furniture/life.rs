@@ -1,7 +1,6 @@
 //! Additional home props. Each piece keeps its own silhouette and moving parts.
 use super::*;
-use bevy::prelude::*;
-use std::f32::consts::{FRAC_PI_2, TAU};
+use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
 
 mod appliances;
 mod bath;
@@ -15,6 +14,7 @@ mod wall;
 const WOOD: u32 = 0xb77b4e;
 const BRICK: u32 = 0xc56d61;
 const GREEN: u32 = 0x4d946c;
+const DARK: u32 = 0x354454;
 const WHITE: u32 = 0xf8efd9;
 
 pub(super) fn draw(m: &mut Model, kind: Kind, state: PropState, mood: Mood) {
