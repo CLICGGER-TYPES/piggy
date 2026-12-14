@@ -227,7 +227,14 @@ pub fn item_pose(scene: SceneId, item: Item) -> Transform {
     let (left, right, back, front) = room_bounds(scene).world_edges();
     let (position, wall_yaw) = match item.surface {
         Surface::Floor => (item.center(), 0.),
-        Surface::Ceiling => (item.center() + Vec3::Y * 3.02, 0.),
+        Surface::Ceiling => {
+            let local_mount = if item.kind == Kind::StarProjector {
+                Vec3::Y * 2.38
+            } else {
+                Vec3::ZERO
+            };
+            (item.center() + local_mount, 0.)
+        }
         Surface::WallBack => (
             vec3(
                 item.center().x,
@@ -302,6 +309,35 @@ pub fn draw_small_room(model: &mut Model, scene: SceneId) {
         0.045,
         floor,
     );
+    let rows = (depth / 0.34).ceil() as i32;
+    for row in 0..rows {
+        let row_z = back + 0.17 + row as f32 * 0.34;
+        let first = width * if row % 2 == 0 { 0.36 } else { 0.58 };
+        let second = (width - first) * 0.54;
+        let segments = [first, second, width - first - second];
+        let mut plank_x = left + 0.01;
+        for (part, length) in segments.into_iter().enumerate() {
+            let shade = match (scene, (row as usize + part) % 4) {
+                (SceneId::ParlorOne, 0) => 0xdca66f,
+                (SceneId::ParlorOne, 1) => 0xe6b77f,
+                (SceneId::ParlorOne, 2) => 0xd49a63,
+                (SceneId::ParlorTwo, 0) => 0xc89a68,
+                (SceneId::ParlorTwo, 1) => 0xd7aa76,
+                (SceneId::ParlorTwo, 2) => 0xbe8d5d,
+                (SceneId::ParlorThree, 0) => 0xc49a71,
+                (SceneId::ParlorThree, 1) => 0xd6ad80,
+                (SceneId::ParlorThree, 2) => 0xb98e66,
+                _ => 0xe3b77f,
+            };
+            model.block(
+                vec3(plank_x + length * 0.5, 0.012, row_z),
+                vec3((length - 0.012).max(0.02), 0.024, 0.326),
+                0.008,
+                shade,
+            );
+            plank_x += length;
+        }
+    }
     // Two perpendicular walls preserve an open view from the camera while
     // making each room's actual footprint and furniture boundary apparent.
     model.block(
@@ -315,6 +351,18 @@ pub fn draw_small_room(model: &mut Model, scene: SceneId) {
         vec3(0.16, 3.1, depth),
         0.05,
         wall,
+    );
+    model.block(
+        vec3(center_x, 0.12, back + 0.1),
+        vec3(width, 0.24, 0.12),
+        0.025,
+        trim,
+    );
+    model.block(
+        vec3(left + 0.1, 0.12, center_z),
+        vec3(0.12, 0.24, depth),
+        0.025,
+        trim,
     );
     for x in [left + 0.12, right - 0.12] {
         model.block(
@@ -345,31 +393,128 @@ pub fn draw_room_details(model: &mut Model, scene: SceneId) {
         SceneId::Upstairs => {
             model.block(vec3(0., 1.58, -3.48), vec3(8., 3.16, 0.16), 0.05, 0xdfeef4);
             model.block(vec3(-3.98, 1.58, 0.), vec3(0.16, 3.16, 7.), 0.05, 0xe8f2f2);
-            model.block(vec3(0., 2.95, -2.9), vec3(7.2, 0.12, 0.12), 0.05, 0xb9d7e7);
-            for x in [-3.4, 3.4] {
-                model.block(vec3(x, 1.45, -3.3), vec3(0.18, 2.9, 0.18), 0.04, 0xb9d7e7);
+            model.block(
+                vec3(0., 0.13, -3.35),
+                vec3(7.8, 0.26, 0.14),
+                0.025,
+                0xb9d7e7,
+            );
+            model.block(
+                vec3(-3.85, 0.13, 0.),
+                vec3(0.14, 0.26, 6.8),
+                0.025,
+                0xb9d7e7,
+            );
+            // Crown trim meets at the two finished walls. The center ceiling
+            // stays open so mounted lamps and fans keep a clear drop zone.
+            model.block(
+                vec3(0., 3.02, -3.39),
+                vec3(7.8, 0.12, 0.14),
+                0.035,
+                0xb9d7e7,
+            );
+            model.block(
+                vec3(-3.85, 3.02, 0.),
+                vec3(0.14, 0.12, 6.8),
+                0.035,
+                0xb9d7e7,
+            );
+            for x in [-2.75, -1.4, 0., 1.4, 2.75] {
+                model.block(
+                    vec3(x, 0.78, -3.375),
+                    vec3(0.045, 0.95, 0.025),
+                    0.012,
+                    0xc4dce5,
+                );
             }
-            model.block(vec3(0., 0.04, -3.0), vec3(7.6, 0.08, 0.12), 0.03, 0xb9d7e7);
+            model.block(
+                vec3(0., 1.33, -3.375),
+                vec3(7.75, 0.045, 0.025),
+                0.012,
+                0xc4dce5,
+            );
         }
         SceneId::Basement => {
             model.block(vec3(0., 1.58, -3.48), vec3(8., 3.16, 0.16), 0.05, 0x697286);
             model.block(vec3(-3.98, 1.58, 0.), vec3(0.16, 3.16, 7.), 0.05, 0x5e687a);
+            model.block(
+                vec3(0., 0.13, -3.35),
+                vec3(7.8, 0.26, 0.14),
+                0.025,
+                0x8a745a,
+            );
+            model.block(
+                vec3(-3.85, 0.13, 0.),
+                vec3(0.14, 0.26, 6.8),
+                0.025,
+                0x8a745a,
+            );
+            model.block(
+                vec3(0., 3.02, -3.39),
+                vec3(7.8, 0.12, 0.14),
+                0.035,
+                0x8a745a,
+            );
+            model.block(
+                vec3(-3.85, 3.02, 0.),
+                vec3(0.14, 0.12, 6.8),
+                0.035,
+                0x8a745a,
+            );
             for x in [-3.45, 3.45] {
                 model.block(vec3(x, 1.52, 0.), vec3(0.19, 3.04, 7.0), 0.06, 0x596577);
             }
-            for x in [-3., -1.5, 0., 1.5, 3.] {
-                model.block(vec3(x, 2.98, 0.), vec3(0.11, 0.14, 6.7), 0.045, 0x8a745a);
+            for x in [-2.7, -1.35, 0., 1.35, 2.7] {
+                model.block(
+                    vec3(x, 0.82, -3.375),
+                    vec3(0.055, 1.0, 0.025),
+                    0.012,
+                    0x817365,
+                );
             }
+            model.block(
+                vec3(0., 1.4, -3.375),
+                vec3(7.75, 0.05, 0.025),
+                0.012,
+                0x817365,
+            );
             model.orb(vec3(0., 2.7, 0.), vec3(0.5, 0.25, 0.5), 0xe5b85c);
         }
         SceneId::Porch => {
-            for x in [-3.5, -2.2, 2.2, 3.5] {
-                model.block(vec3(x, 1.55, 0.), vec3(0.16, 3.1, 0.16), 0.04, 0x9a7654);
+            model.block(vec3(0., -0.075, 0.), vec3(8., 0.15, 7.), 0.045, 0xd4c2a5);
+            for row in 0..9 {
+                let z = -3.1 + row as f32 * 0.76;
+                for column in 0..8 {
+                    let x = -3.5 + column as f32 * 1.0 + if row % 2 == 0 { 0. } else { 0.5 };
+                    if x - 0.48 >= -3.95 && x + 0.48 <= 3.95 {
+                        model.block(
+                            vec3(x, 0.012, z),
+                            vec3(0.94, 0.024, 0.7),
+                            0.035,
+                            if (row + column) % 2 == 0 {
+                                0xe5d2b0
+                            } else {
+                                0xd9c39f
+                            },
+                        );
+                    }
+                }
             }
-            model.block(vec3(0., 3.12, -3.0), vec3(6.5, 0.18, 0.18), 0.07, 0xc7a579);
-            model.block(vec3(0., 3.12, 2.8), vec3(6.5, 0.18, 0.18), 0.07, 0xc7a579);
-            for z in [-2.6, -1.4, -0.2, 1., 2.2] {
-                model.block(vec3(0., 3.02, z), vec3(6.3, 0.12, 0.12), 0.04, 0x896648);
+            // Short side rails frame the porch without a roof of long bars
+            // crossing the exit signs and return door.
+            for x in [-3.68, 3.68] {
+                for z in [-2.8, 0., 2.8] {
+                    model.block(vec3(x, 0.34, z), vec3(0.12, 0.68, 0.12), 0.035, 0x92704e);
+                }
+                for (a, b) in [(-2.8, 0.), (0., 2.8)] {
+                    model.block(
+                        vec3(x, 0.54, (a + b) * 0.5),
+                        vec3(0.1, 0.1, b - a - 0.12),
+                        0.035,
+                        0xb08862,
+                    );
+                }
+                model.block(vec3(x, 0.22, 0.), vec3(0.12, 0.08, 6.0), 0.025, 0xa88965);
             }
         }
         _ => {}

@@ -60,9 +60,11 @@ impl Model {
             SceneId::ParlorOne | SceneId::ParlorTwo | SceneId::ParlorThree => {
                 super::house::draw_room_details(self, id)
             }
-            SceneId::Upstairs | SceneId::Basement | SceneId::Porch => {
+            SceneId::Upstairs | SceneId::Basement => {
+                self.planks(false);
                 super::house::draw_room_details(self, id)
             }
+            SceneId::Porch => super::house::draw_room_details(self, id),
             SceneId::Garden => self.garden(),
             SceneId::Riverside => self.river(),
         }
