@@ -173,17 +173,32 @@ mod tests {
     #[test]
     fn update_badge_is_new_release_scoped_and_stops_after_reading() {
         let mut panel = PiggyPanel::new();
-        panel.stable_releases = vec![update_helpers::StableRelease {
-            version: "0.1.3".into(),
-            tag: "v0.1.3".into(),
-            url: "https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.3".into(),
+        let release = |version: &str| update_helpers::StableRelease {
+            version: version.into(),
+            tag: format!("v{version}"),
+            url: format!("https://github.com/CLICGGER-TYPES/piggy/releases/tag/v{version}"),
             notes: String::new(),
             assets: Vec::new(),
-        }];
-        assert!(panel.update_badge());
-        panel.update_read_version = Some("0.1.3".into());
+        };
+        let current = piggy_core::VERSION;
+        let next = next_patch_version(current, 1);
+        let after_next = next_patch_version(current, 2);
+        panel.stable_releases = vec![release(current)];
         assert!(!panel.update_badge());
-        panel.stable_releases[0].version = "0.1.4".into();
+        panel.stable_releases[0] = release(&next);
         assert!(panel.update_badge());
+        panel.update_read_version = Some(next);
+        assert!(!panel.update_badge());
+        panel.stable_releases[0] = release(&after_next);
+        assert!(panel.update_badge());
+    }
+
+    fn next_patch_version(version: &str, offset: u64) -> String {
+        let mut parts = version.split('.');
+        let major = parts.next().unwrap().parse::<u64>().unwrap();
+        let minor = parts.next().unwrap().parse::<u64>().unwrap();
+        let patch = parts.next().unwrap().parse::<u64>().unwrap();
+        assert!(parts.next().is_none());
+        format!("{major}.{minor}.{}", patch + offset)
     }
 }
