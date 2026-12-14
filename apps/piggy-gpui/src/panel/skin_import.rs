@@ -1,48 +1,51 @@
 use crate::*;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 impl PiggyPanel {
     pub(crate) fn pick_skin_zip(&mut self, cx: &mut Context<Self>) {
-        if let Ok(path) = std::env::var("PIGGY_SKIN_TEST_PATH") {
-            self.apply_skin_zip(Path::new(&path), cx);
+        if self.importing {
             return;
         }
-        let receiver = cx.prompt_for_paths(gpui::PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some("选择皮肤 ZIP".into()),
-        });
+        self.importing = true;
         cx.spawn(async move |this, cx| {
-            let path = match receiver.await {
-                Ok(Ok(Some(paths))) => paths.into_iter().next(),
-                Ok(Ok(None)) => None,
-                Ok(Err(error)) => {
-                    let _ = this.update(cx, |this, cx| {
-                        this.notice = Some(format!("打开皮肤选择器失败：{error}"));
-                        cx.notify();
-                    });
-                    None
+            let (result, restore) = super::save_import::prompt_for_import_path(
+                cx,
+                "PIGGY_SKIN_TEST_PATH",
+                "选择皮肤 ZIP",
+            )
+            .await;
+            let _ = this.update(cx, |this, cx| {
+                match result {
+                    Ok(Some(path)) => this.apply_skin_zip(&path, cx),
+                    Ok(None) => {}
+                    Err(error) => this.notice = Some(format!("皮肤选择器失败：{error}")),
                 }
-                Err(error) => {
-                    let _ = this.update(cx, |this, cx| {
-                        this.notice = Some(format!("皮肤选择器失败：{error}"));
-                        cx.notify();
-                    });
-                    None
-                }
-            };
-            if let Some(path) = path {
-                let _ = this.update(cx, |this, cx| this.apply_skin_zip(&path, cx));
-            }
+                super::save_import::finish_file_picker(this, restore, cx);
+            });
         })
         .detach();
     }
 
     fn apply_skin_zip(&mut self, input: &Path, cx: &mut Context<Self>) {
-        let bytes = match std::fs::read(input) {
-            Ok(bytes) => bytes,
+        let bytes = match std::fs::File::open(input) {
+            Ok(file) => {
+                let mut bytes = Vec::with_capacity(piggy_core::skins::MAX_ZIP_BYTES + 1);
+                if let Err(error) = file
+                    .take((piggy_core::skins::MAX_ZIP_BYTES + 1) as u64)
+                    .read_to_end(&mut bytes)
+                {
+                    self.notice = Some(format!("导入失败：读不到 ZIP（{error}）"));
+                    cx.notify();
+                    return;
+                }
+                if bytes.len() > piggy_core::skins::MAX_ZIP_BYTES {
+                    self.notice = Some("导入失败：皮肤包超过 2 MB".to_string());
+                    cx.notify();
+                    return;
+                }
+                bytes
+            }
             Err(error) => {
                 self.notice = Some(format!("导入失败：读不到 ZIP（{error}）"));
                 cx.notify();

@@ -1,6 +1,57 @@
 use crate::*;
 use piggy_core::save::transfer::{self, ImportedPack};
 
+pub(crate) async fn prompt_for_import_path(
+    cx: &mut gpui::AsyncApp,
+    env_var: &'static str,
+    prompt: &'static str,
+) -> (Result<Option<PathBuf>, String>, bool) {
+    if let Some(path) = std::env::var_os(env_var) {
+        return (Ok(Some(PathBuf::from(path))), false);
+    }
+
+    #[cfg(target_os = "linux")]
+    let _ = cx.update(|cx| {
+        if desktop::panel_is_attached(cx) {
+            desktop::hide_panel(cx);
+        }
+    });
+
+    let receiver = match cx.update(|cx| {
+        cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(prompt.into()),
+        })
+    }) {
+        Ok(receiver) => receiver,
+        Err(error) => return (Err(format!("打开文件选择器失败：{error}")), true),
+    };
+    let result = match receiver.await {
+        Ok(Ok(Some(paths))) => Ok(paths.into_iter().next()),
+        Ok(Ok(None)) => Ok(None),
+        Ok(Err(error)) => Err(format!("打开文件选择器失败：{error}")),
+        Err(error) => Err(format!("文件选择器已断开：{error}")),
+    };
+    // The Windows picker may return after its owner HWND was remapped. Keep
+    // the existing deferred reopen on every real dialog path, even where the
+    // panel was not hidden before opening the picker.
+    (result, true)
+}
+
+pub(crate) fn finish_file_picker(
+    panel: &mut PiggyPanel,
+    restore: bool,
+    cx: &mut Context<PiggyPanel>,
+) {
+    panel.importing = false;
+    cx.notify();
+    if restore {
+        cx.defer(desktop::reopen_after_import);
+    }
+}
+
 impl PiggyPanel {
     pub(crate) fn import_save_pack(&mut self, cx: &mut Context<Self>) {
         if self.importing {
@@ -12,34 +63,11 @@ impl PiggyPanel {
             return;
         }
         self.importing = true;
-        // Leave the click handler before changing any window or invoking a
-        // modal dialog. The desktop owns the model even if popup_done arrives.
         cx.spawn(async move |this, cx| {
-            let path = if let Some(path) = std::env::var_os("PIGGY_SAVE_IMPORT_PATH") {
-                Ok(Some(PathBuf::from(path)))
-            } else {
-                #[cfg(target_os = "linux")]
-                let _ = cx.update(|cx| {
-                    if desktop::panel_is_attached(cx) {
-                        desktop::hide_panel(cx);
-                    }
-                });
-                let Ok(receiver) = cx.update(|cx| {
-                    cx.prompt_for_paths(gpui::PathPromptOptions {
-                        files: true,
-                        directories: false,
-                        multiple: false,
-                        prompt: Some("导入存档（JSON 或 ZIP）".into()),
-                    })
-                }) else {
-                    return;
-                };
-                match receiver.await {
-                    Ok(Ok(paths)) => Ok(paths.and_then(|p| p.into_iter().next())),
-                    Ok(Err(err)) => Err(format!("打开文件选择器失败：{err}")),
-                    Err(_) => Err("文件选择器已断开".to_string()),
-                }
-            };
+            let test_path = std::env::var_os("PIGGY_SAVE_IMPORT_PATH").is_some();
+            let (path, restore) =
+                prompt_for_import_path(cx, "PIGGY_SAVE_IMPORT_PATH", "导入存档（JSON 或 ZIP）")
+                    .await;
             let result = match path {
                 Ok(Some(path)) => cx
                     .background_executor()
@@ -69,10 +97,7 @@ impl PiggyPanel {
                     Err(err) => panel.notice = Some(format!("导入失败：{err}")),
                     Ok(None) => {}
                 }
-                cx.notify();
-                // Opening a panel reads this entity again. Do it only after
-                // update has returned its mutable lease to GPUI.
-                cx.defer(desktop::reopen_after_import);
+                finish_file_picker(panel, restore || test_path, cx);
             });
         })
         .detach();

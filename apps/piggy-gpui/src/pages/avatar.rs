@@ -1,11 +1,16 @@
 use crate::*;
 use gpui::prelude::*;
 use gpui::{ObjectFit, img};
+use std::io::Cursor;
+use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 const AVATAR_MAX_BYTES: u64 = 20 * 1024 * 1024;
 const AVATAR_MAX_SIDE: u32 = 8192;
+const AVATAR_MAX_DECODE_BYTES: u64 = 320 * 1024 * 1024;
 const AVATAR_SIZE: u32 = 96;
+static AVATAR_FILE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 impl PiggyPanel {
     pub(crate) fn pig_portrait(&self, edge: f32) -> impl IntoElement {
@@ -92,74 +97,83 @@ impl PiggyPanel {
                             .on_click(cx.listener(|this, _, _, cx| this.pick_avatar_image(cx))),
                     )
                     .child(
-                        mini_button("avatar-default", "恢复小猪立绘", false).on_click(
-                            cx.listener(|this, _, _, cx| this.save_avatar("default", "", cx)),
-                        ),
+                        mini_button("avatar-default", "恢复小猪立绘", false).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.save_avatar("default", "", cx);
+                            },
+                        )),
                     ),
             )
     }
 
     pub(crate) fn pick_avatar_image(&mut self, cx: &mut Context<Self>) {
-        if let Ok(path) = std::env::var("PIGGY_AVATAR_TEST_PATH") {
-            self.apply_avatar_file(Path::new(&path), cx);
+        if self.importing {
             return;
         }
-        let receiver = cx.prompt_for_paths(gpui::PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some("选择头像图片".into()),
-        });
+        self.importing = true;
         cx.spawn(async move |this, cx| {
-            let result = receiver.await;
-            let path = match result {
-                Ok(Ok(Some(paths))) => paths.into_iter().next(),
-                Ok(Ok(None)) => None,
-                Ok(Err(error)) => {
-                    let _ = this.update(cx, |this, cx| {
-                        this.notice = Some(format!("打开图片选择器失败：{error}"));
-                        cx.notify();
+            let (selection, restore) = crate::panel::save_import::prompt_for_import_path(
+                cx,
+                "PIGGY_AVATAR_TEST_PATH",
+                "选择头像图片",
+            )
+            .await;
+            let result = match selection {
+                Ok(Some(input)) => {
+                    let target = this.update(cx, |_, _| {
+                        save_root().map(|root| {
+                            let file_name = format!(
+                                "avatar-{}-{}.png",
+                                now_ms(),
+                                AVATAR_FILE_SEQUENCE.fetch_add(1, Ordering::Relaxed)
+                            );
+                            (root.clone(), root.join(file_name.clone()), file_name)
+                        })
                     });
-                    None
+                    match target {
+                        Ok(Some((root, output, file_name))) => {
+                            cx.background_executor()
+                                .spawn(async move {
+                                    process_avatar(&input, &output)
+                                        .map(|()| Some((root, output, file_name)))
+                                        .map_err(|error| format!("头像处理失败：{error}"))
+                                })
+                                .await
+                        }
+                        Ok(None) => Err("没有可写入的存档目录".to_string()),
+                        Err(error) => Err(format!("读取存档目录失败：{error}")),
+                    }
                 }
-                Err(error) => {
-                    let _ = this.update(cx, |this, cx| {
-                        this.notice = Some(format!("图片选择器失败：{error}"));
-                        cx.notify();
-                    });
-                    None
-                }
+                Ok(None) => Ok(None),
+                Err(error) => Err(format!("图片选择器失败：{error}")),
             };
-            if let Some(path) = path {
-                let _ = this.update(cx, |this, cx| this.apply_avatar_file(&path, cx));
-            }
+            let _ = this.update(cx, |this, cx| {
+                match result {
+                    Ok(Some((root, _output, file_name))) => {
+                        this.commit_avatar_file(&root, &file_name, cx);
+                    }
+                    Ok(None) => {}
+                    Err(error) => this.notice = Some(error),
+                }
+                // The panel entity retains avatar_edit/card_edit across a
+                // picker round trip, so the resident card returns in place.
+                crate::panel::save_import::finish_file_picker(this, restore, cx);
+            });
         })
         .detach();
     }
 
-    fn apply_avatar_file(&mut self, input: &Path, cx: &mut Context<Self>) {
-        let Some(root) = save_root() else {
-            self.notice = Some("没有可写入的存档目录".to_string());
-            cx.notify();
-            return;
-        };
-        let file_name = format!("avatar-{}.png", now_ms());
-        let output = root.join(&file_name);
-        if let Err(error) = process_avatar(input, &output) {
-            self.notice = Some(format!("头像处理失败：{error}"));
-            cx.notify();
-            return;
-        }
-        self.save_avatar("image", &file_name, cx);
-        let saved = self.view.avatar_kind == "image" && self.view.avatar_value == file_name;
-        if saved {
-            cleanup_old_avatars(&root, &file_name);
+    fn commit_avatar_file(&mut self, root: &Path, file_name: &str, cx: &mut Context<Self>) {
+        if self.save_avatar("image", file_name, cx) {
+            cleanup_old_avatars(root, file_name);
             self.notice = Some("头像已更新（已保存）".to_string());
+        } else if self.retry_save.is_none() {
+            self.notice = Some("头像已更新（当前会话未保存）".to_string());
         }
         cx.notify();
     }
 
-    fn save_avatar(&mut self, kind: &str, value: &str, cx: &mut Context<Self>) {
+    fn save_avatar(&mut self, kind: &str, value: &str, cx: &mut Context<Self>) -> bool {
         let mut candidate = self.save.clone();
         if let Some(save) = candidate.as_mut() {
             update_avatar_field(save, kind, value);
@@ -168,14 +182,21 @@ impl PiggyPanel {
             kind: kind.to_string(),
             value: value.to_string(),
         };
-        match candidate {
+        let saved = match candidate {
             Some(candidate) => match self.save_change(candidate, change) {
-                Ok(_) => {}
-                Err(error) => self.notice = Some(format!("头像保存失败：{error}")),
+                Ok(_) => true,
+                Err(error) => {
+                    self.notice = Some(format!("头像保存失败：{error}"));
+                    false
+                }
             },
-            None => self.apply_change(change),
-        }
+            None => {
+                self.apply_change(change);
+                false
+            }
+        };
         cx.notify();
+        saved
     }
 }
 
@@ -214,13 +235,28 @@ pub(crate) fn process_avatar(input: &Path, output: &Path) -> Result<(), String> 
         return Err("不支持的图片格式，请选择 PNG/JPG/WebP".to_string());
     }
     let metadata = std::fs::metadata(input).map_err(|error| format!("读取文件失败：{error}"))?;
+    if !metadata.is_file() {
+        return Err("请选择普通图片文件".to_string());
+    }
     if metadata.len() > AVATAR_MAX_BYTES {
         return Err("图片超过 20 MB，请先压缩后再选".to_string());
     }
-    let (width, height) = image::ImageReader::open(input)
+    let mut encoded = Vec::with_capacity(metadata.len().min(AVATAR_MAX_BYTES) as usize);
+    std::fs::File::open(input)
         .map_err(|error| format!("读取图片失败：{error}"))?
-        .into_dimensions()
+        .take(AVATAR_MAX_BYTES + 1)
+        .read_to_end(&mut encoded)
+        .map_err(|error| format!("读取图片失败：{error}"))?;
+    if encoded.len() as u64 > AVATAR_MAX_BYTES {
+        return Err("图片超过 20 MB，请先压缩后再选".to_string());
+    }
+    let reader = image::ImageReader::new(Cursor::new(encoded))
+        .with_guessed_format()
+        .map_err(|error| format!("读取图片格式失败：{error}"))?;
+    let mut decoder = reader
+        .into_decoder()
         .map_err(|error| format!("无法读取图片尺寸：{error}"))?;
+    let (width, height) = image::ImageDecoder::dimensions(&decoder);
     if width == 0 || height == 0 {
         return Err("图片尺寸无效".to_string());
     }
@@ -229,11 +265,22 @@ pub(crate) fn process_avatar(input: &Path, output: &Path) -> Result<(), String> 
             "图片尺寸过大（{width}×{height}），最大支持 {AVATAR_MAX_SIDE}×{AVATAR_MAX_SIDE}"
         ));
     }
-    let image = image::open(input).map_err(|error| format!("无法解码图片：{error}"))?;
+    if image::ImageDecoder::total_bytes(&decoder) > AVATAR_MAX_DECODE_BYTES {
+        return Err(format!(
+            "图片解码后超过 {} MiB 内存上限",
+            AVATAR_MAX_DECODE_BYTES / (1024 * 1024)
+        ));
+    }
+    image::ImageDecoder::set_limits(&mut decoder, avatar_decode_limits())
+        .map_err(|error| format!("无法解码图片：{error}"))?;
+    let image = image::DynamicImage::from_decoder(decoder)
+        .map_err(|error| format!("无法解码图片：{error}"))?;
     let side = width.min(height);
     let x = (width - side) / 2;
     let y = (height - side) / 2;
-    let cropped = image.crop_imm(x, y, side, side).resize_exact(
+    let crop = image::imageops::crop_imm(&image, x, y, side, side);
+    let cropped = image::imageops::resize(
+        &*crop,
         AVATAR_SIZE,
         AVATAR_SIZE,
         image::imageops::FilterType::Lanczos3,
@@ -246,9 +293,18 @@ pub(crate) fn process_avatar(input: &Path, output: &Path) -> Result<(), String> 
         .map_err(|error| format!("写入头像失败：{error}"))
 }
 
+fn avatar_decode_limits() -> image::Limits {
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(AVATAR_MAX_SIDE);
+    limits.max_image_height = Some(AVATAR_MAX_SIDE);
+    limits.max_alloc = Some(AVATAR_MAX_DECODE_BYTES);
+    limits
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use image::GenericImageView;
 
     #[test]
     fn rejects_unsupported_extension_and_oversized_file() {
@@ -264,6 +320,23 @@ mod tests {
             .set_len(AVATAR_MAX_BYTES + 1)
             .unwrap();
         assert!(process_avatar(&large, &root.join("out.png")).is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn failed_decode_keeps_existing_avatar_file_unchanged() {
+        let root =
+            std::env::temp_dir().join(format!("piggy-avatar-preserve-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bad = root.join("broken.png");
+        let previous = root.join("avatar.png");
+        std::fs::write(&bad, b"not a png").unwrap();
+        std::fs::write(&previous, b"previous avatar bytes").unwrap();
+
+        assert!(process_avatar(&bad, &previous).is_err());
+        assert_eq!(std::fs::read(&previous).unwrap(), b"previous avatar bytes");
+
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -303,13 +376,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let input = root.join("in.png");
-        image::RgbaImage::from_pixel(8, 4, image::Rgba([200, 100, 50, 255]))
-            .save(&input)
-            .unwrap();
+        let mut source = image::RgbaImage::from_pixel(8, 4, image::Rgba([0, 200, 0, 255]));
+        for x in 0..2 {
+            for y in 0..4 {
+                source.put_pixel(x, y, image::Rgba([0, 0, 200, 255]));
+            }
+        }
+        for x in 6..8 {
+            for y in 0..4 {
+                source.put_pixel(x, y, image::Rgba([200, 0, 0, 255]));
+            }
+        }
+        source.save(&input).unwrap();
         let output = root.join("avatar.png");
         process_avatar(&input, &output).unwrap();
         let image = image::open(&output).unwrap();
         assert_eq!((image.width(), image.height()), (AVATAR_SIZE, AVATAR_SIZE));
+        assert_eq!(image.get_pixel(12, 48), image::Rgba([0, 200, 0, 255]));
         let _ = std::fs::remove_dir_all(&root);
     }
 }
