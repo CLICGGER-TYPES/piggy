@@ -278,6 +278,7 @@ impl Item {
         let (w, d) = self.size();
         (self.x..self.x + w).contains(&c.x) && (self.z..self.z + d).contains(&c.y)
     }
+    #[cfg(test)]
     pub fn fits(self, items: &[Item], skip: Option<usize>) -> bool {
         self.fits_in(SceneId::Loft, items, skip)
     }
@@ -342,6 +343,7 @@ fn cell(i: usize) -> IVec2 {
 pub struct Grid([bool; COUNT], super::house::RoomBounds);
 
 impl Grid {
+    #[cfg(test)]
     pub fn new(items: &[Item]) -> Self {
         Self::in_scene(SceneId::Loft, items)
     }
@@ -445,6 +447,7 @@ impl Grid {
     }
 }
 
+#[cfg(test)]
 pub fn valid(items: &[Item]) -> bool {
     valid_in(SceneId::Loft, items)
 }
@@ -625,6 +628,15 @@ mod tests {
         assert_eq!(path.len(), 15);
         assert!(path.iter().all(|&c| grid.open(c)));
         assert_eq!(SCENES.len(), 9);
+        for style in [Style::Aero, Style::Warm] {
+            for def in &SCENES {
+                assert!(
+                    valid_in(def.id, preset(def.id, style)),
+                    "{style:?}: {}",
+                    def.title
+                );
+            }
+        }
         for def in &SCENES {
             assert!(valid_in(def.id, def.furniture));
             let grid = Grid::in_scene(def.id, def.furniture);
