@@ -326,7 +326,7 @@ pub fn texture(pattern: Pattern) -> Image {
                 Checks => {
                     let cx = (x * 8.).floor() as u32;
                     let cy = (y * 6.).floor() as u32;
-                    let check = if (cx + cy) % 2 == 0 {
+                    let check = if (cx + cy).is_multiple_of(2) {
                         0xe7a975
                     } else {
                         0x628e89
