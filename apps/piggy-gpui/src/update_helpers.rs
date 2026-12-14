@@ -3,7 +3,9 @@ use crate::*;
 mod sources;
 pub(crate) use sources::{Sources, parse_mirrors, update_source, web_link};
 pub(crate) mod history;
-pub(crate) use sources::{StableRelease, offline_history_releases};
+pub(crate) use sources::{
+    StableRelease, complete_release_asset, offline_history_releases, release_summary,
+};
 
 pub(crate) fn update_read_version_path(root: &Path) -> PathBuf {
     root.join("updates").join("discovery-read-version.json")
@@ -30,9 +32,35 @@ pub(crate) fn compare_versions(left: &str, right: &str) -> std::cmp::Ordering {
     parse(left).cmp(&parse(right))
 }
 
+pub(crate) fn release_status(releases: &[StableRelease], current: &str) -> String {
+    match releases.first() {
+        Some(latest) => match compare_versions(&latest.version, current) {
+            std::cmp::Ordering::Greater => {
+                format!("有新版 v{}，可下载完整包升级", latest.version)
+            }
+            std::cmp::Ordering::Equal => format!("已是最新稳定版 v{current}"),
+            std::cmp::Ordering::Less => format!(
+                "当前 v{current} 高于公开最新 v{}；不会提示降级",
+                latest.version
+            ),
+        },
+        None => format!("当前版本 v{current}；暂无公开稳定版本列表"),
+    }
+}
+
 #[cfg(test)]
 mod discovery_state_tests {
     use super::*;
+
+    fn release(version: &str) -> StableRelease {
+        StableRelease {
+            version: version.into(),
+            tag: format!("v{version}"),
+            url: format!("https://github.com/CLICGGER-TYPES/piggy/releases/tag/v{version}"),
+            notes: String::new(),
+            assets: Vec::new(),
+        }
+    }
 
     #[test]
     fn read_state_persists_the_exact_version() {
@@ -47,6 +75,21 @@ mod discovery_state_tests {
         assert_eq!(
             read_update_read_version(root.path()).as_deref(),
             Some("0.1.4")
+        );
+    }
+
+    #[test]
+    fn offline_latest_never_recommends_downgrading_the_current_version() {
+        let published = [release("0.1.2")];
+        assert_eq!(
+            release_status(&published, "0.1.3"),
+            "当前 v0.1.3 高于公开最新 v0.1.2；不会提示降级"
+        );
+        assert_eq!(release_status(&published, "0.1.2"), "已是最新稳定版 v0.1.2");
+        let newer = [release("0.1.4")];
+        assert_eq!(
+            release_status(&newer, "0.1.3"),
+            "有新版 v0.1.4，可下载完整包升级"
         );
     }
 }

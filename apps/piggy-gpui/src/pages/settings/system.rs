@@ -1,52 +1,5 @@
 use super::*;
 
-fn release_summary(text: &str) -> String {
-    let mut lines = text
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with("<!--"))
-        .map(|line| {
-            let line = line.trim_start_matches(['#', '-', '*', ' ', '>', '`']);
-            let mut clean = String::new();
-            let mut rest = line;
-            while let Some(open) = rest.find('[') {
-                clean.push_str(&rest[..open]);
-                let after = &rest[open + 1..];
-                let Some(close) = after.find("](") else {
-                    clean.push_str(&rest[open..]);
-                    rest = "";
-                    break;
-                };
-                let title = &after[..close];
-                clean.push_str(title);
-                let after_url = &after[close + 2..];
-                let Some(end) = after_url.find(')') else {
-                    rest = "";
-                    break;
-                };
-                rest = &after_url[end + 1..];
-            }
-            clean.push_str(rest);
-            let mut compact = clean.trim().to_owned();
-            if let Some(start) = compact.find("http://").or_else(|| compact.find("https://")) {
-                compact.truncate(start);
-            }
-            compact
-        })
-        .filter(|line| !line.is_empty())
-        .take(2)
-        .collect::<Vec<_>>();
-    if lines.is_empty() {
-        return "官方稳定版本".into();
-    }
-    for line in &mut lines {
-        if line.chars().count() > 92 {
-            *line = line.chars().take(89).collect::<String>() + "…";
-        }
-    }
-    lines.join(" · ")
-}
-
 impl PiggyPanel {
     pub(super) fn save_settings(
         &mut self,
@@ -441,6 +394,21 @@ impl PiggyPanel {
             .as_deref()
             .is_some_and(|status| status.starts_with("正在准备"));
         let mut history_rows = div().flex().flex_col().gap(px(8.)).w_full();
+        let current_is_listed = self
+            .stable_releases
+            .iter()
+            .any(|release| release.version == piggy_core::VERSION);
+        if !current_is_listed {
+            history_rows = history_rows.child(
+                div()
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(rgb(theme::BORDER_LIGHT))
+                    .p(px(7.))
+                    .text_size(px(12.))
+                    .child(format!("v{} · 当前版本", piggy_core::VERSION)),
+            );
+        }
         for release in self.stable_releases.clone() {
             let current = release.version == piggy_core::VERSION;
             let latest =
@@ -466,7 +434,7 @@ impl PiggyPanel {
                         .text_size(px(10.5))
                         .line_height(px(14.))
                         .text_color(rgb(theme::TEXT_2))
-                        .child(release_summary(&release.notes)),
+                        .child(update_helpers::release_summary(&release.notes)),
                 );
             }
             let version = release.version.clone();
@@ -505,12 +473,8 @@ impl PiggyPanel {
                 })),
             );
             for (label, needle) in [("Linux 包", "linux"), ("Windows 包", "windows")] {
-                if let Some(asset) = release
-                    .assets
-                    .iter()
-                    .find(|asset| asset.name.to_ascii_lowercase().contains(needle))
-                {
-                    let link = asset.url.clone();
+                if let Some(link) = update_helpers::complete_release_asset(&release, needle) {
+                    let link = link.to_owned();
                     actions = actions.child(
                         mini_button(
                             gpui::SharedString::from(format!(
@@ -544,7 +508,7 @@ impl PiggyPanel {
             row = row.child(actions);
             history_rows = history_rows.child(row);
         }
-        let count = self.stable_releases.len();
+        let count = self.stable_releases.len() + usize::from(!current_is_listed);
         let mut history = div().flex().flex_col().gap(px(6.)).child(
             mini_button(
                 "toggle-release-history",
@@ -614,29 +578,79 @@ impl PiggyPanel {
         let (url, label) = self.update_sources.fallback(self.update_manifest.as_ref());
         let copy_url = url.clone();
         let content_width = theme::PANEL_WIDTH - 2. * theme::CONTENT_PAD_X - 4.;
+        let latest_release = self
+            .stable_releases
+            .first()
+            .filter(|release| {
+                update_helpers::compare_versions(&release.version, piggy_core::VERSION)
+                    != std::cmp::Ordering::Less
+            })
+            .cloned();
+        let mut package_links = div().flex().flex_wrap().gap(px(5.));
+        if let Some(release) = &latest_release {
+            for (label, needle) in [
+                ("下载 Linux 完整包", "linux"),
+                ("下载 Windows 完整包", "windows"),
+            ] {
+                if let Some(link) = update_helpers::complete_release_asset(release, needle) {
+                    let link = link.to_owned();
+                    package_links = package_links.child(
+                        mini_button(
+                            gpui::SharedString::from(format!(
+                                "download-latest-{needle}-{}",
+                                release.version.replace('.', "-")
+                            )),
+                            label,
+                            true,
+                        )
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.open_download_link(&link, cx)),
+                        ),
+                    );
+                }
+            }
+        }
+        let latest_release_url = latest_release
+            .as_ref()
+            .map(|release| release.url.clone())
+            .unwrap_or_else(|| piggy_core::update::RELEASES.to_owned());
+        let latest_release_label = latest_release
+            .as_ref()
+            .map(|release| format!("🌐 v{} 官方发布页", release.version))
+            .unwrap_or_else(|| "🌐 打开 GitHub Releases".into());
         let mut links = div()
             .w(px(content_width))
             .flex()
             .flex_col()
             .gap(px(7.))
             .mt(px(8.))
+            .child(package_links)
             .child(
-                mini_button("open-releases", "🌐 打开 GitHub Releases", false)
-                    .h(px(31.))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.open_download_link(piggy_core::update::RELEASES, cx)
-                    })),
-            )
-            .child(
-                mini_button("open-pan", "☁️ 国内网盘备用下载（夸克网盘等）", true)
+                mini_button("open-pan", "☁️ 夸克网盘备用下载（先核对版本）", true)
                     .h(px(31.))
                     .on_click(cx.listener(move |this, _, _, cx| this.open_download_link(&url, cx))),
             )
+            .child(if latest_release.is_some() {
+                div().into_any_element()
+            } else {
+                div()
+                    .text_size(px(10.5))
+                    .text_color(rgb(theme::TEXT_2))
+                    .child("网盘内容可能早于当前运行版本，请先核对版本，避免降级。")
+                    .into_any_element()
+            })
             .child(
                 div()
                     .text_size(px(10.5))
                     .text_color(rgb(theme::TEXT_2))
                     .child(label),
+            )
+            .child(
+                mini_button("open-releases", latest_release_label, false)
+                    .h(px(31.))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.open_download_link(&latest_release_url, cx)
+                    })),
             )
             .child(
                 div()

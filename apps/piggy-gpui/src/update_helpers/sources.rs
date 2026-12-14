@@ -59,7 +59,7 @@ pub(crate) struct ReleaseAssetInfo {
 }
 
 pub(crate) fn offline_history_releases() -> Vec<StableRelease> {
-    let mut releases = [piggy_core::VERSION, "0.1.2", "0.1.0"]
+    let mut releases = ["0.1.2", "0.1.0"]
         .into_iter()
         .collect::<std::collections::BTreeSet<_>>()
         .into_iter()
@@ -110,6 +110,68 @@ pub(crate) fn stable_version(tag: &str) -> Option<String> {
     let minor = components.next()?.parse::<u64>().ok()?;
     let patch = components.next()?.parse::<u64>().ok()?;
     (components.next().is_none()).then(|| format!("{major}.{minor}.{patch}"))
+}
+
+pub(crate) fn complete_release_asset<'a>(
+    release: &'a StableRelease,
+    platform: &str,
+) -> Option<&'a str> {
+    let name = match platform {
+        "linux" => format!("piggy-{}-linux-x86_64.tar.gz", release.version),
+        "windows" => format!("piggy-{}-windows-x86_64.zip", release.version),
+        _ => return None,
+    };
+    release
+        .assets
+        .iter()
+        .find(|asset| asset.name == name)
+        .map(|asset| asset.url.as_str())
+}
+
+pub(crate) fn release_summary(text: &str) -> String {
+    let mut lines = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with("<!--"))
+        .map(|line| {
+            let line = line.trim_start_matches(['#', '-', '*', ' ', '>', '`']);
+            let mut clean = String::new();
+            let mut rest = line;
+            while let Some(open) = rest.find('[') {
+                clean.push_str(&rest[..open]);
+                let after = &rest[open + 1..];
+                let Some(close) = after.find("](") else {
+                    clean.push_str(&rest[open..]);
+                    rest = "";
+                    break;
+                };
+                clean.push_str(&after[..close]);
+                let after_url = &after[close + 2..];
+                let Some(end) = after_url.find(')') else {
+                    rest = "";
+                    break;
+                };
+                rest = &after_url[end + 1..];
+            }
+            clean.push_str(rest);
+            let mut compact = clean.trim().to_owned();
+            if let Some(start) = compact.find("http://").or_else(|| compact.find("https://")) {
+                compact.truncate(start);
+            }
+            compact
+        })
+        .filter(|line| !line.is_empty())
+        .take(2)
+        .collect::<Vec<_>>();
+    if lines.is_empty() {
+        return "官方稳定版本".into();
+    }
+    for line in &mut lines {
+        if line.chars().count() > 92 {
+            *line = line.chars().take(89).collect::<String>() + "…";
+        }
+    }
+    lines.join(" · ")
 }
 
 pub(crate) fn web_link(link: &str) -> bool {
@@ -447,6 +509,42 @@ mod tests {
                 .find(|release| release.version == "0.1.2")
                 .is_some_and(|release| release.assets.len() == 2)
         );
+    }
+
+    #[test]
+    fn platform_links_only_select_the_complete_package_archive() {
+        let release = StableRelease {
+            version: "0.1.3".into(),
+            tag: "v0.1.3".into(),
+            url: "https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.3".into(),
+            notes: String::new(),
+            assets: [
+                "piggy-0.1.3-linux-x86_64.tar.gz",
+                "piggy-0.1.3-windows-x86_64.zip",
+                "piggy-0.1.3-windows-x86_64-update.exe",
+            ]
+            .into_iter()
+            .map(|name| ReleaseAssetInfo {
+                name: name.into(),
+                url: format!(
+                    "https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.3/{name}"
+                ),
+            })
+            .collect(),
+        };
+        assert_eq!(
+            complete_release_asset(&release, "linux"),
+            Some(
+                "https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.3/piggy-0.1.3-linux-x86_64.tar.gz"
+            )
+        );
+        assert_eq!(
+            complete_release_asset(&release, "windows"),
+            Some(
+                "https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.3/piggy-0.1.3-windows-x86_64.zip"
+            )
+        );
+        assert_eq!(complete_release_asset(&release, "win32"), None);
     }
 
     #[test]

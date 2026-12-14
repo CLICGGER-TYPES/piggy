@@ -47,12 +47,10 @@ impl PiggyPanel {
                             state.stable_releases = releases;
                             state.release_discovery_refreshing = false;
                             state.release_discovery_available = true;
-                            state.update_status = Some(match state.latest_update_release() {
-                                Some(release) => {
-                                    format!("有新版 v{}，可下载完整包升级", release.version)
-                                }
-                                None => format!("已是最新稳定版 v{}", piggy_core::VERSION),
-                            });
+                            state.update_status = Some(update_helpers::release_status(
+                                &state.stable_releases,
+                                piggy_core::VERSION,
+                            ));
                             cx.notify();
                         });
                         break;
@@ -211,18 +209,26 @@ impl PiggyPanel {
                                     state.update_manifest = Some(manifest);
                                 }
                                 Ok((source, None)) => {
-                                    state.update_status =
-                                        Some(match state.latest_update_release() {
-                                            Some(release) => format!(
-                                                "有新版 v{}，可下载完整包升级",
-                                                release.version
-                                            ),
-                                            None if official_source => format!(
-                                                "{source} · 已是最新稳定版 v{}",
+                                    state.update_status = Some(
+                                        if official_source && state.release_discovery_available {
+                                            update_helpers::release_status(
+                                                &state.stable_releases,
+                                                piggy_core::VERSION,
+                                            )
+                                        } else if state.latest_update_release().is_some() {
+                                            let release = state
+                                                .latest_update_release()
+                                                .expect("checked latest release");
+                                            format!("有新版 v{}，可下载完整包升级", release.version)
+                                        } else if official_source {
+                                            format!(
+                                                "{source} · 当前 v{} 无更新",
                                                 piggy_core::VERSION
-                                            ),
-                                            None => format!("{source} · 暂无可用更新"),
-                                        });
+                                            )
+                                        } else {
+                                            format!("{source} · 暂无可用更新")
+                                        },
+                                    );
                                     state.update_manifest = None;
                                 }
                                 Err(_) => {
@@ -231,16 +237,10 @@ impl PiggyPanel {
                                             "自定义更新源不可用或清单校验未通过；当前版本未更改"
                                                 .into()
                                         } else if state.release_discovery_available {
-                                            match state.latest_update_release() {
-                                                Some(release) => format!(
-                                                    "有新版 v{}，可下载完整包升级",
-                                                    release.version
-                                                ),
-                                                None => format!(
-                                                    "已是最新稳定版 v{}；暂无签名自动安装包",
-                                                    piggy_core::VERSION
-                                                ),
-                                            }
+                                            update_helpers::release_status(
+                                                &state.stable_releases,
+                                                piggy_core::VERSION,
+                                            )
                                         } else {
                                             "网络暂不可用；可查看内置历史版本和官方入口".into()
                                         });
