@@ -227,14 +227,7 @@ pub fn item_pose(scene: SceneId, item: Item) -> Transform {
     let (left, right, back, front) = room_bounds(scene).world_edges();
     let (position, wall_yaw) = match item.surface {
         Surface::Floor => (item.center(), 0.),
-        Surface::Ceiling => {
-            let local_mount = if item.kind == Kind::StarProjector {
-                Vec3::Y * 2.38
-            } else {
-                Vec3::ZERO
-            };
-            (item.center() + local_mount, 0.)
-        }
+        Surface::Ceiling => (item.center() + Vec3::Y * 3.02, 0.),
         Surface::WallBack => (
             vec3(
                 item.center().x,
@@ -1034,4 +1027,25 @@ fn ray_aabb(ray: Ray3d, center: Vec3, half: Vec3) -> Option<f32> {
         }
     }
     (far >= 0.).then_some(near)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ceiling_mounts_share_the_roof_anchor_for_downward_models() {
+        for kind in [
+            Kind::CeilingLamp,
+            Kind::Chandelier,
+            Kind::PendantLamp,
+            Kind::CeilingFan,
+            Kind::PaperLantern,
+            Kind::StarProjector,
+        ] {
+            let mounted = item(kind, 4, 4, 0);
+            assert_eq!(mounted.surface, Surface::Ceiling);
+            assert_eq!(item_pose(SceneId::Loft, mounted).translation.y, 3.02);
+        }
+    }
 }
