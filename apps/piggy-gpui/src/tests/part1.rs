@@ -73,7 +73,7 @@ fn imported_interest_certificates_follow_the_active_pig_and_survive_native_readb
 
     assert_eq!(view.pig_interests["photography"], 5);
     assert_eq!(view.pig_interests["fitness"], 2);
-    assert_eq!(view.certificates, 1);
+    assert_eq!(view.certificates(), 1);
 
     let requirement_met = |certificate: &str| {
         let job = JOBS
@@ -651,5 +651,6 @@ fn offline_change_applies_interest_counts_and_clears_activity() {
     });
     assert!(panel.view.interest_activity.is_none());
     assert_eq!(panel.view.pig_interests["photography"], 5);
+    assert_eq!(panel.view.certificates(), 1);
     assert_eq!(panel.view.charm, 6);
 }

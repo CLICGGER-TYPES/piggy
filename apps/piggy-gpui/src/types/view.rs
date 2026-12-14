@@ -25,7 +25,6 @@ pub(crate) struct PanelView {
     pub(crate) stage_label: &'static str,
     pub(crate) stage_emoji: &'static str,
     pub(crate) age_days: i64,
-    pub(crate) certificates: i64,
     pub(crate) souvenirs: i64,
     pub(crate) graduations: i64,
     pub(crate) inventory: Vec<(String, i64)>,
@@ -103,6 +102,16 @@ pub(crate) struct PanelView {
 }
 
 impl PanelView {
+    pub(crate) fn certificates(&self) -> i64 {
+        INTERESTS
+            .iter()
+            .filter(|interest| {
+                self.pig_interests[interest.key].as_u64().unwrap_or(0)
+                    >= u64::from(CERTIFICATE_AFTER)
+            })
+            .count() as i64
+    }
+
     pub(crate) fn body_weight(save: &NativeSave, xp: i64, weight_g: i32) -> (&str, bool) {
         let body = &save.pig["bodyWeight"];
         let valid = |class: &&str| matches!(*class, "normal" | "round" | "fat");
@@ -184,12 +193,6 @@ impl PanelView {
             .get("interests")
             .cloned()
             .unwrap_or_else(|| Value::Object(Default::default()));
-        let certificates = INTERESTS
-            .iter()
-            .filter(|interest| {
-                pig_interests[interest.key].as_u64().unwrap_or(0) >= u64::from(CERTIFICATE_AFTER)
-            })
-            .count() as i64;
         let souvenirs = owner
             .get("souvenirs")
             .and_then(Value::as_array)
@@ -436,7 +439,6 @@ impl PanelView {
             stage_label,
             stage_emoji,
             age_days,
-            certificates,
             souvenirs,
             graduations,
             inventory,
@@ -601,7 +603,6 @@ impl PanelView {
             stage_label: "幼年猪",
             stage_emoji: "🐖",
             age_days: 0,
-            certificates: 0,
             souvenirs: 0,
             graduations: 0,
             inventory: vec![

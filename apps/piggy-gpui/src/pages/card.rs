@@ -423,7 +423,10 @@ impl PiggyPanel {
             .unwrap_or_else(|| "—".to_string());
         let foot = format!(
             "养了 {} 天 · 证书 {} · 纪念品 {} · 毕业 {}",
-            self.view.age_days, self.view.certificates, self.view.souvenirs, self.view.graduations
+            self.view.age_days,
+            self.view.certificates(),
+            self.view.souvenirs,
+            self.view.graduations
         );
         let editing = self.card_edit.as_ref().map(|edit| edit.field);
 
