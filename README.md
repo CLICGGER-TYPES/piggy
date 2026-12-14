@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/pig.png" width="96" alt="小猪"></p>
 <h1 align="center">piggy</h1>
 <p align="center">
-  <a href="https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.0"><img alt="v0.1.0" src="https://img.shields.io/badge/release-v0.1.0-e07882"></a>
+  <a href="https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.2"><img alt="v0.1.2" src="https://img.shields.io/badge/release-v0.1.2-e07882"></a>
   <img alt="Linux | Windows" src="https://img.shields.io/badge/Linux%20%7C%20Windows-x86__64-397b91">
   <img alt="Rust 1.97" src="https://img.shields.io/badge/Rust-1.97-b65b29">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-498561"></a>
@@ -23,21 +23,21 @@
 
 ### GitHub Releases
 
-从 [GitHub Releases](https://github.com/CLICGGER-TYPES/piggy/releases/latest) 下载对应系统的 **x86_64 完整包**。解压时保留 `libexec/` 和 `piggy.update.pub`。首次使用无需安装 Rust，也无需单独启动房间服务。
+从 [GitHub Releases](https://github.com/CLICGGER-TYPES/piggy/releases/latest) 下载对应系统的 **x86_64 完整包**。解压时保留 `libexec/`。本轮完整包不附带 `piggy.update.pub`，也不提供 `latest.json` 自动更新清单；升级请下载并解压完整包。首次使用无需安装 Rust，也无需单独启动房间服务。
 
-| 系统 | v0.1.0 安装包 | 启动 |
+| 系统 | v0.1.2 安装包 | 启动 |
 | --- | --- | --- |
-| Windows | [piggy-0.1.0-windows-x86_64.zip](https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.0/piggy-0.1.0-windows-x86_64.zip) | 全部解压后双击 `piggy.exe`。点击托盘小猪打开面板，右键可隐藏面板或退出。 |
-| Linux | [piggy-0.1.0-linux-x86_64.tar.gz](https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.0/piggy-0.1.0-linux-x86_64.tar.gz) | 用 `tar -xzf piggy-0.1.0-linux-x86_64.tar.gz` 解压，进入解压目录运行 `./piggy`。 |
+| Windows | [piggy-0.1.2-windows-x86_64.zip](https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.2/piggy-0.1.2-windows-x86_64.zip) | 全部解压后双击 `piggy.exe`。点击托盘小猪打开面板，右键可隐藏面板或退出。 |
+| Linux | [piggy-0.1.2-linux-x86_64.tar.gz](https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.2/piggy-0.1.2-linux-x86_64.tar.gz) | 用 `tar -xzf piggy-0.1.2-linux-x86_64.tar.gz` 解压，进入解压目录运行 `./piggy`。 |
 
 **第一次见面**，戳开纸盒，给小猪起个名字。左键摸摸，按住拖动，右键打开面板。解压目录可写时，存档放在旁边的 `save-data/`。只读安装会使用下文的用户数据目录。手动换包前先退出小猪并备份存档。
 
 ### 国内网盘（夸克网盘）
 
-- **首次下载（国内直链）**：前往 **[夸克网盘 · piggy v0.1.0](https://pan.quark.cn/s/2c97245679ad)** 下载与上表同名的完整包，并按同目录或 [v0.1.0 发布页](https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.0) 的 `SHA256SUMS.txt` 核对文件。
-- **已安装小猪**：可在「设置 → 版本更新」点「备用下载」，或在「配置镜像与网盘」填入此链接。网盘下载后需手动解压，保留已有的 `save-data/`。
+- **首次下载（国内直链）**：前往 **[夸克网盘 · piggy v0.1.2](https://pan.quark.cn/s/47acf3544fa3)** 下载与上表同名的完整包，并按同目录或 [v0.1.2 发布页](https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.2) 的 `SHA256SUMS.txt` 核对文件。
+- **已安装小猪**：本轮没有更新清单或应用内备用下载入口。手动升级时先退出小猪并备份存档，再解压完整包；保留已有的 `save-data/`。
 
-## v0.1.0 有什么好玩
+## v0.1.2 有什么好玩
 
 - **动森风 UI Juice** 让拿起、落地、翻页都有回弹。点击外部自动收起菜单，可在「设置 → 外观窗口」关闭。4K / 8K 屏可用滑块或输入百分比独立缩放面板和气泡（70%–220%），以及小猪（50%–250%）。
 - **小猪会主动聊天**。12 种性格共享 1,008 句对白，按时段、心情和照顾状态选词。空闲时约每分钟说一句，免打扰、专注、打开菜单或已有对话时暂停。逐字动森语在本机合成，问句会扬起尾音。总声音、交互音效、小猪说话声可分别开关，静音后保留字幕。
@@ -84,11 +84,11 @@ Linux 下使用 Vulkan、Mutter 120 Hz 虚拟屏和 1152 × 756 的家园窗口�
 
 「创建房间」自动启动本机局域网服务，随机分配 TCP 端口，通过 UDP 47826 发现房间。离开房间或退出程序会关服。局域网默认明文传输，仅在可信网络中使用。设置密码后房主复制的邀请码含密码，只分享给受邀者。
 
-「加入房间」可点附近房间，或在同一个输入框粘贴邀请码、输入 `主机:端口`、`主机:端口/房间号` 或六位房间号。仅输入地址适用于独立单房间主机。仅输入房间号会先查附近房间，再查手动配置的服务器。需要自建公网服务时，在可选设置中选择「服务器」，填写地址、TLS、接入密钥和 CA 路径。详见[房间服务](https://github.com/CLICGGER-TYPES/piggy/tree/v0.1.0/services/piggy-room)。
+「加入房间」可点附近房间，或在同一个输入框粘贴邀请码、输入 `主机:端口`、`主机:端口/房间号` 或六位房间号。仅输入地址适用于独立单房间主机。仅输入房间号会先查附近房间，再查手动配置的服务器。需要自建公网服务时，在可选设置中选择「服务器」，填写地址、TLS、接入密钥和 CA 路径。详见[房间服务](https://github.com/CLICGGER-TYPES/piggy/tree/v0.1.2/services/piggy-room)。
 
 ### 版本更新
 
-「设置 → 版本更新」默认检查 [GitHub Releases](https://github.com/CLICGGER-TYPES/piggy/releases) 的最新稳定版，读取 `latest.json`，也兼容 `piggy.update.json`。完整包附带可信公钥 `piggy.update.pub`。自动更新只替换桌宠主程序。要同时更新家园和独立房间服务，请下载完整包。所有来源都校验稳定通道、标签、Ed25519 签名、大小和 SHA-256，沿用原子安装和启动失败回滚。
+应用支持通过签名清单检查版本并自动替换桌宠主程序；要同时更新家园和独立房间服务，请下载完整包。v0.1.2 本轮未配置签名发布，因此没有 `latest.json` 更新清单或 `piggy.update.pub`；请按上方说明下载完整包手动升级。签名清单可校验稳定通道、标签、Ed25519 签名、大小和 SHA-256，并沿用原子安装和启动失败回滚。
 
 - 在「配置镜像与网盘」保存镜像目录、清单网址或含 `{url}` 的代理模板。多个镜像用逗号分隔。可通过 `PIGGY_UPDATE_MIRRORS` 覆盖。网络代理在「系统网络」配置。
 - 下载先尝试清单的 `url`，再试 `mirrors` 中的完整文件网址，最后试本机配置的镜像。发布清单可附 `pan_url` 和 `pan_label` 供手动下载。
@@ -145,7 +145,7 @@ const event = { version: 1, source: "opencode", id: "session-42/turn-7", type: "
 
 ## 从源码构建
 
-仓库固定 Rust 1.97.1。Windows 需要 Visual Studio C++ 构建工具、Windows SDK 和 `fxc.exe`。Linux 依赖见 [CI 工作流](https://github.com/CLICGGER-TYPES/piggy/blob/v0.1.0/.github/workflows/ci.yml)。在仓库根目录构建两个工作区。Windows 构建、测试和 Clippy 都要显式指定 `--target x86_64-pc-windows-msvc`，让目标程序静态链接 CRT，宿主过程宏保持动态链接。在 PowerShell 中也可先设置 `$env:CARGO_BUILD_TARGET = "x86_64-pc-windows-msvc"`，再运行以下命令。
+仓库固定 Rust 1.97.1。Windows 需要 Visual Studio C++ 构建工具、Windows SDK 和 `fxc.exe`。Linux 依赖见 [CI 工作流](https://github.com/CLICGGER-TYPES/piggy/blob/v0.1.2/.github/workflows/ci.yml)。在仓库根目录构建两个工作区。Windows 构建、测试和 Clippy 都要显式指定 `--target x86_64-pc-windows-msvc`，让目标程序静态链接 CRT，宿主过程宏保持动态链接。在 PowerShell 中也可先设置 `$env:CARGO_BUILD_TARGET = "x86_64-pc-windows-msvc"`，再运行以下命令。
 
 ```sh
 cargo build --locked --release -p piggy-gpui --bin piggy -p piggy-room --bin piggy-room
@@ -157,7 +157,7 @@ cargo build --locked --release --manifest-path apps/piggy-scene/Cargo.toml --bin
 <details>
 <summary>维护者发布说明</summary>
 
-同步 `VERSION`、两个 Cargo 清单和锁文件，执行 `scripts/check-version.sh` 与 `scripts/check-structure.sh`。为 [Release 工作流](https://github.com/CLICGGER-TYPES/piggy/blob/v0.1.0/.github/workflows/release.yml) 设置仓库 Secret `PIGGY_RELEASE_KEY_HEX`（32 字节 Ed25519 私钥种子，十六进制）和仓库变量 `PIGGY_RELEASE_PUBKEY_HEX`（对应公钥，十六进制）。可选变量 `PIGGY_FALLBACK_DOWNLOAD_URL` 指向夸克网盘分享页，工作流会把链接同时写入发布说明和更新清单。
+同步 `VERSION`、主工作区与场景 Cargo 清单及各自锁文件，执行 `scripts/check-version.sh` 与 `scripts/check-structure.sh`。为 [Release 工作流](https://github.com/CLICGGER-TYPES/piggy/blob/v0.1.2/.github/workflows/release.yml) 设置仓库 Secret `PIGGY_RELEASE_KEY_HEX`（32 字节 Ed25519 私钥种子，十六进制）和仓库变量 `PIGGY_RELEASE_PUBKEY_HEX`（对应公钥，十六进制）。可选变量 `PIGGY_FALLBACK_DOWNLOAD_URL` 指向夸克网盘分享页，工作流会把链接同时写入发布说明和更新清单。
 
 推送与 `VERSION` 一致的 `v*` 标签或手动运行工作流即可发布。工作流会核对签名密钥、完整包和更新程序，在 GitHub Releases 上传两个平台的完整包、主程序更新文件、`latest.json` 和 `SHA256SUMS.txt`。
 

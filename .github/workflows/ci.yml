@@ -72,8 +72,8 @@ jobs:
       - run: cargo clippy ${{ matrix.target_args }} --manifest-path apps/piggy-scene/Cargo.toml --all-targets -- -D warnings
       - run: cargo test ${{ matrix.target_args }} --manifest-path apps/piggy-scene/Cargo.toml
       - run: cargo build ${{ matrix.target_args }} --release --manifest-path apps/piggy-scene/Cargo.toml --bin piggy-scene
-      - name: Setup Python for Windows preview packaging
-        if: runner.os == 'Windows'
+      - name: Setup Python for preview packaging
+        if: runner.os == 'Windows' || runner.os == 'Linux'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -88,5 +88,16 @@ jobs:
         with:
           name: piggy-windows-x86_64
           path: dist/*
+          if-no-files-found: error
+          retention-days: 3
+      - name: Package Linux preview archive
+        if: runner.os == 'Linux'
+        run: python scripts/release.py preview linux-x86_64
+      - name: Upload Linux preview artifact
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: piggy-linux-x86_64
+          path: dist/*.tar.gz
           if-no-files-found: error
           retention-days: 3
