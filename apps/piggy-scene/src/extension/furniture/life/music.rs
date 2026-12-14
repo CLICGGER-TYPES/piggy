@@ -183,7 +183,7 @@ pub(super) fn microphone(m: &mut Model, state: PropState) {
         if state.triggered.is_some() {
             Glow(0xffd785, 1)
         } else {
-            DARK
+            Matte(DARK)
         },
     );
     for y in [1.78, 1.85, 1.92] {

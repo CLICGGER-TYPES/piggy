@@ -96,7 +96,7 @@ pub(super) fn sculpture(m: &mut Model) {
 }
 
 pub(super) fn book_stack(m: &mut Model) {
-    for i in 0..5 {
+    for i in 0usize..5 {
         let y = 0.11 + i as f32 * 0.15;
         let lean = if i.is_multiple_of(2) { 0.04 } else { -0.035 };
         m.block(

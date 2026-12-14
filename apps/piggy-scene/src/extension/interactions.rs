@@ -48,7 +48,6 @@ impl Kind {
             Pier => Relax,
             Rug | Runner | CheckRug | CloudRug => Relax,
             Kind::Shower => Interaction::Shower,
-            Bathtub | Toilet | Vanity | TowelRail | Hamper => Refresh,
             Painting | PigPortrait | WallClock | PhotoFrame | Sculpture => Admire,
             Curtains => ToggleCurtains,
             HangingPlanter | Vase | Terrarium => Water,
