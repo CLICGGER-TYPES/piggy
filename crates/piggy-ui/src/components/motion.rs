@@ -50,8 +50,9 @@ pub fn enter(
         .child(child)
         .with_animation(
             id,
-            Animation::new(Duration::from_millis(duration)).with_easing(crate::juice::spring),
+            Animation::new(Duration::from_millis(duration)),
             move |entry, t| {
+                let t = crate::juice::spring(t);
                 entry
                     .left(px(offset.0 * (1. - t) * strength))
                     .top(px(offset.1 * (1. - t) * strength))
