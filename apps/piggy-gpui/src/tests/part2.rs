@@ -162,6 +162,80 @@ fn switching_skins_preserves_unique_unlocks_across_save_reload() {
     assert_eq!(panel.dex_acquired(DexSection::Items, "apple"), Some(7));
 }
 
+#[test]
+fn care_items_persist_during_each_activity_without_resetting_it() {
+    let now = 1_800_000_000_000;
+    let activities = [
+        (
+            "travel",
+            TripActivity::start(&TRIPS[0], now, 600).to_value(),
+        ),
+        (
+            "study",
+            StudyActivity::start(&SUBJECTS[0], stage_for_next_lesson(20), now, 600).to_value(),
+        ),
+        ("work", WorkActivity::start(&JOBS[0], now, 600).to_value()),
+        (
+            "interest",
+            InterestActivity::start(&INTERESTS[0], now, 600).to_value(),
+        ),
+    ];
+    let actions = [
+        ("apple", "feeds", BagShelf::Food),
+        ("soap", "baths", BagShelf::Bath),
+        ("yoyo", "plays", BagShelf::Toy),
+    ];
+
+    for (activity_kind, activity) in activities {
+        for (item_key, stat, shelf) in actions {
+            let root = tempfile::tempdir().unwrap();
+            let store = SaveStore::new(root.path());
+            let mut save = SaveStore::first_run_save().unwrap();
+            save.pig["hatched"] = serde_json::json!(true);
+            save.pig["dead"] = serde_json::json!(false);
+            save.pig["satiety"] = serde_json::json!(60);
+            save.pig["activity"] = activity.clone();
+            save.owner["inventory"][item_key] = serde_json::json!(1);
+            store.write_native(&save).unwrap();
+
+            let mut panel = PiggyPanel::new();
+            panel.store = Some(store.clone());
+            panel.save = Some(save.clone());
+            panel.view = PanelView::from_native(&save);
+            assert!(panel.has_activity(), "{activity_kind}/{item_key}");
+            assert_eq!(panel.care_block(Some(BagShelf::Food)), None);
+            assert_eq!(panel.care_block(Some(BagShelf::Bath)), None);
+            assert_eq!(panel.care_block(Some(BagShelf::Toy)), None);
+
+            panel.open_care_shelf(shelf);
+            assert_eq!(panel.route, Route::App(AppKey::Bag));
+            assert_eq!(panel.bag_shelf, shelf);
+            let message = panel.use_bag_item(item_key);
+            assert!(
+                message.contains("已保存"),
+                "{activity_kind}/{item_key}: {message}"
+            );
+            assert!(panel.has_activity(), "{activity_kind}/{item_key}");
+
+            let reopened = store.read_native().unwrap().unwrap();
+            assert_eq!(
+                reopened.pig["activity"], activity,
+                "{activity_kind}/{item_key}"
+            );
+            assert_eq!(reopened.pig["stats"][stat], 1, "{activity_kind}/{item_key}");
+            assert_eq!(
+                reopened.owner["inventory"][item_key].as_i64().unwrap_or(0),
+                0,
+                "{activity_kind}/{item_key}"
+            );
+            let view = PanelView::from_native(&reopened);
+            let mut reopened_panel = PiggyPanel::new();
+            reopened_panel.view = view;
+            assert!(reopened_panel.has_activity(), "{activity_kind}/{item_key}");
+        }
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn skin_write_failure_keeps_a_retry_candidate() {

@@ -438,7 +438,7 @@ impl PiggyPanel {
     pub(crate) fn care_block(&self, shelf: Option<BagShelf>) -> Option<&'static str> {
         if self.view.dead || !self.view.hatched {
             Some("—")
-        } else if self.has_activity() {
+        } else if self.has_activity() && shelf.is_none() {
             Some("不在家")
         } else if shelf == Some(BagShelf::Toy) && self.view.satiety == 0 {
             Some("太饿了")

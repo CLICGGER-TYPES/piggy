@@ -104,7 +104,10 @@ fn switch_prompts_keep_the_current_activity_until_confirmed() {
     panel.view.satiety = 0;
     assert_eq!(panel.care_block(Some(BagShelf::Toy)), Some("太饿了"));
     panel.view.work_activity = Some(WorkActivity::start(&JOBS[0], now_ms(), 60));
-    assert_eq!(panel.care_block(Some(BagShelf::Food)), Some("不在家"));
+    assert_eq!(panel.care_block(Some(BagShelf::Food)), None);
+    assert_eq!(panel.care_block(Some(BagShelf::Bath)), None);
+    assert_eq!(panel.care_block(Some(BagShelf::Toy)), Some("太饿了"));
+    assert_eq!(panel.care_block(None), Some("不在家"));
     assert!(panel.activity_banner().unwrap().contains(JOBS[0].label));
     for (route, target) in [
         (Route::App(AppKey::Travel), SwitchTarget::Travel(&TRIPS[0])),
@@ -120,6 +123,11 @@ fn switch_prompts_keep_the_current_activity_until_confirmed() {
         assert!(panel.switch_ask.is_none());
         assert!(panel.view.work_activity.is_some());
     }
+    panel.view.dead = true;
+    assert_eq!(panel.care_block(Some(BagShelf::Food)), Some("—"));
+    panel.view.dead = false;
+    panel.view.hatched = false;
+    assert_eq!(panel.care_block(Some(BagShelf::Bath)), Some("—"));
 }
 
 #[test]
