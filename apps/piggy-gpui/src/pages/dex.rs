@@ -548,3 +548,42 @@ pub(super) fn foil(index: usize, acquired: bool) -> Background {
         linear_color_stop(rgb(second), 1.),
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_skin_acquisition_count_is_normalized_for_all_catalogue_views() {
+        let mut panel = PiggyPanel::new();
+        panel.view.dex = serde_json::json!({
+            "skins": {
+                "mint": {"firstAt": 123, "count": 11, "future": "preserved"},
+                "chef": {"firstAt": 456, "count": 2}
+            },
+            "items": {"apple": {"firstAt": 50, "count": 7}}
+        });
+
+        let entries = panel.collection_entries(DexSection::Skins);
+        assert_eq!(
+            entries
+                .iter()
+                .find(|entry| entry.key == "mint")
+                .unwrap()
+                .count,
+            1
+        );
+        assert_eq!(
+            entries
+                .iter()
+                .find(|entry| entry.key == "chef")
+                .unwrap()
+                .count,
+            1
+        );
+        assert_eq!(panel.dex_got(DexSection::Skins), 2);
+        assert_eq!(panel.dex_acquired(DexSection::Items, "apple"), Some(7));
+        assert_eq!(panel.view.dex["skins"]["mint"]["count"], 11);
+        assert_eq!(panel.view.dex["skins"]["mint"]["future"], "preserved");
+    }
+}

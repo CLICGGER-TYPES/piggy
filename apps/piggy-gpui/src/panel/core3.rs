@@ -214,7 +214,11 @@ impl PiggyPanel {
             .and_then(Value::as_i64)
             .unwrap_or(1)
             .max(1);
-        Some(count)
+        Some(if section == DexSection::Skins {
+            1
+        } else {
+            count
+        })
     }
 
     pub(crate) fn dex_got(&self, section: DexSection) -> usize {

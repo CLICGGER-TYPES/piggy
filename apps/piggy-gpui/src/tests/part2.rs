@@ -115,6 +115,53 @@ fn skin_unlock_uses_dex_and_custom_entries() {
     assert!(panel.skin_unlocked("custom-test"));
 }
 
+#[test]
+fn switching_skins_preserves_unique_unlocks_across_save_reload() {
+    let root = tempfile::tempdir().unwrap();
+    let store = SaveStore::new(root.path());
+    let mut save = store.create_first_run(0).unwrap();
+    save.owner["dex"]["skins"] = serde_json::json!({
+        "mint": {"firstAt": 100, "count": 9, "unlocked": true, "legacyTag": "kept"},
+        "detective": {"firstAt": 200, "count": 5},
+        "angel": {"firstAt": 300, "count": 3},
+        "chef": {"firstAt": 400, "count": 2},
+    });
+    save.owner["dex"]["items"]["apple"] = serde_json::json!({"firstAt": 50, "count": 7});
+    store.write_native(&save).unwrap();
+
+    let mut panel = PiggyPanel::new();
+    panel.store = Some(store.clone());
+    panel.save = Some(store.read_native().unwrap().unwrap());
+    panel.view = PanelView::from_native(panel.save.as_ref().unwrap());
+    assert!(panel.skin_unlocked("chef"));
+
+    for key in [
+        "mint",
+        "detective",
+        "angel",
+        "chef",
+        "default",
+        "mint",
+        "detective",
+    ] {
+        assert!(panel.commit_skin_selection(key).unwrap().is_some());
+    }
+
+    let reopened = store.read_native().unwrap().unwrap();
+    assert_eq!(reopened.pig["skin"], "detective");
+    assert_eq!(reopened.owner["dex"]["skins"]["mint"]["firstAt"], 100);
+    assert_eq!(reopened.owner["dex"]["skins"]["mint"]["count"], 9);
+    assert_eq!(reopened.owner["dex"]["skins"]["mint"]["legacyTag"], "kept");
+    assert_eq!(reopened.owner["dex"]["items"]["apple"]["count"], 7);
+
+    panel.save = Some(reopened.clone());
+    panel.view = PanelView::from_native(&reopened);
+    assert_eq!(panel.dex_acquired(DexSection::Skins, "mint"), Some(1));
+    assert_eq!(panel.dex_acquired(DexSection::Skins, "chef"), Some(1));
+    assert!(panel.skin_unlocked("chef"));
+    assert_eq!(panel.dex_acquired(DexSection::Items, "apple"), Some(7));
+}
+
 #[cfg(unix)]
 #[test]
 fn skin_write_failure_keeps_a_retry_candidate() {

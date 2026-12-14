@@ -215,27 +215,26 @@ impl PiggyPanel {
                 .map(|skin| skin.label.clone())
                 .unwrap_or_else(|| key.to_string())
         };
-        let mut candidate = self.save.clone();
-        if let Some(save) = candidate.as_mut() {
-            set_skin_in_save(save, key);
-            piggy_core::life::record_dex(save, "skins", key, now_ms());
-        }
-        let change = PendingChange::Skin(key.to_string());
-        let has_save = candidate.is_some();
-        let result = match candidate {
-            Some(candidate) => self.save_change(candidate, change),
-            None => {
-                self.apply_change(change);
-                Ok(false)
-            }
-        };
+        let result = self.commit_skin_selection(key);
         self.notice = Some(match result {
-            Ok(_) if has_save => format!("已换上 {label}（已保存）"),
-            Ok(_) => format!("已换上 {label}（未找到可写入的存档）"),
+            Ok(Some(_)) => format!("已换上 {label}（已保存）"),
+            Ok(None) => format!("已换上 {label}（未找到可写入的存档）"),
             Err(error) => format!("换肤保存失败，可点重试：{error}"),
         });
         self.resize_panel(window, cx);
         cx.notify();
+    }
+
+    /// Commit a wear change without recording another acquisition. `None`
+    /// means the panel has no save and only its in-memory view was updated.
+    pub(crate) fn commit_skin_selection(&mut self, key: &str) -> Result<Option<bool>, String> {
+        let change = PendingChange::Skin(key.to_string());
+        let Some(mut candidate) = self.save.clone() else {
+            self.apply_change(change);
+            return Ok(None);
+        };
+        set_skin_in_save(&mut candidate, key);
+        self.save_change(candidate, change).map(Some)
     }
 }
 

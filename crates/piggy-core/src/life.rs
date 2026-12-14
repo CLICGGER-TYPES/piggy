@@ -351,6 +351,37 @@ pub fn record_dex(save: &mut NativeSave, section: &str, key: &str, now_ms: i64) 
     *record = json!({"firstAt": first_at, "count": count});
 }
 
+/// Record ownership of a unique collection entry. Unlike stackable dex
+/// records, acquiring the same unique entry again keeps its count at one.
+/// Existing metadata and unknown fields remain intact for forward
+/// compatibility; only a missing first acquisition time is filled in.
+pub fn record_dex_once(save: &mut NativeSave, section: &str, key: &str, now_ms: i64) {
+    let Some(owner) = save.owner.as_object_mut() else {
+        return;
+    };
+    let dex = owner
+        .entry("dex")
+        .or_insert_with(|| json!({"forms":{},"skins":{},"fish":{},"items":{},"souvenirs":{}}));
+    let Some(dex) = dex.as_object_mut() else {
+        return;
+    };
+    let section = dex.entry(section).or_insert_with(|| json!({}));
+    let Some(section) = section.as_object_mut() else {
+        return;
+    };
+    let record = section.entry(key).or_insert_with(|| json!({}));
+    if !record.is_object() {
+        *record = json!({});
+    }
+    let Some(record) = record.as_object_mut() else {
+        return;
+    };
+    if !record.contains_key("firstAt") {
+        record.insert("firstAt".into(), json!(now_ms));
+    }
+    record.insert("count".into(), json!(1));
+}
+
 /// Add to a pig generation counter used by achievements and forms.
 pub fn bump_stat(save: &mut NativeSave, key: &str, amount: i64) {
     let Some(pig) = save.pig.as_object_mut() else {

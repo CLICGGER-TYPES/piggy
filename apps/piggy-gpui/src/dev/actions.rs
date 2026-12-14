@@ -256,7 +256,7 @@ fn apply_patch(save: &mut NativeSave, action: Action, now: i64) -> Result<String
         }
         Action::Skin(key) => {
             set_skin_in_save(save, &key);
-            life::record_dex(save, "skins", &key, now);
+            life::record_dex_once(save, "skins", &key, now);
         }
         Action::Fish(key) => {
             let fish = award_manual_fish(save, key, now).ok_or("鱼篓已满")?;

@@ -99,33 +99,16 @@ impl PiggyPanel {
             cx.notify();
             return;
         };
-        let key = imported.skin.key.clone();
         let label = imported.skin.label.clone();
-        {
-            let Some(pig) = candidate.pig.as_object_mut() else {
-                self.notice = Some("导入失败：存档格式不对".to_string());
+        let view = match register_imported_skin(&mut candidate, &imported.skin, now_ms()) {
+            Ok(view) => view,
+            Err(error) => {
+                let _ = std::fs::remove_dir_all(&skin_dir);
+                self.notice = Some(format!("导入失败：{error}"));
                 cx.notify();
                 return;
-            };
-            let mut list = pig
-                .get("customSkins")
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default();
-            let value = piggy_core::skins::to_value(&imported.skin);
-            if let Some(slot) = list
-                .iter_mut()
-                .find(|entry| entry.get("key").and_then(Value::as_str) == Some(&key))
-            {
-                *slot = value;
-            } else {
-                list.push(value);
             }
-            pig.insert("customSkins".into(), Value::Array(list));
-            pig.insert("skin".into(), Value::String(key.clone()));
-        }
-        piggy_core::life::record_dex(&mut candidate, "skins", &key, now_ms());
-        let view = PanelView::from_native(&candidate);
+        };
         let result = self.save_change(candidate, PendingChange::View(view));
         self.notice = Some(match result {
             Ok(_) => format!("皮肤导入成功 🎨 已换上 {label}"),
@@ -136,5 +119,89 @@ impl PiggyPanel {
 
     pub(crate) fn custom_skin_art_path(key: &str) -> Option<PathBuf> {
         crate::desktop_pet::custom_skin_path(key)
+    }
+}
+
+pub(crate) fn register_imported_skin(
+    save: &mut NativeSave,
+    skin: &piggy_core::skins::CustomSkin,
+    now_ms: i64,
+) -> Result<PanelView, String> {
+    let Some(pig) = save.pig.as_object_mut() else {
+        return Err("存档格式不对".to_string());
+    };
+    let mut list = pig
+        .get("customSkins")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let value = piggy_core::skins::to_value(skin);
+    if let Some(slot) = list
+        .iter_mut()
+        .find(|entry| entry.get("key").and_then(Value::as_str) == Some(&skin.key))
+    {
+        if let (Some(existing), Some(updated)) = (slot.as_object_mut(), value.as_object()) {
+            for (key, value) in updated {
+                existing.insert(key.clone(), value.clone());
+            }
+        } else {
+            *slot = value;
+        }
+    } else {
+        list.push(value);
+    }
+    pig.insert("customSkins".into(), Value::Array(list));
+    pig.insert("skin".into(), Value::String(skin.key.clone()));
+    piggy_core::life::record_dex_once(save, "skins", &skin.key, now_ms);
+    Ok(PanelView::from_native(save))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn importing_the_same_custom_skin_keeps_one_entry_and_one_acquisition() {
+        let mut save = NativeSave::empty();
+        save.pig["customSkins"] = serde_json::json!([{
+            "key": "custom-rain",
+            "label": "旧名称",
+            "legacyTag": "keep"
+        }]);
+        save.pig["skin"] = serde_json::json!("default");
+        save.owner["dex"]["skins"]["custom-rain"] = serde_json::json!({
+            "firstAt": 123,
+            "count": 8,
+            "unlocked": true,
+            "future": {"keep": true}
+        });
+        let skin = piggy_core::skins::CustomSkin {
+            key: "custom-rain".into(),
+            label: "雨天".into(),
+            author: "主人".into(),
+            description: "晴天后的雨".into(),
+            emoji: "🌧️".into(),
+            scenes: vec!["idle".into()],
+        };
+
+        let first = register_imported_skin(&mut save, &skin, 456).unwrap();
+        let second = register_imported_skin(&mut save, &skin, 789).unwrap();
+
+        assert_eq!(first.custom_skins.len(), 1);
+        assert_eq!(second.custom_skins.len(), 1);
+        assert_eq!(second.current_skin, "custom-rain");
+        assert_eq!(save.pig["customSkins"][0]["legacyTag"], "keep");
+        assert_eq!(save.owner["dex"]["skins"]["custom-rain"]["firstAt"], 123);
+        assert_eq!(save.owner["dex"]["skins"]["custom-rain"]["count"], 1);
+        assert!(
+            save.owner["dex"]["skins"]["custom-rain"]["unlocked"]
+                .as_bool()
+                .unwrap()
+        );
+        assert!(
+            save.owner["dex"]["skins"]["custom-rain"]["future"]["keep"]
+                .as_bool()
+                .unwrap()
+        );
     }
 }

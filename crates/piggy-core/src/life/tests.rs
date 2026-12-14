@@ -1,5 +1,37 @@
 use super::*;
 
+#[test]
+fn unique_dex_acquisition_is_idempotent_and_keeps_metadata() {
+    let mut s = save();
+    s.owner["dex"]["skins"]["chef"] = json!({
+        "firstAt": 123,
+        "count": 9,
+        "unlocked": true,
+        "migrationTag": {"source": "legacy"}
+    });
+    record_dex_once(&mut s, "skins", "chef", 456);
+    record_dex_once(&mut s, "skins", "chef", 789);
+    record_dex_once(&mut s, "skins", "mint", 900);
+
+    assert_eq!(s.owner["dex"]["skins"]["chef"]["firstAt"], 123);
+    assert_eq!(s.owner["dex"]["skins"]["chef"]["count"], 1);
+    assert!(
+        s.owner["dex"]["skins"]["chef"]["unlocked"]
+            .as_bool()
+            .unwrap()
+    );
+    assert_eq!(
+        s.owner["dex"]["skins"]["chef"]["migrationTag"]["source"],
+        "legacy"
+    );
+    assert_eq!(s.owner["dex"]["skins"]["mint"]["firstAt"], 900);
+    assert_eq!(s.owner["dex"]["skins"]["mint"]["count"], 1);
+
+    record_dex(&mut s, "items", "apple", 1);
+    record_dex(&mut s, "items", "apple", 2);
+    assert_eq!(s.owner["dex"]["items"]["apple"]["count"], 2);
+}
+
 fn save() -> NativeSave {
     let mut save = NativeSave::empty();
     save.owner = json!({"coins": 1000, "inventory": {"apple": 1}, "daily": {}});
