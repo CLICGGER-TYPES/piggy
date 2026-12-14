@@ -2,30 +2,32 @@
 use super::*;
 
 pub(super) fn ceiling_lamp(m: &mut Model, state: PropState, _mood: Mood) {
+    let frame = if state.off {
+        Matte(0x444750)
+    } else {
+        Pearl(if m.aero { 0xffe8bd } else { 0xffcf8d })
+    };
     m.rod(
         vec3(0., 0., 0.),
         vec3(0., -0.45, 0.),
         0.08,
         if m.aero { Chrome } else { Brass },
     );
+    // Leave the centre open so the emissive diffuser remains visible from
+    // the overhead/isometric camera instead of hiding behind its casing.
+    m.block(vec3(0., -0.51, -0.32), vec3(1.12, 0.11, 0.12), 0.11, frame);
+    m.block(vec3(0., -0.51, 0.32), vec3(1.12, 0.11, 0.12), 0.08, frame);
+    for x in [-0.5, 0.5] {
+        m.block(vec3(x, -0.51, 0.), vec3(0.12, 0.11, 0.52), 0.07, frame);
+    }
     m.block(
-        vec3(0., -0.51, 0.),
-        vec3(1.12, 0.11, 0.76),
-        0.11,
-        if m.aero {
-            Pearl(0xd9ffff)
-        } else {
-            Cloth(0xffe2a2)
-        },
-    );
-    m.block(
-        vec3(0., -0.57, 0.),
-        vec3(0.82, 0.045, 0.53),
-        0.08,
+        vec3(0., -0.55, 0.),
+        vec3(0.82, 0.035, 0.48),
+        0.075,
         if state.off {
-            Pearl(0x85786b)
+            Matte(0x494b52)
         } else {
-            Glow(0xffe2a2, 2)
+            Glow(0xffd77b, 2)
         },
     );
     if !state.off {

@@ -107,13 +107,13 @@ pub fn surface_bounds(scene: SceneId, surface: Surface) -> RoomBounds {
             min_x: room.min_x,
             max_x: room.max_x,
             min_z: 0,
-            max_z: 7,
+            max_z: 6,
         },
         Surface::WallLeft | Surface::WallRight => RoomBounds {
             min_x: room.min_z,
             max_x: room.max_z,
             min_z: 0,
-            max_z: 7,
+            max_z: 6,
         },
     }
 }
@@ -192,7 +192,7 @@ pub fn placement_surface(scene: SceneId, kind: Kind, ray: Ray3d) -> Option<Place
                     Surface::WallLeft | Surface::WallRight => ((hit.z + 3.5) / CELL).floor() as i32,
                     _ => unreachable!(),
                 };
-                let z = ((hit.y - 0.25) / CELL).floor() as i32;
+                let z = (hit.y / CELL).floor() as i32;
                 PlacementPoint {
                     surface,
                     x,
@@ -220,6 +220,28 @@ pub fn placement_surface(scene: SceneId, kind: Kind, ray: Ray3d) -> Option<Place
     }
 }
 
+/// Local Y bounds for the hand-built wall models. The Item z coordinate
+/// describes the bottom edge of its reserved wall cells; offset the model's
+/// origin so its visible bounds stay inside the room's 3m wall.
+fn wall_model_bounds_y(kind: Kind) -> (f32, f32) {
+    match kind {
+        Kind::Painting => (1.24, 2.40),
+        Kind::PigPortrait => (1.145, 2.455),
+        Kind::WallClock => (1.325, 2.26),
+        Kind::Curtains => (0.85, 2.595),
+        Kind::HangingPlanter => (0.825, 2.35),
+        Kind::WindChime => (1.325, 2.5),
+        Kind::WallShelf => (1.02, 2.38),
+        Kind::AirConditioner => (1.78, 2.435),
+        _ => (0., 0.),
+    }
+}
+
+fn wall_model_center_y(kind: Kind) -> f32 {
+    let (min_y, max_y) = wall_model_bounds_y(kind);
+    (min_y + max_y) * 0.5
+}
+
 /// Transform for all placed props, derived from the same room bounds as the
 /// placement ray and validity checks.
 pub fn item_pose(scene: SceneId, item: Item) -> Transform {
@@ -231,7 +253,7 @@ pub fn item_pose(scene: SceneId, item: Item) -> Transform {
         Surface::WallBack => (
             vec3(
                 item.center().x,
-                0.25 + (item.z as f32 + height as f32 * 0.5) * CELL,
+                (item.z as f32 + height as f32 * 0.5) * CELL - wall_model_center_y(item.kind),
                 back + 0.08,
             ),
             0.,
@@ -239,7 +261,7 @@ pub fn item_pose(scene: SceneId, item: Item) -> Transform {
         Surface::WallLeft => (
             vec3(
                 left + 0.08,
-                0.25 + (item.z as f32 + height as f32 * 0.5) * CELL,
+                (item.z as f32 + height as f32 * 0.5) * CELL - wall_model_center_y(item.kind),
                 -3.5 + (item.x as f32 + width as f32 * 0.5) * CELL,
             ),
             std::f32::consts::FRAC_PI_2,
@@ -247,7 +269,7 @@ pub fn item_pose(scene: SceneId, item: Item) -> Transform {
         Surface::WallFront => (
             vec3(
                 item.center().x,
-                0.25 + (item.z as f32 + height as f32 * 0.5) * CELL,
+                (item.z as f32 + height as f32 * 0.5) * CELL - wall_model_center_y(item.kind),
                 front - 0.08,
             ),
             std::f32::consts::PI,
@@ -255,7 +277,7 @@ pub fn item_pose(scene: SceneId, item: Item) -> Transform {
         Surface::WallRight => (
             vec3(
                 right - 0.08,
-                0.25 + (item.z as f32 + height as f32 * 0.5) * CELL,
+                (item.z as f32 + height as f32 * 0.5) * CELL - wall_model_center_y(item.kind),
                 -3.5 + (item.x as f32 + width as f32 * 0.5) * CELL,
             ),
             -std::f32::consts::FRAC_PI_2,
@@ -1047,5 +1069,44 @@ mod tests {
             assert_eq!(mounted.surface, Surface::Ceiling);
             assert_eq!(item_pose(SceneId::Loft, mounted).translation.y, 3.02);
         }
+    }
+
+    #[test]
+    fn wall_mounts_fit_their_visible_bounds_inside_three_metre_walls() {
+        let fixtures = [
+            (Kind::Painting, 4, 3),
+            (Kind::PigPortrait, 3, 3),
+            (Kind::WallClock, 2, 2),
+            (Kind::Curtains, 5, 4),
+            (Kind::HangingPlanter, 4, 4),
+            (Kind::WindChime, 2, 3),
+            (Kind::WallShelf, 3, 3),
+            (Kind::AirConditioner, 3, 2),
+        ];
+        assert_eq!(surface_bounds(SceneId::Loft, Surface::WallBack).max_z, 6);
+        for (kind, width, height) in fixtures {
+            let (model_min, model_max) = wall_model_bounds_y(kind);
+            let mut item = item(kind, 2, 0, 0);
+            item.surface = Surface::WallBack;
+            assert_eq!(item.size(), (width, height), "{kind:?}");
+            assert!(item.fits_in(SceneId::Loft, &[], None), "{kind:?}");
+            let root = item_pose(SceneId::Loft, item).translation.y;
+            let intended_center = item.size().1 as f32 * CELL * 0.5;
+            assert!((root + wall_model_center_y(kind) - intended_center).abs() < 1e-5);
+            let rendered_bottom = root + model_min;
+            let rendered_top = root + model_max;
+            assert!(rendered_bottom >= 0., "{kind:?} bottom {rendered_bottom}");
+            assert!(
+                rendered_top <= item.size().1 as f32 * CELL,
+                "{kind:?} top {rendered_top}"
+            );
+        }
+
+        let side_item = item(Kind::Painting, 2, 0, 0);
+        assert!(side_item.fits_in(SceneId::Loft, &[], None));
+        let mut side_item = side_item;
+        side_item.surface = Surface::WallLeft;
+        assert!(side_item.fits_in(SceneId::Loft, &[], None));
+        assert!((item_pose(SceneId::Loft, side_item).rotation * Vec3::Z).dot(Vec3::X) > 0.99);
     }
 }

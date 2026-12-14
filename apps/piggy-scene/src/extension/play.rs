@@ -651,7 +651,7 @@ pub fn picking(
                 .is_ok_and(|c| c.0 > 0 && c.0 < game.actors.len()))
     };
     let hits = raycast.cast_ray(ray, &MeshRayCastSettings::default().with_filter(&filter));
-    let hit = hits.first().map(|(entity, _)| *entity);
+    let nearest_hit = hits.first().map(|(entity, _)| *entity);
     let hit_distance = hits.first().map(|(_, intersection)| intersection.distance);
     let portal_distance = super::house::portal_distance(game.scene, ray);
     if click
@@ -662,6 +662,7 @@ pub fn picking(
     {
         return;
     }
+    let hit = nearest_hit;
     if let Some(friend) = hit.and_then(|e| cards.get(e).ok()) {
         let name = game.actors[friend.0].name.clone();
         let (action, icon, line) =
@@ -710,6 +711,13 @@ pub fn picking(
         if let Some(i) = index {
             game.edit(Edit::Select(i));
         }
+    } else if let Some(i) = index
+        && game.items()[i].surface != super::house::Surface::Floor
+    {
+        if matches!(game.actors[0].activity, PigActivity::Showering { .. }) {
+            game.stop_shower(0, time.elapsed_secs());
+        }
+        game.interact(0, i, time.elapsed_secs());
     } else if let Some(cell) = cell
         && (index.is_some() || game.grid.open(cell))
     {
@@ -1057,14 +1065,16 @@ mod tests {
     }
 
     #[test]
-    fn moon_lamp_toggles_off_state() {
-        let (mut game, _) = room();
-        game.layouts
-            .insert(SceneId::Loft, vec![item(Kind::MoonLamp, 7, 7, 0)]);
-        game.interact(0, 0, 1.);
-        assert!(game.effects[&0].off);
-        game.interact(0, 0, 2.);
-        assert!(!game.effects[&0].off);
+    fn mounted_lights_toggle_off_state() {
+        for kind in [Kind::MoonLamp, Kind::CeilingLamp] {
+            let (mut game, _) = room();
+            game.layouts
+                .insert(SceneId::Loft, vec![item(kind, 7, 7, 0)]);
+            game.interact(0, 0, 1.);
+            assert!(game.effects[&0].off, "{kind:?} turns off");
+            game.interact(0, 0, 2.);
+            assert!(!game.effects[&0].off, "{kind:?} turns back on");
+        }
     }
 
     #[test]
