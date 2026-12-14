@@ -3,6 +3,7 @@ use crate::desktop_placement::{GAP, Rect, ScreenAnchor};
 use crate::desktop_shape::{Rectangle, ShapeSprite};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::ptr::null_mut;
+use std::sync::{Arc, Mutex};
 use windows_sys::Win32::{
     Foundation::{HWND, POINT, RECT},
     Graphics::Gdi::*,
@@ -68,6 +69,13 @@ pub(crate) struct NativeWindow {
     scale: f32,
     above: Option<bool>,
     shape: Vec<Rectangle>,
+    region_update: Arc<Mutex<RegionUpdate>>,
+}
+
+#[derive(Default)]
+struct RegionUpdate {
+    pending: Option<Vec<Rectangle>>,
+    scheduled: bool,
 }
 
 impl NativeWindow {
@@ -80,6 +88,7 @@ impl NativeWindow {
             scale: window.platform_scale_factor(),
             above: None,
             shape: Vec::new(),
+            region_update: Arc::new(Mutex::new(RegionUpdate::default())),
         })
     }
 
@@ -247,7 +256,196 @@ impl NativeWindow {
                 })
                 .collect();
             window.set_input_region(&region);
+            self.queue_native_region(rows.clone());
             self.shape = rows;
         }
     }
+
+    fn queue_native_region(&self, rows: Vec<Rectangle>) {
+        let mut update = self
+            .region_update
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        update.pending = Some(rows);
+        if update.scheduled {
+            return;
+        }
+        update.scheduled = true;
+        drop(update);
+
+        let hwnd = self.hwnd;
+        let update = Arc::clone(&self.region_update);
+        self.executor
+            .spawn(async move {
+                loop {
+                    let rows = {
+                        let mut update = update
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        match update.pending.take() {
+                            Some(rows) => rows,
+                            None => {
+                                update.scheduled = false;
+                                return;
+                            }
+                        }
+                    };
+                    // SetWindowRgn synchronously sends window-position messages.
+                    // This task runs after GPUI has released its render/App borrows.
+                    if unsafe { IsWindow(hwnd) } != 0
+                        && let Err(error) = set_native_region(hwnd, &rows)
+                    {
+                        log::warn!("could not update desktop pet native input shape: {error}");
+                    }
+                }
+            })
+            .detach();
+    }
+}
+
+/// Apply the same pixel mask as a Win32 window region. Unlike HTTRANSPARENT,
+/// a window region is honored when the window underneath belongs to another
+/// process. The pet surface is already alpha-transparent outside this mask;
+/// pixels which contribute visible artwork and overlays remain inside it.
+fn set_native_region(hwnd: HWND, rows: &[Rectangle]) -> Result<(), &'static str> {
+    let mut client = RECT::default();
+    let mut window = RECT::default();
+    let mut client_origin = POINT::default();
+    // SAFETY: All output structures are writable and hwnd is GPUI's live HWND.
+    unsafe {
+        if GetClientRect(hwnd, &mut client) == 0
+            || GetWindowRect(hwnd, &mut window) == 0
+            || ClientToScreen(hwnd, &mut client_origin) == 0
+        {
+            return Err("could not query window bounds");
+        }
+    }
+    let (width, height) = (
+        (window.right - window.left) as usize,
+        (window.bottom - window.top) as usize,
+    );
+    if width == 0 || height == 0 || width.checked_mul(height).is_none_or(|n| n > 16_000_000) {
+        return Err("window bounds are invalid or too large");
+    }
+    let (offset_x, offset_y) = (client_origin.x - window.left, client_origin.y - window.top);
+    let mut scanlines = std::collections::BTreeMap::<i32, Vec<(i32, i32)>>::new();
+    for row in rows {
+        // image_rows ignores alpha values below 16. A one-pixel fringe keeps
+        // antialiased composition edges intact without restoring the large
+        // transparent margin that must pass input through.
+        let raw_left = offset_x + i32::from(row.x) - 1;
+        let raw_top = offset_y + i32::from(row.y) - 1;
+        let left = raw_left.clamp(0, width as i32);
+        let top = raw_top.clamp(0, height as i32);
+        let right = (offset_x + i32::from(row.x) + i32::from(row.width) + 1).clamp(0, width as i32);
+        let bottom =
+            (offset_y + i32::from(row.y) + i32::from(row.height) + 1).clamp(0, height as i32);
+        for y in top..bottom {
+            if left < right {
+                scanlines.entry(y).or_default().push((left, right));
+            }
+        }
+    }
+
+    // Normalize overlapping sprites into sorted, disjoint bands required by
+    // ExtCreateRegion, without a per-pixel bitmap. Merge identical horizontal
+    // runs across scanlines after unioning each row's intervals.
+    let mut rectangles = Vec::<RECT>::new();
+    let mut active = std::collections::BTreeMap::<(i32, i32), i32>::new();
+    for y in 0..height {
+        let mut runs = scanlines.remove(&(y as i32)).unwrap_or_default();
+        runs.sort_unstable();
+        let mut merged = Vec::<(i32, i32)>::new();
+        for (left, right) in runs {
+            if let Some((_, previous_right)) = merged.last_mut()
+                && left <= *previous_right
+            {
+                *previous_right = (*previous_right).max(right);
+            } else {
+                merged.push((left, right));
+            }
+        }
+        let mut next = std::collections::BTreeMap::new();
+        for run in merged {
+            next.insert(run, *active.entry(run).or_insert(y as i32));
+        }
+        for ((left, right), top) in active {
+            if !next.contains_key(&(left, right)) {
+                rectangles.push(RECT {
+                    left,
+                    top,
+                    right,
+                    bottom: y as i32,
+                });
+            }
+        }
+        active = next;
+    }
+    for ((left, right), top) in active {
+        rectangles.push(RECT {
+            left,
+            top,
+            right,
+            bottom: height as i32,
+        });
+    }
+    rectangles.sort_unstable_by_key(|rect| (rect.top, rect.left, rect.bottom, rect.right));
+    if rectangles.is_empty() {
+        return Err("input shape is empty");
+    }
+
+    let header_size = size_of::<RGNDATAHEADER>();
+    let rect_bytes = rectangles
+        .len()
+        .checked_mul(size_of::<RECT>())
+        .ok_or("input shape is too large")?;
+    let byte_len = header_size
+        .checked_add(rect_bytes)
+        .ok_or("input shape is too large")?;
+    let word_len = byte_len.div_ceil(size_of::<usize>());
+    let mut storage = vec![0usize; word_len];
+    let data = storage.as_mut_ptr().cast::<RGNDATA>();
+    let bounds = rectangles.iter().fold(
+        RECT {
+            left: i32::MAX,
+            top: i32::MAX,
+            right: i32::MIN,
+            bottom: i32::MIN,
+        },
+        |bounds, rect| RECT {
+            left: bounds.left.min(rect.left),
+            top: bounds.top.min(rect.top),
+            right: bounds.right.max(rect.right),
+            bottom: bounds.bottom.max(rect.bottom),
+        },
+    );
+    // SAFETY: storage is suitably aligned and sized for the header plus every
+    // RECT. The copied rectangles are normalized and remain alive through the call.
+    unsafe {
+        std::ptr::addr_of_mut!((*data).rdh).write(RGNDATAHEADER {
+            dwSize: header_size as u32,
+            iType: RDH_RECTANGLES,
+            nCount: rectangles.len() as u32,
+            nRgnSize: rect_bytes as u32,
+            rcBound: bounds,
+        });
+        std::ptr::copy_nonoverlapping(
+            rectangles.as_ptr().cast::<u8>(),
+            data.cast::<u8>().add(header_size),
+            rect_bytes,
+        );
+    }
+    // SAFETY: ExtCreateRegion copies its input data into a new owned HRGN.
+    let region = unsafe { ExtCreateRegion(std::ptr::null(), byte_len as u32, data) };
+    if region.is_null() {
+        return Err("ExtCreateRegion failed");
+    }
+    // SAFETY: On success Windows takes ownership of region; otherwise release it.
+    if unsafe { SetWindowRgn(hwnd, region, 1) } == 0 {
+        unsafe {
+            DeleteObject(region);
+        }
+        return Err("SetWindowRgn failed");
+    }
+    Ok(())
 }

@@ -414,6 +414,21 @@ impl Render for DesktopPet {
             }
         }
         if let Some(native) = &mut self.native {
+            // The Windows native region also clips composition output. Keep
+            // the two deliberately painted shadows inside it while leaving
+            // the surrounding clear canvas available to the desktop below.
+            let painted_shadow = if boxed {
+                Some((x + pig * 0.05, y + pig * 0.65 + 3., pig * 0.90, pig * 0.36))
+            } else if !dead {
+                Some((
+                    stable_center - pig * 0.30,
+                    layout.baseline - pig * 0.085,
+                    pig * 0.60,
+                    pig * 0.085,
+                ))
+            } else {
+                None
+            };
             let overlays = bubble
                 .iter()
                 .map(|(_, rect)| *rect)
@@ -425,7 +440,13 @@ impl Render for DesktopPet {
                 .chain(food.iter().map(|f| f.bounds))
                 .chain(ornaments.iter().map(|(_, rect, _)| *rect))
                 .chain(sparks.iter().map(|(_, rect, _)| *rect))
-                .chain(visitor_frames.iter().flat_map(VisitorFrame::overlays));
+                .chain(visitor_frames.iter().flat_map(VisitorFrame::overlays))
+                .chain(daily.map(|(_, rect)| {
+                    // Keep the badge's soft shadow (2px offset, 4px blur)
+                    // inside the native clip while preserving its clear margin.
+                    (rect.0 - 4., rect.1 - 2., rect.2 + 8., rect.3 + 10.)
+                }))
+                .chain(painted_shadow);
             native.shape(
                 desktop_shape::ShapeSprite {
                     rows: &mask.rows,
