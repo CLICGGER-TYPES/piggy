@@ -159,14 +159,7 @@ fn surface_wall_hit(ray: Ray3d, scene: SceneId, surface: Surface) -> Option<(f32
     };
     let distance = ray.intersect_plane(point, InfinitePlane3d::new(normal))?;
     let hit = ray.get_point(distance);
-    (distance >= 0.
-        && hit.y >= 0.25
-        && hit.y <= 3.05
-        && hit.x >= left
-        && hit.x <= right
-        && hit.z >= back
-        && hit.z <= front)
-        .then_some((distance, hit))
+    (distance >= 0.).then_some((distance, hit))
 }
 
 /// Resolve the furniture's mount type against the room surfaces. The hit
@@ -180,15 +173,12 @@ pub fn placement_surface(scene: SceneId, kind: Kind, ray: Ray3d) -> Option<Place
             }
             let hit = ray.get_point(distance);
             let cell = tile(hit);
-            let bounds = room_bounds(scene);
-            bounds
-                .contains(cell.x, cell.y, 1, 1)
-                .then_some(PlacementPoint {
-                    surface: Surface::Floor,
-                    x: cell.x,
-                    z: cell.y,
-                    rotation: 0,
-                })
+            Some(PlacementPoint {
+                surface: Surface::Floor,
+                x: cell.x,
+                z: cell.y,
+                rotation: 0,
+            })
         }
         super::catalog::Mount::Wall => wall_surfaces(scene)
             .iter()
@@ -220,14 +210,12 @@ pub fn placement_surface(scene: SceneId, kind: Kind, ray: Ray3d) -> Option<Place
                 return None;
             }
             let cell = tile(ray.get_point(distance));
-            room_bounds(scene)
-                .contains(cell.x, cell.y, 1, 1)
-                .then_some(PlacementPoint {
-                    surface: Surface::Ceiling,
-                    x: cell.x,
-                    z: cell.y,
-                    rotation: 0,
-                })
+            Some(PlacementPoint {
+                surface: Surface::Ceiling,
+                x: cell.x,
+                z: cell.y,
+                rotation: 0,
+            })
         }
     }
 }
