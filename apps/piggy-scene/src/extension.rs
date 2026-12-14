@@ -563,7 +563,7 @@ fn capture(
                     .iter()
                     .position(|t| t.kind == Kind::Sofa)
                     .unwrap();
-                game.go(IVec2::ZERO, Some(sofa));
+                game.go(IVec2::ZERO, Some(sofa), time.elapsed_secs());
             }
             5 => {
                 game.switch(SceneId::Loft);

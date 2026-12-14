@@ -288,6 +288,14 @@ impl Game {
                 }
             }
             Edit::Rotate => {
+                if self
+                    .editor
+                    .selection
+                    .is_some_and(|(_, t)| t.kind.mount() == super::catalog::Mount::Wall)
+                {
+                    self.hint("墙饰会自动贴墙，无需旋转");
+                    return;
+                }
                 if let Some((_, t)) = &mut self.editor.selection {
                     t.rotation = (t.rotation + 1) % 4;
                 }
@@ -610,8 +618,9 @@ pub fn picking(
     let Ok(ray) = cam.0.viewport_to_world(cam.1, cursor) else {
         return;
     };
+    let scene = game.scene;
     if let Some((_, t)) = &mut game.editor.selection {
-        if let Some(point) = super::house::placement_surface(game.scene, t.kind, ray) {
+        if let Some(point) = super::house::placement_surface(scene, t.kind, ray) {
             let (w, d) = t.size();
             if t.surface != point.surface {
                 t.surface = point.surface;
@@ -1016,6 +1025,7 @@ mod tests {
         for (kind, expected) in [
             (Kind::Armchair, Sit),
             (Kind::Pouf, Sit),
+            (Kind::Cabinet, ToggleDevice),
             (Kind::Easel, Read),
             (Kind::FloorMirror, Admire),
             (Kind::Shower, Shower),
@@ -1055,6 +1065,22 @@ mod tests {
         assert!(game.effects[&0].off);
         game.interact(0, 0, 2.);
         assert!(!game.effects[&0].off);
+    }
+
+    #[test]
+    fn wall_art_keeps_its_mount_orientation_when_rotated() {
+        let (mut game, _) = room();
+        game.edit(Edit::Toggle);
+        let mut painting = item(Kind::Painting, 3, 2, 0);
+        painting.surface = super::house::Surface::WallBack;
+        game.editor.selection = Some((None, painting));
+        game.edit(Edit::Rotate);
+        let (_, placed) = game.editor.selection.unwrap();
+        assert_eq!(placed.rotation, 0);
+        assert_eq!(
+            game.message.as_ref().map(|(message, _)| message.as_str()),
+            Some("墙饰会自动贴墙，无需旋转")
+        );
     }
 
     #[test]
