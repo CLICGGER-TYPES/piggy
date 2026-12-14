@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/pig.png" width="96" alt="小猪"></p>
 <h1 align="center">piggy</h1>
 <p align="center">
-  <a href="https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.2"><img alt="v0.1.2" src="https://img.shields.io/badge/release-v0.1.2-e07882"></a>
+  <a href="https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.3"><img alt="v0.1.3" src="https://img.shields.io/badge/release-v0.1.3-e07882"></a>
   <img alt="Linux | Windows" src="https://img.shields.io/badge/Linux%20%7C%20Windows-x86__64-397b91">
   <img alt="Rust 1.97" src="https://img.shields.io/badge/Rust-1.97-b65b29">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-498561"></a>
@@ -23,19 +23,25 @@
 
 ### GitHub Releases
 
-从 [GitHub Releases](https://github.com/CLICGGER-TYPES/piggy/releases/latest) 下载对应系统的 **x86_64 完整包**。解压时保留 `libexec/`。本轮完整包不附带 `piggy.update.pub`，也不提供 `latest.json` 自动更新清单；升级请下载并解压完整包。首次使用无需安装 Rust，也无需单独启动房间服务。
+从 [v0.1.3 GitHub Release](https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.3) 下载对应系统的 **x86_64 完整包**，解压时保留 `libexec/`。本版完整包不附带 `piggy.update.pub` 或签名 `latest.json`；自动替换主程序仍只接受有效 Ed25519 签名清单，因此安装新版时需手动解压完整包。首次使用无需安装 Rust，也无需单独启动房间服务。
 
-| 系统 | v0.1.2 安装包 | 启动 |
+| 系统 | v0.1.3 安装包 | 启动 |
 | --- | --- | --- |
-| Windows | [piggy-0.1.2-windows-x86_64.zip](https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.2/piggy-0.1.2-windows-x86_64.zip) | 全部解压后双击 `piggy.exe`。点击托盘小猪打开面板，右键可隐藏面板或退出。 |
-| Linux | [piggy-0.1.2-linux-x86_64.tar.gz](https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.2/piggy-0.1.2-linux-x86_64.tar.gz) | 用 `tar -xzf piggy-0.1.2-linux-x86_64.tar.gz` 解压，进入解压目录运行 `./piggy`。 |
+| Windows | [piggy-0.1.3-windows-x86_64.zip](https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.3/piggy-0.1.3-windows-x86_64.zip) | 全部解压后双击 `piggy.exe`。点击托盘小猪打开面板，右键可隐藏面板或退出。 |
+| Linux | [piggy-0.1.3-linux-x86_64.tar.gz](https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.3/piggy-0.1.3-linux-x86_64.tar.gz) | 用 `tar -xzf piggy-0.1.3-linux-x86_64.tar.gz` 解压，进入解压目录运行 `./piggy`。 |
 
 **第一次见面**，戳开纸盒，给小猪起个名字。左键摸摸，按住拖动，右键打开面板。解压目录可写时，存档放在旁边的 `save-data/`。只读安装会使用下文的用户数据目录。手动换包前先退出小猪并备份存档。
 
 ### 国内网盘（夸克网盘）
 
-- **首次下载（国内直链）**：前往 **[夸克网盘 · piggy 最新正式版](https://pan.quark.cn/s/2c97245679ad)** 下载与上表同名的完整包；也可打开[夸克总目录](https://pan.quark.cn/s/0ef88e5bda2d)。下载后，请按同目录或 [v0.1.2 发布页](https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.2) 的 `SHA256SUMS.txt` 核对文件。
-- **已安装小猪**：本轮没有更新清单或应用内备用下载入口。手动升级时先退出小猪并备份存档，再解压完整包；保留已有的 `save-data/`。
+- **首次下载（国内直链）**：前往固定的[夸克网盘分享](https://pan.quark.cn/s/2c97245679ad)；也可打开不变的[夸克总目录](https://pan.quark.cn/s/0ef88e5bda2d)。下载后，按同目录或 [v0.1.3 发布页](https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.3) 的 `SHA256SUMS.txt` 核对文件。
+- **从 v0.1.0 或 v0.1.2 升级**：先退出小猪并备份存档。手动下载一次 v0.1.3 完整包并解压，保留已有的 `save-data/`；之后即可使用新版内的版本提醒与历史体验入口。
+
+## v0.1.3 更新内容
+
+- **存档与证书迁移**：旧版 v4–v15 `state.json` 仍按原有流程导入并备份。证书资格从当前小猪的兴趣历史读取，修复换猪/切档时错误沿用账号级证书计数的问题；存档源数据保持不变。
+- **桌宠透明留白**：Windows 桌宠透明区域的点击会传到底层窗口，可见小猪的点按与拖动仍由桌宠响应。
+- **版本发现与历史体验**：启动后后台检查稳定版，首页提示与设置徽标按版本记已读；Release 列表只用于显示说明及官方完整包链接，不会安装该列表提供的程序。签名清单的 Ed25519 校验和原子安装约束保持不变。v0.1.0 与 v0.1.2 历史体验使用内置 SHA-256 校验、独立存档副本，并在打开前二次确认；切回当前版时关闭旧版窗口并照常启动当前版即可。
 
 ## v0.1.2 有什么好玩
 
@@ -84,15 +90,19 @@ Linux 下使用 Vulkan、Mutter 120 Hz 虚拟屏和 1152 × 756 的家园窗口�
 
 「创建房间」自动启动本机局域网服务，随机分配 TCP 端口，通过 UDP 47826 发现房间。离开房间或退出程序会关服。局域网默认明文传输，仅在可信网络中使用。设置密码后房主复制的邀请码含密码，只分享给受邀者。
 
-「加入房间」可点附近房间，或在同一个输入框粘贴邀请码、输入 `主机:端口`、`主机:端口/房间号` 或六位房间号。仅输入地址适用于独立单房间主机。仅输入房间号会先查附近房间，再查手动配置的服务器。需要自建公网服务时，在可选设置中选择「服务器」，填写地址、TLS、接入密钥和 CA 路径。详见[房间服务](https://github.com/CLICGGER-TYPES/piggy/tree/v0.1.2/services/piggy-room)。
+「加入房间」可点附近房间，或在同一个输入框粘贴邀请码、输入 `主机:端口`、`主机:端口/房间号` 或六位房间号。仅输入地址适用于独立单房间主机。仅输入房间号会先查附近房间，再查手动配置的服务器。需要自建公网服务时，在可选设置中选择「服务器」，填写地址、TLS、接入密钥和 CA 路径。详见[房间服务](https://github.com/CLICGGER-TYPES/piggy/tree/v0.1.3/services/piggy-room)。
 
 ### 版本更新
 
-应用支持通过签名清单检查版本并自动替换桌宠主程序；要同时更新家园和独立房间服务，请下载完整包。v0.1.2 本轮未配置签名发布，因此没有 `latest.json` 更新清单或 `piggy.update.pub`；请按上方说明下载完整包手动升级。签名清单可校验稳定通道、标签、Ed25519 签名、大小和 SHA-256，并沿用原子安装和启动失败回滚。
+程序会在启动后异步读取 GitHub 稳定 Releases 列表，并每 6 小时复查一次。首页提醒和设置徽标按版本记已读；打开更新页可查看稳定版说明、官方完整包与平台下载入口。没有网络时启动不受影响，更新页保留内置的 v0.1.0、v0.1.2 历史列表。
+
+Release 列表和浏览器下载不会被当作自动安装清单。当前完整包没有 `piggy.update.pub` 或签名 `latest.json`，因此发现新版时需下载完整包、退出程序并手动解压升级。已有 Ed25519 签名更新通道仍要求稳定通道、标签、签名、大小和 SHA-256 全部匹配，并保留原子安装与启动失败回滚；不会从 GitHub 版本列表、网盘或未知来源自动执行程序。
+
+「设置 → 版本更新 → 历史版本」可选 v0.1.0 或 v0.1.2 并查看 Linux / Windows 完整包。打开旧版前需要二次确认；程序下载并核对固定的官方包大小和 SHA-256，在独立目录中解压，并从当前存档安全复制出独立副本。旧版的进度不会覆盖当前存档。返回当前版时关闭旧版窗口，再照常启动当前版本。v0.1.1 和其他未登记版本只提供官方页面，不提供切换执行入口。
 
 - 在「配置镜像与网盘」保存镜像目录、清单网址或含 `{url}` 的代理模板。多个镜像用逗号分隔。可通过 `PIGGY_UPDATE_MIRRORS` 覆盖。网络代理在「系统网络」配置。
 - 下载先尝试清单的 `url`，再试 `mirrors` 中的完整文件网址，最后试本机配置的镜像。发布清单可附 `pan_url` 和 `pan_label` 供手动下载。
-- 自定义网盘地址可通过界面或 `PIGGY_FALLBACK_DOWNLOAD_URL` 设置。未配置时依次使用清单备用链接、镜像页、GitHub 最新发布页。浏览器下载的文件不参与自动安装。原有 `PIGGY_UPDATE_URL`、`PIGGY_UPDATE_MANIFEST` 和本地 `piggy.update.json` 仍优先于默认检查地址。
+- 默认夸克备用分享为[固定链接](https://pan.quark.cn/s/2c97245679ad)，原有自定义网盘地址可通过界面或 `PIGGY_FALLBACK_DOWNLOAD_URL` 保留设置。网盘文件需核对版本后手动使用。原有 `PIGGY_UPDATE_URL`、`PIGGY_UPDATE_MANIFEST` 和本地 `piggy.update.json` 仍优先于默认签名清单检查地址。
 
 ## 从 dsh-piggy 切换
 
@@ -145,7 +155,7 @@ const event = { version: 1, source: "opencode", id: "session-42/turn-7", type: "
 
 ## 从源码构建
 
-仓库固定 Rust 1.97.1。Windows 需要 Visual Studio C++ 构建工具、Windows SDK 和 `fxc.exe`。Linux 依赖见 [CI 工作流](https://github.com/CLICGGER-TYPES/piggy/blob/v0.1.2/.github/workflows/ci.yml)。在仓库根目录构建两个工作区。Windows 构建、测试和 Clippy 都要显式指定 `--target x86_64-pc-windows-msvc`，让目标程序静态链接 CRT，宿主过程宏保持动态链接。在 PowerShell 中也可先设置 `$env:CARGO_BUILD_TARGET = "x86_64-pc-windows-msvc"`，再运行以下命令。
+仓库固定 Rust 1.97.1。Windows 需要 Visual Studio C++ 构建工具、Windows SDK 和 `fxc.exe`。Linux 依赖见 [CI 工作流](https://github.com/CLICGGER-TYPES/piggy/blob/v0.1.3/.github/workflows/ci.yml)。在仓库根目录构建两个工作区。Windows 构建、测试和 Clippy 都要显式指定 `--target x86_64-pc-windows-msvc`，让目标程序静态链接 CRT，宿主过程宏保持动态链接。在 PowerShell 中也可先设置 `$env:CARGO_BUILD_TARGET = "x86_64-pc-windows-msvc"`，再运行以下命令。
 
 ```sh
 cargo build --locked --release -p piggy-gpui --bin piggy -p piggy-room --bin piggy-room

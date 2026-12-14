@@ -15,9 +15,12 @@ non-blocking and do not interrupt startup; the update page reports that the
 network is unavailable while keeping the offline version list and official
 release link available.
 
-The offline list includes the current version plus the published `v0.1.0` and
-`v0.1.2` releases. It does not invent `v0.1.1`. The two historical packages
-have direct Linux and Windows release links. Only versions registered in
+The offline list contains the published `v0.1.0` and `v0.1.2` releases. The
+currently running version is displayed separately when it has no release-list
+entry; this avoids inventing a release tag or suggesting a downgrade. The
+history list does not invent `v0.1.1`. The two historical packages have direct
+Linux and Windows release links. Package buttons match the exact complete
+Linux tar.gz or Windows zip filename. Only versions registered in
 `update_helpers::history` can be launched as a historical experience. The
 history engine independently verifies the official package size and SHA-256,
 copies the save into an isolated version directory, and runs the historical
