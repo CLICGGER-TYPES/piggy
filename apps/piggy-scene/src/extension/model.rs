@@ -599,7 +599,7 @@ pub fn rebuild(
         }
         let mut model = Model::new(game.style);
         let (w, d) = t.kind.info_size();
-        if t.kind != Kind::Rug {
+        if !t.kind.is_rug() {
             model.shade(Vec3::Y * 0.043, w * 1.54, d * 1.61, 117);
         }
         model.furniture(

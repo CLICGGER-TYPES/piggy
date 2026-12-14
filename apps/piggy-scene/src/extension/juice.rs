@@ -158,7 +158,7 @@ pub fn animate(
         let mut hot = false;
         let mut down = false;
         if let Some(b) = button {
-            let selected = b.action.selected(&game);
+            let selected = b.action.selected(&game, &hud);
             if selected && !s.selected && open && progress > 0.5 {
                 s.pop.value = 0.14;
             }

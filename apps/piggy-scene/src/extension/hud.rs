@@ -67,6 +67,7 @@ pub struct Hud {
     pub menu: bool,
     pub block_controls: bool,
     pub chat: chat::Chat,
+    pub(super) category: Category,
     pub(super) hovered: Option<Action>,
     pub(super) pressed: Option<Action>,
 }
@@ -86,6 +87,7 @@ pub enum Action {
     Scene(SceneId),
     Mood(Mood),
     Style(Style),
+    Category(Category),
     Breeze(bool),
     Chat,
     Input,
@@ -153,10 +155,11 @@ pub struct Draft;
 pub struct History;
 
 impl Action {
-    pub fn selected(self, game: &Game) -> bool {
+    pub fn selected(self, game: &Game, hud: &Hud) -> bool {
         match self {
             Self::Scene(scene) => game.scene == scene,
             Self::Style(style) => game.style == style,
+            Self::Category(category) => hud.category == category,
             Self::Mood(mood) => game.mood == mood,
             Self::Breeze(on) => game.breeze == on,
             Self::Build(Edit::New(kind)) => {
@@ -176,7 +179,7 @@ impl Action {
     fn in_menu(self) -> bool {
         matches!(
             self,
-            Self::Scene(_) | Self::Style(_) | Self::Mood(_) | Self::Breeze(_)
+            Self::Scene(_) | Self::Style(_) | Self::Category(_) | Self::Mood(_) | Self::Breeze(_)
         )
     }
 
@@ -199,6 +202,7 @@ impl Action {
                 }
             }
             Self::Style(style) => game.set_style(style),
+            Self::Category(category) => hud.category = category,
             Self::Breeze(breeze) => {
                 if game.breeze != breeze {
                     game.breeze = breeze;
@@ -417,8 +421,18 @@ impl Painter<'_, '_, '_> {
         label: &str,
     ) -> Entity {
         let catalog = matches!(action, Action::Build(Edit::New(_)));
+        let category = matches!(action, Action::Category(_));
         let small = action.in_menu() || action.in_chat();
-        let node = if catalog {
+        let node = if category {
+            Node {
+                width: px(64),
+                height: px(38),
+                padding: UiRect::horizontal(px(3)),
+                border_radius: BorderRadius::all(px(12)),
+                column_gap: px(2),
+                ..row()
+            }
+        } else if catalog {
             Node {
                 width: px(76),
                 height: px(77),
@@ -459,7 +473,9 @@ impl Painter<'_, '_, '_> {
         self.icon(
             e,
             icon,
-            if catalog {
+            if category {
+                17.
+            } else if catalog {
                 37.
             } else if small {
                 23.
@@ -470,7 +486,9 @@ impl Painter<'_, '_, '_> {
         self.text(
             e,
             label,
-            if catalog {
+            if category {
+                13.
+            } else if catalog {
                 15.
             } else if small {
                 16.
@@ -614,24 +632,45 @@ impl Painter<'_, '_, '_> {
         }
     }
 
-    fn catalog(&mut self) {
+    fn catalog(&mut self, active: Category) {
         let drawer = self.strip(Root::Catalog, AlignSelf::Center, 18.);
         let catalog = self.panel(
             drawer,
             Node {
-                column_gap: px(6),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(6),
                 border_radius: BorderRadius::all(px(24)),
                 padding: UiRect::all(px(10)),
-                ..row()
+                ..default()
             },
             CREAM,
         );
         self.c
             .entity(catalog)
             .insert(UiJuice::new(Cue::Catalog, false));
-        for (i, kind) in CATALOG.into_iter().enumerate() {
+        let tabs = self.c.spawn((ChildOf(catalog), row())).id();
+        for category in Category::ALL {
+            let button = self.button(
+                tabs,
+                Action::Category(category),
+                if category == active { MINT } else { PAPER },
+                match category {
+                    Category::Living => "🛋",
+                    Category::Study => "📚",
+                    Category::Kitchen => "☕",
+                    Category::Play => "🎵",
+                    Category::Garden => "🌷",
+                    Category::Plants => "🪴",
+                    Category::Soft => "🧶",
+                },
+                category.title(),
+            );
+            self.c.entity(button).insert(UiJuice::still());
+        }
+        let cards = self.c.spawn((ChildOf(catalog), row())).id();
+        for (i, kind) in active.items().into_iter().enumerate() {
             let (label, icon, _, _) = kind.info();
-            let card = self.button(catalog, Action::Build(Edit::New(kind)), PAPER, icon, label);
+            let card = self.button(cards, Action::Build(Edit::New(kind)), PAPER, icon, label);
             self.c
                 .entity(card)
                 .insert(UiJuice::new(Cue::Card(i), false));
@@ -640,7 +679,7 @@ impl Painter<'_, '_, '_> {
 
     fn footer(&mut self, game: &Game, dock: &Dock, old: Option<&Dock>) {
         let building = game.editor.active;
-        let bottom = if building { 130. } else { 24. };
+        let bottom = if building { 175. } else { 24. };
         let right = self.strip(Root::Dock, AlignSelf::End, bottom);
         self.button(right, Action::Home, CREAM, "📷", "重置");
         let (icon, label, fill) = if game.editor.locked {
@@ -1016,6 +1055,7 @@ pub struct Cache {
     dock: Option<Dock>,
     message: Option<String>,
     labels: Vec<(String, Option<String>, Option<&'static str>)>,
+    category: Option<Category>,
 }
 
 #[derive(PartialEq, Eq)]
@@ -1057,6 +1097,7 @@ pub fn render(
     };
     let message = game.message.as_ref().map(|(s, _)| s.as_str());
     let head_changed = cache.header != Some(header);
+    let category_changed = cache.category != Some(hud.category);
     let dock_changed = cache.dock.as_ref() != Some(&dock) || cache.message.as_deref() != message;
     let labels_changed = !cache
         .labels
@@ -1069,7 +1110,7 @@ pub fn render(
                 a.activity.marker(),
             )
         }));
-    if !chat_changed && !head_changed && !dock_changed && !labels_changed {
+    if !chat_changed && !head_changed && !dock_changed && !labels_changed && !category_changed {
         return;
     }
     for (entity, root) in &roots {
@@ -1078,7 +1119,8 @@ pub fn render(
             Root::Dock => dock_changed,
             Root::Labels => labels_changed,
             Root::Chat => chat_changed,
-            Root::Menu | Root::Catalog => false,
+            Root::Catalog => category_changed,
+            Root::Menu => false,
         } {
             c.entity(entity).despawn();
         }
@@ -1089,7 +1131,10 @@ pub fn render(
     };
     if cache.header.is_none() {
         paint.menu();
-        paint.catalog();
+    }
+    if category_changed {
+        paint.catalog(hud.category);
+        cache.category = Some(hud.category);
     }
     if chat_changed {
         paint.chat(&game, hud.chat.open);
@@ -1221,9 +1266,15 @@ mod tests {
             choice.apply(&mut game, &mut rig, &mut hud, None);
             let revision = game.revision;
             choice.apply(&mut game, &mut rig, &mut hud, None);
-            assert!(choice.selected(&game));
+            assert!(choice.selected(&game, &hud));
             assert_eq!(revision, game.revision);
         }
+        let selection = Some((None, item(Kind::Rug, 2, 3, 0)));
+        game.editor.selection = selection;
+        let category = Action::Category(Category::Soft);
+        category.apply(&mut game, &mut rig, &mut hud, None);
+        assert!(category.selected(&game, &hud));
+        assert_eq!(game.editor.selection, selection);
         Action::Menu.apply(&mut game, &mut rig, &mut hud, None);
         assert!(!hud.menu);
         assert_eq!(

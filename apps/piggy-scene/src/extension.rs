@@ -152,7 +152,7 @@ impl Game {
             && self.editor.active
             && !self.editor.locked
             && t.fits(self.items(), id)
-            && (t.kind == Kind::Rug || !self.actors.iter().any(|a| t.contains(tile(a.pos))))
+            && (t.kind.is_rug() || !self.actors.iter().any(|a| t.contains(tile(a.pos))))
     }
     fn commit(&mut self, items: Vec<Item>) {
         if !self.ready || !self.editor.active || self.editor.locked || !valid(&items) {

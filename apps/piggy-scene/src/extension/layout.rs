@@ -38,7 +38,7 @@ pub struct SceneDef {
     pub furniture: &'static [Item],
 }
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     Aquarium,
@@ -63,26 +63,76 @@ pub enum Kind {
     Citrus,
     Pier,
     Lights,
+    Armchair,
+    Pouf,
+    Cabinet,
+    Easel,
+    FloorMirror,
+    Fridge,
+    Range,
+    Sink,
+    Cupboard,
+    CoffeeCart,
+    Piano,
+    Tv,
+    RecordPlayer,
+    Arcade,
+    PlantStand,
+    Cactus,
+    Runner,
+    CheckRug,
+    CloudRug,
+    MoonLamp,
 }
 use Kind::*;
 
-pub const CATALOG: [Kind; 15] = [
-    Aquarium,
-    AeroGlobe,
-    BubbleMachine,
-    Sofa,
-    Bed,
-    Tea,
-    Desk,
-    Shelf,
-    Lamp,
-    Monstera,
-    Rug,
-    Umbrella,
-    Flowers,
-    Bench,
-    Lantern,
-];
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Category {
+    #[default]
+    Living,
+    Study,
+    Kitchen,
+    Play,
+    Garden,
+    Plants,
+    Soft,
+}
+
+impl Category {
+    pub const ALL: [Self; 7] = [
+        Self::Living,
+        Self::Study,
+        Self::Kitchen,
+        Self::Play,
+        Self::Garden,
+        Self::Plants,
+        Self::Soft,
+    ];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Living => "起居",
+            Self::Study => "书房",
+            Self::Kitchen => "餐厨",
+            Self::Play => "娱乐",
+            Self::Garden => "庭院",
+            Self::Plants => "花木",
+            Self::Soft => "软装",
+        }
+    }
+
+    pub fn items(self) -> [Kind; 6] {
+        match self {
+            Self::Living => [Sofa, Bed, Tea, Chair, Armchair, Pouf],
+            Self::Study => [Desk, Shelf, AeroGlobe, Cabinet, Easel, FloorMirror],
+            Self::Kitchen => [Bistro, Fridge, Range, Sink, Cupboard, CoffeeCart],
+            Self::Play => [Aquarium, BubbleMachine, Piano, Tv, RecordPlayer, Arcade],
+            Self::Garden => [Umbrella, Bench, Fountain, Pier, Lights, Lantern],
+            Self::Plants => [Monstera, Succulent, Citrus, Flowers, PlantStand, Cactus],
+            Self::Soft => [Rug, Runner, CheckRug, CloudRug, Lamp, MoonLamp],
+        }
+    }
+}
 
 impl Kind {
     pub fn info(self) -> (&'static str, &'static str, i32, i32) {
@@ -109,7 +159,31 @@ impl Kind {
             Citrus => ("柑橘树", "🍊", 2, 2),
             Pier => ("钓鱼台", "🎣", 2, 2),
             Lights => ("串灯", "💡", 8, 1),
+            Armchair => ("单人沙发", "🛋", 3, 3),
+            Pouf => ("圆坐墩", "🪑", 2, 2),
+            Cabinet => ("抽屉柜", "📚", 3, 2),
+            Easel => ("画架", "🎨", 2, 2),
+            FloorMirror => ("穿衣镜", "🪞", 2, 1),
+            Fridge => ("冰箱", "🧊", 2, 2),
+            Range => ("灶台", "🍳", 3, 2),
+            Sink => ("水槽", "🚰", 3, 2),
+            Cupboard => ("餐边柜", "🗄", 3, 2),
+            CoffeeCart => ("咖啡车", "☕", 3, 2),
+            Piano => ("钢琴", "🎹", 4, 2),
+            Tv => ("电视柜", "📺", 4, 2),
+            RecordPlayer => ("唱片机", "🎵", 2, 2),
+            Arcade => ("街机", "🕹", 2, 2),
+            PlantStand => ("花架", "🪴", 3, 2),
+            Cactus => ("仙人掌", "🌵", 2, 2),
+            Runner => ("流苏长毯", "🧶", 3, 6),
+            CheckRug => ("格纹毯", "🧶", 5, 4),
+            CloudRug => ("云朵毯", "☁", 4, 3),
+            MoonLamp => ("月亮灯", "🌙", 2, 2),
         }
+    }
+
+    pub fn is_rug(self) -> bool {
+        matches!(self, Rug | Runner | CheckRug | CloudRug)
     }
 }
 
@@ -256,7 +330,7 @@ impl Item {
             && items.iter().enumerate().all(|(i, b)| {
                 let (bw, bd) = b.size();
                 Some(i) == skip
-                    || (b.kind == Rug) != (self.kind == Rug)
+                    || b.kind.is_rug() != self.kind.is_rug()
                     || b.x >= self.x + w
                     || self.x >= b.x + bw
                     || b.z >= self.z + d
@@ -297,7 +371,9 @@ pub struct Grid([bool; COUNT]);
 impl Grid {
     pub fn new(items: &[Item]) -> Self {
         Self(std::array::from_fn(|i| {
-            !items.iter().any(|t| t.kind != Rug && t.contains(cell(i)))
+            !items
+                .iter()
+                .any(|t| !t.kind.is_rug() && t.contains(cell(i)))
         }))
     }
     pub fn open(&self, c: IVec2) -> bool {
@@ -467,6 +543,42 @@ mod tests {
         assert!(item(Rug, 0, 0, 0).fits(&[bed], None));
         assert!(!Grid::new(&[bed]).open(ivec2(4, 5)));
         assert!(Grid::new(&[item(Rug, 0, 0, 0)]).open(ivec2(1, 1)));
+        let rugs = [item(Rug, 0, 0, 0), item(Runner, 0, 0, 0)];
+        assert!(rugs[0].fits(&[rugs[1]], None));
+        assert!(Grid::new(&rugs).open(ivec2(1, 1)));
+    }
+
+    #[test]
+    fn catalog_has_seven_complete_groups_and_42_unique_items() {
+        let groups = Category::ALL.map(Category::items);
+        assert!(groups.iter().all(|group| group.len() == 6));
+        let all: Vec<_> = groups.into_iter().flatten().collect();
+        let unique: std::collections::BTreeSet<_> = all.iter().copied().collect();
+        assert_eq!(all.len(), 42);
+        assert_eq!(unique.len(), 42);
+        for kind in all {
+            let item = item(kind, 0, 0, 0);
+            assert!(
+                item.fits(&[], None),
+                "catalog footprint does not fit: {kind:?}"
+            );
+        }
+        for kind in Category::Soft
+            .items()
+            .into_iter()
+            .filter(|kind| kind.is_rug())
+        {
+            assert!(kind.is_rug());
+        }
+    }
+
+    #[test]
+    fn previous_layout_kind_names_still_load() {
+        let old = r#"{"loft":[{"kind":"rug","x":2,"z":5,"rotation":0},{"kind":"shelf","x":0,"z":0,"rotation":0}] }"#;
+        let layouts: Layouts = serde_json::from_str(old).unwrap();
+        assert_eq!(layouts[&SceneId::Loft][0].kind, Rug);
+        assert_eq!(layouts[&SceneId::Loft][1].kind, Shelf);
+        assert!(valid(&layouts[&SceneId::Loft]));
     }
     #[test]
     fn roundtrip_all_scenes() {

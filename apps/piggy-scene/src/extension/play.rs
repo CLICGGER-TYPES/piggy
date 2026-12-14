@@ -30,17 +30,19 @@ impl Kind {
         use self::Interaction::*;
         use Kind::*;
         match self {
-            Sofa | Bench | Chair => Sit,
+            Sofa | Bench | Chair | Armchair | Pouf => Sit,
             Bed => Nap,
             Desk => Surf,
-            Tea | Bistro | Umbrella => Refresh,
+            Tea | Bistro | Umbrella | Fridge | Range | Sink | Cupboard | CoffeeCart => Refresh,
             Aquarium => FeedFish,
             AeroGlobe => CycleLight,
             Fountain | BubbleMachine => ToggleBubbles,
-            Lamp | Lantern | Lights => ToggleLight,
-            Flowers | Monstera | Citrus | Succulent => Water,
-            Shelf => Read,
-            Pier | Rug => Relax,
+            Lamp | MoonLamp | Lantern | Lights => ToggleLight,
+            Flowers | Monstera | Citrus | Succulent | PlantStand | Cactus => Water,
+            Shelf | Cabinet | Easel => Read,
+            FloorMirror => Admire,
+            Piano | Tv | RecordPlayer | Arcade | Pier => Relax,
+            Rug | Runner | CheckRug | CloudRug => Relax,
         }
     }
 }
@@ -274,8 +276,17 @@ impl Game {
             Sit => "🌿 坐下来吹吹风～",
             Nap => "💤 盖好被子小憩一会儿…",
             Surf => "💻 在复古电脑上冲浪听歌中～",
+            Read if item.kind == Kind::Easel => "🎨 画一幅喜欢的风景～",
             Read => "📚 翻一本绘本看看",
-            Refresh => "🍹 冰爽汽水配阳光，满分！",
+            Refresh => match item.kind {
+                Kind::Fridge => "🥛 冰箱里还有好多好吃的～",
+                Kind::Range => "🍳 厨房里飘来香香的味道！",
+                Kind::Sink => "🫧 洗洗手，清清爽爽～",
+                Kind::Cupboard => "🍽️ 餐具收拾得整整齐齐。",
+                Kind::CoffeeCart => "☕ 来一杯香浓咖啡～",
+                _ => "🍹 冰爽汽水配阳光，满分！",
+            },
+            Admire if item.kind == Kind::FloorMirror => "✨ 照照镜子，整理一下仪容。",
             Admire => "🐠 小鱼在跟我打招呼呢～",
             FeedFish => {
                 state.fed = Some(started);
@@ -314,7 +325,14 @@ impl Game {
                 state.triggered = Some(started);
                 "🌱 浇完水花朵开得更艳啦！"
             }
-            Relax => "🌊 吹吹河风真惬意",
+            Relax => match item.kind {
+                Kind::Piano => "🎹 弹一段轻快的旋律～",
+                Kind::Tv => "📺 找部喜欢的电影一起看～",
+                Kind::RecordPlayer => "🎵 听着唱片慢慢放松～",
+                Kind::Arcade => "🕹️ 来一局游戏放松一下～",
+                kind if kind.is_rug() => "🧶 踩在软软的地毯上～",
+                _ => "🌊 吹吹河风真惬意",
+            },
         };
         a.say(line);
     }
@@ -656,7 +674,7 @@ pub fn picking(
         props.get(e).is_ok_and(|p| {
             game.items()
                 .get(p.0)
-                .is_some_and(|t| game.editor.active || t.kind != Kind::Rug)
+                .is_some_and(|t| game.editor.active || !t.kind.is_rug())
         }) || (!game.editor.active
             && cards
                 .get(e)
@@ -704,7 +722,7 @@ pub fn picking(
         .or_else(|| {
             game.items()
                 .iter()
-                .rposition(|t| t.kind != Kind::Rug && t.contains(cell))
+                .rposition(|t| !t.kind.is_rug() && t.contains(cell))
         });
     if game.editor.active {
         if let Some(i) = index {
@@ -971,6 +989,46 @@ mod tests {
         let mut game = Game::default();
         game.sync(Snapshot::default());
         (game, Rig::default())
+    }
+
+    #[test]
+    fn new_furniture_reuses_relevant_existing_interactions() {
+        use Interaction::*;
+        for (kind, expected) in [
+            (Kind::Armchair, Sit),
+            (Kind::Pouf, Sit),
+            (Kind::Easel, Read),
+            (Kind::FloorMirror, Admire),
+            (Kind::Fridge, Refresh),
+            (Kind::Range, Refresh),
+            (Kind::Sink, Refresh),
+            (Kind::Cupboard, Refresh),
+            (Kind::CoffeeCart, Refresh),
+            (Kind::Piano, Relax),
+            (Kind::Tv, Relax),
+            (Kind::RecordPlayer, Relax),
+            (Kind::Arcade, Relax),
+            (Kind::PlantStand, Water),
+            (Kind::Cactus, Water),
+            (Kind::MoonLamp, ToggleLight),
+        ] {
+            assert_eq!(kind.interaction(), expected, "{kind:?}");
+        }
+        for rug in [Kind::Rug, Kind::Runner, Kind::CheckRug, Kind::CloudRug] {
+            assert!(rug.is_rug());
+            assert_eq!(rug.interaction(), Relax);
+        }
+    }
+
+    #[test]
+    fn moon_lamp_toggles_off_state() {
+        let (mut game, _) = room();
+        game.layouts
+            .insert(SceneId::Loft, vec![item(Kind::MoonLamp, 7, 7, 0)]);
+        game.interact(0, 0, 1.);
+        assert!(game.effects[&0].off);
+        game.interact(0, 0, 2.);
+        assert!(!game.effects[&0].off);
     }
 
     #[test]
