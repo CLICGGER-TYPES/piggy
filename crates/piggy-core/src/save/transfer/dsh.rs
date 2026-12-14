@@ -5,6 +5,7 @@ const STATE: &str = "state.json";
 const OWNER: &str = "owner-document.json";
 const BACKUP: &str = "backup.json";
 const OWNER_MANIFEST: &str = "owner-archive.json";
+const SMALL_RECEIPTS_BYTES: usize = 1024 * 1024;
 
 pub(super) fn archive(mut files: BTreeMap<String, Vec<u8>>) -> Result<ImportedPack, TransferError> {
     let (manifest, document) = match (
@@ -50,12 +51,54 @@ pub(super) fn archive(mut files: BTreeMap<String, Vec<u8>>) -> Result<ImportedPa
     } else if m["stateVersion"] != raw.get("version").cloned().unwrap_or(Value::from(0)) {
         return Err(TransferError::BadManifest);
     }
-    // Never install code, old image paths, lock files or live work receipts.
-    let receipts = files
-        .get(&format!("{document}.work-events/receipts.json"))
-        .map(|v| serde_json::from_slice(v).map_err(|_| TransferError::BadSave))
-        .transpose()?;
-    let mut imported = pack(bytes, receipts)?;
+    // Never replay receipts as live work events. Keep small ledgers in the
+    // legacy metadata as before; large ones remain byte-for-byte sidecars.
+    let receipts_path = format!("{document}.work-events/receipts.json");
+    let receipt_bytes = files.get(&receipts_path).map(Vec::as_slice);
+    let mut imported = pack(bytes, None)?;
+    if let Some(receipts) = receipt_bytes {
+        let mut save: super::super::NativeSave = serde_json::from_slice(
+            imported
+                .files
+                .get(super::SAVE)
+                .ok_or(TransferError::BadSave)?,
+        )
+        .map_err(|_| TransferError::BadSave)?;
+        if receipts.len() <= SMALL_RECEIPTS_BYTES {
+            save.legacy_opaque["workReceipts"] =
+                serde_json::from_slice(receipts).map_err(|_| TransferError::BadSave)?;
+        } else {
+            serde_json::from_slice::<serde::de::IgnoredAny>(receipts)
+                .map_err(|_| TransferError::BadSave)?;
+            let source_sha256 = hash(receipts);
+            let sidecar_path = format!("legacy-archives/dsh-work-receipts-{source_sha256}.json");
+            let sidecar = files.remove(&receipts_path).ok_or(TransferError::BadSave)?;
+            save.legacy_opaque["workReceiptsArchive"] = serde_json::json!({
+                "path": sidecar_path,
+                "sha256": source_sha256,
+                "size": sidecar.len(),
+                "sourcePath": receipts_path,
+                "replay": false,
+                "localOnly": true,
+            });
+            imported.manifest.files.push(PackFile {
+                path: sidecar_path.clone(),
+                size: sidecar.len() as u64,
+                sha256: source_sha256,
+            });
+            imported.files.insert(sidecar_path, sidecar);
+        }
+        let output = encode(&save)?;
+        let record = imported
+            .manifest
+            .files
+            .iter_mut()
+            .find(|file| file.path == super::SAVE)
+            .ok_or(TransferError::BadManifest)?;
+        record.size = output.len() as u64;
+        record.sha256 = hash(&output);
+        imported.files.insert(super::SAVE.to_string(), output);
+    }
     let shared = if document == OWNER {
         &raw["resources"]
     } else {

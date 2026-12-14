@@ -20,6 +20,8 @@ pub const MANIFEST: &str = "piggy-save-manifest.json";
 pub const SAVE: &str = "piggy.save.json";
 pub const MAX_PACK_BYTES: usize = 40 * 1024 * 1024;
 pub const MAX_FILE_BYTES: usize = 20 * 1024 * 1024;
+const MAX_DSH_ARCHIVE_BYTES: usize = 64 * 1024 * 1024;
+const MAX_DSH_RECEIPTS_BYTES: usize = 48 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PackFile {
@@ -60,7 +62,10 @@ pub enum TransferError {
 impl TransferError {
     pub fn zh(&self) -> String {
         match self {
-            Self::TooLarge => "存档过大（单文件上限 20 MB，存档包上限 40 MB）".to_string(),
+            Self::TooLarge => {
+                "存档过大（普通单文件上限 20 MB，存档包上限 40 MB；旧版工作收据另有专用上限）"
+                    .to_string()
+            }
             Self::BadZip => "ZIP 目录损坏".to_string(),
             Self::MissingManifest => "缺少存档包清单".to_string(),
             Self::BadManifest => "存档包清单格式不对".to_string(),
@@ -235,7 +240,8 @@ pub(super) fn read_bounded(path: &Path, limit: usize) -> std::io::Result<Vec<u8>
 /// Read and verify on a worker. The caller still owns the panel lock and
 /// commits the preflighted model and files together on the UI thread.
 pub fn read_import(path: &Path) -> Result<(ImportedPack, NativeSave), TransferError> {
-    let bytes = read_bounded(path, MAX_PACK_BYTES).map_err(|e| TransferError::Io(e.to_string()))?;
+    let bytes =
+        read_bounded(path, MAX_DSH_ARCHIVE_BYTES).map_err(|e| TransferError::Io(e.to_string()))?;
     let mut pack = validate_pack(&bytes)?;
     let mut save: NativeSave =
         serde_json::from_slice(pack.files.get(SAVE).ok_or(TransferError::BadSave)?)
@@ -268,10 +274,13 @@ fn encode(save: &NativeSave) -> Result<Vec<u8>, TransferError> {
 }
 
 pub fn validate_pack(bytes: &[u8]) -> Result<ImportedPack, TransferError> {
-    if bytes.len() > MAX_PACK_BYTES {
+    if bytes.len() > MAX_DSH_ARCHIVE_BYTES {
         return Err(TransferError::TooLarge);
     }
     if !bytes.starts_with(b"PK") {
+        if bytes.len() > MAX_PACK_BYTES {
+            return Err(TransferError::TooLarge);
+        }
         return dsh::pack(bytes, None);
     }
     let mut archive =
@@ -286,7 +295,36 @@ pub fn validate_pack(bytes: &[u8]) -> Result<ImportedPack, TransferError> {
     {
         return Err(TransferError::BadZip);
     }
-    let mut remaining = MAX_PACK_BYTES;
+    let mut has_state = false;
+    let mut has_state_manifest = false;
+    let mut has_owner = false;
+    let mut has_owner_manifest = false;
+    let mut has_native_manifest = false;
+    for index in 0..archive.len() {
+        let entry = archive.by_index(index).map_err(|_| TransferError::BadZip)?;
+        let name = entry.name().map_err(|_| TransferError::BadZip)?;
+        match name.as_ref() {
+            "state.json" => has_state = true,
+            "backup.json" => has_state_manifest = true,
+            "owner-document.json" => has_owner = true,
+            "owner-archive.json" => has_owner_manifest = true,
+            MANIFEST => has_native_manifest = true,
+            _ => {}
+        }
+    }
+    let legacy_dsh = !has_native_manifest
+        && ((has_state && has_state_manifest) || (has_owner && has_owner_manifest));
+    let receipts_path = if legacy_dsh && has_owner {
+        "owner-document.json.work-events/receipts.json"
+    } else if legacy_dsh {
+        "state.json.work-events/receipts.json"
+    } else {
+        ""
+    };
+    if bytes.len() > MAX_PACK_BYTES && !legacy_dsh {
+        return Err(TransferError::TooLarge);
+    }
+    let mut total_uncompressed = 0usize;
     let mut manifest_bytes = None;
     let mut files = BTreeMap::new();
     for index in 0..archive.len() {
@@ -295,7 +333,11 @@ pub fn validate_pack(bytes: &[u8]) -> Result<ImportedPack, TransferError> {
         if !safe_path(&name) {
             return Err(TransferError::UnsafePath);
         }
-        let limit = remaining.min(MAX_FILE_BYTES);
+        let limit = if name == receipts_path {
+            MAX_DSH_RECEIPTS_BYTES
+        } else {
+            MAX_FILE_BYTES
+        };
         if entry.size() > limit as u64 {
             return Err(TransferError::TooLarge);
         }
@@ -311,7 +353,15 @@ pub fn validate_pack(bytes: &[u8]) -> Result<ImportedPack, TransferError> {
         if buffer.len() as u64 != entry.size() {
             return Err(TransferError::BadZip);
         }
-        remaining -= buffer.len();
+        total_uncompressed = total_uncompressed
+            .checked_add(buffer.len())
+            .ok_or(TransferError::TooLarge)?;
+        if total_uncompressed > MAX_DSH_ARCHIVE_BYTES {
+            return Err(TransferError::TooLarge);
+        }
+        if total_uncompressed > MAX_PACK_BYTES && !legacy_dsh {
+            return Err(TransferError::TooLarge);
+        }
         if name == MANIFEST {
             manifest_bytes = Some(buffer);
         } else {
@@ -319,17 +369,29 @@ pub fn validate_pack(bytes: &[u8]) -> Result<ImportedPack, TransferError> {
         }
     }
     let Some(manifest_bytes) = manifest_bytes else {
-        return dsh::archive(files);
+        let imported = dsh::archive(files)?;
+        if total_uncompressed > MAX_PACK_BYTES
+            && !imported
+                .files
+                .keys()
+                .any(|path| path.starts_with("legacy-archives/dsh-work-receipts-"))
+        {
+            return Err(TransferError::TooLarge);
+        }
+        return Ok(imported);
     };
     let manifest: PackManifest =
         serde_json::from_slice(&manifest_bytes).map_err(|_| TransferError::BadManifest)?;
     if manifest.format != PACK_FORMAT {
         return Err(TransferError::BadManifest);
     }
-    if manifest.version != crate::VERSION
-        || u32::from(manifest.schema) != super::NATIVE_SCHEMA_VERSION
-    {
+    let supported_version = matches!(manifest.version.as_str(), "0.1.0" | "0.1.2")
+        || manifest.version == crate::VERSION;
+    if !supported_version || u32::from(manifest.schema) != super::NATIVE_SCHEMA_VERSION {
         return Err(TransferError::UnsupportedVersion);
+    }
+    if bytes.len() > MAX_PACK_BYTES || total_uncompressed > MAX_PACK_BYTES {
+        return Err(TransferError::TooLarge);
     }
     let mut seen = std::collections::HashSet::new();
     if manifest.files.len() != files.len() {
@@ -350,6 +412,7 @@ pub fn validate_pack(bytes: &[u8]) -> Result<ImportedPack, TransferError> {
     let save = files.get(SAVE).ok_or(TransferError::BadSave)?;
     let parsed: NativeSave = serde_json::from_slice(save).map_err(|_| TransferError::BadSave)?;
     parsed.validate().map_err(|_| TransferError::BadSave)?;
+    validate_legacy_archive_sidecars(&files)?;
     Ok(ImportedPack { manifest, files })
 }
 
@@ -359,7 +422,49 @@ fn installable(path: &str) -> bool {
             || path == "piggy.scene-event.json"
             || path.starts_with("skins/")
             || path.starts_with("backups/")
+            || legacy_archive_digest(path).is_some()
             || (path.starts_with("avatar-") && !path.contains('/')))
+}
+
+fn legacy_archive_digest(path: &str) -> Option<&str> {
+    let digest = path
+        .strip_prefix("legacy-archives/dsh-work-receipts-")?
+        .strip_suffix(".json")?;
+    (digest.len() == 64
+        && digest
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)))
+    .then_some(digest)
+}
+
+fn validate_legacy_archive_sidecars(
+    files: &BTreeMap<String, Vec<u8>>,
+) -> Result<(), TransferError> {
+    let sidecars = files
+        .iter()
+        .filter(|(path, _)| path.starts_with("legacy-archives/"))
+        .collect::<Vec<_>>();
+    if sidecars.is_empty() {
+        return Ok(());
+    }
+    if sidecars.len() != 1 {
+        return Err(TransferError::BadManifest);
+    }
+    let (path, data) = sidecars[0];
+    let digest = legacy_archive_digest(path).ok_or(TransferError::UnsafePath)?;
+    let save: NativeSave = serde_json::from_slice(files.get(SAVE).ok_or(TransferError::BadSave)?)
+        .map_err(|_| TransferError::BadSave)?;
+    let expected = &save.legacy_opaque["workReceiptsArchive"];
+    if format!("{:x}", Sha256::digest(data)) != digest
+        || expected["path"] != *path
+        || expected["sha256"] != digest
+        || expected["size"] != data.len()
+        || expected["replay"] != false
+        || expected["localOnly"] != true
+    {
+        return Err(TransferError::HashMismatch);
+    }
+    Ok(())
 }
 
 /// Keep the live save readable until the last atomic rename. An open or
@@ -371,6 +476,7 @@ pub fn apply_pack(root: &Path, pack: &ImportedPack, now_ms: i64) -> Result<PathB
     if !pack.files.contains_key(SAVE) {
         return Err(TransferError::BadSave);
     }
+    validate_legacy_archive_sidecars(&pack.files)?;
     for path in pack.files.keys() {
         if !installable(path) {
             return Err(TransferError::UnsafePath);

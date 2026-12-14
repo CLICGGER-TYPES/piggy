@@ -1,8 +1,9 @@
 use piggy_core::save::{NativeSave, SaveStore, import_legacy, transfer::*};
 use serde_json::{Value, json};
 use std::{
+    collections::BTreeMap,
     fs,
-    io::{Cursor, Write},
+    io::{Cursor, Read, Write},
     path::PathBuf,
 };
 
@@ -147,6 +148,169 @@ fn zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
         writer.write_all(data).unwrap();
     }
     writer.finish().unwrap().into_inner()
+}
+
+fn with_dsh_receipts(fixture_name: &str, receipts: Vec<u8>) -> Vec<u8> {
+    use sha2::{Digest, Sha256};
+
+    let source = fs::read(fixture(fixture_name)).unwrap();
+    let mut archive = zip::ZipArchive::new(Cursor::new(source)).unwrap();
+    let mut files = BTreeMap::new();
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).unwrap();
+        let name = entry.name().unwrap().to_string();
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).unwrap();
+        files.insert(name, bytes);
+    }
+    let (document, manifest_name) = if files.contains_key("owner-archive.json") {
+        ("owner-document.json", "owner-archive.json")
+    } else {
+        ("state.json", "backup.json")
+    };
+    let receipts_name = format!("{document}.work-events/receipts.json");
+    files.insert(receipts_name, receipts);
+
+    let mut manifest: Value = serde_json::from_slice(&files[manifest_name]).unwrap();
+    let records = manifest["files"].as_object_mut().unwrap();
+    records.clear();
+    for (name, bytes) in &files {
+        if name == manifest_name {
+            continue;
+        }
+        records.insert(
+            name.clone(),
+            json!({"size":bytes.len(),"sha256":format!("{:x}",Sha256::digest(bytes))}),
+        );
+    }
+    files.insert(
+        manifest_name.to_string(),
+        serde_json::to_vec(&manifest).unwrap(),
+    );
+
+    let entries = files
+        .iter()
+        .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
+        .collect::<Vec<_>>();
+    zip(&entries)
+}
+
+#[test]
+fn large_dsh_receipts_are_kept_as_verified_inert_sidecars() {
+    use sha2::{Digest, Sha256};
+
+    for (fixture_name, label) in [("dsh.zip", "flat"), ("owner.zip", "owner")] {
+        let mut receipts = vec![b' '; 48 * 1024 * 1024];
+        receipts[0] = b'{';
+        *receipts.last_mut().unwrap() = b'}';
+        let sidecar_hash = format!("{:x}", Sha256::digest(&receipts));
+        let archive = with_dsh_receipts(fixture_name, receipts);
+        let source_dir = root(&format!("large-receipts-{label}-source"));
+        let source_path = source_dir.join("legacy.zip");
+        fs::write(&source_path, &archive).unwrap();
+        let source_sha256 = format!("{:x}", Sha256::digest(&archive));
+
+        let (pack, save) = read_import(&source_path).unwrap();
+        assert_eq!(
+            format!("{:x}", Sha256::digest(fs::read(&source_path).unwrap())),
+            source_sha256
+        );
+        let metadata = &save.legacy_opaque["workReceiptsArchive"];
+        let sidecar_path = metadata["path"].as_str().unwrap();
+        assert_eq!(metadata["sha256"], sidecar_hash);
+        assert_eq!(metadata["size"], 48 * 1024 * 1024);
+        let source_receipts_path = if label == "owner" {
+            "owner-document.json.work-events/receipts.json"
+        } else {
+            "state.json.work-events/receipts.json"
+        };
+        assert_eq!(metadata["sourcePath"], source_receipts_path);
+        assert_eq!(metadata["replay"], false);
+        assert_eq!(metadata["localOnly"], true);
+        assert!(save.legacy_opaque.get("workReceipts").is_none());
+        assert_eq!(
+            format!("{:x}", Sha256::digest(&pack.files[sidecar_path])),
+            sidecar_hash
+        );
+
+        let target_dir = root(&format!("large-receipts-{label}-target"));
+        apply_pack(&target_dir, &pack, 7).unwrap();
+        let installed_sidecar = fs::read(target_dir.join(sidecar_path)).unwrap();
+        assert_eq!(installed_sidecar.len(), 48 * 1024 * 1024);
+        assert_eq!(
+            format!("{:x}", Sha256::digest(&installed_sidecar)),
+            sidecar_hash
+        );
+        let native: NativeSave =
+            serde_json::from_slice(&fs::read(target_dir.join(SAVE)).unwrap()).unwrap();
+        assert_eq!(
+            native.legacy_opaque["workReceiptsArchive"]["sha256"],
+            sidecar_hash
+        );
+        let exported = export_pack(&target_dir, 8).unwrap();
+        let exported = validate_pack(&exported).unwrap();
+        assert!(!exported.files.contains_key(sidecar_path));
+        let exported_save: NativeSave = serde_json::from_slice(&exported.files[SAVE]).unwrap();
+        assert_eq!(
+            exported_save.legacy_opaque["workReceiptsArchive"]["sha256"],
+            sidecar_hash
+        );
+        let exported_path = target_dir.join("exported.zip");
+        fs::write(&exported_path, export_pack(&target_dir, 9).unwrap()).unwrap();
+        let (_, reopened) = read_import(&exported_path).unwrap();
+        assert_eq!(
+            reopened.legacy_opaque["workReceiptsArchive"]["sha256"],
+            sidecar_hash
+        );
+
+        drop(pack);
+        drop(save);
+        fs::remove_dir_all(source_dir).unwrap();
+        fs::remove_dir_all(target_dir).unwrap();
+    }
+
+    let invalid_receipts = with_dsh_receipts("dsh.zip", vec![b'x'; 1024 * 1024 + 1]);
+    assert!(matches!(
+        validate_pack(&invalid_receipts),
+        Err(TransferError::BadSave)
+    ));
+}
+
+#[test]
+fn same_schema_official_native_packs_accept_only_supported_release_versions() {
+    use sha2::{Digest, Sha256};
+
+    let save = SaveStore::first_run_save().unwrap();
+    let body = serde_json::to_vec(&save).unwrap();
+    let checksum = format!("{:x}", Sha256::digest(&body));
+    let make_pack = |version: &str, schema: u16, sha256: &str| {
+        let manifest =
+            json!({"format":PACK_FORMAT,"version":version,"schema":schema,"created_at_ms":1,
+            "files":[{"path":SAVE,"size":body.len(),"sha256":sha256}]})
+            .to_string();
+        zip(&[(MANIFEST, manifest.as_bytes()), (SAVE, &body)])
+    };
+
+    for version in ["0.1.0", "0.1.2"] {
+        assert!(
+            validate_pack(&make_pack(version, 1, &checksum)).is_ok(),
+            "{version}"
+        );
+    }
+    assert_eq!(
+        validate_pack(&make_pack("0.1.99", 1, &checksum)).unwrap_err(),
+        TransferError::UnsupportedVersion
+    );
+    assert_eq!(
+        validate_pack(&make_pack("0.1.2", 2, &checksum)).unwrap_err(),
+        TransferError::UnsupportedVersion
+    );
+    for version in ["0.1.0", "0.1.2"] {
+        assert_eq!(
+            validate_pack(&make_pack(version, 1, "bad-checksum")).unwrap_err(),
+            TransferError::HashMismatch
+        );
+    }
 }
 
 #[test]
