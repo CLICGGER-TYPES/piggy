@@ -549,7 +549,9 @@ mod tests {
         assert!(bed.fits(&[runner], None));
         assert!(!rug.fits(&[runner], None));
         assert!(!runner.fits(&[rug], None));
-        assert!(Grid::new(&[bed, runner]).open(ivec2(1, 1)));
+        let grid = Grid::new(&[bed, runner]);
+        assert!(!grid.open(ivec2(1, 1)));
+        assert!(grid.open(ivec2(0, 1)));
     }
 
     #[test]
