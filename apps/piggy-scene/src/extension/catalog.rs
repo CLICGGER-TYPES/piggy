@@ -325,3 +325,66 @@ impl Kind {
         matches!(self, Rug | Runner | CheckRug | CloudRug)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Category, Kind, Mount};
+
+    #[test]
+    fn catalog_has_fifteen_groups_of_six_unique_items() {
+        let mut all = Vec::new();
+        for category in Category::ALL {
+            let items = category.items();
+            assert_eq!(items.len(), 6);
+            for kind in items {
+                assert!(!all.contains(&kind), "duplicate catalog item: {kind:?}");
+                all.push(kind);
+            }
+        }
+        assert_eq!(all.len(), 90);
+    }
+
+    #[test]
+    fn wall_and_ceiling_fixtures_use_their_mount_layers() {
+        for kind in [
+            Kind::Painting,
+            Kind::PigPortrait,
+            Kind::WallClock,
+            Kind::Curtains,
+            Kind::HangingPlanter,
+            Kind::WindChime,
+            Kind::WallShelf,
+            Kind::AirConditioner,
+        ] {
+            assert_eq!(kind.mount(), Mount::Wall, "{kind:?}");
+        }
+        for kind in [
+            Kind::CeilingLamp,
+            Kind::Chandelier,
+            Kind::PendantLamp,
+            Kind::CeilingFan,
+            Kind::PaperLantern,
+            Kind::StarProjector,
+        ] {
+            assert_eq!(kind.mount(), Mount::Ceiling, "{kind:?}");
+        }
+        assert_eq!(Kind::FloorMirror.mount(), Mount::Floor);
+        assert_eq!(Kind::Shower.mount(), Mount::Floor);
+    }
+
+    #[test]
+    fn legacy_kind_wire_names_remain_stable() {
+        assert_eq!(
+            serde_json::to_string(&Kind::AeroGlobe).unwrap(),
+            "\"aero_globe\""
+        );
+        assert_eq!(
+            serde_json::to_string(&Kind::FloorMirror).unwrap(),
+            "\"floor_mirror\""
+        );
+        assert_eq!(
+            serde_json::to_string(&Kind::MoonLamp).unwrap(),
+            "\"moon_lamp\""
+        );
+    }
+}
