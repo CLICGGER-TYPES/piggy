@@ -34,7 +34,7 @@
 
 ### 国内网盘（夸克网盘）
 
-- **首次下载（国内直链）**：前往 **[夸克网盘 · piggy v0.1.2](https://pan.quark.cn/s/47acf3544fa3)** 下载与上表同名的完整包，并按同目录或 [v0.1.2 发布页](https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.2) 的 `SHA256SUMS.txt` 核对文件。
+- **首次下载（国内直链）**：前往 **[夸克网盘 · piggy 最新正式版](https://pan.quark.cn/s/2c97245679ad)** 下载与上表同名的完整包；也可打开[夸克总目录](https://pan.quark.cn/s/0ef88e5bda2d)。下载后，请按同目录或 [v0.1.2 发布页](https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.2) 的 `SHA256SUMS.txt` 核对文件。
 - **已安装小猪**：本轮没有更新清单或应用内备用下载入口。手动升级时先退出小猪并备份存档，再解压完整包；保留已有的 `save-data/`。
 
 ## v0.1.2 有什么好玩
@@ -157,9 +157,11 @@ cargo build --locked --release --manifest-path apps/piggy-scene/Cargo.toml --bin
 <details>
 <summary>维护者发布说明</summary>
 
-同步 `VERSION`、主工作区与场景 Cargo 清单及各自锁文件，执行 `scripts/check-version.sh` 与 `scripts/check-structure.sh`。为 [Release 工作流](https://github.com/CLICGGER-TYPES/piggy/blob/v0.1.2/.github/workflows/release.yml) 设置仓库 Secret `PIGGY_RELEASE_KEY_HEX`（32 字节 Ed25519 私钥种子，十六进制）和仓库变量 `PIGGY_RELEASE_PUBKEY_HEX`（对应公钥，十六进制）。可选变量 `PIGGY_FALLBACK_DOWNLOAD_URL` 指向夸克网盘分享页，工作流会把链接同时写入发布说明和更新清单。
+同步 `VERSION`、主工作区与场景 Cargo 清单及各自锁文件，执行 `scripts/check-version.sh` 与 `scripts/check-structure.sh`。夸克网盘入口是跨版本固定链接：最新正式版入口为 [piggy 最新正式版](https://pan.quark.cn/s/2c97245679ad)，总目录为[夸克总目录](https://pan.quark.cn/s/0ef88e5bda2d)。发布新版本时更新网盘内容并沿用这两个入口，避免更换旧帖中的链接。
 
-推送与 `VERSION` 一致的 `v*` 标签或手动运行工作流即可发布。工作流会核对签名密钥、完整包和更新程序，在 GitHub Releases 上传两个平台的完整包、主程序更新文件、`latest.json` 和 `SHA256SUMS.txt`。
+只有在仓库已配置发布签名 Secret `PIGGY_RELEASE_KEY_HEX`（32 字节 Ed25519 私钥种子，十六进制）及变量 `PIGGY_RELEASE_PUBKEY_HEX`（对应公钥，十六进制）后，推送与 `VERSION` 一致的 `v*` 标签或手动运行 Release 工作流才会进行签名稳定发布。未配置签名时仅发布完整包供手动升级，不提供 `latest.json`、`piggy.update.pub` 或自动更新。
+
+签名配置就绪后，Release 工作流会核对密钥、完整包和更新程序，并在 GitHub Releases 上传两个平台的完整包、主程序更新文件、`latest.json` 和 `SHA256SUMS.txt`。
 
 </details>
 
