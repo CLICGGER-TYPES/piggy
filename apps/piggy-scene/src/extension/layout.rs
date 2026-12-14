@@ -543,9 +543,13 @@ mod tests {
         assert!(item(Rug, 0, 0, 0).fits(&[bed], None));
         assert!(!Grid::new(&[bed]).open(ivec2(4, 5)));
         assert!(Grid::new(&[item(Rug, 0, 0, 0)]).open(ivec2(1, 1)));
-        let rugs = [item(Rug, 0, 0, 0), item(Runner, 0, 0, 0)];
-        assert!(rugs[0].fits(&[rugs[1]], None));
-        assert!(Grid::new(&rugs).open(ivec2(1, 1)));
+        let rug = item(Rug, 0, 0, 0);
+        let runner = item(Runner, 0, 0, 0);
+        assert!(runner.fits(&[bed], None));
+        assert!(bed.fits(&[runner], None));
+        assert!(!rug.fits(&[runner], None));
+        assert!(!runner.fits(&[rug], None));
+        assert!(Grid::new(&[bed, runner]).open(ivec2(1, 1)));
     }
 
     #[test]
