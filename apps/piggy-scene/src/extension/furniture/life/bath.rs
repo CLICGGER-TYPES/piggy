@@ -4,8 +4,8 @@ use super::*;
 pub(super) fn shower(m: &mut Model, state: PropState) {
     let trim = if m.aero { Chrome } else { Brass };
     m.block(
-        vec3(0., 1.18, -0.34),
-        vec3(1.18, 2.26, 0.1),
+        vec3(0., 1.3, -0.4),
+        vec3(1.18, 2.55, 0.1),
         0.045,
         if m.aero {
             Pearl(0xc8eff0)
@@ -14,12 +14,27 @@ pub(super) fn shower(m: &mut Model, state: PropState) {
         },
     );
     for x in [-0.53, 0.53] {
-        m.rod(vec3(x, 0.04, -0.3), vec3(x, 2.28, -0.3), 0.045, trim);
+        m.rod(vec3(x, 0.04, -0.36), vec3(x, 2.58, -0.36), 0.05, trim);
     }
-    m.rod(vec3(-0.53, 2.2, -0.3), vec3(0.53, 2.2, -0.3), 0.045, trim);
-    m.rod(vec3(0., 2.17, -0.3), vec3(0., 2.02, -0.3), 0.052, trim);
-    m.drum(vec3(0., 2.01, -0.3), 0.32, 0.075, trim)
-        .rotate_x(FRAC_PI_2);
+    m.rod(
+        vec3(-0.53, 2.42, -0.36),
+        vec3(0.53, 2.42, -0.36),
+        0.045,
+        trim,
+    );
+    // The riser bends forward so the spray sits above the pig's head and name.
+    m.rod(vec3(0., 2.51, -0.36), vec3(0., 2.51, -0.18), 0.055, trim);
+    m.rod(vec3(0., 2.51, -0.18), vec3(0., 2.51, 0.43), 0.055, trim);
+    m.rod(vec3(0., 2.51, 0.43), vec3(0., 2.39, 0.51), 0.055, trim);
+    m.drum(vec3(0., 2.37, 0.51), 0.38, 0.09, trim);
+    for i in 0..9 {
+        let a = i as f32 * TAU / 9.;
+        m.orb(
+            vec3(a.cos() * 0.13, 2.315, 0.51 + a.sin() * 0.13),
+            Vec3::splat(0.026),
+            Pearl(0xe9ffff),
+        );
+    }
     m.block(
         vec3(0., 0.07, 0.),
         vec3(1.38, 0.14, 1.14),
@@ -31,34 +46,40 @@ pub(super) fn shower(m: &mut Model, state: PropState) {
         },
     );
     if state.running {
-        for x in [-0.31, -0.18, -0.05, 0.08, 0.21, 0.34] {
+        for (i, x) in [-0.42, -0.15, 0.15, 0.42].into_iter().enumerate() {
+            let mark = m.mark();
             m.rod(
-                vec3(x, 1.94, -0.3),
-                vec3(x + 0.035, 1.3, -0.25),
-                0.027,
-                if m.aero {
-                    Glass(0x8cefff, 110)
+                vec3(x, 2.28, 0.47),
+                vec3(x * 1.04, 0.66, 0.52 + (i % 2) as f32 * 0.08),
+                0.065,
+                if i % 2 == 0 {
+                    Glow(0x56d8f2, 1)
                 } else {
-                    Glass(0x6bbdd4, 135)
+                    Pearl(0xf2ffff)
                 },
             );
+            m.animate_since(mark, Motion::ShowerStream(i));
         }
-        for i in 0..15 {
-            let a = i as f32 * TAU / 15.;
+        for i in 0..20 {
+            let f = i as f32;
+            let x = ((f * 0.618).fract() - 0.5) * 0.76;
+            let z = 0.38 + (f * 1.71).sin().abs() * 0.27;
             let mark = m.mark();
             m.orb(
-                vec3(a.cos() * 0.15, 1.78, -0.3 + a.sin() * 0.15),
-                vec3(0.045, 0.08, 0.045),
-                Bubble(0x8deaff),
+                vec3(x, 2.22 - (f % 3.) * 0.08, z),
+                vec3(0.075, 0.11, 0.075),
+                Pearl(if i % 3 == 0 { 0xf4ffff } else { 0x7de5f5 }),
             );
             m.animate_since(mark, Motion::ShowerDrop(i));
         }
-        for i in 0..4 {
+        for i in 0..12 {
+            let a = i as f32 * TAU / 12.;
+            let radius = 0.38 + (i % 3) as f32 * 0.035;
             let mark = m.mark();
             m.orb(
-                vec3(-0.3 + i as f32 * 0.2, 0.21, 0.3),
-                Vec3::splat(0.13),
-                Bubble(0xeaffff),
+                vec3(a.cos() * radius, 0.2, 0.36 + a.sin() * radius),
+                vec3(0.18, 0.11, 0.16),
+                Pearl(0xf7ffff),
             );
             m.animate_since(mark, Motion::ShowerFoam(i));
         }

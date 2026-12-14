@@ -49,6 +49,7 @@ pub enum Motion {
     Screen,
     ShowerDrop(usize),
     ShowerFoam(usize),
+    ShowerStream(usize),
     ClockHand,
     Chime,
     CeilingFan,
@@ -238,6 +239,12 @@ pub fn animate(
                 tr.translation.y += (now * 1.7 + f * 0.8).sin() * 0.025;
                 tr.scale *= 0.84 + (now * 2.2 + f).sin().abs() * 0.2;
             }
+            Motion::ShowerStream(i) => {
+                shown = state.running;
+                let phase = now * 4.3 + i as f32 * 0.8;
+                tr.translation.x += phase.sin() * 0.018;
+                tr.translation.y += phase.cos() * 0.012;
+            }
             Motion::ClockHand => {
                 let pivot = vec3(0., 1.83, 0.125);
                 let spin = Quat::from_rotation_z(-now * 0.42);
@@ -250,7 +257,7 @@ pub fn animate(
                 tr.rotation = Quat::from_rotation_x(sway * 1.4) * part.rest.rotation;
             }
             Motion::CeilingFan => {
-                let pivot = vec3(0., 2.55, 0.);
+                let pivot = vec3(0., -0.59, 0.);
                 let spin = Quat::from_rotation_y(now * 3.2);
                 tr.translation = pivot + spin * (part.rest.translation - pivot);
                 tr.rotation = spin * part.rest.rotation;
