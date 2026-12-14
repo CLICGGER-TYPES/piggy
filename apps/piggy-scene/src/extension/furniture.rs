@@ -8,6 +8,8 @@ use super::{
 use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, TAU};
 
+mod models;
+
 pub const OAK: Finish = Wood(0xe8a769);
 pub const HONEY: Finish = Wood(0xffcd89);
 pub const WALNUT: Finish = Wood(0x99543a);
@@ -51,6 +53,9 @@ impl Model {
             Citrus => self.citrus(),
             Pier => self.pier(),
             Lights => self.string(on, mood),
+            Armchair | Pouf | Cabinet | Easel | FloorMirror | Fridge | Range | Sink | Cupboard
+            | CoffeeCart | Piano | Tv | RecordPlayer | Arcade | PlantStand | Cactus | Runner
+            | CheckRug | CloudRug | MoonLamp => models::draw(self, k, on),
         }
         if k.interaction() == super::play::Interaction::Water {
             let (w, d) = k.info_size();

@@ -74,6 +74,8 @@ pub enum Pattern {
     Paper,
     River,
     Carpet,
+    Runner,
+    Checks,
     Shadow,
     Sunbeam,
     Sky,
@@ -98,7 +100,7 @@ fn mix(a: u32, b: u32, f: f32) -> Vec3 {
 pub fn texture(pattern: Pattern) -> Image {
     use Pattern::*;
     let dim = match pattern {
-        River | Carpet | Grass | Lagoon | Panorama(_) => 1024,
+        River | Carpet | Runner | Checks | Grass | Lagoon | Panorama(_) => 1024,
         Shadow | Ring => 128,
         _ => 512,
     };
@@ -304,6 +306,34 @@ pub fn texture(pattern: Pattern) -> Image {
                         0x62a19a
                     };
                     mix(col, col, 0.) + Vec3::splat(weave + (d * 460.).sin() * 4.)
+                }
+                Runner => {
+                    let edge = x.min(1. - x).min(y.min(1. - y));
+                    let diamond =
+                        (((x * 10.).fract() - 0.5).abs() + ((y * 18.).fract() - 0.5).abs()) < 0.24;
+                    let border = edge < 0.045 || (edge - 0.085).abs() < 0.009;
+                    let col = if border {
+                        0xf6d49a
+                    } else if diamond {
+                        0xeaa96f
+                    } else if (x * 8.).fract() < 0.08 {
+                        0x4c8884
+                    } else {
+                        0x397b7d
+                    };
+                    mix(col, col, 0.) + Vec3::splat(weave * 0.7 + grain * 4.)
+                }
+                Checks => {
+                    let cx = (x * 8.).floor() as u32;
+                    let cy = (y * 6.).floor() as u32;
+                    let check = if (cx + cy) % 2 == 0 {
+                        0xe7a975
+                    } else {
+                        0x628e89
+                    };
+                    let line = (x * 8.).fract() < 0.035 || (y * 6.).fract() < 0.035;
+                    let col = if line { 0xffe1b5 } else { check };
+                    mix(col, col, 0.) + Vec3::splat(weave * 0.55 + grain * 3.)
                 }
                 Shadow => {
                     alpha = (1. - d * d).max(0.).powi(2);
