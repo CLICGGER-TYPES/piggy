@@ -57,9 +57,16 @@ impl Model {
         match id {
             SceneId::Loft if self.aero => self.glass_house(mood),
             SceneId::Loft => self.loft(mood),
+            SceneId::ParlorOne | SceneId::ParlorTwo | SceneId::ParlorThree => {
+                super::house::draw_room_details(self, id)
+            }
+            SceneId::Upstairs | SceneId::Basement | SceneId::Porch => {
+                super::house::draw_room_details(self, id)
+            }
             SceneId::Garden => self.garden(),
             SceneId::Riverside => self.river(),
         }
+        super::house::draw_portals(self, id);
     }
     fn planks(&mut self, deck: bool) {
         self.block(vec3(0., -0.146, 0.), vec3(8.11, 0.147, 7.11), 0.057, WALNUT);

@@ -1,11 +1,12 @@
 //! The 3D window owns room layouts only. Player state comes from GPUI's
 //! private socket, or a local fixture in standalone mode.
 mod bench;
-mod chat;
 mod catalog;
+mod chat;
 mod effects;
 mod environment;
 mod furniture;
+mod house;
 mod hud;
 mod interactions;
 mod juice;
@@ -26,8 +27,8 @@ use bevy::{
     },
     window::PresentMode,
 };
-use layout::*;
 pub use interactions::Interaction;
+use layout::*;
 use piggy_core::extension_ipc::{Message, Peer, Role, Snapshot, VisitorSnapshot};
 use std::{collections::HashMap, io, path::PathBuf, time::Instant};
 
@@ -79,7 +80,7 @@ impl Default for Game {
             layouts: default(),
             editor: default(),
             mode: default(),
-            grid: Grid::new(preset(SceneId::Loft, Style::Aero)),
+            grid: Grid::in_scene(SceneId::Loft, preset(SceneId::Loft, Style::Aero)),
             revision: 0,
             effects: default(),
             actors: vec![],
@@ -141,10 +142,11 @@ impl Game {
         self.sync_actors();
     }
     fn switch(&mut self, scene: SceneId) {
+        self.stop_shower_for_room_change();
         self.editor.close();
         self.effects.clear();
         self.scene = scene;
-        self.grid = Grid::new(self.items());
+        self.grid = Grid::in_scene(self.scene, self.items());
         self.actors.clear();
         self.ripple = None;
         self.sync_actors();
@@ -154,11 +156,14 @@ impl Game {
         self.ready
             && self.editor.active
             && !self.editor.locked
-            && t.fits(self.items(), id)
-            && (t.kind.is_rug() || !self.actors.iter().any(|a| t.contains(tile(a.pos))))
+            && t.fits_in(self.scene, self.items(), id)
+            && (t.surface != Surface::Floor
+                || t.kind.is_rug()
+                || !self.actors.iter().any(|a| t.contains(tile(a.pos))))
     }
     fn commit(&mut self, items: Vec<Item>) {
-        if !self.ready || !self.editor.active || self.editor.locked || !valid(&items) {
+        if !self.ready || !self.editor.active || self.editor.locked || !valid_in(self.scene, &items)
+        {
             return;
         }
         let mut next = self.layouts.clone();
@@ -181,7 +186,7 @@ impl Game {
             self.hint("未指定存档目录，本次摆放仅在窗口内有效");
         }
         self.layouts = next;
-        self.grid = Grid::new(self.items());
+        self.grid = Grid::in_scene(self.scene, self.items());
         self.editor.selection = None;
         self.effects.clear();
         for actor in &mut self.actors {

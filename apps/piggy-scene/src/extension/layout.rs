@@ -1,9 +1,9 @@
 //! Half-metre tiles. Rendering, picking, placement and walking share these bounds.
+use super::catalog::Kind::*;
+pub use super::catalog::{Category, Kind};
 use bevy::prelude::*;
 use piggy_core::extension_ipc::Snapshot;
 use serde::{Deserialize, Serialize};
-pub use super::catalog::{Category, Kind};
-use super::catalog::Kind::*;
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, BinaryHeap, VecDeque},
@@ -17,10 +17,16 @@ const COUNT: usize = (WIDTH * DEPTH) as usize;
 pub const CELL: f32 = 0.5;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum SceneId {
     #[default]
     Loft,
+    ParlorOne,
+    ParlorTwo,
+    ParlorThree,
+    Upstairs,
+    Basement,
+    Porch,
     Garden,
     Riverside,
 }
@@ -40,12 +46,16 @@ pub struct SceneDef {
     pub furniture: &'static [Item],
 }
 
+pub use super::house::Surface;
+
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Item {
     pub kind: Kind,
     pub x: i32,
     pub z: i32,
     pub rotation: u8,
+    #[serde(default)]
+    pub surface: Surface,
 }
 
 pub const fn item(kind: Kind, x: i32, z: i32, rotation: u8) -> Item {
@@ -54,13 +64,39 @@ pub const fn item(kind: Kind, x: i32, z: i32, rotation: u8) -> Item {
         x,
         z,
         rotation,
+        surface: match kind.mount() {
+            super::catalog::Mount::Floor => Surface::Floor,
+            super::catalog::Mount::Wall => Surface::WallBack,
+            super::catalog::Mount::Ceiling => Surface::Ceiling,
+        },
     }
 }
-pub const SCENES: [SceneDef; 3] = [
+const PARLOR_ONE: &[Item] = &[
+    item(Rug, 4, 4, 0),
+    item(Sofa, 4, 3, 0),
+    item(Tea, 7, 5, 0),
+    item(Lamp, 10, 4, 0),
+    item(Monstera, 4, 9, 0),
+];
+const PARLOR_TWO: &[Item] = &[
+    item(CloudRug, 5, 5, 0),
+    item(Armchair, 4, 5, 0),
+    item(Pouf, 8, 5, 0),
+    item(Bistro, 10, 6, 0),
+    item(Flowers, 4, 8, 0),
+];
+const PARLOR_THREE: &[Item] = &[
+    item(Runner, 5, 4, 1),
+    item(Desk, 6, 3, 0),
+    item(Shelf, 6, 9, 0),
+    item(Easel, 8, 7, 0),
+    item(Succulent, 5, 10, 0),
+];
+pub const SCENES: [SceneDef; 9] = [
     SceneDef {
         id: SceneId::Loft,
-        title: "阳光小屋",
-        aero_title: "阳光玻璃屋",
+        title: "阳光大客厅",
+        aero_title: "阳光玻璃大客厅",
         icon: "🏡",
         furniture: &[
             item(Rug, 2, 5, 0),
@@ -75,9 +111,70 @@ pub const SCENES: [SceneDef; 3] = [
         ],
     },
     SceneDef {
+        id: SceneId::ParlorOne,
+        title: "阳光小客厅",
+        aero_title: "薄荷小客厅",
+        icon: "🛋",
+        furniture: PARLOR_ONE,
+    },
+    SceneDef {
+        id: SceneId::ParlorTwo,
+        title: "花园小客厅",
+        aero_title: "花语小客厅",
+        icon: "🌷",
+        furniture: PARLOR_TWO,
+    },
+    SceneDef {
+        id: SceneId::ParlorThree,
+        title: "阅读小客厅",
+        aero_title: "星光阅读室",
+        icon: "📚",
+        furniture: PARLOR_THREE,
+    },
+    SceneDef {
+        id: SceneId::Upstairs,
+        title: "楼上起居室",
+        aero_title: "云上起居室",
+        icon: "🌤",
+        furniture: &[
+            item(Rug, 4, 5, 0),
+            item(Bed, 4, 2, 0),
+            item(Tea, 9, 6, 0),
+            item(MoonLamp, 10, 2, 0),
+            item(PlantStand, 2, 9, 0),
+        ],
+    },
+    SceneDef {
+        id: SceneId::Basement,
+        title: "底层活动室",
+        aero_title: "底层游乐厅",
+        icon: "🎵",
+        furniture: &[
+            item(CheckRug, 4, 5, 0),
+            item(Piano, 3, 2, 0),
+            item(Arcade, 9, 2, 0),
+            item(Tv, 9, 9, 0),
+            item(RecordPlayer, 4, 9, 0),
+        ],
+    },
+    SceneDef {
+        id: SceneId::Porch,
+        title: "门廊",
+        aero_title: "晴空门廊",
+        icon: "🚪",
+        furniture: &[
+            item(Runner, 6, 3, 0),
+            item(Flowers, 1, 5, 0),
+            item(Flowers, 12, 5, 0),
+            item(Bench, 6, 8, 0),
+            item(Lantern, 2, 10, 0),
+            item(Lantern, 13, 10, 0),
+        ],
+    },
+    SceneDef {
         id: SceneId::Garden,
-        title: "屋后小院",
-        aero_title: "晴空生态院",
+        title: "屋后公园",
+        aero_title: "晴空公园",
         icon: "🌿",
         furniture: &[
             item(Lights, 0, 0, 0),
@@ -93,8 +190,8 @@ pub const SCENES: [SceneDef; 3] = [
     },
     SceneDef {
         id: SceneId::Riverside,
-        title: "河畔露台",
-        aero_title: "碧水浮台",
+        title: "河畔钓鱼处",
+        aero_title: "碧水钓鱼台",
         icon: "🏖",
         furniture: &[
             item(Lights, 0, 0, 0),
@@ -132,8 +229,14 @@ fn presets(style: Style) -> Layouts {
                     items[1] = item(Aquarium, 0, 0, 0);
                     items[2] = item(Desk, 6, 0, 0);
                     items.push(item(AeroGlobe, 13, 7, 0));
-                    items.push(item(BubbleMachine, 5, 12, 0));
+                    items.push(item(BubbleMachine, 9, 10, 0));
                 }
+                SceneId::ParlorOne => items.push(item(AeroGlobe, 8, 8, 0)),
+                SceneId::ParlorTwo => items.push(item(BubbleMachine, 8, 8, 0)),
+                SceneId::ParlorThree => items.push(item(MoonLamp, 9, 5, 0)),
+                SceneId::Upstairs => items.push(item(BubbleMachine, 11, 9, 0)),
+                SceneId::Basement => items.push(item(AeroGlobe, 13, 4, 0)),
+                SceneId::Porch => items.push(item(BubbleMachine, 11, 8, 0)),
                 SceneId::Garden => items.push(item(BubbleMachine, 12, 10, 0)),
                 SceneId::Riverside => items.push(item(AeroGlobe, 12, 6, 0)),
             }
@@ -176,14 +279,31 @@ impl Item {
         (self.x..self.x + w).contains(&c.x) && (self.z..self.z + d).contains(&c.y)
     }
     pub fn fits(self, items: &[Item], skip: Option<usize>) -> bool {
+        self.fits_in(SceneId::Loft, items, skip)
+    }
+
+    pub fn fits_in(self, scene: SceneId, items: &[Item], skip: Option<usize>) -> bool {
         let (w, d) = self.size();
+        let mount_matches = matches!(
+            (self.kind.mount(), self.surface),
+            (super::catalog::Mount::Floor, Surface::Floor)
+                | (
+                    super::catalog::Mount::Wall,
+                    Surface::WallBack | Surface::WallLeft | Surface::WallFront | Surface::WallRight
+                )
+                | (super::catalog::Mount::Ceiling, Surface::Ceiling)
+        );
+        let bounds = super::house::surface_bounds(scene, self.surface);
         self.rotation < 4
-            && (0..=WIDTH - w).contains(&self.x)
-            && (0..=DEPTH - d).contains(&self.z)
+            && mount_matches
+            && super::house::supports_surface(scene, self.surface)
+            && bounds.contains(self.x, self.z, w, d)
             && items.iter().enumerate().all(|(i, b)| {
                 let (bw, bd) = b.size();
+                let same_layer = self.surface == b.surface;
                 Some(i) == skip
-                    || b.kind.is_rug() != self.kind.is_rug()
+                    || !same_layer
+                    || (b.kind.is_rug() != self.kind.is_rug() && self.surface == Surface::Floor)
                     || b.x >= self.x + w
                     || self.x >= b.x + bw
                     || b.z >= self.z + d
@@ -219,18 +339,28 @@ fn index(c: IVec2) -> usize {
 fn cell(i: usize) -> IVec2 {
     ivec2(i as i32 % WIDTH, i as i32 / WIDTH)
 }
-pub struct Grid([bool; COUNT]);
+pub struct Grid([bool; COUNT], super::house::RoomBounds);
 
 impl Grid {
     pub fn new(items: &[Item]) -> Self {
-        Self(std::array::from_fn(|i| {
-            !items
-                .iter()
-                .any(|t| !t.kind.is_rug() && t.contains(cell(i)))
-        }))
+        Self::in_scene(SceneId::Loft, items)
+    }
+    pub fn in_scene(scene: SceneId, items: &[Item]) -> Self {
+        let bounds = super::house::room_bounds(scene);
+        Self(
+            std::array::from_fn(|i| {
+                !items
+                    .iter()
+                    .any(|t| t.surface == Surface::Floor && !t.kind.is_rug() && t.contains(cell(i)))
+            }),
+            bounds,
+        )
     }
     pub fn open(&self, c: IVec2) -> bool {
-        (0..WIDTH).contains(&c.x) && (0..DEPTH).contains(&c.y) && self.0[index(c)]
+        (0..WIDTH).contains(&c.x)
+            && (0..DEPTH).contains(&c.y)
+            && self.1.contains(c.x, c.y, 1, 1)
+            && self.0[index(c)]
     }
     // The pig needs a little clearance on both sides of a half-metre tile.
     // Sweep short axis-aligned steps so diagonal input slides along obstacles
@@ -255,9 +385,12 @@ impl Grid {
     }
     pub fn nearest(&self, c: IVec2) -> Option<IVec2> {
         (0..COUNT)
-            .filter(|&i| self.0[i])
+            .filter(|&i| self.open(cell(i)))
             .map(cell)
             .min_by_key(|p| p.distance_squared(c))
+    }
+    pub fn has_open(&self) -> bool {
+        (0..COUNT).any(|i| self.open(cell(i)))
     }
     pub fn approach(&self, start: IVec2, t: Item) -> Option<VecDeque<IVec2>> {
         let front = t.front();
@@ -313,11 +446,14 @@ impl Grid {
 }
 
 pub fn valid(items: &[Item]) -> bool {
+    valid_in(SceneId::Loft, items)
+}
+pub fn valid_in(scene: SceneId, items: &[Item]) -> bool {
     items
         .iter()
         .enumerate()
-        .all(|(i, t)| t.fits(&items[..i], None))
-        && Grid::new(items).0.contains(&true)
+        .all(|(i, t)| t.fits_in(scene, &items[..i], None))
+        && Grid::in_scene(scene, items).has_open()
 }
 pub fn load(root: &Path) -> io::Result<Layouts> {
     let path = root.join("room_layout.json");
@@ -326,8 +462,8 @@ pub fn load(root: &Path) -> io::Result<Layouts> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Layouts::new()),
         Err(e) => return Err(e),
     };
-    for items in layouts.values() {
-        if !valid(items) {
+    for (scene, items) in &layouts {
+        if !valid_in(*scene, items) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "invalid furniture layout",
@@ -408,13 +544,13 @@ mod tests {
     }
 
     #[test]
-    fn catalog_has_seven_complete_groups_and_42_unique_items() {
+    fn catalog_has_fifteen_complete_groups_and_90_unique_items() {
         let groups = Category::ALL.map(Category::items);
         assert!(groups.iter().all(|group| group.len() == 6));
         let all: Vec<_> = groups.into_iter().flatten().collect();
         let unique: std::collections::BTreeSet<_> = all.iter().copied().collect();
-        assert_eq!(all.len(), 42);
-        assert_eq!(unique.len(), 42);
+        assert_eq!(all.len(), 90);
+        assert_eq!(unique.len(), 90);
         for kind in all {
             let item = item(kind, 0, 0, 0);
             assert!(
@@ -437,6 +573,11 @@ mod tests {
         let layouts: Layouts = serde_json::from_str(old).unwrap();
         assert_eq!(layouts[&SceneId::Loft][0].kind, Rug);
         assert_eq!(layouts[&SceneId::Loft][1].kind, Shelf);
+        assert!(
+            layouts[&SceneId::Loft]
+                .iter()
+                .all(|item| item.surface == Surface::Floor)
+        );
         assert!(valid(&layouts[&SceneId::Loft]));
     }
     #[test]
@@ -483,12 +624,44 @@ mod tests {
         let path = grid.path(ivec2(0, 0), ivec2(5, 0)).unwrap();
         assert_eq!(path.len(), 15);
         assert!(path.iter().all(|&c| grid.open(c)));
+        assert_eq!(SCENES.len(), 9);
         for def in &SCENES {
-            assert!(valid(def.furniture));
-            let grid = Grid::new(def.furniture);
+            assert!(valid_in(def.id, def.furniture));
+            let grid = Grid::in_scene(def.id, def.furniture);
             for &t in def.furniture {
-                assert!(grid.approach(ivec2(8, 7), t).is_some(), "{t:?}");
+                let start = grid.nearest(ivec2(8, 7)).unwrap();
+                let reachable = if t.surface == Surface::Floor {
+                    grid.approach(start, t).is_some()
+                } else {
+                    grid.path(start, super::super::house::walk_target(def.id, t))
+                        .is_some()
+                };
+                assert!(reachable, "{}: {t:?}", def.id.definition().title);
             }
         }
+    }
+
+    #[test]
+    fn mount_layers_allow_floor_rug_and_wall_roof_overlap_without_blocking_walks() {
+        let bed = item(Kind::Bed, 2, 2, 0);
+        let rug = item(Kind::Rug, 2, 2, 0);
+        let painting = item(Kind::Painting, 2, 2, 0);
+        let ceiling = item(Kind::CeilingLamp, 2, 2, 0);
+        assert!(rug.fits(&[bed], None));
+        assert!(bed.fits(&[rug], None));
+        assert!(painting.fits(&[bed], None));
+        assert!(ceiling.fits(&[painting, bed], None));
+        assert!(!painting.fits(&[painting], None));
+        assert!(!ceiling.fits(&[ceiling], None));
+        assert!(!Grid::new(&[bed]).open(ivec2(2, 2)));
+        assert!(Grid::new(&[rug, painting, ceiling]).open(ivec2(2, 2)));
+    }
+
+    #[test]
+    fn small_parlors_enforce_their_own_floor_bounds() {
+        assert!(item(Kind::Sofa, 4, 3, 0).fits_in(SceneId::ParlorOne, &[], None));
+        assert!(!item(Kind::Sofa, 3, 3, 0).fits_in(SceneId::ParlorOne, &[], None));
+        assert!(!item(Kind::Sofa, 4, 3, 0).fits_in(SceneId::ParlorTwo, &[], None));
+        assert!(item(Kind::Sofa, 5, 4, 0).fits_in(SceneId::ParlorTwo, &[], None));
     }
 }
