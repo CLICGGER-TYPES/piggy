@@ -138,7 +138,8 @@ impl Render for DesktopPet {
         let placement = placement::Frame::new(
             sprite_screen,
             pixels_per_unit,
-            layout.baseline,
+            layout,
+            stable_x,
             stable_y,
             pig,
         );
@@ -166,7 +167,7 @@ impl Render for DesktopPet {
         } else {
             None
         };
-        let daily = daily.map(|reward| {
+        let mut daily = daily.map(|reward| {
             (
                 reward,
                 centered_pill(
@@ -239,7 +240,7 @@ impl Render for DesktopPet {
             )
         };
         let below = panel_open && !boxed && bubble.is_some();
-        let progress = progress
+        let mut progress = progress
             .filter(|_| !below)
             .zip(progress_layout.size)
             .zip(progress_layout.y)
@@ -264,7 +265,7 @@ impl Render for DesktopPet {
         let show_names = model.device.show_names
             && !boxed
             && model.online.state() == piggy_room_client::client::ConnectionState::Joined;
-        let nickname = (show_names && !below).then(|| {
+        let mut nickname = (show_names && !below).then(|| {
             let max_w = (pig + 44.).ceil();
             centered_pill(
                 layout.host_width,
@@ -274,6 +275,7 @@ impl Render for DesktopPet {
                 (12. * scale).ceil() + 10.,
             )
         });
+        placement.place_overlays(&mut progress, &mut nickname, &mut daily, &mut bubble);
         let mut sparks = if quiet {
             Vec::new()
         } else {
