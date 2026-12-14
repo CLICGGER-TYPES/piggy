@@ -8,6 +8,8 @@ pub const GLOBE_COLORS: [u32; 4] = [0x33ffea, 0x429aff, 0x41ff84, 0xffb13d];
 #[derive(Clone, Copy, Default)]
 pub struct PropState {
     pub off: bool,
+    /// Persistent water flow for the shower; lights and appliances use `off`.
+    pub running: bool,
     pub color: usize,
     pub triggered: Option<f32>,
     pub fed: Option<f32>,
@@ -45,6 +47,24 @@ pub enum Motion {
     Droplet(usize),
     Foam,
     Screen,
+    ShowerDrop(usize),
+    ShowerFoam(usize),
+    ClockHand,
+    Chime,
+    CeilingFan,
+    Pinwheel,
+    ClickPulse,
+    SoundPulse,
+    TrainCar(usize),
+    WashCycle,
+    Airflow,
+    Steam,
+    Vacuum,
+    Toast,
+    Pedal,
+    KiteTail,
+    Swing,
+    Vinyl,
 }
 #[derive(Component)]
 pub struct Animated {
@@ -199,6 +219,111 @@ pub fn animate(
                 if &material.0 != frame {
                     material.0 = frame.clone();
                 }
+            }
+            Motion::ShowerDrop(i) => {
+                shown = state.running;
+                if shown {
+                    let f = i as f32;
+                    let phase = (now * 2.8 + f * 0.618).fract();
+                    tr.translation.y -= phase * 0.64;
+                    tr.translation.x += (now * 3.1 + f).sin() * 0.025;
+                    tr.scale.y *= 0.7 + phase * 0.55;
+                }
+            }
+            Motion::ShowerFoam(i) => {
+                shown = state.running;
+                let f = i as f32;
+                tr.translation.y += (now * 1.7 + f * 0.8).sin() * 0.025;
+                tr.scale *= 0.84 + (now * 2.2 + f).sin().abs() * 0.2;
+            }
+            Motion::ClockHand => {
+                let pivot = vec3(0., 1.83, 0.125);
+                let spin = Quat::from_rotation_z(-now * 0.42);
+                tr.translation = pivot + spin * (part.rest.translation - pivot);
+                tr.rotation = spin * part.rest.rotation;
+            }
+            Motion::Chime => {
+                let sway = (now * 3.1 + tr.translation.x * 2.7).sin() * 0.055;
+                tr.translation.x += sway;
+                tr.rotation = Quat::from_rotation_x(sway * 1.4) * part.rest.rotation;
+            }
+            Motion::CeilingFan => {
+                let pivot = vec3(0., 2.55, 0.);
+                let spin = Quat::from_rotation_y(now * 3.2);
+                tr.translation = pivot + spin * (part.rest.translation - pivot);
+                tr.rotation = spin * part.rest.rotation;
+            }
+            Motion::Pinwheel => {
+                let pivot = vec3(0., 1.54, 0.);
+                let spin = Quat::from_rotation_z(now * 5.4);
+                tr.translation = pivot + spin * (part.rest.translation - pivot);
+                tr.rotation = spin * part.rest.rotation;
+            }
+            Motion::ClickPulse | Motion::SoundPulse => {
+                shown = age < 1.5;
+                if shown {
+                    let pulse = (age * 9.).sin().abs();
+                    tr.scale *= 0.8 + pulse * 0.7;
+                    tr.translation.y += pulse * 0.08;
+                }
+            }
+            Motion::TrainCar(i) => {
+                shown = age < 5.;
+                if shown {
+                    let phase = now * 0.82 + i as f32 * 2.1;
+                    tr.translation.x = phase.cos() * 0.64;
+                    tr.translation.z = phase.sin() * 0.64;
+                    tr.rotation = Quat::from_rotation_y(-phase) * part.rest.rotation;
+                }
+            }
+            Motion::WashCycle => {
+                tr.rotate_local_z(now * 2.6);
+                tr.translation.x += (now * 2.6).sin() * 0.025;
+            }
+            Motion::Airflow => {
+                shown = !state.off;
+                tr.translation.x += (now * 3.6 + tr.translation.x * 5.).sin() * 0.07;
+                tr.translation.y += (now * 2.1).sin() * 0.04;
+            }
+            Motion::Steam => {
+                shown = !state.off;
+                let phase = (now * 0.62 + tr.translation.y).fract();
+                tr.translation.y += phase * 0.19;
+                tr.translation.x += (now * 2.2 + tr.translation.y).sin() * 0.025;
+                tr.scale *= 0.75 + phase * 0.35;
+            }
+            Motion::Vacuum => {
+                let phase = now * 0.8 + tr.translation.x * 7.;
+                tr.translation.x += phase.sin() * 0.035;
+                tr.translation.z += phase.cos() * 0.035;
+                tr.rotate_local_y(now * 0.6);
+            }
+            Motion::Toast => {
+                shown = age < 2.4;
+                if shown {
+                    let phase = (age * 2.1).min(1.);
+                    tr.translation.y += (phase * std::f32::consts::PI).sin() * 0.52;
+                }
+            }
+            Motion::Pedal => {
+                let phase = (now * 3.).sin() * 0.17;
+                tr.rotate_local_z(phase);
+            }
+            Motion::KiteTail => {
+                shown = age < 3.8;
+                tr.translation.x += (now * 5. + tr.translation.y * 2.).sin() * 0.06;
+            }
+            Motion::Swing => {
+                shown = age < 6.;
+                let phase = (age * 2.3).sin() * 0.18;
+                tr.rotate_local_x(phase);
+                tr.translation.z += phase * 0.16;
+            }
+            Motion::Vinyl => {
+                let pivot = vec3(-0.03, 0., -0.04);
+                let spin = Quat::from_rotation_y(now * 2.4);
+                tr.translation = pivot + spin * (part.rest.translation - pivot);
+                tr.rotation = spin * part.rest.rotation;
             }
         }
         if shown {

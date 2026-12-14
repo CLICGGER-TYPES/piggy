@@ -1,0 +1,224 @@
+// Furniture models in the bath group.
+use super::*;
+
+pub(super) fn shower(m: &mut Model, state: PropState) {
+    let trim = if m.aero { Chrome } else { Brass };
+    m.block(
+        vec3(0., 1.18, -0.34),
+        vec3(1.18, 2.26, 0.1),
+        0.045,
+        if m.aero {
+            Pearl(0xc8eff0)
+        } else {
+            Glaze(0xf1dfc3)
+        },
+    );
+    for x in [-0.53, 0.53] {
+        m.rod(vec3(x, 0.04, -0.3), vec3(x, 2.28, -0.3), 0.045, trim);
+    }
+    m.rod(vec3(-0.53, 2.2, -0.3), vec3(0.53, 2.2, -0.3), 0.045, trim);
+    m.rod(vec3(0., 2.17, -0.3), vec3(0., 2.02, -0.3), 0.052, trim);
+    m.drum(vec3(0., 2.01, -0.3), 0.32, 0.075, trim)
+        .rotate_x(FRAC_PI_2);
+    m.block(
+        vec3(0., 0.07, 0.),
+        vec3(1.38, 0.14, 1.14),
+        0.065,
+        if m.aero {
+            Pearl(0xdff8f4)
+        } else {
+            Glaze(0xc9dfdc)
+        },
+    );
+    if state.running {
+        for x in [-0.31, -0.18, -0.05, 0.08, 0.21, 0.34] {
+            m.rod(
+                vec3(x, 1.94, -0.3),
+                vec3(x + 0.035, 1.3, -0.25),
+                0.027,
+                if m.aero {
+                    Glass(0x8cefff, 110)
+                } else {
+                    Glass(0x6bbdd4, 135)
+                },
+            );
+        }
+        for i in 0..15 {
+            let a = i as f32 * TAU / 15.;
+            let mark = m.mark();
+            m.orb(
+                vec3(a.cos() * 0.15, 1.78, -0.3 + a.sin() * 0.15),
+                vec3(0.045, 0.08, 0.045),
+                Bubble(0x8deaff),
+            );
+            m.animate_since(mark, Motion::ShowerDrop(i));
+        }
+        for i in 0..4 {
+            let mark = m.mark();
+            m.orb(
+                vec3(-0.3 + i as f32 * 0.2, 0.21, 0.3),
+                Vec3::splat(0.13),
+                Bubble(0xeaffff),
+            );
+            m.animate_since(mark, Motion::ShowerFoam(i));
+        }
+    }
+    m.drum(vec3(0., 0.15, 0.4), 0.13, 0.08, trim);
+}
+
+pub(super) fn bathtub(m: &mut Model) {
+    let shell = if m.aero {
+        Pearl(0xe5ffff)
+    } else {
+        Glaze(0xfff1dc)
+    };
+    m.block(vec3(0., 0.28, 0.), vec3(1.75, 0.48, 1.18), 0.17, shell);
+    m.block(vec3(0., 0.52, 0.), vec3(1.62, 0.12, 1.06), 0.13, shell);
+    m.block(
+        vec3(0., 0.54, 0.02),
+        vec3(1.35, 0.05, 0.77),
+        0.18,
+        Glass(0xa7e6ec, 180),
+    );
+    for x in [-0.64, 0.64] {
+        m.block(vec3(x, 0.08, 0.), vec3(0.1, 0.16, 0.82), 0.03, Brass);
+    }
+    m.rod(
+        vec3(-0.48, 0.55, -0.48),
+        vec3(-0.48, 0.85, -0.48),
+        0.045,
+        Chrome,
+    );
+    m.rod(
+        vec3(-0.48, 0.85, -0.48),
+        vec3(-0.18, 0.85, -0.48),
+        0.045,
+        Chrome,
+    );
+    m.block(vec3(0.48, 0.63, -0.48), vec3(0.34, 0.04, 0.12), 0.02, Brass);
+    m.orb(vec3(0., 0.57, 0.02), Vec3::splat(0.06), Chrome);
+}
+
+pub(super) fn toilet(m: &mut Model) {
+    let porcelain = if m.aero {
+        Pearl(0xf0ffff)
+    } else {
+        Pearl(0xfff4de)
+    };
+    m.block(
+        vec3(0., 0.85, -0.3),
+        vec3(0.72, 0.92, 0.35),
+        0.12,
+        porcelain,
+    );
+    m.block(vec3(0., 0.14, 0.), vec3(0.7, 0.2, 0.68), 0.17, porcelain);
+    m.orb(vec3(0., 0.43, 0.04), vec3(0.68, 0.32, 0.7), porcelain);
+    m.orb(
+        vec3(0., 0.55, 0.04),
+        vec3(0.54, 0.16, 0.57),
+        if m.aero { Chrome } else { OAK },
+    );
+    m.orb(vec3(0., 0.58, 0.04), vec3(0.44, 0.11, 0.47), porcelain);
+    m.block(
+        vec3(0.28, 0.96, -0.11),
+        vec3(0.035, 0.16, 0.03),
+        0.012,
+        Chrome,
+    );
+}
+
+pub(super) fn vanity(m: &mut Model) {
+    m.block(
+        vec3(0., 0.49, 0.),
+        vec3(1.42, 0.88, 0.92),
+        0.06,
+        if m.aero { Pearl(0xdff5f1) } else { OAK },
+    );
+    m.block(
+        vec3(0., 0.97, 0.),
+        vec3(1.55, 0.12, 1.03),
+        0.07,
+        if m.aero { Chrome } else { Pearl(0xfff6e6) },
+    );
+    m.orb(
+        vec3(0., 1.04, 0.02),
+        vec3(0.82, 0.12, 0.58),
+        Pearl(0xb6e6e4),
+    );
+    m.block(vec3(0., 1.83, -0.42), vec3(0.94, 1.29, 0.07), 0.16, Brass);
+    m.block(
+        vec3(0., 1.83, -0.36),
+        vec3(0.79, 1.12, 0.025),
+        0.13,
+        Glass(0xc3f6f5, 95),
+    );
+    m.rod(vec3(0., 1.1, -0.32), vec3(0., 1.39, -0.32), 0.04, Chrome);
+    m.rod(vec3(0., 1.39, -0.32), vec3(0.16, 1.39, -0.12), 0.04, Chrome);
+    m.orb(vec3(-0.46, 1.07, 0.28), Vec3::splat(0.1), Glaze(0xe9977e));
+    m.taper(vec3(0.48, 1.11, -0.1), 0.11, 0.15, 0.23, Glaze(0x75b98a));
+}
+
+pub(super) fn towel_rail(m: &mut Model) {
+    let trim = if m.aero { Chrome } else { Brass };
+    for x in [-0.58, 0.58] {
+        m.block(vec3(x, 1.61, -0.35), vec3(0.12, 0.17, 0.1), 0.035, trim);
+    }
+    m.rod(
+        vec3(-0.61, 1.63, -0.29),
+        vec3(0.61, 1.63, -0.29),
+        0.055,
+        trim,
+    );
+    for x in [-0.36, 0., 0.36] {
+        m.block(
+            vec3(x, 1.12, -0.23),
+            vec3(0.38, 0.93, 0.055),
+            0.07,
+            Cloth(if (x * 10.) as i32 == 0 {
+                0xb8dfe1
+            } else {
+                0xf8e5ca
+            }),
+        );
+        m.block(
+            vec3(x, 0.72, -0.19),
+            vec3(0.37, 0.07, 0.06),
+            0.03,
+            Cloth(0x80b9bb),
+        );
+    }
+}
+
+pub(super) fn hamper(m: &mut Model) {
+    m.block(
+        vec3(0., 0.36, 0.),
+        vec3(0.95, 0.69, 0.83),
+        0.12,
+        if m.aero { Pearl(0x86bfb5) } else { OAK },
+    );
+    for i in 0..7 {
+        let x = -0.36 + i as f32 * 0.12;
+        m.block(
+            vec3(x, 0.34, 0.43),
+            vec3(0.045, 0.53, 0.025),
+            0.02,
+            if m.aero { Pearl(0xd1ece0) } else { HONEY },
+        );
+    }
+    m.block(
+        vec3(0., 0.74, 0.),
+        vec3(1.0, 0.1, 0.88),
+        0.08,
+        Cloth(0xf0d7b2),
+    );
+    m.orb(
+        vec3(0.08, 0.84, 0.02),
+        vec3(0.36, 0.13, 0.27),
+        Cloth(0xaed9db),
+    );
+    m.orb(
+        vec3(-0.19, 0.82, 0.05),
+        vec3(0.24, 0.13, 0.2),
+        Cloth(0xe79584),
+    );
+}

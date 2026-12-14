@@ -15,6 +15,13 @@ pub enum Interaction {
     Water,
     Read,
     Relax,
+    Shower,
+    ToggleCurtains,
+    ToggleFan,
+    ToggleDevice,
+    PlayMusic,
+    PlayToy,
+    UseAppliance,
 }
 
 impl Kind {
@@ -25,7 +32,7 @@ impl Kind {
             Sofa | Bench | Chair | Armchair | Pouf => Sit,
             Bed => Nap,
             Desk => Surf,
-            Tea | Bistro | Umbrella | Fridge | Range | Sink | Cupboard | CoffeeCart => Refresh,
+            Tea | Bistro | Umbrella | Sink | Cupboard => Refresh,
             Aquarium => FeedFish,
             AeroGlobe => CycleLight,
             Fountain | BubbleMachine => ToggleBubbles,
@@ -33,8 +40,26 @@ impl Kind {
             Flowers | Monstera | Citrus | Succulent | PlantStand | Cactus => Water,
             Shelf | Cabinet | Easel => Read,
             FloorMirror => Admire,
-            Piano | Tv | RecordPlayer | Arcade | Pier => Relax,
+            Piano => PlayMusic,
+            Tv | RecordPlayer | Fridge | Range | CoffeeCart => ToggleDevice,
+            Arcade => PlayToy,
+            Pier => Relax,
             Rug | Runner | CheckRug | CloudRug => Relax,
+            Kind::Shower => Interaction::Shower,
+            Bathtub | Toilet | Vanity | TowelRail | Hamper => Refresh,
+            Painting | PigPortrait | WallClock | PhotoFrame | Sculpture => Admire,
+            Curtains => ToggleCurtains,
+            HangingPlanter | Vase | Terrarium => Water,
+            WindChime => Relax,
+            CeilingLamp | Chandelier | PendantLamp | PaperLantern | StarProjector => ToggleLight,
+            CeilingFan => ToggleFan,
+            BookStack | WallShelf => Read,
+            Guitar | DrumKit | Microphone => PlayMusic,
+            Speaker | Radio | Projector => ToggleDevice,
+            TrainSet | BuildingBlocks | ToyBox | PlushPig | Kite | Pinwheel => PlayToy,
+            Washer | AirConditioner | Heater | Humidifier | VacuumRobot => ToggleDevice,
+            Toaster => UseAppliance,
+            Hammock | Telescope | ExerciseBike | PicnicBasket | Beanbag | Swing => Relax,
         }
     }
 }
@@ -46,6 +71,16 @@ impl Game {
         let mut action = item.kind.interaction();
         if actor != 0 && action == FeedFish {
             action = Admire;
+        }
+        if action == Shower {
+            if self.effects.get(&prop).is_some_and(|state| state.running) {
+                self.stop_shower(actor, started);
+                self.actors[actor].say("🚿 关水啦，洗完澡清清爽爽！");
+            } else {
+                self.start_shower(actor, prop, started);
+                self.actors[actor].say("🚿 水流哗啦啦，小猪洗澡中！");
+            }
+            return;
         }
         let a = &mut self.actors[actor];
         let local = |y, z| item.center() + Quat::from_rotation_y(item.angle()) * vec3(0., y, z);
@@ -77,6 +112,7 @@ impl Game {
             Sit => "🌿 坐下来吹吹风～",
             Nap => "💤 盖好被子小憩一会儿…",
             Surf => "💻 在复古电脑上冲浪听歌中～",
+            Shower => unreachable!("showers are handled before regular interactions"),
             Read if item.kind == Kind::Easel => "🎨 画一幅喜欢的风景～",
             Read => "📚 翻一本绘本看看",
             Refresh => match item.kind {
@@ -113,6 +149,52 @@ impl Game {
                     "💡 灯亮啦！"
                 }
             }
+            ToggleFan => {
+                state.off = !state.off;
+                self.revision += 1;
+                if state.off {
+                    "🌀 风扇和灯光都停下来啦。"
+                } else {
+                    "🌀 吊扇转起来，房间凉快了！"
+                }
+            }
+            ToggleCurtains => {
+                state.off = !state.off;
+                self.revision += 1;
+                if state.off {
+                    "🪟 拉开窗帘，阳光进来啦！"
+                } else {
+                    "🪟 合上窗帘，房间安静下来。"
+                }
+            }
+            ToggleDevice => {
+                state.off = !state.off;
+                state.triggered = Some(started);
+                self.revision += 1;
+                if state.off {
+                    "🔌 设备已经关闭。"
+                } else {
+                    "🔌 设备启动啦！"
+                }
+            }
+            PlayMusic => {
+                state.triggered = Some(started);
+                "🎵 演奏一段喜欢的旋律～"
+            }
+            PlayToy => {
+                state.triggered = Some(started);
+                "🧸 一起玩一会儿吧！"
+            }
+            UseAppliance => {
+                state.off = !state.off;
+                state.triggered = Some(started);
+                self.revision += 1;
+                if state.off {
+                    "🍞 烤箱已经关闭。"
+                } else {
+                    "🍞 面包正在烤，香味出来啦！"
+                }
+            }
             ToggleBubbles => {
                 state.off = !state.off;
                 state.triggered = (!state.off).then_some(started);
@@ -135,6 +217,80 @@ impl Game {
                 _ => "🌊 吹吹河风真惬意",
             },
         };
+        state.triggered = Some(started);
+        self.revision += 1;
         a.say(line);
+    }
+
+    pub(super) fn start_shower(&mut self, actor: usize, prop: usize, started: f32) {
+        let item = self.items()[prop];
+        let origin = item.center() + Quat::from_rotation_y(item.angle()) * vec3(0., 0.02, 0.36);
+        self.effects.entry(prop).or_default().running = true;
+        self.revision += 1;
+        self.actors[actor].activity = PigActivity::Showering {
+            prop,
+            started,
+            origin,
+        };
+    }
+
+    pub(super) fn stop_shower(&mut self, actor: usize, _now: f32) {
+        let prop = match self.actors.get(actor).map(|a| a.activity) {
+            Some(PigActivity::Showering { prop, .. }) => Some(prop),
+            _ => self
+                .actors
+                .iter()
+                .find_map(|a| match a.activity {
+                    PigActivity::Showering { prop, .. } => Some(prop),
+                    _ => None,
+                })
+                .or_else(|| {
+                    self.items().iter().enumerate().find_map(|(prop, item)| {
+                        (item.kind == Kind::Shower
+                            && self.effects.get(&prop).is_some_and(|state| state.running))
+                        .then_some(prop)
+                    })
+                }),
+        };
+        let Some(prop) = prop else { return };
+        if let Some(state) = self.effects.get_mut(&prop) {
+            state.running = false;
+        }
+        for a in &mut self.actors {
+            if matches!(a.activity, PigActivity::Showering { prop: active, .. } if active == prop) {
+                a.feet = a.pos;
+                a.activity = PigActivity::Free;
+                a.say("🚿 洗好澡啦！");
+            }
+        }
+        self.revision += 1;
+    }
+
+    pub(super) fn stop_shower_for_room_change(&mut self) {
+        let active: Vec<usize> = self
+            .items()
+            .iter()
+            .enumerate()
+            .filter_map(|(i, item)| (item.kind == Kind::Shower).then_some(i))
+            .collect();
+        let mut changed = false;
+        for prop in active {
+            if let Some(state) = self.effects.get_mut(&prop)
+                && state.running
+            {
+                state.running = false;
+                changed = true;
+            }
+        }
+        for actor in &mut self.actors {
+            if matches!(actor.activity, PigActivity::Showering { .. }) {
+                actor.feet = actor.pos;
+                actor.activity = PigActivity::Free;
+                changed = true;
+            }
+        }
+        if changed {
+            self.revision += 1;
+        }
     }
 }

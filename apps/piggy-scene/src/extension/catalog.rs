@@ -46,6 +46,54 @@ pub enum Kind {
     CheckRug,
     CloudRug,
     MoonLamp,
+    Shower,
+    Bathtub,
+    Toilet,
+    Vanity,
+    TowelRail,
+    Hamper,
+    Painting,
+    PigPortrait,
+    WallClock,
+    Curtains,
+    HangingPlanter,
+    WindChime,
+    CeilingLamp,
+    Chandelier,
+    PendantLamp,
+    CeilingFan,
+    PaperLantern,
+    StarProjector,
+    Vase,
+    PhotoFrame,
+    Sculpture,
+    BookStack,
+    WallShelf,
+    Terrarium,
+    Guitar,
+    DrumKit,
+    Speaker,
+    Radio,
+    Projector,
+    Microphone,
+    TrainSet,
+    BuildingBlocks,
+    ToyBox,
+    PlushPig,
+    Kite,
+    Pinwheel,
+    Washer,
+    AirConditioner,
+    Heater,
+    Humidifier,
+    VacuumRobot,
+    Toaster,
+    Hammock,
+    Telescope,
+    ExerciseBike,
+    PicnicBasket,
+    Beanbag,
+    Swing,
 }
 use Kind::*;
 
@@ -59,10 +107,18 @@ pub enum Category {
     Garden,
     Plants,
     Soft,
+    Bath,
+    WallDecor,
+    Ceiling,
+    Decor,
+    Music,
+    Toys,
+    Appliances,
+    Leisure,
 }
 
 impl Category {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 15] = [
         Self::Living,
         Self::Study,
         Self::Kitchen,
@@ -70,6 +126,14 @@ impl Category {
         Self::Garden,
         Self::Plants,
         Self::Soft,
+        Self::Bath,
+        Self::WallDecor,
+        Self::Ceiling,
+        Self::Decor,
+        Self::Music,
+        Self::Toys,
+        Self::Appliances,
+        Self::Leisure,
     ];
 
     pub fn title(self) -> &'static str {
@@ -81,6 +145,14 @@ impl Category {
             Self::Garden => "庭院",
             Self::Plants => "花木",
             Self::Soft => "软装",
+            Self::Bath => "卫浴",
+            Self::WallDecor => "墙饰",
+            Self::Ceiling => "顶饰",
+            Self::Decor => "摆件",
+            Self::Music => "乐器",
+            Self::Toys => "玩具",
+            Self::Appliances => "家电",
+            Self::Leisure => "休闲",
         }
     }
 
@@ -93,8 +165,52 @@ impl Category {
             Self::Garden => [Umbrella, Bench, Fountain, Pier, Lights, Lantern],
             Self::Plants => [Monstera, Succulent, Citrus, Flowers, PlantStand, Cactus],
             Self::Soft => [Rug, Runner, CheckRug, CloudRug, Lamp, MoonLamp],
+            Self::Bath => [Shower, Bathtub, Toilet, Vanity, TowelRail, Hamper],
+            Self::WallDecor => [
+                Painting,
+                PigPortrait,
+                WallClock,
+                Curtains,
+                HangingPlanter,
+                WindChime,
+            ],
+            Self::Ceiling => [
+                CeilingLamp,
+                Chandelier,
+                PendantLamp,
+                CeilingFan,
+                PaperLantern,
+                StarProjector,
+            ],
+            Self::Decor => [Vase, PhotoFrame, Sculpture, BookStack, WallShelf, Terrarium],
+            Self::Music => [Guitar, DrumKit, Speaker, Radio, Projector, Microphone],
+            Self::Toys => [TrainSet, BuildingBlocks, ToyBox, PlushPig, Kite, Pinwheel],
+            Self::Appliances => [
+                Washer,
+                AirConditioner,
+                Heater,
+                Humidifier,
+                VacuumRobot,
+                Toaster,
+            ],
+            Self::Leisure => [
+                Hammock,
+                Telescope,
+                ExerciseBike,
+                PicnicBasket,
+                Beanbag,
+                Swing,
+            ],
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Mount {
+    #[default]
+    Floor,
+    Wall,
+    Ceiling,
 }
 
 impl Kind {
@@ -142,6 +258,66 @@ impl Kind {
             CheckRug => ("格纹毯", "🧶", 5, 4),
             CloudRug => ("云朵毯", "☁", 4, 3),
             MoonLamp => ("月亮灯", "🌙", 2, 2),
+            Shower => ("淋浴间", "🚿", 3, 3),
+            Bathtub => ("浴缸", "🛁", 4, 3),
+            Toilet => ("马桶", "🚽", 2, 2),
+            Vanity => ("洗漱台", "🪞", 3, 2),
+            TowelRail => ("毛巾架", "🧺", 2, 1),
+            Hamper => ("脏衣篮", "🧺", 2, 2),
+            Painting => ("风景画", "🖼", 3, 1),
+            PigPortrait => ("小猪肖像", "🐷", 2, 1),
+            WallClock => ("挂钟", "🕰", 1, 1),
+            Curtains => ("窗帘", "🪟", 4, 1),
+            HangingPlanter => ("吊盆", "🪴", 2, 1),
+            WindChime => ("风铃", "🎐", 1, 1),
+            CeilingLamp => ("顶灯", "💡", 3, 3),
+            Chandelier => ("枝形灯", "✨", 4, 3),
+            PendantLamp => ("吊灯", "💡", 2, 2),
+            CeilingFan => ("吊扇灯", "🌀", 4, 4),
+            PaperLantern => ("纸灯笼", "🏮", 2, 2),
+            StarProjector => ("星空灯", "🌌", 2, 2),
+            Vase => ("花瓶", "🏺", 1, 1),
+            PhotoFrame => ("相框", "🖼", 2, 2),
+            Sculpture => ("摆件雕塑", "🗿", 2, 2),
+            BookStack => ("书堆", "📚", 2, 2),
+            WallShelf => ("壁架", "🪴", 3, 1),
+            Terrarium => ("玻璃生态缸", "🌿", 2, 2),
+            Guitar => ("吉他", "🎸", 2, 2),
+            DrumKit => ("架子鼓", "🥁", 3, 3),
+            Speaker => ("音箱", "🔊", 2, 2),
+            Radio => ("收音机", "📻", 2, 1),
+            Projector => ("投影仪", "📽", 2, 2),
+            Microphone => ("麦克风", "🎤", 1, 1),
+            TrainSet => ("玩具火车", "🚂", 3, 3),
+            BuildingBlocks => ("积木", "🧱", 2, 2),
+            ToyBox => ("玩具箱", "🧸", 2, 2),
+            PlushPig => ("小猪玩偶", "🐷", 2, 2),
+            Kite => ("风筝", "🪁", 2, 2),
+            Pinwheel => ("风车玩具", "🎏", 1, 1),
+            Washer => ("洗衣机", "🧺", 2, 2),
+            AirConditioner => ("空调", "❄", 3, 1),
+            Heater => ("暖风机", "♨", 2, 2),
+            Humidifier => ("加湿器", "💧", 1, 1),
+            VacuumRobot => ("扫地机器人", "🤖", 2, 2),
+            Toaster => ("烤面包机", "🍞", 2, 2),
+            Hammock => ("吊床", "🛏", 4, 2),
+            Telescope => ("望远镜", "🔭", 2, 2),
+            ExerciseBike => ("健身车", "🚲", 2, 3),
+            PicnicBasket => ("野餐篮", "🧺", 2, 2),
+            Beanbag => ("懒人沙发", "🪑", 3, 3),
+            Swing => ("秋千", "🎠", 4, 3),
+        }
+    }
+
+    pub const fn mount(self) -> Mount {
+        use Mount::*;
+        match self {
+            Painting | PigPortrait | WallClock | Curtains | HangingPlanter | WindChime
+            | WallShelf | AirConditioner => Wall,
+            CeilingLamp | Chandelier | PendantLamp | CeilingFan | PaperLantern | StarProjector => {
+                Ceiling
+            }
+            _ => Floor,
         }
     }
 

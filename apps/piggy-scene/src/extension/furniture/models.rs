@@ -5,23 +5,24 @@ const BLUE: u32 = 0x4aa9c5;
 const CREAM: u32 = 0xffe9c5;
 const DARK: u32 = 0x354454;
 
-pub(super) fn draw(model: &mut Model, kind: Kind, on: bool) {
+pub(super) fn draw(model: &mut Model, kind: Kind, state: PropState) {
     use Kind::*;
+    let on = !state.off;
     match kind {
         Armchair => armchair(model),
         Pouf => pouf(model),
         Cabinet => cabinet(model),
         Easel => easel(model),
         FloorMirror => mirror(model),
-        Fridge => fridge(model),
-        Range => range(model),
+        Fridge => fridge(model, state),
+        Range => range(model, state),
         Sink => sink(model),
         Cupboard => cupboard(model),
-        CoffeeCart => coffee_cart(model),
-        Piano => piano(model),
-        Tv => tv(model),
-        RecordPlayer => record_player(model),
-        Arcade => arcade(model),
+        CoffeeCart => coffee_cart(model, state),
+        Piano => piano(model, state),
+        Tv => tv(model, state),
+        RecordPlayer => record_player(model, state),
+        Arcade => arcade(model, state),
         PlantStand => plant_stand(model),
         Cactus => cactus(model),
         Runner => runner(model),
@@ -192,7 +193,7 @@ fn mirror(m: &mut Model) {
     );
 }
 
-fn fridge(m: &mut Model) {
+fn fridge(m: &mut Model, state: PropState) {
     let body = if m.aero {
         Pearl(0xf3ffff)
     } else {
@@ -221,11 +222,15 @@ fn fridge(m: &mut Model) {
     m.orb(
         vec3(-0.3, 1.58, 0.49),
         Vec3::splat(0.035),
-        Glow(0x63c888, 1),
+        if state.off {
+            Pearl(0x8d9588)
+        } else {
+            Glow(0x63c888, 1)
+        },
     );
 }
 
-fn range(m: &mut Model) {
+fn range(m: &mut Model, state: PropState) {
     let enamel = if m.aero {
         Pearl(0xeafaff)
     } else {
@@ -235,11 +240,7 @@ fn range(m: &mut Model) {
     m.block(vec3(0., 0.98, 0.), vec3(1.45, 0.09, 1.02), 0.035, Chrome);
     m.block(vec3(0., 0.48, 0.492), vec3(1.28, 0.46, 0.035), 0.025, DARK);
     for x in [-0.4, -0.13, 0.13, 0.4] {
-        let color = if (x * 100.) as i32 % 2 == 0 {
-            Brass
-        } else {
-            Chrome
-        };
+        let color = if state.off { Brass } else { Glow(0xffa95d, 1) };
         m.drum(vec3(x, 1.039, -0.27), 0.32, 0.025, color);
         m.orb(vec3(x, 0.66, 0.526), Vec3::splat(0.065), Brass);
     }
@@ -321,7 +322,7 @@ fn cupboard(m: &mut Model) {
     m.plant(vec3(0.38, 1.38, -0.09), 0.34, true);
 }
 
-fn coffee_cart(m: &mut Model) {
+fn coffee_cart(m: &mut Model, state: PropState) {
     let wood = if m.aero { Pearl(0xd9efec) } else { OAK };
     for x in [-0.56, 0.56] {
         for z in [-0.32, 0.32] {
@@ -361,7 +362,11 @@ fn coffee_cart(m: &mut Model) {
     m.orb(
         vec3(-0.24, 1.12, 0.126),
         Vec3::splat(0.04),
-        Glow(0xf5c75b, 1),
+        if state.off {
+            Pearl(0xa09a8a)
+        } else {
+            Glow(0xf5c75b, 1)
+        },
     );
     m.rod(vec3(-0.12, 0.94, 0.12), vec3(0.02, 0.85, 0.3), 0.025, Brass);
     m.cup(vec3(0.25, 0.86, 0.06));
@@ -374,7 +379,7 @@ fn coffee_cart(m: &mut Model) {
     );
 }
 
-fn piano(m: &mut Model) {
+fn piano(m: &mut Model, state: PropState) {
     let shell = if m.aero {
         Pearl(0x324f5a)
     } else {
@@ -423,9 +428,14 @@ fn piano(m: &mut Model) {
         Cloth(if m.aero { 0xc4f3ec } else { 0xe8c6a2 }),
     )
     .rotate_x(-0.12);
+    if state.triggered.is_some() {
+        let mark = m.mark();
+        m.orb(vec3(0., 1.23, 0.5), Vec3::splat(0.045), Glow(0xffdc8c, 1));
+        m.animate_since(mark, Motion::ClickPulse);
+    }
 }
 
-fn tv(m: &mut Model) {
+fn tv(m: &mut Model, state: PropState) {
     let wood = if m.aero { Pearl(0xcde9e7) } else { OAK };
     m.block(vec3(0., 0.45, 0.), vec3(1.82, 0.73, 0.84), 0.055, wood);
     for x in [-0.68, 0.68] {
@@ -445,12 +455,20 @@ fn tv(m: &mut Model) {
         0.09,
         if m.aero { Chrome } else { Matte(DARK) },
     );
+    let screen = m.mark();
     m.block(
         vec3(0., 1.28, -0.049),
         vec3(1.48, 0.81, 0.025),
         0.055,
-        Display(Pattern::Aurora, 2),
+        if state.off {
+            Matte(DARK)
+        } else {
+            Display(Pattern::Aurora, 2)
+        },
     );
+    if !state.off {
+        m.animate_since(screen, Motion::Screen);
+    }
     m.rod(vec3(0., 0.82, -0.08), vec3(0., 0.75, 0.08), 0.075, Chrome);
     m.block(vec3(0., 0.7, 0.08), vec3(0.42, 0.06, 0.3), 0.025, DARK);
     m.orb(
@@ -460,7 +478,7 @@ fn tv(m: &mut Model) {
     );
 }
 
-fn record_player(m: &mut Model) {
+fn record_player(m: &mut Model, state: PropState) {
     let base = if m.aero { Pearl(0x5c8c98) } else { OAK };
     m.block(vec3(0., 0.52, 0.), vec3(0.95, 0.35, 0.91), 0.075, base);
     m.block(
@@ -469,6 +487,7 @@ fn record_player(m: &mut Model) {
         0.035,
         if m.aero { Pearl(0xdff9f3) } else { HONEY },
     );
+    let record = m.mark();
     m.drum(vec3(-0.03, 0.755, -0.04), 0.64, 0.035, DARK);
     m.drum(
         vec3(-0.03, 0.779, -0.04),
@@ -477,6 +496,9 @@ fn record_player(m: &mut Model) {
         if m.aero { 0x45bac5 } else { 0xb54649 },
     );
     m.drum(vec3(-0.03, 0.792, -0.04), 0.075, 0.018, Brass);
+    if !state.off {
+        m.animate_since(record, Motion::Vinyl);
+    }
     m.rod(
         vec3(0.31, 0.75, -0.33),
         vec3(0.2, 0.88, -0.17),
@@ -492,7 +514,7 @@ fn record_player(m: &mut Model) {
     );
 }
 
-fn arcade(m: &mut Model) {
+fn arcade(m: &mut Model, state: PropState) {
     let cabinet = if m.aero {
         Pearl(0x48a9b7)
     } else {
@@ -501,18 +523,28 @@ fn arcade(m: &mut Model) {
     m.block(vec3(0., 0.89, 0.), vec3(0.88, 1.68, 0.79), 0.07, cabinet);
     m.block(vec3(0., 1.27, 0.42), vec3(0.68, 0.75, 0.035), 0.035, DARK)
         .rotate_x(-0.18);
+    let screen = m.mark();
     m.block(
         vec3(0., 1.28, 0.446),
         vec3(0.54, 0.58, 0.018),
         0.02,
-        Display(Pattern::Aurora, 5),
+        if state.off {
+            Matte(DARK)
+        } else {
+            Display(Pattern::Aurora, 5)
+        },
     )
     .rotate_x(-0.18);
+    if !state.off {
+        m.animate_since(screen, Motion::Screen);
+    }
     m.block(
         vec3(0., 1.79, 0.42),
         vec3(0.73, 0.2, 0.06),
         0.025,
-        if m.aero {
+        if state.off {
+            Pearl(0x8b8377)
+        } else if m.aero {
             Glow(0x75efff, 2)
         } else {
             Pearl(0xffd071)

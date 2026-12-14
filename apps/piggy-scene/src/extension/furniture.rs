@@ -8,6 +8,7 @@ use super::{
 use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, TAU};
 
+mod life;
 mod models;
 
 pub const OAK: Finish = Wood(0xe8a769);
@@ -55,7 +56,16 @@ impl Model {
             Lights => self.string(on, mood),
             Armchair | Pouf | Cabinet | Easel | FloorMirror | Fridge | Range | Sink | Cupboard
             | CoffeeCart | Piano | Tv | RecordPlayer | Arcade | PlantStand | Cactus | Runner
-            | CheckRug | CloudRug | MoonLamp => models::draw(self, k, on),
+            | CheckRug | CloudRug | MoonLamp => models::draw(self, k, state),
+            Shower | Bathtub | Toilet | Vanity | TowelRail | Hamper | Painting | PigPortrait
+            | WallClock | Curtains | HangingPlanter | WindChime | CeilingLamp | Chandelier
+            | PendantLamp | CeilingFan | PaperLantern | StarProjector | Vase | PhotoFrame
+            | Sculpture | BookStack | WallShelf | Terrarium | Guitar | DrumKit | Speaker
+            | Radio | Projector | Microphone | TrainSet | BuildingBlocks | ToyBox | PlushPig
+            | Kite | Pinwheel | Washer | AirConditioner | Heater | Humidifier | VacuumRobot
+            | Toaster | Hammock | Telescope | ExerciseBike | PicnicBasket | Beanbag | Swing => {
+                life::draw(self, k, state, mood)
+            }
         }
         if k.interaction() == super::play::Interaction::Water {
             let (w, d) = k.info_size();
