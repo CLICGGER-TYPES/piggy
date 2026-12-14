@@ -304,7 +304,11 @@ fn cupboard(m: &mut Model) {
             vec3(x, 0.65, 0.475),
             vec3(0.43, 0.91, 0.035),
             0.025,
-            if m.aero { Pearl(0xe2f5f3) } else { 0xf3d2a2 },
+            if m.aero {
+                Pearl(0xe2f5f3)
+            } else {
+                Pearl(0xf3d2a2)
+            },
         );
         m.orb(vec3(x + 0.15, 0.7, 0.506), Vec3::splat(0.038), Brass);
     }
@@ -439,7 +443,7 @@ fn tv(m: &mut Model) {
         vec3(0., 1.26, -0.12),
         vec3(1.64, 0.99, 0.12),
         0.09,
-        if m.aero { Chrome } else { DARK },
+        if m.aero { Chrome } else { Matte(DARK) },
     );
     m.block(
         vec3(0., 1.28, -0.049),
