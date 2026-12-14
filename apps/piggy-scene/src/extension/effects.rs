@@ -65,6 +65,8 @@ pub enum Motion {
     KiteTail,
     Swing,
     Vinyl,
+    ToyBoxLid,
+    ToyBounce,
 }
 #[derive(Component)]
 pub struct Animated {
@@ -293,10 +295,11 @@ pub fn animate(
                 tr.scale *= 0.75 + phase * 0.35;
             }
             Motion::Vacuum => {
-                let phase = now * 0.8 + tr.translation.x * 7.;
-                tr.translation.x += phase.sin() * 0.035;
-                tr.translation.z += phase.cos() * 0.035;
-                tr.rotate_local_y(now * 0.6);
+                let phase = now * 0.72;
+                let spin = Quat::from_rotation_y(now * 0.65);
+                tr.translation =
+                    spin * part.rest.translation + vec3(phase.sin() * 0.28, 0., phase.cos() * 0.28);
+                tr.rotation = spin * part.rest.rotation;
             }
             Motion::Toast => {
                 shown = age < 2.4;
@@ -324,6 +327,20 @@ pub fn animate(
                 let spin = Quat::from_rotation_y(now * 2.4);
                 tr.translation = pivot + spin * (part.rest.translation - pivot);
                 tr.rotation = spin * part.rest.rotation;
+            }
+            Motion::ToyBoxLid => {
+                if age < 1.2 {
+                    let lift = (age * 4.2).sin().max(0.);
+                    tr.translation.y += lift * 0.11;
+                    tr.rotate_local_x(-lift * 0.34);
+                }
+            }
+            Motion::ToyBounce => {
+                if age < 1.4 {
+                    let phase = age * std::f32::consts::TAU;
+                    tr.translation.y += phase.sin().abs() * 0.18;
+                    tr.scale *= 1. + phase.sin().abs() * 0.08;
+                }
             }
         }
         if shown {

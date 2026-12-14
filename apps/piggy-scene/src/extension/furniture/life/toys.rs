@@ -31,8 +31,9 @@ pub(super) fn train_set(m: &mut Model, state: PropState) {
     m.taper(vec3(-0.48, 0.58, 0.), 0.2, 0.15, 0.23, Brass);
 }
 
-pub(super) fn building_blocks(m: &mut Model) {
+pub(super) fn building_blocks(m: &mut Model, state: PropState) {
     let colors = [0xde755b, 0x5b9ab0, 0xe7bc58, 0x76a875, 0x9a7bb4];
+    let mark = m.mark();
     for (i, (x, z, sx, sz, h)) in [
         (-0.3, 0., 0.55, 0.58, 0.36),
         (0.3, 0., 0.55, 0.58, 0.36),
@@ -57,34 +58,42 @@ pub(super) fn building_blocks(m: &mut Model) {
         );
     }
     m.block(vec3(0., 0.1, 0.), vec3(1.27, 0.12, 0.79), 0.04, OAK);
+    if state.triggered.is_some() {
+        m.animate_since(mark, Motion::ClickPulse);
+    }
 }
 
-pub(super) fn toy_box(m: &mut Model) {
+pub(super) fn toy_box(m: &mut Model, state: PropState) {
     m.block(
         vec3(0., 0.34, 0.),
         vec3(1.05, 0.64, 0.82),
         0.12,
         Cloth(if m.aero { 0x5fb3b9 } else { 0xe47e68 }),
     );
+    let lid = m.mark();
     m.block(
         vec3(0., 0.69, 0.),
         vec3(1.1, 0.12, 0.88),
         0.09,
         if m.aero { Pearl(0xd5f5ee) } else { HONEY },
     );
+    if state.triggered.is_some() {
+        m.animate_since(lid, Motion::ToyBoxLid);
+    }
     m.block(vec3(0., 0.47, 0.43), vec3(0.58, 0.14, 0.02), 0.025, Brass);
     m.orb(vec3(0., 0.95, 0.), vec3(0.42, 0.19, 0.34), Cloth(0x9b79ae));
     m.orb(vec3(0.26, 1.03, 0.), Vec3::splat(0.12), Cloth(0xeac48a));
     m.block(vec3(0.28, 1.04, 0.), vec3(0.27, 0.05, 0.08), 0.025, DARK);
 }
 
-pub(super) fn plush_pig(m: &mut Model) {
+pub(super) fn plush_pig(m: &mut Model, state: PropState) {
     m.block(
         vec3(0., 0.08, 0.),
         vec3(0.9, 0.15, 0.72),
         0.06,
         if m.aero { Pearl(0x75c2c3) } else { OAK },
     );
+    let plush = m.mark();
     m.orb(
         vec3(0., 0.63, 0.),
         vec3(0.57, 0.52, 0.47),
@@ -101,6 +110,9 @@ pub(super) fn plush_pig(m: &mut Model) {
         m.orb(vec3(x, 0.77, 0.38), Vec3::splat(0.04), DARK);
     }
     m.orb(vec3(0.48, 0.53, -0.1), Vec3::splat(0.07), Cloth(0xe79c7b));
+    if state.triggered.is_some() {
+        m.animate_since(plush, Motion::ToyBounce);
+    }
 }
 
 pub(super) fn kite(m: &mut Model, state: PropState) {

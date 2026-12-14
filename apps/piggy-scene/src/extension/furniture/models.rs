@@ -11,7 +11,7 @@ pub(super) fn draw(model: &mut Model, kind: Kind, state: PropState) {
     match kind {
         Armchair => armchair(model),
         Pouf => pouf(model),
-        Cabinet => cabinet(model),
+        Cabinet => cabinet(model, state),
         Easel => easel(model),
         FloorMirror => mirror(model),
         Fridge => fridge(model, state),
@@ -87,7 +87,7 @@ fn pouf(m: &mut Model) {
     }
 }
 
-fn cabinet(m: &mut Model) {
+fn cabinet(m: &mut Model, state: PropState) {
     let wood = if m.aero { Pearl(0xe6f7f3) } else { OAK };
     m.block(vec3(0., 0.72, 0.), vec3(1.36, 1.32, 0.85), 0.07, wood);
     m.block(
@@ -96,16 +96,26 @@ fn cabinet(m: &mut Model) {
         0.055,
         if m.aero { Chrome } else { WALNUT },
     );
+    let drawer_z = if state.off { 0.62 } else { 0.439 };
     for x in [-0.48, 0.48] {
         m.block(
-            vec3(x, 0.7, 0.439),
+            vec3(x, 0.7, drawer_z),
             vec3(0.57, 1.06, 0.035),
             0.025,
             if m.aero { Pearl(0xf7ffff) } else { HONEY },
         );
         for y in [0.37, 0.73, 1.09] {
-            m.block(vec3(x, y, 0.468), vec3(0.35, 0.018, 0.014), 0.006, Brass);
-            m.orb(vec3(x, y + 0.09, 0.49), Vec3::splat(0.045), Brass);
+            m.block(
+                vec3(x, y, drawer_z + 0.029),
+                vec3(0.35, 0.018, 0.014),
+                0.006,
+                Brass,
+            );
+            m.orb(
+                vec3(x, y + 0.09, drawer_z + 0.051),
+                Vec3::splat(0.045),
+                Brass,
+            );
         }
     }
     for x in [-0.52, 0.52] {
@@ -565,6 +575,11 @@ fn arcade(m: &mut Model, state: PropState) {
     }
     for x in [-0.3, 0.3] {
         m.block(vec3(x, 0.08, 0.), vec3(0.09, 0.15, 0.65), 0.025, Brass);
+    }
+    if state.triggered.is_some() {
+        let mark = m.mark();
+        m.orb(vec3(0.28, 0.88, 0.58), Vec3::splat(0.06), Glow(0xffd85b, 2));
+        m.animate_since(mark, Motion::ClickPulse);
     }
 }
 

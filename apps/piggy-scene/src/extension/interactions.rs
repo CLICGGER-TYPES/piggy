@@ -32,13 +32,15 @@ impl Kind {
             Sofa | Bench | Chair | Armchair | Pouf => Sit,
             Bed => Nap,
             Desk => Surf,
-            Tea | Bistro | Umbrella | Sink | Cupboard => Refresh,
+            Tea | Bistro | Umbrella | Sink | Cupboard | Bathtub | Toilet | Vanity | TowelRail
+            | Hamper => Refresh,
             Aquarium => FeedFish,
             AeroGlobe => CycleLight,
             Fountain | BubbleMachine => ToggleBubbles,
             Lamp | MoonLamp | Lantern | Lights => ToggleLight,
             Flowers | Monstera | Citrus | Succulent | PlantStand | Cactus => Water,
-            Shelf | Cabinet | Easel => Read,
+            Shelf | Easel => Read,
+            Cabinet => ToggleDevice,
             FloorMirror => Admire,
             Piano => PlayMusic,
             Tv | RecordPlayer | Fridge | Range | CoffeeCart => ToggleDevice,
@@ -114,17 +116,28 @@ impl Game {
             Surf => "💻 在复古电脑上冲浪听歌中～",
             Shower => unreachable!("showers are handled before regular interactions"),
             Read if item.kind == Kind::Easel => "🎨 画一幅喜欢的风景～",
+            Read if item.kind == Kind::WallShelf => "🪴 挑一本壁架上的小书读读。",
+            Read if item.kind == Kind::BookStack => "📚 这本故事书真有意思。",
             Read => "📚 翻一本绘本看看",
             Refresh => match item.kind {
-                Kind::Fridge => "🥛 冰箱里还有好多好吃的～",
-                Kind::Range => "🍳 厨房里飘来香香的味道！",
-                Kind::Sink => "🫧 洗洗手，清清爽爽～",
+                Kind::Sink | Kind::Vanity => "🫧 洗洗手、照照镜子，清清爽爽！",
+                Kind::Bathtub => "🛁 泡个暖暖的澡，真舒服！",
+                Kind::Toilet => "🚽 小猪方便好啦！",
+                Kind::TowelRail => "🧺 把毛巾叠得整整齐齐。",
+                Kind::Hamper => "🧺 把脏衣服放进篮子里。",
                 Kind::Cupboard => "🍽️ 餐具收拾得整整齐齐。",
-                Kind::CoffeeCart => "☕ 来一杯香浓咖啡～",
-                _ => "🍹 冰爽汽水配阳光，满分！",
+                Kind::Tea => "🍵 端起茶杯闻闻清香～",
+                Kind::Bistro | Kind::Umbrella => "🍹 冰爽汽水配阳光，满分！",
+                _ => "🧼 收拾好啦，整间屋子都清新起来！",
             },
             Admire if item.kind == Kind::FloorMirror => "✨ 照照镜子，整理一下仪容。",
-            Admire => "🐠 小鱼在跟我打招呼呢～",
+            Admire if item.kind == Kind::Aquarium => "🐠 小鱼在跟我打招呼呢～",
+            Admire if item.kind == Kind::PigPortrait => "🐷 这幅小猪肖像真可爱！",
+            Admire if item.kind == Kind::Painting => "🖼️ 这片风景让人心情变好了。",
+            Admire if item.kind == Kind::WallClock => "🕰️ 看看时间，指针还在滴答走呢。",
+            Admire if item.kind == Kind::PhotoFrame => "📷 回忆里的时光真温暖。",
+            Admire if item.kind == Kind::Sculpture => "🗿 每个小细节都雕得很漂亮。",
+            Admire => "✨ 仔细看看这个小摆设。",
             FeedFish => {
                 state.fed = Some(started);
                 state.triggered = Some(started);
@@ -167,26 +180,80 @@ impl Game {
                     "🪟 合上窗帘，房间安静下来。"
                 }
             }
-            ToggleDevice => {
+            ToggleDevice if item.kind == Kind::Cabinet => {
                 state.off = !state.off;
                 state.triggered = Some(started);
                 self.revision += 1;
                 if state.off {
-                    "🔌 设备已经关闭。"
+                    "🗄️ 拉开抽屉，里面收纳得真整齐！"
                 } else {
-                    "🔌 设备启动啦！"
+                    "🗄️ 抽屉都收回去了。"
+                }
+            }
+            ToggleDevice => {
+                state.off = !state.off;
+                state.triggered = Some(started);
+                self.revision += 1;
+                match (item.kind, state.off) {
+                    (Kind::Tv, true) => "📺 电视关掉啦，房间安静下来。",
+                    (Kind::Tv, false) => "📺 打开电视，挑一部喜欢的电影！",
+                    (Kind::RecordPlayer, true) => "🎵 唱片停下来啦。",
+                    (Kind::RecordPlayer, false) => "🎵 唱片开始转动，音乐响起来！",
+                    (Kind::Fridge, true) => "🧊 冰箱灯关掉啦。",
+                    (Kind::Fridge, false) => "🧊 打开冰箱灯，看看有什么好吃的！",
+                    (Kind::Range, true) => "🍳 炉火熄灭啦。",
+                    (Kind::Range, false) => "🍳 炉灶点亮，开始准备晚餐！",
+                    (Kind::CoffeeCart, true) => "☕ 咖啡机停止工作。",
+                    (Kind::CoffeeCart, false) => "☕ 咖啡机启动，开始磨豆啦！",
+                    (Kind::Speaker, true) => "🔊 音箱静下来啦。",
+                    (Kind::Speaker, false) => "🔊 音箱播放起轻快的音乐！",
+                    (Kind::Radio, true) => "📻 收音机关闭了。",
+                    (Kind::Radio, false) => "📻 收音机调到喜欢的频道。",
+                    (Kind::Projector, true) => "📽️ 投影仪关闭，光束收起来啦。",
+                    (Kind::Projector, false) => "📽️ 投影仪亮起，准备播放画面！",
+                    (Kind::Washer, true) => "🧺 洗衣机暂停，滚筒慢慢停下。",
+                    (Kind::Washer, false) => "🧺 洗衣机启动，衣物开始翻滚！",
+                    (Kind::AirConditioner, true) => "❄️ 空调停止送风。",
+                    (Kind::AirConditioner, false) => "❄️ 空调送来一阵凉风！",
+                    (Kind::Heater, true) => "♨️ 暖风机关闭啦。",
+                    (Kind::Heater, false) => "♨️ 暖风机开始吹出暖风。",
+                    (Kind::Humidifier, true) => "💧 加湿器停止喷雾。",
+                    (Kind::Humidifier, false) => "💧 加湿器吐出轻柔水雾。",
+                    (Kind::VacuumRobot, true) => "🤖 扫地机器人回到待机状态。",
+                    (Kind::VacuumRobot, false) => "🤖 扫地机器人出发清扫地板！",
+                    _ if state.off => "🔌 设备已经关闭。",
+                    _ => "🔌 设备启动啦！",
                 }
             }
             PlayMusic => {
                 state.triggered = Some(started);
-                "🎵 演奏一段喜欢的旋律～"
+                match item.kind {
+                    Kind::Piano => "🎹 弹一段喜欢的旋律～",
+                    Kind::Guitar => "🎸 拨动琴弦，弹首轻快的小曲！",
+                    Kind::DrumKit => "🥁 咚哒咚哒，打出一段节奏！",
+                    Kind::Microphone => "🎤 对着麦克风唱一首歌！",
+                    _ => "🎵 演奏一段喜欢的旋律～",
+                }
             }
             PlayToy => {
                 state.triggered = Some(started);
-                "🧸 一起玩一会儿吧！"
+                match item.kind {
+                    Kind::Arcade => "🕹️ 投入一枚游戏币，开始闯关！",
+                    Kind::TrainSet => "🚂 小火车绕着轨道开起来啦！",
+                    Kind::BuildingBlocks => "🧱 再搭一块，城堡更高啦！",
+                    Kind::ToyBox => "🧸 打开玩具箱挑个玩具！",
+                    Kind::PlushPig => "🐷 抱抱软乎乎的小猪玩偶。",
+                    Kind::Kite => "🪁 牵着风筝线，让它乘风飞起！",
+                    Kind::Pinwheel => "🎏 吹口气，小风车转起来啦！",
+                    _ => "🧸 一起玩一会儿吧！",
+                }
             }
             UseAppliance => {
-                state.off = !state.off;
+                state.off = if state.triggered.is_none() {
+                    false
+                } else {
+                    !state.off
+                };
                 state.triggered = Some(started);
                 self.revision += 1;
                 if state.off {
@@ -204,11 +271,27 @@ impl Game {
                     "🫧 满屋子都是彩虹水泡！"
                 }
             }
+            Water if item.kind == Kind::Vase => {
+                state.triggered = Some(started);
+                "🏺 给花瓶里的花添点水，花瓣精神起来啦！"
+            }
+            Water if item.kind == Kind::Terrarium => {
+                state.triggered = Some(started);
+                "🌿 给玻璃生态缸喷点水雾，小叶子亮晶晶！"
+            }
             Water => {
                 state.triggered = Some(started);
                 "🌱 浇完水花朵开得更艳啦！"
             }
             Relax => match item.kind {
+                Kind::Hammock => "🛏️ 躺进吊床里，轻轻摇一摇～",
+                Kind::Telescope => "🔭 透过望远镜找找远处的星星！",
+                Kind::ExerciseBike => "🚲 蹬几圈单车，活动活动身体！",
+                Kind::PicnicBasket => "🧺 打开野餐篮，享受一份小点心。",
+                Kind::Beanbag => "🪑 整个人陷进懒人沙发里～",
+                Kind::Swing => "🎠 荡起秋千，风从耳边吹过！",
+                Kind::WindChime => "🎐 听风铃叮当响，清脆又好听。",
+                Kind::Pier => "🎣 在钓鱼台边坐一会儿～",
                 Kind::Piano => "🎹 弹一段轻快的旋律～",
                 Kind::Tv => "📺 找部喜欢的电影一起看～",
                 Kind::RecordPlayer => "🎵 听着唱片慢慢放松～",

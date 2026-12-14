@@ -157,6 +157,7 @@ pub(super) fn humidifier(m: &mut Model, state: PropState) {
 }
 
 pub(super) fn vacuum_robot(m: &mut Model, state: PropState) {
+    let mark = m.mark();
     m.drum(
         Vec3::Y * 0.16,
         0.82,
@@ -183,7 +184,6 @@ pub(super) fn vacuum_robot(m: &mut Model, state: PropState) {
         m.rod(vec3(x, 0.1, 0.), vec3(x * 1.1, 0.08, 0.25), 0.025, Brass);
     }
     if !state.off {
-        let mark = m.mark();
         m.animate_since(mark, Motion::Vacuum);
     }
 }
