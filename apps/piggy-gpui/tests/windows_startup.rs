@@ -49,7 +49,7 @@ impl Underlay {
             let width = GetSystemMetrics(SM_CXVIRTUALSCREEN);
             let height = GetSystemMetrics(SM_CYVIRTUALSCREEN);
             let hwnd = CreateWindowExW(
-                WS_EX_TOPMOST,
+                WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
                 class_name,
                 w!("Piggy click-through regression target"),
                 WS_POPUP | WS_VISIBLE,
@@ -68,6 +68,26 @@ impl Underlay {
             );
             Self(hwnd)
         }
+    }
+
+    fn place_below_topmost(&self) {
+        // Keep the target above ordinary desktop windows but below the
+        // product's topmost pet. Never activate it, even on the first click.
+        // SAFETY: This test owns its window and does not change the topmost band.
+        assert_ne!(
+            unsafe {
+                SetWindowPos(
+                    self.0,
+                    HWND_TOP,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                )
+            },
+            0
+        );
     }
 
     fn pump(&self) {
@@ -161,6 +181,19 @@ fn system_region_matches(hwnd: HWND, transparent: (i32, i32), opaque: (i32, i32)
         DeleteObject(region);
         populated && !transparent_inside && opaque_inside
     }
+}
+
+fn window_at(x: i32, y: i32) -> HWND {
+    // SAFETY: WindowFromPoint accepts a copied screen-space point.
+    unsafe { WindowFromPoint(POINT { x, y }) }
+}
+
+fn cursor_at(point: (i32, i32)) -> bool {
+    let mut cursor = POINT { x: 0, y: 0 };
+    // SAFETY: GetCursorPos writes to the local POINT.
+    (unsafe { GetCursorPos(&mut cursor) != 0 })
+        && (cursor.x - point.0).abs() <= 2
+        && (cursor.y - point.1).abs() <= 2
 }
 
 fn hosted_mouse_test_enabled() -> bool {
@@ -305,6 +338,14 @@ fn fresh_pet_uses_system_mouse_hit_testing_across_processes() {
     UNDERLAY_LEFT.store(0, Ordering::SeqCst);
     UNDERLAY_RIGHT.store(0, Ordering::SeqCst);
     let save = tempfile::tempdir().unwrap();
+    // Seed a complete, already-hatched resident. A first-run save intentionally
+    // displays a cardboard box and has no body drag/right-click target.
+    let mut fixture = piggy_core::save::SaveStore::first_run_save().unwrap();
+    fixture.pig["hatched"] = serde_json::json!(true);
+    fixture.pig["stage"] = serde_json::json!("piglet");
+    fixture.pig["onboardingDone"] = serde_json::json!(true);
+    let store = piggy_core::save::SaveStore::new(save.path());
+    store.write_native(&fixture).unwrap();
     let mut pet = Pet(Command::new(env!("CARGO_BIN_EXE_piggy"))
         .arg("--save-dir")
         .arg(save.path())
@@ -325,16 +366,35 @@ fn fresh_pet_uses_system_mouse_hit_testing_across_processes() {
         );
         std::thread::sleep(Duration::from_millis(100));
     };
+    underlay.place_below_topmost();
     let mut rect = RECT::default();
     // SAFETY: The HWND belongs to the isolated child process.
     assert_ne!(unsafe { GetWindowRect(hwnd, &mut rect) }, 0);
     assert!(rect.right - rect.left > 4 && rect.bottom - rect.top > 4);
+    // SAFETY: Read-only style query on the isolated child's pet HWND.
+    let style = unsafe { GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 };
+    assert_ne!(style & WS_EX_TOPMOST, 0, "seeded pet window is not topmost");
+    eprintln!(
+        "hatched topmost pet hwnd={hwnd:p} rect=({}, {}, {}, {}) underlay={:p}",
+        rect.left, rect.top, rect.right, rect.bottom, underlay.0
+    );
 
     // The alpha mask leaves this corner outside the visible pet. A real
     // system mouse click must land on the test process's window underneath.
     let left_before = UNDERLAY_LEFT.load(Ordering::SeqCst);
     real_mouse(rect.left + 1, rect.top + 1, 0);
+    pump_for(&underlay, Duration::from_millis(100));
+    assert!(
+        cursor_at((rect.left + 1, rect.top + 1)),
+        "system cursor did not reach blank corner"
+    );
+    assert_eq!(
+        window_at(rect.left + 1, rect.top + 1),
+        underlay.0,
+        "blank corner is covered by another HWND instead of the test underlay"
+    );
     real_mouse(rect.left + 1, rect.top + 1, MOUSEEVENTF_LEFTDOWN);
+    pump_for(&underlay, Duration::from_millis(100));
     real_mouse(rect.left + 1, rect.top + 1, MOUSEEVENTF_LEFTUP);
     pump_for(&underlay, Duration::from_millis(150));
     assert_eq!(
@@ -364,8 +424,27 @@ fn fresh_pet_uses_system_mouse_hit_testing_across_processes() {
         system_region_matches(hwnd, transparent_local, opaque_local),
         "native window region did not match the transparent corner and pig body"
     );
+    let body_window = window_at(body.0, body.1);
+    assert_eq!(
+        body_window, hwnd,
+        "pig body hit unexpected HWND {body_window:p}; target={hwnd:p} point={body:?}"
+    );
+    eprintln!(
+        "verified pig body hit hwnd={body_window:p} point={body:?}, region transparent={transparent_local:?} opaque={opaque_local:?}"
+    );
     real_mouse(body.0, body.1, 0);
+    pump_for(&underlay, Duration::from_millis(100));
+    assert!(
+        cursor_at(body),
+        "system cursor did not reach verified pig body point {body:?}"
+    );
+    assert_eq!(
+        window_at(body.0, body.1),
+        hwnd,
+        "body HWND changed before click at {body:?}"
+    );
     real_mouse(body.0, body.1, MOUSEEVENTF_LEFTDOWN);
+    pump_for(&underlay, Duration::from_millis(100));
     real_mouse(body.0, body.1, MOUSEEVENTF_LEFTUP);
     pump_for(&underlay, Duration::from_millis(150));
     assert_eq!(
@@ -388,9 +467,24 @@ fn fresh_pet_uses_system_mouse_hit_testing_across_processes() {
         if body.1 > midpoint.1 { -35 } else { 35 },
     );
     real_mouse(body.0, body.1, 0);
+    pump_for(&underlay, Duration::from_millis(100));
+    assert!(
+        cursor_at(body),
+        "system cursor did not reach drag start {body:?}"
+    );
+    assert_eq!(
+        window_at(body.0, body.1),
+        hwnd,
+        "drag did not start over pet HWND at {body:?}"
+    );
     real_mouse(body.0, body.1, MOUSEEVENTF_LEFTDOWN);
-    real_mouse(body.0 + drag.0, body.1 + drag.1, 0);
+    pump_for(&underlay, Duration::from_millis(100));
+    for step in 1..=5 {
+        real_mouse(body.0 + drag.0 * step / 5, body.1 + drag.1 * step / 5, 0);
+        pump_for(&underlay, Duration::from_millis(50));
+    }
     real_mouse(body.0 + drag.0, body.1 + drag.1, MOUSEEVENTF_LEFTUP);
+    pump_for(&underlay, Duration::from_millis(100));
     let deadline = Instant::now() + Duration::from_secs(5);
     let mut moved = false;
     while Instant::now() < deadline {
@@ -410,11 +504,31 @@ fn fresh_pet_uses_system_mouse_hit_testing_across_processes() {
     // Right-click remains bound to the pet and opens its panel.
     let old_windows = visible_windows_for(pet.0.id());
     let mut screen = POINT { x: 0, y: 0 };
+    let mut moved_rect = RECT::default();
     // SAFETY: Both output structures are writable and the child is still alive.
     assert_ne!(unsafe { GetCursorPos(&mut screen) }, 0);
+    assert_ne!(unsafe { GetWindowRect(hwnd, &mut moved_rect) }, 0);
     let right_point = (screen.x, screen.y);
     assert_eq!(hit(hwnd, right_point.0, right_point.1), HTCLIENT as i32);
+    assert_eq!(
+        window_at(right_point.0, right_point.1),
+        hwnd,
+        "right-click point is no longer over the moved pet HWND: point={right_point:?}"
+    );
+    let right_local = (
+        right_point.0 - moved_rect.left,
+        right_point.1 - moved_rect.top,
+    );
+    assert!(
+        system_region_matches(hwnd, transparent_local, right_local),
+        "moved pet region does not contain the actual cursor point {right_point:?} local={right_local:?}"
+    );
+    eprintln!(
+        "right-click after drag cursor={right_point:?} moved_rect=({}, {}, {}, {})",
+        moved_rect.left, moved_rect.top, moved_rect.right, moved_rect.bottom
+    );
     real_mouse(right_point.0, right_point.1, MOUSEEVENTF_RIGHTDOWN);
+    pump_for(&underlay, Duration::from_millis(100));
     real_mouse(right_point.0, right_point.1, MOUSEEVENTF_RIGHTUP);
     let deadline = Instant::now() + Duration::from_secs(8);
     while visible_windows_for(pet.0.id()) <= old_windows && Instant::now() < deadline {
