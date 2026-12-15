@@ -271,7 +271,7 @@ fn block_oriented(model: &mut Model, center: Vec3, size: Vec3, color: u32, yaw: 
 }
 
 fn mat_oriented(model: &mut Model, center: Vec3, width: f32, depth: f32, color: u32, yaw: f32) {
-    model.mat(center, width, depth, color).rotation =
+    model.panel(center, width, depth, color).rotation =
         Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
 }
 
