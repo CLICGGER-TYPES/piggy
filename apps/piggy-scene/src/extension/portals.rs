@@ -138,7 +138,7 @@ impl Portal {
     fn hit_half_extents(self) -> Vec3 {
         match self.kind {
             PortalKind::StairUp | PortalKind::StairDown => vec3(
-                self.landing.distance(self.stair_end) * 0.5 + 0.42,
+                (self.stair_end - self.landing).xz().length() * 0.5 + 0.42,
                 1.15,
                 0.92,
             ),
@@ -751,7 +751,7 @@ mod tests {
 
             // The exterior stair hit volume starts outside the centered door
             // click width, so walking straight out still selects the porch.
-            let half_length = stair.landing.distance(stair.stair_end) * 0.5 + 0.42;
+            let half_length = stair.hit_half_extents().x;
             let inner_x = (stair.landing.x + stair.stair_end.x) * 0.5
                 - half_length * stair.stair_axis.x.signum();
             assert!(inner_x.abs() > DOOR_WIDTH * 0.5 + 0.1);
