@@ -404,10 +404,6 @@ fn draw_room_shell(model: &mut Model, scene: SceneId, wall: u32, trim: u32, floo
             segment += 1;
         }
     }
-    let is_parlor = matches!(
-        scene,
-        SceneId::ParlorOne | SceneId::ParlorTwo | SceneId::ParlorThree
-    );
     let opening = |surface| super::portals::wall_opening(scene, surface);
     draw_room_wall(
         model,
@@ -439,18 +435,8 @@ fn draw_room_shell(model: &mut Model, scene: SceneId, wall: u32, trim: u32, floo
         wall,
         trim,
     );
-    if !is_parlor {
-        draw_room_wall(
-            model,
-            true,
-            front,
-            left,
-            right,
-            opening(Surface::WallFront),
-            wall,
-            trim,
-        );
-    }
+    // The front side stays cut away for the isometric camera. Navigation and
+    // furniture still stop at the same measured `front` room edge.
     // Low trim and crown follow the same measured room bounds as placement.
     model.block(
         vec3(center_x, 0.12, back + 0.1),
