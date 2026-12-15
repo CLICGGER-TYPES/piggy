@@ -289,6 +289,7 @@ pub fn walk_target(scene: SceneId, item: Item) -> IVec2 {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_room_wall(
     model: &mut Model,
     axis_x: bool,
@@ -396,7 +397,7 @@ fn draw_room_shell(model: &mut Model, scene: SceneId, wall: u32, trim: u32, floo
         let mut segment = 0;
         while plank_x < right - 0.01 {
             let length = (if row % 2 == 0 { 1.46_f32 } else { 1.11_f32 }).min(right - plank_x);
-            let shade = plank_shades[(row as usize + segment) % plank_shades.len()];
+            let shade = plank_shades[(row + segment) % plank_shades.len()];
             model.block(
                 vec3(plank_x + length * 0.5, 0.012, row_z),
                 vec3(

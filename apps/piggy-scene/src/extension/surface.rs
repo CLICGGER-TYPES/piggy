@@ -71,13 +71,11 @@ pub enum Pattern {
     Fabric,
     Grass,
     Stone,
-    Paper,
     River,
     Carpet,
     Runner,
     Checks,
     Shadow,
-    Sunbeam,
     Sky,
     Dusk,
     Stars,
@@ -265,11 +263,6 @@ pub fn texture(pattern: Pattern) -> Image {
                         + noise(i / 12, j / 10) * 9.
                         + (x * 19. + y * 13.).cos() * 7.,
                 ),
-                Paper => {
-                    let local = (vec2(x * 18., y * 9.).fract() - 0.5).abs();
-                    let flower = (local.x + local.y * 1.15 - 0.24).abs() < 0.043;
-                    Vec3::splat(if flower { 226. } else { 248. } + grain * 6.)
-                }
                 River => {
                     let u = x * 51. + y * 8.;
                     let w = y * 93. + (u * 0.38).sin() * 1.9 + u.sin() * 0.6;
@@ -341,15 +334,6 @@ pub fn texture(pattern: Pattern) -> Image {
                 }
                 Ring => {
                     alpha = (1. - (d - 0.83).abs() * 11.).max(0.);
-                    Vec3::splat(255.)
-                }
-                Sunbeam => {
-                    let dx = (x - 0.5 + (y - 0.5) * 0.31).abs();
-                    let edge = (0.34 - dx)
-                        .min(0.48 - p.y.abs() * 0.5)
-                        .min((dx - 0.116).abs() - 0.009)
-                        .min((y - 0.48).abs() - 0.014);
-                    alpha = (edge * 48.).clamp(0., 1.) * (1. - y * 0.63);
                     Vec3::splat(255.)
                 }
                 Sky | Dusk | Stars => {

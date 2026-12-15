@@ -521,10 +521,6 @@ pub(super) fn portal_hit(scene: SceneId, ray: Ray3d) -> Option<(f32, Portal)> {
         .min_by(|a, b| a.0.total_cmp(&b.0))
 }
 
-pub fn portal_distance(scene: SceneId, ray: Ray3d) -> Option<f32> {
-    portal_hit(scene, ray).map(|(distance, _)| distance)
-}
-
 pub fn portal_target(scene: SceneId, ray: Ray3d) -> Option<SceneId> {
     portal_hit(scene, ray).map(|(_, portal)| portal.destination)
 }
