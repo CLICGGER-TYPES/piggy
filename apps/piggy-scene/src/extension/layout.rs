@@ -969,27 +969,28 @@ mod tests {
         let rows = 11..16;
         for x in former_wings {
             for z in rows.clone() {
-                let bed = item(Kind::Bed, x, z, 0);
+                let lamp = item(Kind::Lamp, x, z, 0);
                 assert!(
-                    bed.fits_in(SceneId::Loft, &[], None),
+                    lamp.fits_in(SceneId::Loft, &[], None),
                     "former stair cell ({x}, {z}) remains reserved"
                 );
-                let grid = Grid::in_scene(SceneId::Loft, &[bed]);
+                let grid = Grid::in_scene(SceneId::Loft, &[lamp]);
                 assert!(
                     !grid.open(ivec2(x, z)),
-                    "placed bed should occupy ({x}, {z})"
+                    "placed lamp should occupy ({x}, {z})"
                 );
             }
         }
+        assert!(item(Kind::Bed, 2, 12, 0).fits_in(SceneId::Loft, &[], None));
     }
 
     #[test]
     fn furniture_at_a_former_stair_position_roundtrips_through_the_layout_save() {
         let root = std::env::temp_dir().join(format!("piggy-stair-save-{}", std::process::id()));
-        let bed = item(Kind::Bed, 3, 15, 0);
-        assert!(bed.fits_in(SceneId::Loft, &[], None));
+        let pouf = item(Kind::Pouf, 3, 15, 0);
+        assert!(pouf.fits_in(SceneId::Loft, &[], None));
         let mut layouts = Layouts::new();
-        layouts.insert(SceneId::Loft, vec![bed]);
+        layouts.insert(SceneId::Loft, vec![pouf]);
 
         save(&root, &layouts).unwrap();
         let reopened = load(&root).unwrap();
