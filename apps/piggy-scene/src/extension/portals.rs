@@ -1,8 +1,11 @@
 //! Room portals, their walk targets, hit volumes, and hand-built architecture.
 //!
-//! The same portal record drives the dark passage, its clickable volume, and
+//! The same portal record drives the passage, its clickable volume, and
 //! the points used by travel animation. Coordinates are world-space metres.
-use super::{layout::*, model::Model};
+use super::{
+    layout::*,
+    model::{Finish, Model},
+};
 use bevy::prelude::*;
 
 const DOOR_WIDTH: f32 = 2.0;
@@ -288,8 +291,8 @@ fn sloped_reveal_wall(model: &mut Model, near: Vec3, far: Vec3, height: f32, col
     );
 }
 
-/// The front entrance has a low, open vestibule. Its short floor run darkens
-/// toward the outside edge, while low side curbs leave the room visible above.
+/// The front entrance has a low, open vestibule. Pale timber planks and low
+/// side curbs keep the threshold legible while leaving the room visible above.
 fn draw_entry_threshold(model: &mut Model, portal: Portal) {
     let point = portal.threshold;
     let tangent = portal.tangent();
@@ -301,13 +304,13 @@ fn draw_entry_threshold(model: &mut Model, portal: Portal) {
         model,
         point + forward * 0.08 + Vec3::Y * 0.045,
         vec3(width + 0.24, 0.09, 0.46),
-        0xd7b887,
+        0xe2c89f,
         yaw,
     );
     for (distance, color, run_width) in [
-        (0.32, 0x6c5547, width + 0.04),
-        (0.64, 0x40373a, width - 0.12),
-        (0.94, 0x17151a, width - 0.3),
+        (0.32, 0xc9a878, width + 0.04),
+        (0.64, 0xd8ba8d, width - 0.12),
+        (0.94, 0xe8d7b7, width - 0.3),
     ] {
         mat_oriented(
             model,
@@ -323,21 +326,22 @@ fn draw_entry_threshold(model: &mut Model, portal: Portal) {
             model,
             point + tangent * (side * (width * 0.5 + 0.07)) + forward * 0.52 + Vec3::Y * 0.19,
             vec3(0.14, 0.38, 0.92),
-            0x77543d,
+            0xc7a47b,
             yaw,
         );
         block_oriented(
             model,
             point + tangent * (side * (width * 0.5 + 0.07)) + forward * 0.52 + Vec3::Y * 0.39,
             vec3(0.18, 0.05, 0.92),
-            0xb88759,
+            0xe4c495,
             yaw,
         );
     }
 }
 
-/// A short, visibly deep tunnel: layered oak jambs, dark inset, warm reveal,
-/// stone threshold and connected floor. The cavity remains clear at pig height.
+/// A short, visibly deep passage: layered timber jambs, tapered warm reveals,
+/// a softly lit view beyond, and a connected oak floor. The cavity stays clear
+/// at pig height and remains visually open from either side of the wall.
 fn draw_doorway(model: &mut Model, portal: Portal) {
     let point = portal.threshold;
     let tangent = portal.tangent();
@@ -352,43 +356,32 @@ fn draw_doorway(model: &mut Model, portal: Portal) {
     let reveal_depth = if side_door { 0.58 } else { 0.92 };
     let taper = if side_door { 0.24 } else { 0.40 };
     let end_width = opening_width - 2. * taper;
-    let shadow_depth = if side_door { reveal_depth + 0.03 } else { 0.93 };
-    let shadow_width = if side_door {
-        end_width
+    let side_color = if model.aero {
+        0xe1eee9
+    } else if side_door {
+        0xd8c6a9
     } else {
-        opening_width - 0.72
+        0xe2d3b8
     };
-    let shadow_height = if side_door { DOOR_HEIGHT } else { 2.16 };
-    let shadow_color = if side_door { 0x101116 } else { 0x100e13 };
-    let side_color = if side_door { 0x201d22 } else { 0x4c3b35 };
-    let reveal_edge = if side_door { 0x68636b } else { 0x9d754e };
-    let frame = 0x8b6243;
-    let edge = 0xd2aa73;
-    let floor = 0xb78555;
+    let reveal_edge = if model.aero { 0x80bcb4 } else { 0xc8a77b };
+    let frame = if model.aero { 0xc3d9d4 } else { 0xb48455 };
+    let edge = if model.aero { 0x80c4bd } else { 0xe2c393 };
+    let floor = 0xc79d6c;
 
-    // Recess the dark end beyond the wall opening. The two angled reveals
-    // flare at the frame and converge toward this shadowed end.
-    block_oriented(
-        model,
-        point + outward * shadow_depth + Vec3::Y * (shadow_height * 0.5),
-        vec3(shadow_width, shadow_height, 0.035),
-        shadow_color,
-        yaw,
-    );
-
-    // A continuous dark floor and paired chamfered side walls give the passage
-    // a clear outside direction without laying a solid roof across the view.
+    // A light oak run and paired chamfered side walls draw the eye through the
+    // opening. There is no transverse wall at the far end: rooms and daylight
+    // remain visible through the passage from both sides.
     let floor_strips = if side_door {
         [
-            (0.16, 0x443b3e, opening_width - 0.06),
-            (0.36, 0x282428, opening_width - 0.30),
-            (0.56, 0x17151a, end_width),
+            (0.16, 0xd9bd93, opening_width - 0.06),
+            (0.36, 0xcaa574, opening_width - 0.30),
+            (0.56, 0xe5d4b4, end_width),
         ]
     } else {
         [
-            (0.20, 0x514139, opening_width - 0.06),
-            (0.57, 0x332c30, opening_width - 0.38),
-            (0.89, 0x17151a, opening_width - 0.72),
+            (0.20, 0xd9bd93, opening_width - 0.06),
+            (0.57, 0xcaa574, opening_width - 0.38),
+            (0.89, 0xe5d4b4, opening_width - 0.72),
         ]
     };
     for (distance, color, width) in floor_strips {
@@ -406,8 +399,17 @@ fn draw_doorway(model: &mut Model, portal: Portal) {
         let far = point + outward * reveal_depth + tangent * (side * end_width * 0.5);
         sloped_reveal_wall(model, near, far, 2.22, side_color);
         let reveal = near.lerp(far, 0.58) + Vec3::Y * 0.12;
-        model.rod(reveal, reveal + Vec3::Y * 1.96, 0.035, reveal_edge);
+        model.rod(reveal, reveal + Vec3::Y * 1.96, 0.025, reveal_edge);
     }
+
+    // A softly glowing inset at the end reads as a lit continuation of the
+    // hall, while the surrounding opening stays clear for the walking route.
+    // Its modest width and translucent finish avoid a flat, door-sized panel.
+    let glow_center = point + outward * (reveal_depth + 0.015) + Vec3::Y * 1.22;
+    let glow_color = if model.aero { 0xe7fff8 } else { 0xfff0d2 };
+    model
+        .panel(glow_center, 0.72, 1.36, Finish::Glass(glow_color, 76))
+        .rotation = Quat::from_rotation_y(yaw);
 
     // Four-sided warm timber casing, with a narrow brass reveal on the inner edge.
     for side in [-1., 1.] {
@@ -438,25 +440,27 @@ fn draw_doorway(model: &mut Model, portal: Portal) {
     block_oriented(
         model,
         point + outward * 0.12 + Vec3::Y * 0.045,
-        vec3(opening_width + 0.28, 0.09, 0.54),
-        0xd7b887,
+        vec3(opening_width + 0.22, 0.075, 0.5),
+        0xe2c89f,
         yaw,
     );
-    block_oriented(
-        model,
-        point + portal.forward * 0.24 + Vec3::Y * 0.012,
-        vec3(opening_width, 0.025, 0.42),
-        floor,
-        yaw,
-    );
+    for (distance, plank_width) in [(0.2, opening_width), (0.48, opening_width - 0.08)] {
+        block_oriented(
+            model,
+            point + outward * distance + Vec3::Y * 0.018,
+            vec3(plank_width, 0.03, 0.27),
+            floor,
+            yaw,
+        );
+    }
     // Side-mounted low lanterns are recessed into the casing rather than floating.
     for side in [-1., 1.] {
         model.block(
             point + tangent * (side * (opening_width * 0.5 + 0.095)) + Vec3::Y * 1.83
                 - portal.forward * 0.13,
-            vec3(0.1, 0.22, 0.1),
+            vec3(0.075, 0.16, 0.075),
             0.035,
-            0xd9b878,
+            0xf0d59d,
         );
     }
 }
@@ -470,7 +474,7 @@ fn stair_rail(model: &mut Model, a: Vec3, b: Vec3, post_drop: f32, color: u32) {
 }
 
 /// Two compact, distinct stair wells branch from the central vestibule. The
-/// lower flight has a deep plum shadow under each tread; upper treads brighten
+/// lower flight uses muted walnut under each tread; upper treads brighten
 /// toward their landing. Rails stay on the outer edge of each route.
 fn draw_stairs(model: &mut Model, portal: Portal) {
     let forward = portal.forward;
@@ -480,9 +484,9 @@ fn draw_stairs(model: &mut Model, portal: Portal) {
     let width = 1.35;
     let run = 0.25;
     let count = 6;
-    let dark_well = if up { 0x342a2b } else { 0x19161d };
-    let wood = if up { 0x9a6844 } else { 0x765342 };
-    let tread = if up { 0xd7a66c } else { 0x927052 };
+    let dark_well = if up { 0xd5bb98 } else { 0xb99c7d };
+    let wood = if up { 0xb48455 } else { 0x9b7658 };
+    let tread = if up { 0xe0bb86 } else { 0xc6a27a };
 
     // Recessed floor cutout and side curbs; the opening is wider than a single tile.
     let shaft_center = portal.threshold - forward * 0.62;
@@ -535,7 +539,7 @@ fn draw_stairs(model: &mut Model, portal: Portal) {
                 (step_center - forward * 0.15).z,
             ),
             vec3(width - 0.04, 0.16, 0.045),
-            if up { 0x654637 } else { 0x29232a },
+            if up { 0x8b6347 } else { 0x735b4a },
             yaw,
         );
         block_oriented(
@@ -558,7 +562,7 @@ fn draw_stairs(model: &mut Model, portal: Portal) {
                 *first + tangent * (edge * (width * 0.5 + 0.08)) + Vec3::Y * -0.08,
                 *last + tangent * (edge * (width * 0.5 + 0.08)) + Vec3::Y * -0.08,
                 0.22,
-                if up { 0x624432 } else { 0x392f31 },
+                if up { 0x866044 } else { 0x735b4a },
             );
         }
     }
@@ -579,7 +583,7 @@ fn draw_stairs(model: &mut Model, portal: Portal) {
             vec3(shaft_center.x, 0.031, shaft_center.z),
             width - 0.1,
             1.2,
-            0x100d14,
+            0xa98d72,
             yaw,
         );
     }
