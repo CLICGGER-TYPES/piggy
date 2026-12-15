@@ -77,14 +77,14 @@ pub const fn item(kind: Kind, x: i32, z: i32, rotation: u8) -> Item {
 }
 const PARLOR_ONE: &[Item] = &[
     item(Rug, 4, 4, 0),
-    item(Sofa, 4, 3, 0),
-    item(Tea, 7, 5, 0),
+    item(Sofa, 0, 9, 0),
+    item(Tea, 10, 9, 0),
     item(Lamp, 10, 4, 0),
-    item(Monstera, 4, 9, 0),
+    item(Monstera, 0, 12, 0),
 ];
 const PARLOR_TWO: &[Item] = &[
     item(CloudRug, 5, 5, 0),
-    item(Armchair, 4, 5, 0),
+    item(Armchair, 4, 10, 0),
     item(Pouf, 8, 5, 0),
     item(Bistro, 10, 6, 0),
     item(Flowers, 4, 8, 0),
@@ -93,7 +93,7 @@ const PARLOR_THREE: &[Item] = &[
     item(Runner, 5, 4, 1),
     item(Desk, 6, 3, 0),
     item(Shelf, 6, 9, 0),
-    item(Easel, 8, 7, 0),
+    item(Easel, 0, 7, 0),
     item(Succulent, 5, 10, 0),
 ];
 pub const SCENES: [SceneDef; 9] = [
@@ -235,9 +235,9 @@ fn presets(style: Style) -> Layouts {
                     items.push(item(AeroGlobe, 13, 7, 0));
                     items.push(item(BubbleMachine, 9, 10, 0));
                 }
-                SceneId::ParlorOne => items.push(item(AeroGlobe, 8, 8, 0)),
-                SceneId::ParlorTwo => items.push(item(BubbleMachine, 8, 8, 0)),
-                SceneId::ParlorThree => items.push(item(MoonLamp, 9, 5, 0)),
+                SceneId::ParlorOne => items.push(item(AeroGlobe, 12, 6, 0)),
+                SceneId::ParlorTwo => items.push(item(BubbleMachine, 11, 10, 0)),
+                SceneId::ParlorThree => items.push(item(MoonLamp, 12, 11, 0)),
                 SceneId::Upstairs => items.push(item(BubbleMachine, 11, 9, 0)),
                 SceneId::Basement => items.push(item(AeroGlobe, 13, 4, 0)),
                 SceneId::Porch => items.push(item(BubbleMachine, 11, 8, 0)),
@@ -811,6 +811,41 @@ mod tests {
         assert!(item(Kind::Sofa, 3, 3, 0).fits_in(SceneId::ParlorOne, &[], None));
         assert!(item(Kind::Sofa, 4, 3, 0).fits_in(SceneId::ParlorTwo, &[], None));
         assert!(item(Kind::Sofa, 5, 4, 0).fits_in(SceneId::ParlorTwo, &[], None));
+    }
+
+    #[test]
+    fn default_parlor_doors_have_four_clear_cells_for_arrivals() {
+        let scenes = [SceneId::ParlorOne, SceneId::ParlorTwo, SceneId::ParlorThree];
+        let clearance = [
+            Vec3::ZERO,
+            Vec3::X * 0.16,
+            Vec3::NEG_X * 0.16,
+            Vec3::Z * 0.16,
+            Vec3::NEG_Z * 0.16,
+            vec3(0.16, 0., 0.16),
+            vec3(-0.16, 0., 0.16),
+            vec3(0.16, 0., -0.16),
+            vec3(-0.16, 0., -0.16),
+        ];
+        for style in [Style::Aero, Style::Warm] {
+            for scene in scenes {
+                let portal = super::super::portals::portal_specs(scene)
+                    .into_iter()
+                    .find(|portal| portal.destination == SceneId::Loft)
+                    .unwrap();
+                let grid = Grid::in_scene(scene, preset(scene, style));
+                let into_room = -portal.forward;
+                for cell in 0..=4 {
+                    let point = portal.threshold + into_room * (0.25 + cell as f32 * CELL);
+                    for offset in clearance {
+                        assert!(
+                            grid.open(tile(point + offset)),
+                            "{style:?} {scene:?} entry cell {cell}, offset {offset:?}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]

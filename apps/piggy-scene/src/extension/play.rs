@@ -195,7 +195,6 @@ impl Game {
         if self.transit.is_some()
             || !self.ready
             || self.editor.active
-            || self.editor.locked
             || portal.source != self.scene
             || !self.doorway_clear(portal)
         {
@@ -521,8 +520,8 @@ struct View {
 impl Default for View {
     fn default() -> Self {
         Self {
-            yaw: 0.42,
-            pitch: 0.50,
+            yaw: 0.28,
+            pitch: 0.64,
             scale: 1.07,
             focus: Vec3::Y * 1.2,
         }
@@ -533,8 +532,8 @@ fn fitted_view(scene: SceneId) -> View {
     let (left, right, back, front) = super::house::room_bounds(scene).world_edges();
     let width = right - left;
     let depth = front - back;
-    let yaw = 0.42_f32;
-    let pitch = 0.50_f32;
+    let yaw = 0.28_f32;
+    let pitch = 0.64_f32;
     let view_width = yaw.cos() * width + yaw.sin() * depth;
     let view_height = pitch.cos() * (yaw.sin() * width + yaw.cos() * depth);
     View {
@@ -1051,7 +1050,8 @@ impl Game {
                 if horizontal.abs() > 0.006 {
                     actor.facing = -horizontal.signum();
                 }
-                actor.pos = travel.start.lerp(travel.portal.threshold, ease);
+                let entry = super::transit::entry_point(travel.portal);
+                actor.pos = travel.start.lerp(entry, ease);
                 actor.pos.y += match travel.portal.kind {
                     super::portals::PortalKind::StairUp => 1.45 * ease,
                     super::portals::PortalKind::StairDown => -1.45 * ease,
@@ -1062,7 +1062,7 @@ impl Game {
                 if t >= 1. {
                     travel.phase = super::transit::Phase::FadeOut;
                     travel.elapsed = 0.;
-                    actor.pos = travel.portal.threshold
+                    actor.pos = entry
                         + Vec3::Y
                             * match travel.portal.kind {
                                 super::portals::PortalKind::StairUp => 1.45,
@@ -1320,6 +1320,59 @@ mod tests {
         assert!(!game.actors[0].route.is_empty());
         assert!(!game.begin_portal(portal, false));
         assert_eq!(game.scene, SceneId::Loft);
+    }
+
+    #[test]
+    fn visitors_can_follow_door_travel_but_build_mode_cannot() {
+        let (mut game, _) = room();
+        game.sync(Snapshot {
+            visitors: vec![
+                serde_json::from_str(
+                    r#"{"player_id":"guest","name":"访客","skin":"mint","action":"idle"}"#,
+                )
+                .unwrap(),
+            ],
+            ..default()
+        });
+        game.layouts.insert(SceneId::Loft, vec![]);
+        game.grid = Grid::in_scene(SceneId::Loft, &[]);
+        let portal = super::super::portals::portal_specs(SceneId::Loft)[0];
+
+        assert!(game.editor.locked);
+        assert!(game.begin_portal(portal, false));
+        game.transit = None;
+        game.editor.active = true;
+        assert!(!game.begin_portal(portal, false));
+    }
+
+    #[test]
+    fn both_theme_presets_leave_each_portal_walkway_clear() {
+        let scenes = [
+            SceneId::Loft,
+            SceneId::ParlorOne,
+            SceneId::ParlorTwo,
+            SceneId::ParlorThree,
+            SceneId::Upstairs,
+            SceneId::Basement,
+            SceneId::Porch,
+            SceneId::Garden,
+            SceneId::Riverside,
+        ];
+        let mut game = Game::default();
+        for style in [Style::Aero, Style::Warm] {
+            game.style = style;
+            for scene in scenes {
+                game.scene = scene;
+                game.grid = Grid::in_scene(scene, super::super::layout::preset(scene, style));
+                for portal in super::super::portals::portal_specs(scene) {
+                    assert!(
+                        game.doorway_clear(portal),
+                        "{style:?} {scene:?} -> {:?}",
+                        portal.destination
+                    );
+                }
+            }
+        }
     }
 
     #[test]

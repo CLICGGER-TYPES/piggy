@@ -95,6 +95,17 @@ pub(super) fn walk_out() -> f32 {
     WALK_OUT
 }
 
+pub(super) fn entry_point(portal: Portal) -> Vec3 {
+    match portal.kind {
+        super::portals::PortalKind::StairUp | super::portals::PortalKind::StairDown => {
+            portal.threshold
+        }
+        super::portals::PortalKind::Door | super::portals::PortalKind::Outdoor => {
+            portal.threshold + portal.forward * 0.55
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

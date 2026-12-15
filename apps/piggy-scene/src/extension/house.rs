@@ -612,7 +612,7 @@ mod tests {
             );
         }
 
-        let side_item = item(Kind::Painting, 2, 0, 0);
+        let side_item = item(Kind::Painting, 11, 0, 0);
         assert!(side_item.fits_in(SceneId::Loft, &[], None));
         let mut side_item = side_item;
         side_item.surface = Surface::WallLeft;
