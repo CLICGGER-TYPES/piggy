@@ -22,13 +22,21 @@ pub(super) enum PortalKind {
 
 /// Navigation contract shared by portal drawing, clicking, and actor travel.
 /// `forward` points from the approach point through the threshold and outward
-/// from `source`; `exit` is already on walkable floor in `destination`.
+/// from `source`; `landing` is the exterior foyer/stair foot and `stair_end`
+/// is the far end of an exterior flight. `exit` is walkable floor in the
+/// destination room. Stair flights use `stair_axis`, independent of the door.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Portal {
     pub(super) source: SceneId,
     pub(super) destination: SceneId,
     pub(super) approach: Vec3,
     pub(super) threshold: Vec3,
+    /// Exterior foyer/stair foot, after crossing the wall threshold.
+    pub(super) landing: Vec3,
+    /// Far end of an exterior stair flight (or the outdoor doorway endpoint).
+    pub(super) stair_end: Vec3,
+    /// Direction along an exterior stair flight, independent of the doorway.
+    pub(super) stair_axis: Vec3,
     pub(super) exit: Vec3,
     pub(super) forward: Vec3,
     pub(super) kind: PortalKind,
@@ -44,21 +52,59 @@ impl Portal {
         kind: PortalKind,
     ) -> Self {
         let forward = forward.normalize();
+        let approach = threshold
+            - forward
+                * if matches!(kind, PortalKind::StairUp | PortalKind::StairDown) {
+                    1.25
+                } else {
+                    0.92
+                };
+        let landing = threshold + forward * 0.55;
         Self {
             source,
             destination,
-            approach: threshold
-                - forward
-                    * if matches!(kind, PortalKind::StairUp | PortalKind::StairDown) {
-                        1.25
-                    } else {
-                        0.92
-                    },
+            approach,
             threshold,
+            landing,
+            stair_end: landing,
+            stair_axis: forward,
             exit,
             forward,
             kind,
         }
+    }
+
+    fn stair(
+        source: SceneId,
+        destination: SceneId,
+        approach: Vec3,
+        threshold: Vec3,
+        forward: Vec3,
+        landing: Vec3,
+        stair_end: Vec3,
+        stair_axis: Vec3,
+        exit: Vec3,
+        kind: PortalKind,
+    ) -> Self {
+        Self {
+            source,
+            destination,
+            approach,
+            threshold,
+            landing,
+            stair_end,
+            stair_axis: stair_axis.normalize(),
+            exit,
+            forward: forward.normalize(),
+            kind,
+        }
+    }
+
+    fn with_route(mut self, approach: Vec3, landing: Vec3, stair_end: Vec3) -> Self {
+        self.approach = approach;
+        self.landing = landing;
+        self.stair_end = stair_end;
+        self
     }
 
     fn tangent(self) -> Vec3 {
@@ -70,11 +116,14 @@ impl Portal {
         (-tangent.z).atan2(tangent.x)
     }
 
+    fn stair_yaw(self) -> f32 {
+        let tangent = vec3(self.stair_axis.z, 0., -self.stair_axis.x);
+        (-tangent.z).atan2(tangent.x)
+    }
+
     fn hit_center(self) -> Vec3 {
         match self.kind {
-            PortalKind::StairUp | PortalKind::StairDown => {
-                self.threshold - self.forward * 0.6 + Vec3::Y * 0.78
-            }
+            PortalKind::StairUp | PortalKind::StairDown => (self.landing + self.stair_end) * 0.5,
             PortalKind::Door | PortalKind::Outdoor => {
                 self.threshold + self.forward * 0.22 + Vec3::Y * 1.2
             }
@@ -83,7 +132,11 @@ impl Portal {
 
     fn hit_half_extents(self) -> Vec3 {
         match self.kind {
-            PortalKind::StairUp | PortalKind::StairDown => vec3(0.95, 1.25, 0.74),
+            PortalKind::StairUp | PortalKind::StairDown => vec3(
+                self.landing.distance(self.stair_end) * 0.5 + 0.42,
+                1.15,
+                0.92,
+            ),
             PortalKind::Door | PortalKind::Outdoor => vec3(
                 DOOR_WIDTH * 0.5 + 0.1,
                 DOOR_HEIGHT * 0.5,
@@ -127,19 +180,28 @@ pub(super) fn portal_specs(scene: SceneId) -> Vec<Portal> {
                 vec3(2.82, 0., 0.25),
                 door,
             ),
-            // The foyer's stair wings split across the front axis, away from furniture.
-            Portal::new(
+            // Both stair routes begin at the shared front door. The exterior
+            // porch branches into lateral flights beyond the room footprint.
+            Portal::stair(
                 scene,
                 SceneId::Upstairs,
-                vec3(-2.5, 0., 4.3),
+                vec3(0., 0., 4.),
+                vec3(0., 0., 5.),
+                Vec3::Z,
+                vec3(-1.7, 0., 6.25),
+                vec3(-3.2, 1.22, 6.25),
                 Vec3::NEG_X,
                 vec3(-2.5, 0., -2.66),
                 up,
             ),
-            Portal::new(
+            Portal::stair(
                 scene,
                 SceneId::Basement,
-                vec3(2.5, 0., 4.3),
+                vec3(0., 0., 4.),
+                vec3(0., 0., 5.),
+                Vec3::Z,
+                vec3(1.7, 0., 6.25),
+                vec3(3.2, -0.98, 6.25),
                 Vec3::X,
                 vec3(2.5, 0., -2.66),
                 down,
@@ -151,7 +213,8 @@ pub(super) fn portal_specs(scene: SceneId) -> Vec<Portal> {
                 Vec3::Z,
                 vec3(0., 0., -2.72),
                 outdoor,
-            ),
+            )
+            .with_route(vec3(0., 0., 4.), vec3(0., 0., 5.85), vec3(0., 0., 5.85)),
         ],
         SceneId::ParlorOne => vec![Portal::new(
             scene,
@@ -177,20 +240,28 @@ pub(super) fn portal_specs(scene: SceneId) -> Vec<Portal> {
             vec3(4.08, 0., 0.25),
             door,
         )],
-        SceneId::Upstairs => vec![Portal::new(
+        SceneId::Upstairs => vec![Portal::stair(
             scene,
             SceneId::Loft,
+            vec3(-2.5, 0., -2.35),
             vec3(-2.5, 0., -3.5),
             Vec3::NEG_Z,
-            vec3(-2.5, 0., 4.3),
+            vec3(-2.5, 0., -4.15),
+            vec3(-2.5, -0.98, -5.65),
+            Vec3::NEG_Z,
+            vec3(0., 0., 4.),
             down,
         )],
-        SceneId::Basement => vec![Portal::new(
+        SceneId::Basement => vec![Portal::stair(
             scene,
             SceneId::Loft,
+            vec3(2.5, 0., -2.35),
             vec3(2.5, 0., -3.5),
             Vec3::NEG_Z,
-            vec3(2.5, 0., 4.3),
+            vec3(2.5, 0., -4.15),
+            vec3(2.5, 1.22, -5.65),
+            Vec3::NEG_Z,
+            vec3(0., 0., 4.),
             up,
         )],
         SceneId::Porch => vec![
@@ -298,41 +369,40 @@ fn draw_entry_threshold(model: &mut Model, portal: Portal) {
     let tangent = portal.tangent();
     let forward = portal.forward;
     let yaw = portal.yaw();
-    let width = DOOR_WIDTH;
+    let width = 3.7;
 
+    // A shallow, broad porch begins fully beyond the room's front edge. It
+    // joins the centered door to both lateral stair wings without consuming
+    // a single interior furnishing tile.
     block_oriented(
         model,
-        point + forward * 0.08 + Vec3::Y * 0.045,
-        vec3(width + 0.24, 0.09, 0.46),
-        0xe2c89f,
+        point + forward * 0.84 + Vec3::Y * 0.055,
+        vec3(width, 0.11, 1.62),
+        0xcba878,
         yaw,
     );
-    for (distance, color, run_width) in [
-        (0.32, 0xc9a878, width + 0.04),
-        (0.64, 0xd8ba8d, width - 0.12),
-        (0.94, 0xe8d7b7, width - 0.3),
-    ] {
+    for distance in [0.32, 0.72, 1.12, 1.48] {
         mat_oriented(
             model,
-            point + forward * distance + Vec3::Y * 0.03,
-            run_width,
-            0.34,
-            color,
+            point + forward * distance + Vec3::Y * 0.12,
+            width - 0.12,
+            0.025,
+            0xe4cba3,
             yaw,
         );
     }
     for side in [-1., 1.] {
         block_oriented(
             model,
-            point + tangent * (side * (width * 0.5 + 0.07)) + forward * 0.52 + Vec3::Y * 0.19,
-            vec3(0.14, 0.38, 0.92),
+            point + tangent * (side * (width * 0.5 - 0.12)) + forward * 0.84 + Vec3::Y * 0.17,
+            vec3(0.16, 0.24, 1.42),
             0xc7a47b,
             yaw,
         );
         block_oriented(
             model,
-            point + tangent * (side * (width * 0.5 + 0.07)) + forward * 0.52 + Vec3::Y * 0.39,
-            vec3(0.18, 0.05, 0.92),
+            point + tangent * (side * (width * 0.5 - 0.12)) + forward * 0.84 + Vec3::Y * 0.30,
+            vec3(0.19, 0.05, 1.42),
             0xe4c495,
             yaw,
         );
@@ -473,46 +543,25 @@ fn stair_rail(model: &mut Model, a: Vec3, b: Vec3, post_drop: f32, color: u32) {
     }
 }
 
-/// Two compact, distinct stair wells branch from the central vestibule. The
-/// lower flight uses muted walnut under each tread; upper treads brighten
-/// toward their landing. Rails stay on the outer edge of each route.
+/// Exterior stair flights branch from the front porch or rear wall threshold.
+/// Their complete footprint, including side rails and landings, stays outside
+/// the room bounds used by furniture placement.
 fn draw_stairs(model: &mut Model, portal: Portal) {
-    let forward = portal.forward;
-    let tangent = portal.tangent();
-    let yaw = portal.yaw();
+    let axis = portal.stair_axis.normalize_or_zero();
+    let tangent = vec3(axis.z, 0., -axis.x);
+    let yaw = portal.stair_yaw();
     let up = portal.kind == PortalKind::StairUp;
     let width = 1.35;
     let run = 0.25;
     let count = 6;
-    let dark_well = if up { 0xd5bb98 } else { 0xb99c7d };
     let wood = if up { 0xb48455 } else { 0x9b7658 };
     let tread = if up { 0xe0bb86 } else { 0xc6a27a };
 
-    // Recessed floor cutout and side curbs; the opening is wider than a single tile.
-    let shaft_center = portal.threshold - forward * 0.62;
-    mat_oriented(
-        model,
-        vec3(shaft_center.x, 0.03, shaft_center.z),
-        width + 0.32,
-        1.5,
-        dark_well,
-        yaw,
-    );
-    for edge in [-1., 1.] {
-        block_oriented(
-            model,
-            shaft_center + tangent * (edge * (width * 0.5 + 0.12)) + Vec3::Y * 0.035,
-            vec3(0.12, 0.07, 1.52),
-            0x5f4739,
-            yaw,
-        );
-    }
-    // The entry landing starts just outside the original furniture footprint.
-    let base = portal.threshold - forward * 1.22;
+    let base = portal.landing;
     block_oriented(
         model,
-        vec3(base.x, 0.055, base.z),
-        vec3(width + 0.24, 0.11, 0.3),
+        base + Vec3::Y * 0.055,
+        vec3(width + 0.18, 0.11, 0.42),
         0xb99065,
         yaw,
     );
@@ -520,8 +569,8 @@ fn draw_stairs(model: &mut Model, portal: Portal) {
     let mut tread_centers = Vec::with_capacity(count as usize);
     for index in 0..count {
         let t = index as f32;
-        let step_center = portal.threshold - forward * ((count as f32 - 1. - t) * run);
-        let step_y = if up { 0.12 + t * 0.22 } else { 0.12 - t * 0.01 };
+        let step_center = base + axis * ((t + 0.5) * run);
+        let step_y = if up { 0.12 + t * 0.21 } else { 0.12 - t * 0.21 };
         tread_centers.push(vec3(step_center.x, step_y, step_center.z));
         block_oriented(
             model,
@@ -534,9 +583,9 @@ fn draw_stairs(model: &mut Model, portal: Portal) {
         block_oriented(
             model,
             vec3(
-                (step_center - forward * 0.15).x,
+                (step_center - axis * 0.15).x,
                 step_y - 0.13,
-                (step_center - forward * 0.15).z,
+                (step_center - axis * 0.15).z,
             ),
             vec3(width - 0.04, 0.16, 0.045),
             if up { 0x8b6347 } else { 0x735b4a },
@@ -545,9 +594,9 @@ fn draw_stairs(model: &mut Model, portal: Portal) {
         block_oriented(
             model,
             vec3(
-                (step_center + forward * 0.105).x,
+                (step_center + axis * 0.105).x,
                 step_y + 0.003,
-                (step_center + forward * 0.105).z,
+                (step_center + axis * 0.105).z,
             ),
             vec3(width - 0.08, 0.018, 0.045),
             if up { 0xeac48d } else { 0x665444 },
@@ -555,7 +604,16 @@ fn draw_stairs(model: &mut Model, portal: Portal) {
         );
     }
 
-    // Solid side stringers physically connect the treads to the foyer landing.
+    // A full-width end pad makes both the low and high landings legible.
+    block_oriented(
+        model,
+        portal.stair_end + axis * 0.08 + Vec3::Y * 0.055,
+        vec3(width + 0.18, 0.11, 0.42),
+        if up { 0xc5a06f } else { 0x9b8066 },
+        yaw,
+    );
+
+    // Solid side stringers physically connect the treads to both landings.
     if let (Some(first), Some(last)) = (tread_centers.first(), tread_centers.last()) {
         for edge in [-1., 1.] {
             model.rod(
@@ -570,22 +628,11 @@ fn draw_stairs(model: &mut Model, portal: Portal) {
     let rail_color = if up { 0x9b704b } else { 0x765b48 };
     for edge in [-1., 1.] {
         let rail_offset = tangent * (edge * (width * 0.5 + 0.12));
-        let a = base + rail_offset + Vec3::Y * if up { 0.42 } else { 0.28 };
-        let b = portal.threshold + rail_offset + Vec3::Y * if up { 1.38 } else { 0.13 };
-        stair_rail(model, a, b, if up { 0.26 } else { 0.1 }, rail_color);
+        let a = base + axis * 0.08 + rail_offset + Vec3::Y * 0.78;
+        let b = portal.stair_end + axis * 0.04 + rail_offset + Vec3::Y * 0.78;
+        stair_rail(model, a, b, 0.42, rail_color);
         model.block(a, Vec3::splat(0.11), 0.035, 0xcca779);
         model.block(b, Vec3::splat(0.11), 0.035, 0xcca779);
-    }
-    if !up {
-        // A darker surface below the falling flight makes the well read deeper.
-        mat_oriented(
-            model,
-            vec3(shaft_center.x, 0.031, shaft_center.z),
-            width - 0.1,
-            1.2,
-            0xa98d72,
-            yaw,
-        );
     }
 }
 
@@ -637,7 +684,12 @@ pub(super) fn portal_hit(scene: SceneId, ray: Ray3d) -> Option<(f32, Portal)> {
     portal_specs(scene)
         .into_iter()
         .filter_map(|portal| {
-            let rotation = Quat::from_rotation_y(portal.yaw());
+            let yaw = if matches!(portal.kind, PortalKind::StairUp | PortalKind::StairDown) {
+                portal.stair_yaw()
+            } else {
+                portal.yaw()
+            };
+            let rotation = Quat::from_rotation_y(yaw);
             let local_origin = rotation.inverse() * (ray.origin - portal.hit_center());
             let local_direction = rotation.inverse() * ray.direction.as_vec3();
             ray_aabb(
@@ -653,4 +705,57 @@ pub(super) fn portal_hit(scene: SceneId, ray: Ray3d) -> Option<(f32, Portal)> {
 
 pub fn portal_target(scene: SceneId, ray: Ray3d) -> Option<SceneId> {
     portal_hit(scene, ray).map(|(_, portal)| portal.destination)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::extension::house::room_bounds;
+
+    #[test]
+    fn front_stair_wings_share_the_center_door_and_stay_outside_the_room() {
+        let portals = portal_specs(SceneId::Loft);
+        let front = portals
+            .iter()
+            .find(|portal| portal.kind == PortalKind::Outdoor)
+            .copied()
+            .unwrap();
+        let stairs: Vec<_> = portals
+            .into_iter()
+            .filter(|portal| matches!(portal.kind, PortalKind::StairUp | PortalKind::StairDown))
+            .collect();
+        assert_eq!(stairs.len(), 2);
+
+        let room_front = room_bounds(SceneId::Loft).world_edges().3;
+        for stair in stairs {
+            assert_eq!(stair.approach, front.approach);
+            assert_eq!(stair.threshold, front.threshold);
+            assert_eq!(stair.forward, front.forward);
+            assert!(stair.landing.z - 0.92 > room_front);
+            assert!(stair.stair_end.z - 0.92 > room_front);
+
+            // The exterior stair hit volume starts outside the centered door
+            // click width, so walking straight out still selects the porch.
+            let half_length = stair.landing.distance(stair.stair_end) * 0.5 + 0.42;
+            let inner_x = (stair.landing.x + stair.stair_end.x) * 0.5
+                - half_length * stair.stair_axis.x.signum();
+            assert!(inner_x.abs() > DOOR_WIDTH * 0.5 + 0.1);
+        }
+    }
+
+    #[test]
+    fn upper_and_lower_return_stairs_are_beyond_the_rear_wall() {
+        for scene in [SceneId::Upstairs, SceneId::Basement] {
+            let portal = portal_specs(scene)
+                .into_iter()
+                .find(|portal| matches!(portal.kind, PortalKind::StairUp | PortalKind::StairDown))
+                .unwrap();
+            let rear = room_bounds(scene).world_edges().2;
+            assert!(portal.approach.z > rear);
+            assert_eq!(portal.threshold.z, rear);
+            assert!(portal.landing.z + 0.21 < rear);
+            assert!(portal.stair_end.z + 0.21 < rear);
+            assert!(portal.hit_center().z + portal.hit_half_extents().x < rear);
+        }
+    }
 }
