@@ -3,6 +3,8 @@ use super::{Game, layout::Style, portals::Portal};
 use bevy::prelude::*;
 
 const ENTER_SECS: f32 = 0.72;
+const FOYER_SECS: f32 = 0.48;
+const STAIRS_SECS: f32 = 0.92;
 const FADE_SECS: f32 = 0.26;
 const EXIT_SECS: f32 = 0.78;
 const WALK_OUT: f32 = 0.85;
@@ -11,6 +13,8 @@ const WALK_OUT: f32 = 0.85;
 pub(super) enum Phase {
     Approach,
     Enter,
+    Foyer,
+    Stairs,
     FadeOut,
     Exit,
 }
@@ -51,6 +55,7 @@ fn fade_alpha(phase: Phase, elapsed: f32) -> f32 {
     match phase {
         Phase::Approach => 0.,
         Phase::Enter => ((elapsed - 0.43) / 0.29).clamp(0., 1.) * 0.56,
+        Phase::Foyer | Phase::Stairs => 0.56,
         Phase::FadeOut => 0.56 + (elapsed / FADE_SECS).clamp(0., 1.) * 0.44,
         Phase::Exit => 1. - (elapsed / EXIT_SECS).clamp(0., 1.),
     }
@@ -90,6 +95,8 @@ pub(super) fn delta(phase: Phase) -> f32 {
     match phase {
         Phase::Approach => f32::INFINITY,
         Phase::Enter => ENTER_SECS,
+        Phase::Foyer => FOYER_SECS,
+        Phase::Stairs => STAIRS_SECS,
         Phase::FadeOut => FADE_SECS,
         Phase::Exit => EXIT_SECS,
     }
@@ -100,14 +107,14 @@ pub(super) fn walk_out() -> f32 {
 }
 
 pub(super) fn entry_point(portal: Portal) -> Vec3 {
-    match portal.kind {
-        super::portals::PortalKind::StairUp | super::portals::PortalKind::StairDown => {
-            portal.threshold
-        }
-        super::portals::PortalKind::Door | super::portals::PortalKind::Outdoor => {
-            portal.threshold + portal.forward * 0.55
-        }
-    }
+    portal.threshold
+}
+
+pub(super) fn is_stair(portal: Portal) -> bool {
+    matches!(
+        portal.kind,
+        super::portals::PortalKind::StairUp | super::portals::PortalKind::StairDown
+    )
 }
 
 #[cfg(test)]
@@ -117,6 +124,8 @@ mod tests {
     #[test]
     fn opacity_only_covers_the_scene_cut_and_exit() {
         assert_eq!(fade_alpha(Phase::Approach, 0.4), 0.);
+        assert_eq!(fade_alpha(Phase::Foyer, 0.4), 0.56);
+        assert_eq!(fade_alpha(Phase::Stairs, 0.4), 0.56);
         assert!((fade_alpha(Phase::FadeOut, FADE_SECS / 2.) - 0.78).abs() < 0.001);
         assert!((fade_alpha(Phase::Exit, EXIT_SECS / 2.) - 0.5).abs() < 0.001);
     }

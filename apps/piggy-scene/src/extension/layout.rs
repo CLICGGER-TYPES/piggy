@@ -393,16 +393,24 @@ fn intersects_portal_clearance(scene: SceneId, item: Item) -> bool {
             let max_z = min_z + depth as f32 * CELL;
             super::portals::portal_specs(scene)
                 .into_iter()
+                // In the main hall the two stairs sit outside, beyond the
+                // shared front doorway. Their approach is the same center
+                // door; counting their wider stair footprints here would
+                // reserve duplicate furniture rows inside the room.
+                .filter(|portal| {
+                    scene != SceneId::Loft
+                        || !matches!(
+                            portal.kind,
+                            super::portals::PortalKind::StairUp
+                                | super::portals::PortalKind::StairDown
+                        )
+                })
                 .any(|portal| {
                     let center = (portal.approach + portal.threshold) * 0.5;
-                    let longitudinal = portal.approach.distance(portal.threshold) * 0.5 + 0.45;
-                    let lateral = match portal.kind {
-                        super::portals::PortalKind::StairUp
-                        | super::portals::PortalKind::StairDown => 0.84,
-                        super::portals::PortalKind::Door | super::portals::PortalKind::Outdoor => {
-                            1.2
-                        }
-                    };
+                    // The no-furniture aisle only needs to fit the actor and
+                    // leave a half-cell approach margin at the threshold.
+                    let longitudinal = portal.approach.distance(portal.threshold) * 0.5 + 0.25;
+                    let lateral = 0.48;
                     let (clear_min_x, clear_max_x, clear_min_z, clear_max_z) =
                         if portal.forward.x.abs() > 0.5 {
                             (
@@ -884,6 +892,21 @@ mod tests {
         let upstairs = super::super::house::room_bounds(SceneId::Upstairs);
         assert_eq!((loft.max_x - loft.min_x, loft.max_z - loft.min_z), (20, 20));
         assert_eq!(
+            (
+                upstairs.max_x - upstairs.min_x,
+                upstairs.max_z - upstairs.min_z
+            ),
+            (25, 15)
+        );
+        let basement = super::super::house::room_bounds(SceneId::Basement);
+        assert_eq!(
+            (
+                basement.max_x - basement.min_x,
+                basement.max_z - basement.min_z
+            ),
+            (25, 15)
+        );
+        assert_eq!(
             (parlor.max_x - parlor.min_x, parlor.max_z - parlor.min_z),
             (15, 15)
         );
@@ -937,6 +960,58 @@ mod tests {
             let mut clear_wall_art = item(Kind::Painting, 11, 0, 0);
             clear_wall_art.surface = wall;
             assert!(clear_wall_art.fits_in(SceneId::Loft, &[], None), "{wall:?}");
+        }
+    }
+
+    #[test]
+    fn former_front_stair_footprints_are_placeable_across_multiple_rows() {
+        let former_wings = [2, 3, 4, 12, 13, 14];
+        let rows = 11..16;
+        for x in former_wings {
+            for z in rows.clone() {
+                let bed = item(Kind::Bed, x, z, 0);
+                assert!(
+                    bed.fits_in(SceneId::Loft, &[], None),
+                    "former stair cell ({x}, {z}) remains reserved"
+                );
+                let grid = Grid::in_scene(SceneId::Loft, &[bed]);
+                assert!(
+                    !grid.open(ivec2(x, z)),
+                    "placed bed should occupy ({x}, {z})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn furniture_at_a_former_stair_position_roundtrips_through_the_layout_save() {
+        let root = std::env::temp_dir().join(format!("piggy-stair-save-{}", std::process::id()));
+        let bed = item(Kind::Bed, 3, 15, 0);
+        assert!(bed.fits_in(SceneId::Loft, &[], None));
+        let mut layouts = Layouts::new();
+        layouts.insert(SceneId::Loft, vec![bed]);
+
+        save(&root, &layouts).unwrap();
+        let reopened = load(&root).unwrap();
+        assert_eq!(reopened, layouts);
+        assert!(valid_in(SceneId::Loft, &reopened[&SceneId::Loft]));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn exterior_stair_landings_are_outside_each_room_placement_grid() {
+        for scene in [SceneId::Loft, SceneId::Upstairs, SceneId::Basement] {
+            let grid = Grid::in_scene(scene, &[]);
+            for portal in super::super::portals::portal_specs(scene) {
+                if matches!(
+                    portal.kind,
+                    super::super::portals::PortalKind::StairUp
+                        | super::super::portals::PortalKind::StairDown
+                ) {
+                    assert!(!grid.open(tile(portal.landing)), "{scene:?} landing");
+                    assert!(!grid.open(tile(portal.stair_end)), "{scene:?} stair end");
+                }
+            }
         }
     }
 }

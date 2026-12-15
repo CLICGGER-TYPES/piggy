@@ -685,7 +685,9 @@ pub(super) fn portal_hit(scene: SceneId, ray: Ray3d) -> Option<(f32, Portal)> {
         .into_iter()
         .filter_map(|portal| {
             let yaw = if matches!(portal.kind, PortalKind::StairUp | PortalKind::StairDown) {
-                portal.stair_yaw()
+                // Stair meshes use local X for their width. The hit box uses
+                // local X for the flight length, so rotate it a quarter-turn.
+                portal.stair_yaw() + std::f32::consts::FRAC_PI_2
             } else {
                 portal.yaw()
             };
@@ -740,6 +742,13 @@ mod tests {
             let inner_x = (stair.landing.x + stair.stair_end.x) * 0.5
                 - half_length * stair.stair_axis.x.signum();
             assert!(inner_x.abs() > DOOR_WIDTH * 0.5 + 0.1);
+
+            let hit_rotation =
+                Quat::from_rotation_y(stair.stair_yaw() + std::f32::consts::FRAC_PI_2);
+            let local_end = hit_rotation.inverse() * (stair.stair_end - stair.hit_center());
+            let half = stair.hit_half_extents();
+            assert!(local_end.x.abs() < half.x);
+            assert!(local_end.z.abs() < half.z);
         }
     }
 

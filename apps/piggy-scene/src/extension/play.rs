@@ -472,34 +472,7 @@ impl Game {
                     host.feet = host.pos;
                 }
                 if movement != Vec3::ZERO {
-                    let portal = super::portals::portal_specs(self.scene)
-                        .into_iter()
-                        .filter(|portal| portal.source == self.scene)
-                        .find(|portal| {
-                            let direction = portal.forward.xz().normalize_or_zero();
-                            let is_stair = matches!(
-                                portal.kind,
-                                super::portals::PortalKind::StairUp
-                                    | super::portals::PortalKind::StairDown
-                            );
-                            let anchor = if is_stair {
-                                portal.approach
-                            } else {
-                                portal.threshold
-                            };
-                            let before_offset = (before - anchor).xz();
-                            let after_offset = (host.pos - anchor).xz();
-                            let forward_step = movement.xz().dot(direction) > 0.01;
-                            let reached_door = if is_stair {
-                                let before_depth = before_offset.dot(direction);
-                                let after_depth = after_offset.dot(direction);
-                                let side = after_offset - direction * after_depth;
-                                before_depth <= 0. && after_depth > 0. && side.length() < 0.9
-                            } else {
-                                before_offset.length() > 0.45 && after_offset.length() <= 0.45
-                            };
-                            forward_step && reached_door
-                        });
+                    let portal = manual_portal(self.scene, before, host.pos);
                     if let Some(portal) = portal {
                         self.begin_portal(portal, true);
                     }
@@ -528,8 +501,56 @@ impl Default for View {
     }
 }
 
+fn manual_portal(scene: SceneId, before: Vec3, after: Vec3) -> Option<super::portals::Portal> {
+    let movement = after - before;
+    if movement == Vec3::ZERO {
+        return None;
+    }
+    super::portals::portal_specs(scene)
+        .into_iter()
+        .filter(|portal| portal.source == scene)
+        // The main hall has one central door. Walking straight out uses that
+        // door; the two outside stair wings require an explicit click target.
+        .filter(|portal| scene != SceneId::Loft || !super::transit::is_stair(*portal))
+        .find(|portal| {
+            let direction = portal.forward.xz().normalize_or_zero();
+            let is_stair = super::transit::is_stair(*portal);
+            let anchor = if is_stair {
+                portal.approach
+            } else {
+                portal.threshold
+            };
+            let before_offset = (before - anchor).xz();
+            let after_offset = (after - anchor).xz();
+            let forward_step = movement.xz().dot(direction) > 0.01;
+            let reached_door = if is_stair {
+                let before_depth = before_offset.dot(direction);
+                let after_depth = after_offset.dot(direction);
+                let side = after_offset - direction * after_depth;
+                before_depth <= 0. && after_depth > 0. && side.length() < 0.9
+            } else {
+                before_offset.length() > 0.45 && after_offset.length() <= 0.45
+            };
+            forward_step && reached_door
+        })
+}
+
 fn fitted_view(scene: SceneId) -> View {
-    let (left, right, back, front) = super::house::room_bounds(scene).world_edges();
+    let (mut left, mut right, mut back, mut front) = super::house::room_bounds(scene).world_edges();
+    // Include the click targets and rails of the exterior stair flights in
+    // the default view. The room bounds still control furniture and walking;
+    // this only gives the camera room to show the physical stairs.
+    for portal in super::portals::portal_specs(scene) {
+        if !super::transit::is_stair(portal) {
+            continue;
+        }
+        for point in [portal.landing, portal.stair_end] {
+            left = left.min(point.x - 0.85);
+            right = right.max(point.x + 0.85);
+            back = back.min(point.z - 0.65);
+            front = front.max(point.z + 0.65);
+        }
+    }
     let width = right - left;
     let depth = front - back;
     let yaw = 0.28_f32;
@@ -540,7 +561,11 @@ fn fitted_view(scene: SceneId) -> View {
         yaw,
         pitch,
         scale: ((view_width / 12.).max(view_height / 9.6) * 1.035).clamp(0.56, 1.37),
-        focus: vec3((left + right) * 0.5, 1.2, (back + front) * 0.5),
+        focus: vec3(
+            (left + right) * 0.5,
+            1.2,
+            (back + front) * 0.5 + if scene == SceneId::Loft { 0.7 } else { 0. },
+        ),
     }
 }
 
@@ -1052,24 +1077,48 @@ impl Game {
                 }
                 let entry = super::transit::entry_point(travel.portal);
                 actor.pos = travel.start.lerp(entry, ease);
-                actor.pos.y += match travel.portal.kind {
-                    super::portals::PortalKind::StairUp => 1.45 * ease,
-                    super::portals::PortalKind::StairDown => -1.45 * ease,
-                    _ => 0.,
-                };
                 actor.feet = actor.pos + Vec3::Y * (0.12 * (std::f32::consts::PI * t).sin());
                 actor.walking = true;
                 if t >= 1. {
+                    travel.phase = super::transit::Phase::Foyer;
+                    travel.elapsed = 0.;
+                    travel.start = entry;
+                    actor.pos = entry;
+                    actor.feet = actor.pos;
+                }
+            }
+            super::transit::Phase::Foyer => {
+                travel.elapsed += dt;
+                let t = (travel.elapsed / super::transit::delta(travel.phase)).clamp(0., 1.);
+                let ease = t * t * (3. - 2. * t);
+                actor.pos = travel.start.lerp(travel.portal.landing, ease);
+                actor.feet = actor.pos + Vec3::Y * (0.08 * (std::f32::consts::PI * t).sin());
+                actor.walking = t < 1.;
+                if t >= 1. {
+                    actor.pos = travel.portal.landing;
+                    actor.feet = actor.pos;
+                    travel.elapsed = 0.;
+                    if super::transit::is_stair(travel.portal) {
+                        travel.phase = super::transit::Phase::Stairs;
+                        travel.start = actor.pos;
+                    } else {
+                        travel.phase = super::transit::Phase::FadeOut;
+                    }
+                }
+            }
+            super::transit::Phase::Stairs => {
+                travel.elapsed += dt;
+                let t = (travel.elapsed / super::transit::delta(travel.phase)).clamp(0., 1.);
+                let ease = t * t * (3. - 2. * t);
+                let end = travel.portal.stair_end;
+                actor.pos = travel.start.lerp(end, ease);
+                actor.feet = actor.pos + Vec3::Y * (0.12 * (std::f32::consts::PI * t).sin());
+                actor.walking = t < 1.;
+                if t >= 1. {
+                    actor.pos = end;
+                    actor.feet = end;
                     travel.phase = super::transit::Phase::FadeOut;
                     travel.elapsed = 0.;
-                    actor.pos = entry
-                        + Vec3::Y
-                            * match travel.portal.kind {
-                                super::portals::PortalKind::StairUp => 1.45,
-                                super::portals::PortalKind::StairDown => -1.45,
-                                _ => 0.,
-                            };
-                    actor.feet = actor.pos;
                 }
             }
             super::transit::Phase::FadeOut => {
@@ -1320,6 +1369,51 @@ mod tests {
         assert!(!game.actors[0].route.is_empty());
         assert!(!game.begin_portal(portal, false));
         assert_eq!(game.scene, SceneId::Loft);
+    }
+
+    #[test]
+    fn walking_straight_through_the_main_door_does_not_choose_a_stair() {
+        let portal = manual_portal(SceneId::Loft, vec3(0., 0., 4.4), vec3(0., 0., 4.65)).unwrap();
+        assert_eq!(portal.destination, SceneId::Porch);
+        assert_eq!(portal.kind, super::super::portals::PortalKind::Outdoor);
+    }
+
+    #[test]
+    fn clicked_stair_walks_out_of_the_shared_door_and_along_the_flight() {
+        let (mut game, _) = room();
+        game.layouts.insert(SceneId::Loft, vec![]);
+        game.grid = Grid::in_scene(SceneId::Loft, &[]);
+        let portal = super::super::portals::portal_specs(SceneId::Loft)
+            .into_iter()
+            .find(|portal| portal.destination == SceneId::Upstairs)
+            .unwrap();
+        assert!(game.begin_portal(portal, false));
+
+        let mut saw_foyer = false;
+        let mut saw_stairs = false;
+        for _ in 0..500 {
+            game.advance_transit(1. / 60., 0.28);
+            if let Some(travel) = game.transit {
+                if travel.phase == super::super::transit::Phase::Foyer {
+                    saw_foyer = true;
+                    assert!(game.actors[0].pos.z >= portal.threshold.z);
+                } else if travel.phase == super::super::transit::Phase::Stairs {
+                    saw_stairs = true;
+                    if travel.elapsed > 0.04 {
+                        assert!(
+                            game.actors[0].pos.x < portal.landing.x,
+                            "the actor should visibly move along the left stair axis"
+                        );
+                    }
+                }
+            }
+            if game.scene == SceneId::Upstairs {
+                break;
+            }
+        }
+        assert!(saw_foyer);
+        assert!(saw_stairs);
+        assert_eq!(game.scene, SceneId::Upstairs);
     }
 
     #[test]
@@ -1637,6 +1731,31 @@ mod tests {
             assert_eq!(rig.goal.yaw != baseline.yaw, active);
             assert_eq!(rig.goal.focus != baseline.focus, active);
             assert_eq!(game.actors[0].pos, origin);
+        }
+    }
+
+    #[test]
+    fn default_room_views_keep_exterior_stairs_above_the_bottom_hud_band() {
+        let up = vec3(
+            0.28_f32.sin() * 0.64_f32.sin(),
+            0.64_f32.cos(),
+            -0.28_f32.cos() * 0.64_f32.sin(),
+        );
+        for scene in [SceneId::Loft, SceneId::Upstairs, SceneId::Basement] {
+            let view = fitted_view(scene);
+            let bottom_safe = -4.8 * view.scale + 1.0;
+            for portal in super::super::portals::portal_specs(scene) {
+                if !super::transit::is_stair(portal) {
+                    continue;
+                }
+                for point in [portal.landing, portal.stair_end] {
+                    let screen_y = (point - view.focus).dot(up);
+                    assert!(
+                        screen_y >= bottom_safe,
+                        "{scene:?} stair point {point:?} falls behind the bottom HUD"
+                    );
+                }
+            }
         }
     }
 }
