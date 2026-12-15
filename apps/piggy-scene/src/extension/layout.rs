@@ -120,7 +120,7 @@ pub const SCENES: [SceneDef; 9] = [
             item(Succulent, 15, 4, 0),
             item(Cabinet, 14, -2, 0),
             item(WallShelf, 12, 2, 0),
-            item(HangingPlanter, 2, 3, 0),
+            item(HangingPlanter, 0, 1, 0),
         ],
     },
     SceneDef {
@@ -173,7 +173,7 @@ pub const SCENES: [SceneDef; 9] = [
             item(RecordPlayer, 2, 10, 0),
             item(Beanbag, 12, 8, 0),
             item(DrumKit, 17, 10, 0),
-            item(WallClock, 8, 3, 0),
+            item(WallClock, 1, 3, 0),
         ],
     },
     SceneDef {
@@ -185,7 +185,7 @@ pub const SCENES: [SceneDef; 9] = [
             item(Runner, 6, 4, 0),
             item(Flowers, 0, 7, 0),
             item(Flowers, 12, 7, 0),
-            item(Bench, 1, 10, 0),
+            item(Bench, 1, 4, 0),
             item(Lantern, 1, 2, 0),
             item(Lantern, 14, 2, 0),
             item(PlantStand, 12, 10, 0),
@@ -789,18 +789,21 @@ mod tests {
                 );
             }
         }
-        for def in &SCENES {
-            assert!(valid_in(def.id, def.furniture));
-            let grid = Grid::in_scene(def.id, def.furniture);
-            for &t in def.furniture {
-                let start = grid.nearest(ivec2(8, 7)).unwrap();
-                let reachable = if t.surface == Surface::Floor {
-                    grid.approach(start, t).is_some()
-                } else {
-                    grid.path(start, super::super::house::walk_target(def.id, t))
-                        .is_some()
-                };
-                assert!(reachable, "{}: {t:?}", def.id.definition().title);
+        for style in [Style::Aero, Style::Warm] {
+            for def in &SCENES {
+                let items = preset(def.id, style);
+                let grid = Grid::in_scene(def.id, items);
+                assert!(valid_in(def.id, items), "{style:?}: {}", def.title);
+                for &t in items {
+                    let start = grid.nearest(ivec2(8, 7)).unwrap();
+                    let reachable = if t.surface == Surface::Floor {
+                        grid.approach(start, t).is_some()
+                    } else {
+                        grid.path(start, super::super::house::walk_target(def.id, t))
+                            .is_some()
+                    };
+                    assert!(reachable, "{style:?} {}: {t:?}", def.id.definition().title);
+                }
             }
         }
     }
