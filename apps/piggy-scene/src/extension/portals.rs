@@ -348,6 +348,20 @@ fn draw_doorway(model: &mut Model, portal: Portal) {
     } else {
         DOOR_WIDTH
     };
+    let side_door = portal.forward.x.abs() > 0.5;
+    let reveal_depth = if side_door { 0.58 } else { 0.92 };
+    let taper = if side_door { 0.24 } else { 0.40 };
+    let end_width = opening_width - 2. * taper;
+    let shadow_depth = if side_door { reveal_depth + 0.03 } else { 0.93 };
+    let shadow_width = if side_door {
+        end_width
+    } else {
+        opening_width - 0.72
+    };
+    let shadow_height = if side_door { DOOR_HEIGHT } else { 2.16 };
+    let shadow_color = if side_door { 0x101116 } else { 0x100e13 };
+    let side_color = if side_door { 0x201d22 } else { 0x4c3b35 };
+    let reveal_edge = if side_door { 0x68636b } else { 0x9d754e };
     let frame = 0x8b6243;
     let edge = 0xd2aa73;
     let floor = 0xb78555;
@@ -356,19 +370,28 @@ fn draw_doorway(model: &mut Model, portal: Portal) {
     // flare at the frame and converge toward this shadowed end.
     block_oriented(
         model,
-        point + outward * 0.93 + Vec3::Y * 1.14,
-        vec3(opening_width - 0.72, 2.16, 0.035),
-        0x100e13,
+        point + outward * shadow_depth + Vec3::Y * (shadow_height * 0.5),
+        vec3(shadow_width, shadow_height, 0.035),
+        shadow_color,
         yaw,
     );
 
     // A continuous dark floor and paired chamfered side walls give the passage
     // a clear outside direction without laying a solid roof across the view.
-    for (distance, color, width) in [
-        (0.20, 0x514139, opening_width - 0.06),
-        (0.57, 0x332c30, opening_width - 0.38),
-        (0.89, 0x17151a, opening_width - 0.72),
-    ] {
+    let floor_strips = if side_door {
+        [
+            (0.16, 0x443b3e, opening_width - 0.06),
+            (0.36, 0x282428, opening_width - 0.30),
+            (0.56, 0x17151a, end_width),
+        ]
+    } else {
+        [
+            (0.20, 0x514139, opening_width - 0.06),
+            (0.57, 0x332c30, opening_width - 0.38),
+            (0.89, 0x17151a, opening_width - 0.72),
+        ]
+    };
+    for (distance, color, width) in floor_strips {
         mat_oriented(
             model,
             point + outward * distance + Vec3::Y * 0.03,
@@ -380,10 +403,10 @@ fn draw_doorway(model: &mut Model, portal: Portal) {
     }
     for side in [-1., 1.] {
         let near = point + outward * 0.04 + tangent * (side * (opening_width * 0.5 - 0.035));
-        let far = point + outward * 0.92 + tangent * (side * (opening_width * 0.5 - 0.40));
-        sloped_reveal_wall(model, near, far, 2.22, 0x4c3b35);
+        let far = point + outward * reveal_depth + tangent * (side * end_width * 0.5);
+        sloped_reveal_wall(model, near, far, 2.22, side_color);
         let reveal = near.lerp(far, 0.58) + Vec3::Y * 0.12;
-        model.rod(reveal, reveal + Vec3::Y * 1.96, 0.035, 0x9d754e);
+        model.rod(reveal, reveal + Vec3::Y * 1.96, 0.035, reveal_edge);
     }
 
     // Four-sided warm timber casing, with a narrow brass reveal on the inner edge.
