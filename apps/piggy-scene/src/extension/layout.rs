@@ -107,7 +107,7 @@ pub const SCENES: [SceneDef; 9] = [
             item(Shelf, 0, 0, 0),
             item(Desk, 5, 0, 0),
             item(Bed, 11, 0, 0),
-            item(Sofa, 0, 5, 1),
+            item(Sofa, 4, 9, 1),
             item(Tea, 4, 6, 0),
             item(Lamp, 1, 3, 0),
             item(Monstera, 0, 11, 0),
