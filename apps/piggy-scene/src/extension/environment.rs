@@ -8,6 +8,8 @@ use super::{
 };
 use bevy::prelude::*;
 
+mod loft_windows;
+
 impl Model {
     pub fn environment(&mut self, id: SceneId, mood: Mood, breeze: bool) {
         if self.aero {
@@ -71,7 +73,10 @@ impl Model {
             // Loft shell geometry is generated from RoomBounds below. The
             // previous handcrafted shell was a closed 8×7m box and would sit
             // across the expanded room's new side passages.
-            SceneId::Loft => super::house::draw_room_details(self, id),
+            SceneId::Loft => {
+                super::house::draw_room_details(self, id);
+                loft_windows::draw(self, mood);
+            }
             SceneId::ParlorOne | SceneId::ParlorTwo | SceneId::ParlorThree => {
                 super::house::draw_room_details(self, id)
             }
