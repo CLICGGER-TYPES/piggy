@@ -76,25 +76,31 @@ pub const fn item(kind: Kind, x: i32, z: i32, rotation: u8) -> Item {
     }
 }
 const PARLOR_ONE: &[Item] = &[
-    item(Rug, 4, 4, 0),
-    item(Sofa, 0, 9, 0),
-    item(Tea, 10, 9, 0),
-    item(Lamp, 10, 4, 0),
-    item(Monstera, 0, 12, 0),
+    item(Rug, 4, 5, 0),
+    item(Sofa, 3, 9, 1),
+    item(Tea, 7, 7, 0),
+    item(Lamp, 10, 9, 0),
+    item(Monstera, 1, 11, 0),
+    item(Cabinet, 11, 2, 0),
+    item(WallClock, 11, 3, 0),
 ];
 const PARLOR_TWO: &[Item] = &[
-    item(CloudRug, 5, 5, 0),
-    item(Armchair, 4, 10, 0),
-    item(Pouf, 8, 5, 0),
-    item(Bistro, 10, 6, 0),
-    item(Flowers, 4, 8, 0),
+    item(CloudRug, 6, 5, 0),
+    item(Armchair, 8, 9, 3),
+    item(Pouf, 10, 5, 0),
+    item(Bistro, 11, 9, 0),
+    item(Flowers, 1, 10, 0),
+    item(PlantStand, 1, 2, 0),
+    item(HangingPlanter, 9, 2, 0),
 ];
 const PARLOR_THREE: &[Item] = &[
-    item(Runner, 5, 4, 1),
-    item(Desk, 6, 3, 0),
-    item(Shelf, 6, 9, 0),
-    item(Easel, 0, 7, 0),
-    item(Succulent, 5, 10, 0),
+    item(Runner, 6, 5, 1),
+    item(Desk, 5, 2, 0),
+    item(Shelf, 10, 2, 0),
+    item(Easel, 1, 9, 0),
+    item(Succulent, 9, 8, 0),
+    item(Armchair, 5, 6, 2),
+    item(PendantLamp, 7, 6, 0),
 ];
 pub const SCENES: [SceneDef; 9] = [
     SceneDef {
@@ -103,15 +109,18 @@ pub const SCENES: [SceneDef; 9] = [
         aero_title: "阳光玻璃大客厅",
         icon: "🏡",
         furniture: &[
-            item(Rug, 2, 5, 0),
-            item(Shelf, 0, 0, 0),
-            item(Desk, 5, 0, 0),
-            item(Bed, 11, 0, 0),
-            item(Sofa, 4, 9, 1),
-            item(Tea, 4, 6, 0),
-            item(Lamp, 1, 3, 0),
-            item(Monstera, 0, 11, 0),
-            item(Succulent, 15, 5, 0),
+            item(Rug, 5, 5, 0),
+            item(Shelf, -2, -2, 0),
+            item(Desk, 3, -2, 0),
+            item(Sofa, 3, 5, 1),
+            item(Tea, 5, 7, 0),
+            item(Armchair, 10, 7, 3),
+            item(Lamp, 4, 10, 0),
+            item(Monstera, -1, 11, 0),
+            item(Succulent, 15, 4, 0),
+            item(Cabinet, 14, -2, 0),
+            item(WallShelf, 12, 2, 0),
+            item(HangingPlanter, 2, 3, 0),
         ],
     },
     SceneDef {
@@ -141,11 +150,14 @@ pub const SCENES: [SceneDef; 9] = [
         aero_title: "云上起居室",
         icon: "🌤",
         furniture: &[
-            item(Rug, 4, 5, 0),
-            item(Bed, 4, 2, 0),
-            item(Tea, 9, 6, 0),
-            item(MoonLamp, 10, 2, 0),
-            item(PlantStand, 2, 9, 0),
+            item(Rug, 9, 6, 0),
+            item(Bed, 12, 2, 0),
+            item(Tea, 4, 9, 0),
+            item(Armchair, 1, 10, 1),
+            item(MoonLamp, 17, 7, 0),
+            item(PlantStand, 18, 9, 0),
+            item(Cabinet, 17, 2, 0),
+            item(PigPortrait, 15, 3, 0),
         ],
     },
     SceneDef {
@@ -154,11 +166,14 @@ pub const SCENES: [SceneDef; 9] = [
         aero_title: "底层游乐厅",
         icon: "🎵",
         furniture: &[
-            item(CheckRug, 4, 5, 0),
-            item(Piano, 3, 2, 0),
-            item(Arcade, 9, 2, 0),
-            item(Tv, 9, 9, 0),
-            item(RecordPlayer, 4, 9, 0),
+            item(CheckRug, 7, 6, 0),
+            item(Piano, 1, 2, 0),
+            item(Arcade, 17, 2, 0),
+            item(Tv, 6, 1, 0),
+            item(RecordPlayer, 2, 10, 0),
+            item(Beanbag, 12, 8, 0),
+            item(DrumKit, 17, 10, 0),
+            item(WallClock, 8, 3, 0),
         ],
     },
     SceneDef {
@@ -167,12 +182,13 @@ pub const SCENES: [SceneDef; 9] = [
         aero_title: "晴空门廊",
         icon: "🚪",
         furniture: &[
-            item(Runner, 6, 3, 0),
-            item(Flowers, 1, 5, 0),
-            item(Flowers, 12, 5, 0),
-            item(Bench, 6, 8, 0),
-            item(Lantern, 2, 10, 0),
-            item(Lantern, 13, 10, 0),
+            item(Runner, 6, 4, 0),
+            item(Flowers, 0, 7, 0),
+            item(Flowers, 12, 7, 0),
+            item(Bench, 1, 10, 0),
+            item(Lantern, 1, 2, 0),
+            item(Lantern, 14, 2, 0),
+            item(PlantStand, 12, 10, 0),
         ],
     },
     SceneDef {
@@ -230,17 +246,17 @@ fn presets(style: Style) -> Layouts {
         if style == Style::Aero {
             match def.id {
                 SceneId::Loft => {
-                    items[1] = item(Aquarium, 0, 0, 0);
-                    items[2] = item(Desk, 6, 0, 0);
-                    items.push(item(AeroGlobe, 12, 12, 0));
-                    items.push(item(BubbleMachine, 9, 10, 0));
+                    items[1] = item(Aquarium, 13, 0, 0);
+                    items[2] = item(Desk, 3, -2, 0);
+                    items.push(item(AeroGlobe, -2, 2, 0));
+                    items.push(item(BubbleMachine, 12, 2, 0));
                 }
-                SceneId::ParlorOne => items.push(item(AeroGlobe, 12, 6, 0)),
-                SceneId::ParlorTwo => items.push(item(BubbleMachine, 11, 10, 0)),
-                SceneId::ParlorThree => items.push(item(MoonLamp, 12, 11, 0)),
-                SceneId::Upstairs => items.push(item(BubbleMachine, 11, 9, 0)),
-                SceneId::Basement => items.push(item(AeroGlobe, 13, 4, 0)),
-                SceneId::Porch => items.push(item(BubbleMachine, 11, 8, 0)),
+                SceneId::ParlorOne => items.push(item(AeroGlobe, 12, 5, 0)),
+                SceneId::ParlorTwo => items.push(item(BubbleMachine, 12, 11, 0)),
+                SceneId::ParlorThree => items.push(item(MoonLamp, 12, 5, 0)),
+                SceneId::Upstairs => items.push(item(BubbleMachine, 18, 12, 0)),
+                SceneId::Basement => items.push(item(AeroGlobe, 18, 7, 0)),
+                SceneId::Porch => items.push(item(BubbleMachine, 8, 9, 0)),
                 SceneId::Garden => items.push(item(BubbleMachine, 12, 10, 0)),
                 SceneId::Riverside => items.push(item(AeroGlobe, 12, 6, 0)),
             }

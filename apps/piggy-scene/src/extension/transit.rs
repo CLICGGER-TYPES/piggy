@@ -1,5 +1,5 @@
 //! Doorway travel keeps a visible walk on both sides of a short, opaque cut.
-use super::{Game, portals::Portal};
+use super::{Game, layout::Style, portals::Portal};
 use bevy::prelude::*;
 
 const ENTER_SECS: f32 = 0.72;
@@ -61,8 +61,12 @@ pub(super) struct Overlay;
 
 pub(super) fn overlay(game: Res<Game>, mut color: Query<&mut BackgroundColor, With<Overlay>>) {
     let alpha = game.transit.map_or(0., Travel::opacity);
+    let tint = match game.style {
+        Style::Aero => (0.82, 0.89, 0.91),
+        Style::Warm => (0.90, 0.82, 0.70),
+    };
     for mut color in &mut color {
-        color.0 = Color::srgba(0., 0., 0., alpha);
+        color.0 = Color::srgba(tint.0, tint.1, tint.2, alpha);
     }
 }
 

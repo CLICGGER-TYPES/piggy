@@ -51,7 +51,7 @@ impl Model {
                     center + Vec3::NEG_Y * 0.234,
                     vec3(room_width + 0.302, 0.085, room_depth + 0.302),
                     0.042,
-                    Pearl(0x1bcee8),
+                    Pearl(0x94cfc4),
                 );
             }
             if !self.aero {

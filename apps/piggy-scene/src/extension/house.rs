@@ -387,8 +387,10 @@ fn draw_room_shell(model: &mut Model, scene: SceneId, wall: u32, trim: u32, floo
         0.045,
         floor,
     );
-    let plank_shades = if model.aero {
-        [0x82cfd1, 0xa2dfd8, 0x70bdc4, 0xb4e8df]
+    let plank_shades = if model.aero && scene == SceneId::Loft {
+        [0xf0e8d7, 0xf8f3e8, 0xe8dcc6, 0xf4eddf]
+    } else if model.aero {
+        [0xe9dfcc, 0xf2eadb, 0xe5d9c5, 0xf5eddd]
     } else {
         [0xdca66f, 0xe6b77f, 0xd49a63, 0xe3b77f]
     };
@@ -484,10 +486,13 @@ fn floor_plank_rows(back: f32, front: f32) -> impl Iterator<Item = (f32, f32)> {
 }
 
 pub fn draw_small_room(model: &mut Model, scene: SceneId) {
-    let (wall, trim, floor) = match scene {
-        SceneId::ParlorOne => (0xf2d9bd, 0xa77454, 0xf4c98c),
-        SceneId::ParlorTwo => (0xd8e3cf, 0x67866c, 0xd1ad78),
-        SceneId::ParlorThree => (0xdad5f0, 0x7772a3, 0xd7b68b),
+    let (wall, trim, floor) = match (scene, model.aero) {
+        (SceneId::ParlorOne, true) => (0xf2f5ed, 0x9bcbb9, 0xe5d4b8),
+        (SceneId::ParlorTwo, true) => (0xe7eee1, 0x8ca88a, 0xe0cfb4),
+        (SceneId::ParlorThree, true) => (0xe8e7f1, 0xa4a0c2, 0xe4d4bd),
+        (SceneId::ParlorOne, false) => (0xf2d9bd, 0xa77454, 0xf4c98c),
+        (SceneId::ParlorTwo, false) => (0xd8e3cf, 0x67866c, 0xd1ad78),
+        (SceneId::ParlorThree, false) => (0xdad5f0, 0x7772a3, 0xd7b68b),
         _ => return,
     };
     draw_room_shell(model, scene, wall, trim, floor);
@@ -498,10 +503,16 @@ pub fn draw_room_details(model: &mut Model, scene: SceneId) {
         SceneId::ParlorOne | SceneId::ParlorTwo | SceneId::ParlorThree => {
             draw_small_room(model, scene)
         }
-        SceneId::Loft if model.aero => draw_room_shell(model, scene, 0xe1f6f4, 0x35bbc0, 0x67b2ba),
+        SceneId::Loft if model.aero => draw_room_shell(model, scene, 0xf4f6ef, 0x99cbbc, 0xe6d6bb),
         SceneId::Loft => draw_room_shell(model, scene, 0xf0e8dc, 0x8d6849, 0xa67e54),
-        SceneId::Upstairs => draw_room_shell(model, scene, 0xdfeef4, 0xb9d7e7, 0xe5c58f),
-        SceneId::Basement => draw_room_shell(model, scene, 0x697286, 0x8a745a, 0x9a856d),
+        SceneId::Upstairs if model.aero => {
+            draw_room_shell(model, scene, 0xe6eff3, 0xa8c3cf, 0xe5d4b7)
+        }
+        SceneId::Upstairs => draw_room_shell(model, scene, 0xf3eadd, 0xb08b67, 0xe0bf91),
+        SceneId::Basement if model.aero => {
+            draw_room_shell(model, scene, 0x748092, 0xa49a85, 0x9b8063)
+        }
+        SceneId::Basement => draw_room_shell(model, scene, 0x655d56, 0x9b7755, 0x9a7958),
         SceneId::Porch => {
             model.block(vec3(0., -0.075, 0.), vec3(8., 0.15, 7.), 0.045, 0xd4c2a5);
             for row in 0..9 {
