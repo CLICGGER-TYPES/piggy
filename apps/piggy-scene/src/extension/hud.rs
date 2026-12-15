@@ -689,7 +689,9 @@ impl Painter<'_, '_, '_> {
                     "",
                     category.title(),
                 );
-                self.c.entity(button).insert(UiJuice::still());
+                self.c
+                    .entity(button)
+                    .insert(UiJuice::new(Cue::Catalog, false));
             }
         }
         let cards = self.c.spawn((ChildOf(catalog), row())).id();
@@ -1319,6 +1321,17 @@ pub fn project(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hidden_catalog_tabs_do_not_claim_input() {
+        let hud = Hud::default();
+        let mut game = Game::default();
+        let tabs = UiJuice::new(Cue::Catalog, true);
+        assert!(!tabs.interactive(&hud, &game));
+
+        game.editor.active = true;
+        assert!(tabs.interactive(&hud, &game));
+    }
 
     #[test]
     fn menu_is_exclusive_and_selects_values_without_cycling_or_resetting_them() {
