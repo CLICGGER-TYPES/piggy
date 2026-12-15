@@ -386,17 +386,24 @@ fn draw_room_shell(model: &mut Model, scene: SceneId, wall: u32, trim: u32, floo
         0.045,
         floor,
     );
-    let rows = (depth / 0.34).ceil() as i32;
-    for row in 0..rows {
-        let row_z = back + 0.17 + row as f32 * 0.34;
+    let plank_shades = if model.aero {
+        [0x82cfd1, 0xa2dfd8, 0x70bdc4, 0xb4e8df]
+    } else {
+        [0xdca66f, 0xe6b77f, 0xd49a63, 0xe3b77f]
+    };
+    for (row, (row_z, row_depth)) in floor_plank_rows(back, front).enumerate() {
         let mut plank_x = left + 0.01;
         let mut segment = 0;
         while plank_x < right - 0.01 {
             let length = (if row % 2 == 0 { 1.46 } else { 1.11 }).min(right - plank_x);
-            let shade = [0xdca66f, 0xe6b77f, 0xd49a63, 0xe3b77f][(row as usize + segment) % 4];
+            let shade = plank_shades[(row as usize + segment) % plank_shades.len()];
             model.block(
                 vec3(plank_x + length * 0.5, 0.012, row_z),
-                vec3((length - 0.012).max(0.02), 0.024, 0.326),
+                vec3(
+                    (length - 0.012).max(0.02),
+                    0.024,
+                    (row_depth - 0.012).max(0.02),
+                ),
                 0.008,
                 shade,
             );
@@ -464,6 +471,17 @@ fn draw_room_shell(model: &mut Model, scene: SceneId, wall: u32, trim: u32, floo
     );
 }
 
+fn floor_plank_rows(back: f32, front: f32) -> impl Iterator<Item = (f32, f32)> {
+    let rows = ((front - back) / 0.34).ceil().max(0.) as usize;
+    (0..rows)
+        .map(move |row| {
+            let start = back + row as f32 * 0.34;
+            let depth = (front - start).min(0.326);
+            (start + depth * 0.5, depth)
+        })
+        .take_while(|(_, depth)| *depth > 0.02)
+}
+
 pub fn draw_small_room(model: &mut Model, scene: SceneId) {
     let (wall, trim, floor) = match scene {
         SceneId::ParlorOne => (0xf2d9bd, 0xa77454, 0xf4c98c),
@@ -479,7 +497,8 @@ pub fn draw_room_details(model: &mut Model, scene: SceneId) {
         SceneId::ParlorOne | SceneId::ParlorTwo | SceneId::ParlorThree => {
             draw_small_room(model, scene)
         }
-        SceneId::Loft => draw_room_shell(model, scene, 0xf0eee6, 0x8d6849, 0xe5c58f),
+        SceneId::Loft if model.aero => draw_room_shell(model, scene, 0xe1f6f4, 0x35bbc0, 0x67b2ba),
+        SceneId::Loft => draw_room_shell(model, scene, 0xf0e8dc, 0x8d6849, 0xa67e54),
         SceneId::Upstairs => draw_room_shell(model, scene, 0xdfeef4, 0xb9d7e7, 0xe5c58f),
         SceneId::Basement => draw_room_shell(model, scene, 0x697286, 0x8a745a, 0x9a856d),
         SceneId::Porch => {
@@ -526,6 +545,24 @@ pub use super::portals::{draw_portals, portal_distance, portal_target};
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn floor_planks_stop_at_each_room_front_edge() {
+        for scene in [
+            SceneId::Loft,
+            SceneId::ParlorOne,
+            SceneId::ParlorTwo,
+            SceneId::Upstairs,
+            SceneId::Basement,
+        ] {
+            let (_, _, back, front) = room_bounds(scene).world_edges();
+            let rows: Vec<_> = floor_plank_rows(back, front).collect();
+            assert!(!rows.is_empty());
+            assert!(rows.iter().all(|(center, depth)| {
+                center - depth * 0.5 >= back - 1e-5 && center + depth * 0.5 <= front + 1e-5
+            }));
+        }
+    }
 
     #[test]
     fn ceiling_mounts_share_the_roof_anchor_for_downward_models() {
