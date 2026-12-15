@@ -13,6 +13,7 @@ mod juice;
 mod layout;
 mod model;
 mod play;
+mod portals;
 mod skins;
 mod surface;
 

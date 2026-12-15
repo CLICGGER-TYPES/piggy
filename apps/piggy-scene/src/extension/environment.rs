@@ -20,6 +20,10 @@ impl Model {
             self.bubbles(Source::Sky, Vec3::NEG_Y * 0.69, 29);
         }
         if id != SceneId::Riverside {
+            let (left, right, back, front) = super::house::room_bounds(id).world_edges();
+            let room_width = right - left;
+            let room_depth = front - back;
+            let center = vec3((left + right) * 0.5, 0., (back + front) * 0.5);
             if !self.aero {
                 let gradient = match mood {
                     Mood::Night => Pattern::Lavender,
@@ -28,47 +32,100 @@ impl Model {
                     _ => Pattern::Mist,
                 };
                 self.mat(vec3(0., -0.65, 0.), 45., 45., Flat(gradient));
-                self.shade(vec3(0., -0.634, 0.), 16., 14., 179);
-                self.shade(vec3(0., -0.625, 0.), 11.9, 11.1, 100);
+                self.shade(center + Vec3::NEG_Y * 0.634, room_width, room_depth, 179);
+                self.shade(
+                    center + Vec3::NEG_Y * 0.625,
+                    room_width * 0.74,
+                    room_depth * 0.74,
+                    100,
+                );
             } else {
                 self.block(
-                    vec3(0., -0.417, 0.),
-                    vec3(8.258, 0.336, 7.258),
+                    center + Vec3::NEG_Y * 0.417,
+                    vec3(room_width + 0.258, 0.336, room_depth + 0.258),
                     0.15,
                     Pearl(0xf0ffff),
                 );
                 self.block(
-                    vec3(0., -0.234, 0.),
-                    vec3(8.302, 0.085, 7.302),
+                    center + Vec3::NEG_Y * 0.234,
+                    vec3(room_width + 0.302, 0.085, room_depth + 0.302),
                     0.042,
                     Pearl(0x1bcee8),
                 );
             }
             if !self.aero {
                 self.block(
-                    vec3(0., -0.393, 0.),
-                    vec3(8.221, 0.326, 7.22),
+                    center + Vec3::NEG_Y * 0.393,
+                    vec3(room_width + 0.221, 0.326, room_depth + 0.22),
                     0.136,
                     WALNUT,
                 );
-                self.block(vec3(0., -0.244, 0.), vec3(8.315, 0.13, 7.315), 0.062, HONEY);
+                self.block(
+                    center + Vec3::NEG_Y * 0.244,
+                    vec3(room_width + 0.315, 0.13, room_depth + 0.315),
+                    0.062,
+                    HONEY,
+                );
             }
         }
         match id {
-            SceneId::Loft if self.aero => self.glass_house(mood),
-            SceneId::Loft => self.loft(mood),
+            SceneId::Loft if self.aero => {
+                self.glass_house(mood);
+                super::house::draw_room_details(self, id);
+            }
+            SceneId::Loft => {
+                self.loft(mood);
+                super::house::draw_room_details(self, id);
+            }
             SceneId::ParlorOne | SceneId::ParlorTwo | SceneId::ParlorThree => {
                 super::house::draw_room_details(self, id)
             }
-            SceneId::Upstairs | SceneId::Basement => {
-                self.planks(false);
-                super::house::draw_room_details(self, id)
-            }
+            SceneId::Upstairs | SceneId::Basement => super::house::draw_room_details(self, id),
             SceneId::Porch => super::house::draw_room_details(self, id),
             SceneId::Garden => self.garden(),
             SceneId::Riverside => self.river(),
         }
         super::house::draw_portals(self, id);
+    }
+    fn planks_room(&mut self, scene: SceneId, deck: bool) {
+        let bounds = super::house::room_bounds(scene);
+        let (left, right, back, front) = bounds.world_edges();
+        let width = right - left;
+        let depth = front - back;
+        let center_x = (left + right) * 0.5;
+        let center_z = (back + front) * 0.5;
+        self.block(
+            vec3(center_x, -0.146, center_z),
+            vec3(width + 0.11, 0.147, depth + 0.11),
+            0.057,
+            WALNUT,
+        );
+        let shades = if self.aero && deck {
+            [0xffe2ba, 0xfff8eb, 0xffffff, 0xffedc8, 0xffffff]
+        } else if self.aero {
+            [0xfff7e9, 0xfffff7, 0xfff5e2, 0xffeed5, 0xfffafa]
+        } else if deck {
+            [0xda934c, 0xeeab68, 0xe99e59, 0xffbf74, 0xf3ad69]
+        } else {
+            [0xf8c889, 0xffd19b, 0xfbc284, 0xf1b678, 0xffcb89]
+        };
+        let rows = (depth / 0.35).ceil() as usize;
+        for row in 0..rows {
+            let mut x = left;
+            let z = back + 0.17 + row as f32 * 0.35;
+            let mut segment = 0;
+            while x < right - 0.01 {
+                let length = (1.1 + ((row * 13 + segment * 7) % 6) as f32 * 0.24).min(right - x);
+                self.block(
+                    vec3(x + length * 0.5, -0.047, z),
+                    vec3((length - 0.006).max(0.02), 0.094, 0.347),
+                    0.011,
+                    Wood(shades[(row * 17 + segment * 7) % 5]),
+                );
+                x += length;
+                segment += 1;
+            }
+        }
     }
     fn planks(&mut self, deck: bool) {
         self.block(vec3(0., -0.146, 0.), vec3(8.11, 0.147, 7.11), 0.057, WALNUT);
@@ -110,7 +167,7 @@ impl Model {
     }
     fn glass_house(&mut self, mood: Mood) {
         let pearl = Pearl(0xf8ffff);
-        self.planks(false);
+        self.planks_room(SceneId::Loft, false);
         for (y, h, finish) in [
             (0.108, 0.198, Chrome),
             (0.54, 0.702, pearl),
@@ -251,7 +308,7 @@ impl Model {
         }
     }
     fn loft(&mut self, mood: Mood) {
-        self.planks(false);
+        self.planks_room(SceneId::Loft, false);
         // The open sides have a fine brass edge, the closed sides a painted dado.
         self.block(
             vec3(0., -0.054, 3.527),

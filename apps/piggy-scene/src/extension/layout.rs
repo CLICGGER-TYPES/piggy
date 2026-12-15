@@ -11,8 +11,12 @@ use std::{
     path::Path,
 };
 
-pub const WIDTH: i32 = 16;
-pub const DEPTH: i32 = 14;
+/// Sparse world-cell range used by the path grid. Room coordinates remain
+/// signed and keep the original world anchor at cell (0, 0).
+pub const GRID_MIN_X: i32 = -5;
+pub const GRID_MIN_Z: i32 = -5;
+pub const WIDTH: i32 = 30;
+pub const DEPTH: i32 = 25;
 const COUNT: usize = (WIDTH * DEPTH) as usize;
 pub const CELL: f32 = 0.5;
 
@@ -266,9 +270,9 @@ impl Item {
     pub fn center(self) -> Vec3 {
         let (w, d) = self.size();
         Vec3::new(
-            (self.x as f32 + (w - WIDTH) as f32 * 0.5) * CELL,
+            -4. + (self.x as f32 + w as f32 * 0.5) * CELL,
             0.,
-            (self.z as f32 + (d - DEPTH) as f32 * 0.5) * CELL,
+            -3.5 + (self.z as f32 + d as f32 * 0.5) * CELL,
         )
     }
     pub fn angle(self) -> f32 {
@@ -284,6 +288,16 @@ impl Item {
     }
 
     pub fn fits_in(self, scene: SceneId, items: &[Item], skip: Option<usize>) -> bool {
+        self.fits_with(scene, items, skip, true)
+    }
+
+    fn fits_with(
+        self,
+        scene: SceneId,
+        items: &[Item],
+        skip: Option<usize>,
+        protect_portals: bool,
+    ) -> bool {
         let (w, d) = self.size();
         let mount_matches = matches!(
             (self.kind.mount(), self.surface),
@@ -299,6 +313,7 @@ impl Item {
             && mount_matches
             && super::house::supports_surface(scene, self.surface)
             && bounds.contains(self.x, self.z, w, d)
+            && (!protect_portals || !intersects_portal_clearance(scene, self))
             && items.iter().enumerate().all(|(i, b)| {
                 let (bw, bd) = b.size();
                 let same_layer = self.surface == b.surface;
@@ -322,23 +337,139 @@ impl Item {
     }
 }
 
+fn wall_item_overlaps_opening(scene: SceneId, item: Item) -> bool {
+    let Some((center, width, height)) = super::portals::wall_opening(scene, item.surface) else {
+        return false;
+    };
+    let (item_width, _) = item.size();
+    let origin = match item.surface {
+        Surface::WallBack | Surface::WallFront => -4.,
+        Surface::WallLeft | Surface::WallRight => -3.5,
+        Surface::Floor | Surface::Ceiling => return false,
+    };
+    let item_min = origin + item.x as f32 * CELL;
+    let item_max = item_min + item_width as f32 * CELL;
+    let opening_min = center - width * 0.5;
+    let opening_max = center + width * 0.5;
+    item.z as f32 * CELL < height && item_min < opening_max && item_max > opening_min
+}
+
+fn intersects_portal_clearance(scene: SceneId, item: Item) -> bool {
+    match item.surface {
+        Surface::WallBack | Surface::WallLeft | Surface::WallFront | Surface::WallRight => {
+            wall_item_overlaps_opening(scene, item)
+        }
+        Surface::Floor if !item.kind.is_rug() => {
+            let (width, depth) = item.size();
+            let min_x = -4. + item.x as f32 * CELL;
+            let max_x = min_x + width as f32 * CELL;
+            let min_z = -3.5 + item.z as f32 * CELL;
+            let max_z = min_z + depth as f32 * CELL;
+            super::portals::portal_specs(scene)
+                .into_iter()
+                .any(|portal| {
+                    let center = (portal.approach + portal.threshold) * 0.5;
+                    let longitudinal = portal.approach.distance(portal.threshold) * 0.5 + 0.45;
+                    let lateral = match portal.kind {
+                        super::portals::PortalKind::StairUp
+                        | super::portals::PortalKind::StairDown => 0.84,
+                        super::portals::PortalKind::Door | super::portals::PortalKind::Outdoor => {
+                            1.2
+                        }
+                    };
+                    let (clear_min_x, clear_max_x, clear_min_z, clear_max_z) =
+                        if portal.forward.x.abs() > 0.5 {
+                            (
+                                center.x - longitudinal,
+                                center.x + longitudinal,
+                                center.z - lateral,
+                                center.z + lateral,
+                            )
+                        } else {
+                            (
+                                center.x - lateral,
+                                center.x + lateral,
+                                center.z - longitudinal,
+                                center.z + longitudinal,
+                            )
+                        };
+                    min_x < clear_max_x
+                        && max_x > clear_min_x
+                        && min_z < clear_max_z
+                        && max_z > clear_min_z
+                })
+        }
+        Surface::Floor | Surface::Ceiling => false,
+    }
+}
+
+fn relocate_legacy_wall_mounts(scene: SceneId, items: &mut [Item]) {
+    const WALLS: [Surface; 4] = [
+        Surface::WallBack,
+        Surface::WallLeft,
+        Surface::WallRight,
+        Surface::WallFront,
+    ];
+    for index in 0..items.len() {
+        let original = items[index];
+        if !matches!(original.kind.mount(), super::catalog::Mount::Wall)
+            || !wall_item_overlaps_opening(scene, original)
+        {
+            continue;
+        }
+
+        let (width, height) = original.size();
+        let mut surfaces = vec![original.surface];
+        surfaces.extend(WALLS.into_iter().filter(|&wall| wall != original.surface));
+        let replacement = surfaces.into_iter().find_map(|surface| {
+            let bounds = super::house::surface_bounds(scene, surface);
+            let mut candidates = Vec::new();
+            for z in bounds.min_z..=bounds.max_z - height {
+                for x in bounds.min_x..=bounds.max_x - width {
+                    let mut candidate = original;
+                    candidate.surface = surface;
+                    candidate.x = x;
+                    candidate.z = z;
+                    if !wall_item_overlaps_opening(scene, candidate)
+                        && candidate.fits_with(scene, items, Some(index), false)
+                    {
+                        candidates.push(candidate);
+                    }
+                }
+            }
+            candidates.sort_by_key(|candidate| {
+                (
+                    (candidate.x - original.x).abs() + (candidate.z - original.z).abs(),
+                    candidate.x,
+                    candidate.z,
+                )
+            });
+            candidates.into_iter().next()
+        });
+        if let Some(replacement) = replacement {
+            items[index] = replacement;
+        }
+    }
+}
+
 pub fn point(c: IVec2) -> Vec3 {
     Vec3::new(
-        (c.x as f32 + 0.5 - WIDTH as f32 * 0.5) * CELL,
+        -4. + (c.x as f32 + 0.5) * CELL,
         0.,
-        (c.y as f32 + 0.5 - DEPTH as f32 * 0.5) * CELL,
+        -3.5 + (c.y as f32 + 0.5) * CELL,
     )
 }
 pub fn tile(p: Vec3) -> IVec2 {
-    (p.xz() / CELL + vec2(WIDTH as f32, DEPTH as f32) * 0.5)
-        .floor()
-        .as_ivec2()
+    ivec2(
+        ((p.x + 4.) / CELL).floor() as i32,
+        ((p.z + 3.5) / CELL).floor() as i32,
+    )
 }
 fn index(c: IVec2) -> usize {
-    (c.y * WIDTH + c.x) as usize
+    ((c.y - GRID_MIN_Z) * WIDTH + (c.x - GRID_MIN_X)) as usize
 }
 fn cell(i: usize) -> IVec2 {
-    ivec2(i as i32 % WIDTH, i as i32 / WIDTH)
+    ivec2(i as i32 % WIDTH + GRID_MIN_X, i as i32 / WIDTH + GRID_MIN_Z)
 }
 pub struct Grid([bool; COUNT], super::house::RoomBounds);
 
@@ -359,8 +490,8 @@ impl Grid {
         )
     }
     pub fn open(&self, c: IVec2) -> bool {
-        (0..WIDTH).contains(&c.x)
-            && (0..DEPTH).contains(&c.y)
+        (GRID_MIN_X..GRID_MIN_X + WIDTH).contains(&c.x)
+            && (GRID_MIN_Z..GRID_MIN_Z + DEPTH).contains(&c.y)
             && self.1.contains(c.x, c.y, 1, 1)
             && self.0[index(c)]
     }
@@ -455,17 +586,20 @@ pub fn valid_in(scene: SceneId, items: &[Item]) -> bool {
     items
         .iter()
         .enumerate()
-        .all(|(i, t)| t.fits_in(scene, &items[..i], None))
+        // Existing layouts are allowed to cross newly introduced portals;
+        // load repairs wall hangings in memory and never rejects the whole save.
+        .all(|(i, t)| t.fits_with(scene, &items[..i], None, false))
         && Grid::in_scene(scene, items).has_open()
 }
 pub fn load(root: &Path) -> io::Result<Layouts> {
     let path = root.join("room_layout.json");
-    let layouts: Layouts = match fs::read(path) {
+    let mut layouts: Layouts = match fs::read(path) {
         Ok(bytes) => serde_json::from_slice(&bytes)?,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Layouts::new()),
         Err(e) => return Err(e),
     };
-    for (scene, items) in &layouts {
+    for (scene, items) in &mut layouts {
+        relocate_legacy_wall_mounts(*scene, items);
         if !valid_in(*scene, items) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -672,8 +806,62 @@ mod tests {
     #[test]
     fn small_parlors_enforce_their_own_floor_bounds() {
         assert!(item(Kind::Sofa, 4, 3, 0).fits_in(SceneId::ParlorOne, &[], None));
-        assert!(!item(Kind::Sofa, 3, 3, 0).fits_in(SceneId::ParlorOne, &[], None));
-        assert!(!item(Kind::Sofa, 4, 3, 0).fits_in(SceneId::ParlorTwo, &[], None));
+        assert!(item(Kind::Sofa, 3, 3, 0).fits_in(SceneId::ParlorOne, &[], None));
+        assert!(item(Kind::Sofa, 4, 3, 0).fits_in(SceneId::ParlorTwo, &[], None));
         assert!(item(Kind::Sofa, 5, 4, 0).fits_in(SceneId::ParlorTwo, &[], None));
+    }
+
+    #[test]
+    fn room_footprints_share_the_legacy_world_grid_origin() {
+        let loft = super::super::house::room_bounds(SceneId::Loft);
+        let parlor = super::super::house::room_bounds(SceneId::ParlorOne);
+        let upstairs = super::super::house::room_bounds(SceneId::Upstairs);
+        assert_eq!((loft.max_x - loft.min_x, loft.max_z - loft.min_z), (20, 20));
+        assert_eq!(
+            (parlor.max_x - parlor.min_x, parlor.max_z - parlor.min_z),
+            (15, 15)
+        );
+        for scene in [SceneId::ParlorTwo, SceneId::ParlorThree] {
+            assert_eq!(super::super::house::room_bounds(scene), parlor);
+        }
+        assert_eq!(
+            (
+                upstairs.max_x - upstairs.min_x,
+                upstairs.max_z - upstairs.min_z
+            ),
+            (25, 15)
+        );
+        assert_eq!(point(IVec2::ZERO), vec3(-3.75, 0., -3.25));
+        assert_eq!(tile(point(ivec2(-4, -3))), ivec2(-4, -3));
+    }
+
+    #[test]
+    fn signed_room_edges_are_walkable_and_outside_cells_are_blocked() {
+        let grid = Grid::in_scene(SceneId::Loft, &[]);
+        assert!(grid.open(ivec2(-2, -3)));
+        assert!(grid.open(ivec2(17, 16)));
+        assert!(!grid.open(ivec2(-3, -3)));
+        assert!(!grid.open(ivec2(18, 16)));
+        assert_eq!(
+            tile(grid.slide(point(ivec2(8, 7)), Vec3::NEG_X * 10.)).x,
+            -2
+        );
+    }
+
+    #[test]
+    fn new_furniture_keeps_portal_walkways_clear_while_old_wall_art_is_repaired() {
+        let doorway_sofa = item(Kind::Sofa, 6, -2, 0);
+        assert!(!doorway_sofa.fits_in(SceneId::Loft, &[], None));
+        assert!(valid_in(SceneId::Loft, &[doorway_sofa]));
+
+        let mut old_painting = item(Kind::Painting, 6, 0, 0);
+        old_painting.surface = Surface::WallBack;
+        assert!(!old_painting.fits_in(SceneId::Loft, &[], None));
+        assert!(valid_in(SceneId::Loft, &[old_painting]));
+        let mut loaded = [old_painting];
+        relocate_legacy_wall_mounts(SceneId::Loft, &mut loaded);
+        assert_eq!(loaded[0].kind, Kind::Painting);
+        assert_eq!(loaded[0].surface, Surface::WallBack);
+        assert!(!wall_item_overlaps_opening(SceneId::Loft, loaded[0]));
     }
 }
