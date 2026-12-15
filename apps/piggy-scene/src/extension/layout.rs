@@ -75,23 +75,31 @@ pub const fn item(kind: Kind, x: i32, z: i32, rotation: u8) -> Item {
         },
     }
 }
+const fn item_on(kind: Kind, x: i32, z: i32, rotation: u8, surface: Surface) -> Item {
+    Item {
+        surface,
+        ..item(kind, x, z, rotation)
+    }
+}
 const PARLOR_ONE: &[Item] = &[
     item(Rug, 4, 5, 0),
-    item(Sofa, 3, 9, 1),
-    item(Tea, 7, 7, 0),
+    item(Sofa, 2, 6, 1),
+    item(Tea, 5, 8, 0),
     item(Lamp, 10, 9, 0),
-    item(Monstera, 1, 11, 0),
+    item(Monstera, 0, 12, 0),
     item(Cabinet, 11, 2, 0),
     item(WallClock, 11, 3, 0),
+    item_on(Painting, 0, 2, 0, Surface::WallBack),
 ];
 const PARLOR_TWO: &[Item] = &[
-    item(CloudRug, 6, 5, 0),
+    item(CloudRug, 5, 8, 0),
     item(Armchair, 8, 9, 3),
     item(Pouf, 10, 5, 0),
-    item(Bistro, 11, 9, 0),
+    item(Bistro, 5, 9, 0),
     item(Flowers, 1, 10, 0),
     item(PlantStand, 1, 2, 0),
     item(HangingPlanter, 9, 2, 0),
+    item_on(Painting, 3, 2, 0, Surface::WallBack),
 ];
 const PARLOR_THREE: &[Item] = &[
     item(Runner, 6, 5, 1),
@@ -101,6 +109,7 @@ const PARLOR_THREE: &[Item] = &[
     item(Succulent, 9, 8, 0),
     item(Armchair, 5, 6, 2),
     item(PendantLamp, 7, 6, 0),
+    item_on(Painting, 9, 2, 0, Surface::WallBack),
 ];
 pub const SCENES: [SceneDef; 9] = [
     SceneDef {
@@ -115,12 +124,11 @@ pub const SCENES: [SceneDef; 9] = [
             item(Sofa, 3, 5, 1),
             item(Tea, 5, 7, 0),
             item(Armchair, 10, 7, 3),
-            item(Lamp, 4, 10, 0),
-            item(Monstera, -1, 11, 0),
+            item(Lamp, 1, 3, 0),
+            item(Monstera, 0, 12, 0),
             item(Succulent, 15, 4, 0),
-            item(Cabinet, 14, -2, 0),
-            item(WallShelf, 12, 2, 0),
-            item(HangingPlanter, 0, 1, 0),
+            item_on(WallShelf, 11, 2, 0, Surface::WallLeft),
+            item_on(HangingPlanter, -2, 1, 0, Surface::WallLeft),
         ],
     },
     SceneDef {
@@ -154,10 +162,11 @@ pub const SCENES: [SceneDef; 9] = [
             item(Bed, 12, 2, 0),
             item(Tea, 4, 9, 0),
             item(Armchair, 1, 10, 1),
-            item(MoonLamp, 17, 7, 0),
+            item(MoonLamp, 16, 6, 0),
             item(PlantStand, 18, 9, 0),
             item(Cabinet, 17, 2, 0),
             item(PigPortrait, 15, 3, 0),
+            item_on(Painting, 9, 2, 0, Surface::WallBack),
         ],
     },
     SceneDef {
@@ -173,7 +182,8 @@ pub const SCENES: [SceneDef; 9] = [
             item(RecordPlayer, 2, 10, 0),
             item(Beanbag, 12, 8, 0),
             item(DrumKit, 17, 10, 0),
-            item(WallClock, 1, 3, 0),
+            item_on(WallClock, 11, 3, 0, Surface::WallLeft),
+            item_on(Painting, 1, 2, 0, Surface::WallBack),
         ],
     },
     SceneDef {

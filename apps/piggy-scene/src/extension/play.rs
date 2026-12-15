@@ -1512,7 +1512,7 @@ mod tests {
     fn steering_leaves_seats_and_beds_without_snapping() {
         for kind in [Kind::Sofa, Kind::Bed] {
             let (mut game, mut rig) = room();
-            let fixture = item(kind, 14, 1, 0);
+            let fixture = item(kind, 10, 1, 0);
             game.layouts.insert(SceneId::Loft, vec![fixture]);
             game.grid = Grid::in_scene(SceneId::Loft, &[fixture]);
             let prop = game.items().iter().position(|t| t.kind == kind).unwrap();

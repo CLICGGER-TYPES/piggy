@@ -403,9 +403,9 @@ fn draw_room_shell(model: &mut Model, scene: SceneId, wall: u32, trim: u32, floo
             model.block(
                 vec3(plank_x + length * 0.5, 0.012, row_z),
                 vec3(
-                    (length - 0.012).max(0.02),
+                    (length - 0.006).max(0.02),
                     0.024,
-                    (row_depth - 0.012).max(0.02),
+                    (row_depth - 0.006).max(0.02),
                 ),
                 0.008,
                 shade,
@@ -479,7 +479,7 @@ fn floor_plank_rows(back: f32, front: f32) -> impl Iterator<Item = (f32, f32)> {
     (0..rows)
         .map(move |row| {
             let start = back + row as f32 * 0.34;
-            let depth = (front - start).min(0.326);
+            let depth = (front - start).min(0.336);
             (start + depth * 0.5, depth)
         })
         .take_while(|(_, depth)| *depth > 0.02)
