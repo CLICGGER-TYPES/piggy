@@ -2,19 +2,23 @@
 
 - `pig.png` — pig sprite.
 - `bubble.png` — rounded speech bubble with tail (transparent).
-- `NotoSansSC-subset.ttf` — Noto Sans CJK SC subset, SIL OFL. Regenerate whenever
-  dialogue lines change so the scene never shows missing glyphs:
+- `NotoSansSC-subset.ttf` — Noto Sans CJK SC Medium subset, SIL OFL. It retains
+  every glyph from its previous subset and includes quoted UI strings from the
+  scene and core Rust sources, including every room name and furnishing label.
+  Regenerate after UI text changes:
 
 ```sh
-rg -o '"[^"]*"' ../../../crates/piggy-core/src/dialogue.rs \
-  | tr -d '"' | LC_ALL=C.UTF-8 grep -o . | sort -u | tr -d '\n' > /tmp/dialogue-chars.txt
-pyftsubset /usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc --font-number=2 \
-  --text-file=/tmp/dialogue-chars.txt --unicodes='U+0020-007E' \
-  --output-file=NotoSansSC-subset.ttf --no-hinting --layout-features='*'
+uv run scripts/subset_noto_sans_sc.py
 ```
 
-`--font-number=2` selects the SC face from the TTC. Verify a few new glyphs with
-`fc-scan --format='%{charset}\n' NotoSansSC-subset.ttf`.
+Run the command from the repository root.
+
+The script reads SC Medium face 2 from
+`/usr/share/fonts/noto-cjk/NotoSansCJK-Medium.ttc`, carries forward the current
+subset's Unicode coverage, adds CJK glyphs from quoted strings in the scene and
+core Rust sources, and checks all room names before writing. It uses FontTools
+through `uv`'s inline script dependency. `NotoSansSC-subset-LICENSE.txt`
+retains the font's SIL OFL.
 
 ## 3D window HUD
 
