@@ -35,6 +35,7 @@ pub struct Type {
 }
 
 pub fn setup(mut c: Commands, mut fonts: ResMut<Assets<Font>>, mut images: ResMut<Assets<Image>>) {
+    c.spawn(super::transit::overlay_node());
     let latin = fonts.add(Font::from_bytes(
         include_bytes!("../../assets/Nunito-ExtraBold.ttf").to_vec(),
     ));
@@ -258,6 +259,12 @@ pub fn buttons(
         .clamp(0.35, 1.45);
     if scale.0 != factor {
         scale.0 = factor;
+    }
+    if game.transit.is_some() {
+        rig.over_ui = true;
+        hud.hovered = None;
+        hud.pressed = None;
+        return;
     }
     if !window.focused {
         rig.over_ui = false;

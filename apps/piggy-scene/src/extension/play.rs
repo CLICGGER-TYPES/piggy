@@ -113,6 +113,24 @@ pub struct Actor {
     descending: Option<(Vec3, f32)>,
 }
 impl Actor {
+    fn walk_to(&mut self, grid: &Grid, goal: Vec3) -> bool {
+        let start = grid.nearest(tile(self.pos));
+        let destination = grid.nearest(tile(goal));
+        let Some((start, destination)) = start.zip(destination) else {
+            return false;
+        };
+        let Some(route) = grid.path(start, destination) else {
+            return false;
+        };
+        self.route = route;
+        self.walking = !self.route.is_empty();
+        self.wandering = false;
+        self.target = None;
+        self.stand();
+        self.walking = !self.route.is_empty();
+        true
+    }
+
     pub fn reset(&mut self, grid: &Grid) {
         self.walking = false;
         self.wandering = false;
@@ -158,6 +176,46 @@ impl Actor {
 }
 
 impl Game {
+    fn doorway_clear(&self, portal: super::portals::Portal) -> bool {
+        let end = portal.threshold - portal.forward * 0.35;
+        let from = portal.approach;
+        let distance = (end - from).xz().length();
+        let steps = (distance / (CELL * 0.2)).ceil().max(1.) as usize;
+        (0..=steps).all(|step| {
+            let p = from.lerp(end, step as f32 / steps as f32);
+            [-0.16, 0.16].into_iter().all(|x| {
+                [-0.16, 0.16]
+                    .into_iter()
+                    .all(|z| self.grid.open(tile(p + vec3(x, 0., z))))
+            })
+        })
+    }
+
+    fn begin_portal(&mut self, portal: super::portals::Portal, manual: bool) -> bool {
+        if self.transit.is_some()
+            || !self.ready
+            || self.editor.active
+            || self.editor.locked
+            || portal.source != self.scene
+            || !self.doorway_clear(portal)
+        {
+            return false;
+        }
+        let Some(host) = self.actors.first_mut() else {
+            return false;
+        };
+        let start = host.pos;
+        if manual {
+            self.transit = Some(super::transit::Travel::enter(portal, start));
+        } else if host.walk_to(&self.grid, portal.approach) {
+            self.transit = Some(super::transit::Travel::approach(portal));
+        } else {
+            return false;
+        }
+        self.ripple = None;
+        true
+    }
+
     pub fn sync_actors(&mut self) {
         let s = &self.snapshot;
         let mut roster = std::mem::take(&mut self.actors);
@@ -366,6 +424,12 @@ impl Game {
 
     fn steer(&mut self, keys: &ButtonInput<KeyCode>, rig: &mut Rig, dt: f32, now: f32) {
         use KeyCode::*;
+        if self.transit.is_some() {
+            if let Some(host) = self.actors.first_mut() {
+                host.walking = false;
+            }
+            return;
+        }
         if keys.just_pressed(Tab) && !self.editor.active {
             self.toggle_mode();
         }
@@ -408,6 +472,39 @@ impl Game {
                 if host.descending.is_none() {
                     host.feet = host.pos;
                 }
+                if movement != Vec3::ZERO {
+                    let portal = super::portals::portal_specs(self.scene)
+                        .into_iter()
+                        .filter(|portal| portal.source == self.scene)
+                        .find(|portal| {
+                            let direction = portal.forward.xz().normalize_or_zero();
+                            let is_stair = matches!(
+                                portal.kind,
+                                super::portals::PortalKind::StairUp
+                                    | super::portals::PortalKind::StairDown
+                            );
+                            let anchor = if is_stair {
+                                portal.approach
+                            } else {
+                                portal.threshold
+                            };
+                            let before_offset = (before - anchor).xz();
+                            let after_offset = (host.pos - anchor).xz();
+                            let forward_step = movement.xz().dot(direction) > 0.01;
+                            let reached_door = if is_stair {
+                                let before_depth = before_offset.dot(direction);
+                                let after_depth = after_offset.dot(direction);
+                                let side = after_offset - direction * after_depth;
+                                before_depth <= 0. && after_depth > 0. && side.length() < 0.9
+                            } else {
+                                before_offset.length() > 0.45 && after_offset.length() <= 0.45
+                            };
+                            forward_step && reached_door
+                        });
+                    if let Some(portal) = portal {
+                        self.begin_portal(portal, true);
+                    }
+                }
             }
             ControlMode::Pig => {}
         }
@@ -424,8 +521,8 @@ struct View {
 impl Default for View {
     fn default() -> Self {
         Self {
-            yaw: 0.52,
-            pitch: 0.558,
+            yaw: 0.42,
+            pitch: 0.50,
             scale: 1.07,
             focus: Vec3::Y * 1.2,
         }
@@ -436,10 +533,12 @@ pub struct Rig {
     current: View,
     goal: View,
     pub over_ui: bool,
+    scene: Option<SceneId>,
 }
 impl Rig {
     pub fn reset(&mut self) {
         self.goal = default();
+        self.scene = None;
     }
 }
 
@@ -459,7 +558,24 @@ pub fn controls(
 ) {
     use KeyCode::*;
     let dt = time.delta_secs();
+    if rig.scene != Some(game.scene) {
+        let (left, right, back, front) = super::house::room_bounds(game.scene).world_edges();
+        let width = right - left;
+        let depth = front - back;
+        let yaw = 0.42_f32;
+        let pitch = 0.50_f32;
+        let view_width = yaw.cos() * width + yaw.sin() * depth;
+        let view_height = pitch.cos() * (yaw.sin() * width + yaw.cos() * depth);
+        rig.goal.focus = vec3((left + right) * 0.5, 1.2, (back + front) * 0.5);
+        rig.goal.yaw = yaw;
+        rig.goal.pitch = pitch;
+        // Scale with each real floor footprint so a larger room keeps the
+        // same screen presence instead of becoming a distant miniature.
+        rig.goal.scale = ((view_width / 12.).max(view_height / 9.6) * 1.035).clamp(0.56, 1.37);
+        rig.scene = Some(game.scene);
+    }
     let portal_hint = if window.focused
+        && game.transit.is_none()
         && !hud.chat.open
         && !hud.block_controls
         && !hud.menu
@@ -482,7 +598,7 @@ pub fn controls(
     if hud.portal_hint != portal_hint {
         hud.portal_hint = portal_hint;
     }
-    if window.focused && !hud.chat.open && !hud.block_controls {
+    if window.focused && game.transit.is_none() && !hud.chat.open && !hud.block_controls {
         let press = |a| if keys.pressed(a) { 1. } else { 0. };
         let axis = |a, b| press(a) - press(b);
         if game.editor.active {
@@ -605,7 +721,12 @@ pub fn picking(
     link: Option<ResMut<Connection>>,
     keys: Res<ButtonInput<KeyCode>>,
 ) {
-    if !window.focused || !game.ready || rig.over_ui || session.captures.is_some() {
+    if !window.focused
+        || !game.ready
+        || game.transit.is_some()
+        || rig.over_ui
+        || session.captures.is_some()
+    {
         return;
     }
     let click = mouse.just_pressed(MouseButton::Left);
@@ -653,13 +774,17 @@ pub fn picking(
     let hits = raycast.cast_ray(ray, &MeshRayCastSettings::default().with_filter(&filter));
     let nearest_hit = hits.first().map(|(entity, _)| *entity);
     let hit_distance = hits.first().map(|(_, intersection)| intersection.distance);
-    let portal_distance = super::house::portal_distance(game.scene, ray);
+    let portal_hit = super::portals::portal_hit(game.scene, ray);
     if click
-        && portal_distance.is_some_and(|distance| {
-            hit_distance.is_none_or(|prop_distance| distance < prop_distance)
-        })
-        && super::house::pick(&mut game, ray)
+        && let Some((distance, portal)) = portal_hit
+        && hit_distance.is_none_or(|prop_distance| distance < prop_distance)
     {
+        if game.begin_portal(portal, false) {
+            return;
+        }
+        if game.transit.is_none() {
+            game.hint("门口被挡住了，先挪开家具再试试");
+        }
         return;
     }
     let hit = nearest_hit;
@@ -807,6 +932,10 @@ impl Game {
     }
 
     fn advance(&mut self, dt: f32, now: f32, yaw: f32, autonomous: bool) {
+        if self.transit.is_some() {
+            self.advance_transit(dt, yaw);
+            return;
+        }
         for i in 0..self.actors.len() {
             let a = &mut self.actors[i];
             if let Some((from, elapsed)) = &mut a.descending {
@@ -858,6 +987,145 @@ impl Game {
                 }
             }
         }
+    }
+
+    fn advance_transit(&mut self, dt: f32, yaw: f32) {
+        let Some(mut travel) = self.transit else {
+            return;
+        };
+        let Some(actor) = self.actors.first_mut() else {
+            self.transit = None;
+            return;
+        };
+        actor.walking = false;
+        actor.target = None;
+        actor.wandering = false;
+        actor.activity = PigActivity::Free;
+        actor.descending = None;
+        match travel.phase {
+            super::transit::Phase::Approach => {
+                if let Some(&next) = actor.route.front() {
+                    let target = point(next);
+                    let offset = target - actor.pos;
+                    let step = dt * 1.82;
+                    let horizontal = offset.dot(Quat::from_rotation_y(yaw) * Vec3::X);
+                    if horizontal.abs() > 0.006 {
+                        actor.facing = -horizontal.signum();
+                    }
+                    if offset.length() <= step {
+                        actor.pos = target;
+                        actor.route.pop_front();
+                    } else {
+                        actor.pos += offset.normalize_or_zero() * step;
+                    }
+                    actor.feet = actor.pos;
+                    actor.walking = true;
+                } else {
+                    travel.phase = super::transit::Phase::Enter;
+                    travel.elapsed = 0.;
+                    travel.start = actor.pos;
+                    if actor.pos.distance(travel.portal.approach) > 0.38 {
+                        self.hint("门口被挡住了，先挪开家具再试试");
+                        self.transit = None;
+                        return;
+                    }
+                    actor.pos = travel.portal.approach;
+                    actor.feet = actor.pos;
+                }
+            }
+            super::transit::Phase::Enter => {
+                travel.elapsed += dt;
+                let t = (travel.elapsed / super::transit::delta(travel.phase)).clamp(0., 1.);
+                let ease = t * t * (3. - 2. * t);
+                let direction = (travel.portal.threshold - travel.start)
+                    .xz()
+                    .normalize_or_zero();
+                let horizontal = direction.dot(Quat::from_rotation_y(yaw) * Vec3::X);
+                if horizontal.abs() > 0.006 {
+                    actor.facing = -horizontal.signum();
+                }
+                actor.pos = travel.start.lerp(travel.portal.threshold, ease);
+                actor.pos.y += match travel.portal.kind {
+                    super::portals::PortalKind::StairUp => 1.45 * ease,
+                    super::portals::PortalKind::StairDown => -1.45 * ease,
+                    _ => 0.,
+                };
+                actor.feet = actor.pos + Vec3::Y * (0.12 * (std::f32::consts::PI * t).sin());
+                actor.walking = true;
+                if t >= 1. {
+                    travel.phase = super::transit::Phase::FadeOut;
+                    travel.elapsed = 0.;
+                    actor.pos = travel.portal.threshold
+                        + Vec3::Y
+                            * match travel.portal.kind {
+                                super::portals::PortalKind::StairUp => 1.45,
+                                super::portals::PortalKind::StairDown => -1.45,
+                                _ => 0.,
+                            };
+                    actor.feet = actor.pos;
+                }
+            }
+            super::transit::Phase::FadeOut => {
+                travel.elapsed += dt;
+                if travel.elapsed >= super::transit::delta(travel.phase) {
+                    let portal = travel.portal;
+                    self.switch(portal.destination);
+                    let safe_exit = self
+                        .grid
+                        .nearest(tile(portal.exit))
+                        .map(point)
+                        .unwrap_or(portal.exit);
+                    if let Some(actor) = self.actors.first_mut() {
+                        actor.pos = safe_exit;
+                        actor.feet = safe_exit;
+                        actor.route.clear();
+                        actor.target = None;
+                        let (left, right, back, front) =
+                            super::house::room_bounds(self.scene).world_edges();
+                        let center = vec3((left + right) * 0.5, 0., (back + front) * 0.5);
+                        let inward = (center - safe_exit).xz().normalize_or_zero();
+                        actor.walk_to(&self.grid, safe_exit + inward * super::transit::walk_out());
+                        actor.pos = safe_exit;
+                        actor.feet = safe_exit;
+                        actor.walking = true;
+                    }
+                    self.transit = Some(super::transit::Travel {
+                        portal,
+                        phase: super::transit::Phase::Exit,
+                        elapsed: 0.,
+                        start: safe_exit,
+                    });
+                    return;
+                }
+            }
+            super::transit::Phase::Exit => {
+                travel.elapsed += dt;
+                let t = (travel.elapsed / super::transit::delta(travel.phase)).clamp(0., 1.);
+                if let Some(&next) = actor.route.front() {
+                    let target = point(next);
+                    let offset = target - actor.pos;
+                    let step = dt * 1.82;
+                    if offset.length() <= step {
+                        actor.pos = target;
+                        actor.route.pop_front();
+                    } else {
+                        actor.pos += offset.normalize_or_zero() * step;
+                    }
+                }
+                actor.pos.y = travel.portal.exit.y;
+                actor.feet = actor.pos + Vec3::Y * (0.08 * (std::f32::consts::PI * t).sin());
+                actor.walking = t < 1. && !actor.route.is_empty();
+                if t >= 1. {
+                    actor.feet = actor.pos;
+                    actor.walking = false;
+                    actor.route.clear();
+                    actor.idle = 5.;
+                    self.transit = None;
+                    return;
+                }
+            }
+        }
+        self.transit = Some(travel);
     }
 }
 type OldCards = Or<(With<Card>, With<Shadow>, With<Ripple>)>;
@@ -1028,6 +1296,23 @@ mod tests {
     }
 
     #[test]
+    fn clicking_a_portal_routes_once_and_locks_retriggering() {
+        let (mut game, _) = room();
+        game.layouts.insert(SceneId::Loft, vec![]);
+        game.grid = Grid::in_scene(SceneId::Loft, &[]);
+        let portal = super::super::portals::portal_specs(SceneId::Loft)[0];
+
+        assert!(game.begin_portal(portal, false));
+        assert_eq!(
+            game.transit.unwrap().phase,
+            super::super::transit::Phase::Approach
+        );
+        assert!(!game.actors[0].route.is_empty());
+        assert!(!game.begin_portal(portal, false));
+        assert_eq!(game.scene, SceneId::Loft);
+    }
+
+    #[test]
     fn new_furniture_reuses_relevant_existing_interactions() {
         use Interaction::*;
         for (kind, expected) in [
@@ -1185,7 +1470,10 @@ mod tests {
         let start = point(ivec2(5, 5));
         let next = grid.slide(start, vec3(3., 0., 0.55));
         assert_eq!(tile(next), ivec2(5, 6));
-        assert_eq!(tile(grid.slide(next, Vec3::NEG_X * 8.)).x, 0);
+        assert_eq!(
+            tile(grid.slide(next, Vec3::NEG_X * 8.)).x,
+            super::super::house::room_bounds(SceneId::Loft).min_x
+        );
     }
 
     fn input_app(focused: bool) -> App {

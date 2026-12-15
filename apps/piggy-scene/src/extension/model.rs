@@ -575,18 +575,23 @@ pub fn rebuild(
     let mut model = Model::new(game.style);
     model.environment(game.scene, game.mood, game.breeze);
     if game.editor.active {
-        for k in 0..=WIDTH {
+        let (left, right, back, front) = super::house::room_bounds(game.scene).world_edges();
+        let width = right - left;
+        let depth = front - back;
+        let columns = (width / CELL).round() as i32;
+        let rows = (depth / CELL).round() as i32;
+        for k in 0..=columns {
             model.block(
-                vec3(k as f32 * CELL - 4., 0.049, 0.),
-                vec3(0.012, 0.002, 7.),
+                vec3(left + k as f32 * CELL, 0.049, (back + front) * 0.5),
+                vec3(0.012, 0.002, depth),
                 0.0005,
                 GridLine,
             );
         }
-        for k in 0..=DEPTH {
+        for k in 0..=rows {
             model.block(
-                vec3(0., 0.049, k as f32 * CELL - 3.5),
-                vec3(8., 0.002, 0.012),
+                vec3((left + right) * 0.5, 0.049, back + k as f32 * CELL),
+                vec3(width, 0.002, 0.012),
                 0.0005,
                 GridLine,
             );

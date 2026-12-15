@@ -16,6 +16,7 @@ mod play;
 mod portals;
 mod skins;
 mod surface;
+mod transit;
 
 use bevy::{
     camera::ScalingMode,
@@ -68,6 +69,7 @@ struct Game {
     ripple: Option<(Vec3, f32)>,
     ready: bool,
     invalid_file: bool,
+    transit: Option<transit::Travel>,
 }
 
 impl Default for Game {
@@ -89,6 +91,7 @@ impl Default for Game {
             ripple: None,
             ready: false,
             invalid_file: false,
+            transit: None,
         }
     }
 }
@@ -147,6 +150,7 @@ impl Game {
         self.editor.close();
         self.effects.clear();
         self.scene = scene;
+        self.transit = None;
         self.grid = Grid::in_scene(self.scene, self.items());
         self.actors.clear();
         self.ripple = None;
@@ -363,6 +367,7 @@ pub(crate) fn run() -> io::Result<()> {
                 lighting,
                 play::picking,
                 play::walk,
+                transit::overlay,
                 play::speech,
                 model::rebuild,
                 model::preview,
