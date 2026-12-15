@@ -187,7 +187,7 @@ pub const SCENES: [SceneDef; 9] = [
             item(Flowers, 0, 5, 1),
             item(Flowers, 0, 10, 1),
             item(Umbrella, 10, 4, 0),
-            item(Fountain, 4, 9, 0),
+            item(Fountain, 3, 9, 0),
             item(Lantern, 8, 1, 0),
             item(Lantern, 14, 12, 0),
         ],
@@ -232,7 +232,7 @@ fn presets(style: Style) -> Layouts {
                 SceneId::Loft => {
                     items[1] = item(Aquarium, 0, 0, 0);
                     items[2] = item(Desk, 6, 0, 0);
-                    items.push(item(AeroGlobe, 13, 7, 0));
+                    items.push(item(AeroGlobe, 12, 12, 0));
                     items.push(item(BubbleMachine, 9, 10, 0));
                 }
                 SceneId::ParlorOne => items.push(item(AeroGlobe, 12, 6, 0)),
