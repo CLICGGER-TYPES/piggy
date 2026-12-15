@@ -4,9 +4,10 @@ use super::super::{
     furniture::OAK,
     house,
     layout::SceneId,
-    model::{Display, Flat, Glass, Model, Pearl},
+    model::{Display, Flat, Glass, Matte, Model, Pearl},
     surface::Pattern,
 };
+use bevy::prelude::*;
 
 /// Add two window banks to the wall segments beside the rear passage. The
 /// passage location and opening width come from the shared portal geometry.
@@ -26,20 +27,17 @@ pub(super) fn draw(model: &mut Model, mood: Mood) {
     let pane = if model.aero {
         Display(Pattern::Panorama(mood), 1)
     } else {
-        Flat(
-            match mood {
-                Mood::Day => Pattern::Sky,
-                Mood::Sunset => Pattern::Dusk,
-                Mood::Night => Pattern::Stars,
-            },
-            1,
-        )
+        Flat(match mood {
+            Mood::Day => Pattern::Sky,
+            Mood::Sunset => Pattern::Dusk,
+            Mood::Night => Pattern::Stars,
+        })
     };
     let frame = if model.aero { Pearl(0xf4ffff) } else { OAK };
     let trim = if model.aero {
         Pearl(0x7fe8f0)
     } else {
-        0xb97a45
+        Matte(0xb97a45)
     };
 
     for (segment_left, segment_right) in [
