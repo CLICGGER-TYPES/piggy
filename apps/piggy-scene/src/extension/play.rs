@@ -528,6 +528,23 @@ impl Default for View {
         }
     }
 }
+
+fn fitted_view(scene: SceneId) -> View {
+    let (left, right, back, front) = super::house::room_bounds(scene).world_edges();
+    let width = right - left;
+    let depth = front - back;
+    let yaw = 0.42_f32;
+    let pitch = 0.50_f32;
+    let view_width = yaw.cos() * width + yaw.sin() * depth;
+    let view_height = pitch.cos() * (yaw.sin() * width + yaw.cos() * depth);
+    View {
+        yaw,
+        pitch,
+        scale: ((view_width / 12.).max(view_height / 9.6) * 1.035).clamp(0.56, 1.37),
+        focus: vec3((left + right) * 0.5, 1.2, (back + front) * 0.5),
+    }
+}
+
 #[derive(Resource, Default)]
 pub struct Rig {
     current: View,
@@ -559,19 +576,9 @@ pub fn controls(
     use KeyCode::*;
     let dt = time.delta_secs();
     if rig.scene != Some(game.scene) {
-        let (left, right, back, front) = super::house::room_bounds(game.scene).world_edges();
-        let width = right - left;
-        let depth = front - back;
-        let yaw = 0.42_f32;
-        let pitch = 0.50_f32;
-        let view_width = yaw.cos() * width + yaw.sin() * depth;
-        let view_height = pitch.cos() * (yaw.sin() * width + yaw.cos() * depth);
-        rig.goal.focus = vec3((left + right) * 0.5, 1.2, (back + front) * 0.5);
-        rig.goal.yaw = yaw;
-        rig.goal.pitch = pitch;
         // Scale with each real floor footprint so a larger room keeps the
         // same screen presence instead of becoming a distant miniature.
-        rig.goal.scale = ((view_width / 12.).max(view_height / 9.6) * 1.035).clamp(0.56, 1.37);
+        rig.goal = fitted_view(game.scene);
         rig.scene = Some(game.scene);
     }
     let portal_hint = if window.focused
@@ -1558,6 +1565,7 @@ mod tests {
     fn background_and_typing_suppress_motion_and_tab_but_focused_controls_work() {
         for (focused, typing) in [(false, false), (true, true), (true, false)] {
             let mut app = input_app(focused);
+            let baseline = fitted_view(app.world().resource::<Game>().scene);
             app.world_mut()
                 .resource_mut::<hud::Hud>()
                 .chat
@@ -1569,9 +1577,9 @@ mod tests {
             let game = app.world().resource::<Game>();
             let active = focused && !typing;
             assert_eq!(game.mode == ControlMode::Camera, active);
-            assert_eq!(rig.goal.scale != View::default().scale, active);
-            assert_eq!(rig.goal.yaw != View::default().yaw, active);
-            assert_eq!(rig.goal.focus != View::default().focus, active);
+            assert_eq!(rig.goal.scale != baseline.scale, active);
+            assert_eq!(rig.goal.yaw != baseline.yaw, active);
+            assert_eq!(rig.goal.focus != baseline.focus, active);
             assert_eq!(game.actors[0].pos, origin);
         }
     }

@@ -663,8 +663,10 @@ mod tests {
     fn collision_and_walkable_rug() {
         let bed = item(Bed, 1, 1, 0);
         assert!(!item(Lamp, 4, 5, 0).fits(&[bed], None));
-        assert!(!item(Bed, 13, 0, 0).fits(&[], None));
-        assert!(!item(Sofa, -1, 0, 0).fits(&[], None));
+        assert!(item(Bed, 13, 0, 0).fits(&[], None));
+        assert!(item(Sofa, -1, 0, 0).fits(&[], None));
+        assert!(!item(Bed, 18, 0, 0).fits(&[], None));
+        assert!(!item(Sofa, -3, 0, 0).fits(&[], None));
         assert!(bed.fits(&[bed], Some(0)));
         assert!(item(Rug, 0, 0, 0).fits(&[bed], None));
         assert!(!Grid::new(&[bed]).open(ivec2(4, 5)));
@@ -759,7 +761,7 @@ mod tests {
     fn shortest_path_and_default_anchors() {
         let grid = Grid::new(&[item(Bed, 1, 0, 0)]);
         let path = grid.path(ivec2(0, 0), ivec2(5, 0)).unwrap();
-        assert_eq!(path.len(), 15);
+        assert_eq!(path.len(), 7);
         assert!(path.iter().all(|&c| grid.open(c)));
         assert_eq!(SCENES.len(), 9);
         for style in [Style::Aero, Style::Warm] {
@@ -791,7 +793,7 @@ mod tests {
     fn mount_layers_allow_floor_rug_and_wall_roof_overlap_without_blocking_walks() {
         let bed = item(Kind::Bed, 2, 2, 0);
         let rug = item(Kind::Rug, 2, 2, 0);
-        let painting = item(Kind::Painting, 2, 2, 0);
+        let painting = item(Kind::Painting, 11, 2, 0);
         let ceiling = item(Kind::CeilingLamp, 2, 2, 0);
         assert!(rug.fits(&[bed], None));
         assert!(bed.fits(&[rug], None));
@@ -863,5 +865,14 @@ mod tests {
         assert_eq!(loaded[0].kind, Kind::Painting);
         assert_eq!(loaded[0].surface, Surface::WallBack);
         assert!(!wall_item_overlaps_opening(SceneId::Loft, loaded[0]));
+
+        for wall in [Surface::WallLeft, Surface::WallRight] {
+            let mut doorway_art = item(Kind::Painting, 5, 0, 0);
+            doorway_art.surface = wall;
+            assert!(!doorway_art.fits_in(SceneId::Loft, &[], None), "{wall:?}");
+            let mut clear_wall_art = item(Kind::Painting, 11, 0, 0);
+            clear_wall_art.surface = wall;
+            assert!(clear_wall_art.fits_in(SceneId::Loft, &[], None), "{wall:?}");
+        }
     }
 }

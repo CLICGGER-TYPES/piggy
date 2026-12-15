@@ -596,7 +596,7 @@ mod tests {
         assert_eq!(surface_bounds(SceneId::Loft, Surface::WallBack).max_z, 6);
         for (kind, width, height) in fixtures {
             let (model_min, model_max) = wall_model_bounds_y(kind);
-            let mut item = item(kind, 2, 0, 0);
+            let mut item = item(kind, 11, 0, 0);
             item.surface = Surface::WallBack;
             assert_eq!(item.size(), (width, height), "{kind:?}");
             assert!(item.fits_in(SceneId::Loft, &[], None), "{kind:?}");
