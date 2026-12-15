@@ -3,7 +3,7 @@
 //! A doorway has one source of truth for both its visible model and its ray
 //! hit volume.  The hit volume is deliberately broad enough to click the door
 //! itself rather than a small floor tile below it.
-use super::{Game, layout::*, model::Model};
+use super::{layout::*, model::Model};
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -395,7 +395,7 @@ fn draw_room_shell(model: &mut Model, scene: SceneId, wall: u32, trim: u32, floo
         let mut plank_x = left + 0.01;
         let mut segment = 0;
         while plank_x < right - 0.01 {
-            let length = (if row % 2 == 0 { 1.46 } else { 1.11 }).min(right - plank_x);
+            let length = (if row % 2 == 0 { 1.46_f32 } else { 1.11_f32 }).min(right - plank_x);
             let shade = plank_shades[(row as usize + segment) % plank_shades.len()];
             model.block(
                 vec3(plank_x + length * 0.5, 0.012, row_z),
@@ -540,7 +540,7 @@ pub fn draw_room_details(model: &mut Model, scene: SceneId) {
     }
 }
 
-pub use super::portals::{draw_portals, portal_distance, portal_target};
+pub use super::portals::{draw_portals, portal_target};
 
 #[cfg(test)]
 mod tests {

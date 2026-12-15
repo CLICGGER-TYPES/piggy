@@ -1040,7 +1040,7 @@ impl Game {
                 let direction = (travel.portal.threshold - travel.start)
                     .xz()
                     .normalize_or_zero();
-                let horizontal = direction.dot(Quat::from_rotation_y(yaw) * Vec3::X);
+                let horizontal = direction.dot((Quat::from_rotation_y(yaw) * Vec3::X).xz());
                 if horizontal.abs() > 0.006 {
                     actor.facing = -horizontal.signum();
                 }
@@ -1084,7 +1084,10 @@ impl Game {
                             super::house::room_bounds(self.scene).world_edges();
                         let center = vec3((left + right) * 0.5, 0., (back + front) * 0.5);
                         let inward = (center - safe_exit).xz().normalize_or_zero();
-                        actor.walk_to(&self.grid, safe_exit + inward * super::transit::walk_out());
+                        actor.walk_to(
+                            &self.grid,
+                            safe_exit + vec3(inward.x, 0., inward.y) * super::transit::walk_out(),
+                        );
                         actor.pos = safe_exit;
                         actor.feet = safe_exit;
                         actor.walking = true;
