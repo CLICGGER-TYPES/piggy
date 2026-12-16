@@ -298,7 +298,6 @@ fn draw_room_wall(
     along_max: f32,
     opening: Option<(f32, f32, f32)>,
     color: u32,
-    trim: u32,
 ) {
     const WALL_THICKNESS: f32 = 0.16;
     const WALL_HEIGHT: f32 = 3.1;
@@ -318,7 +317,7 @@ fn draw_room_wall(
         } else {
             vec3(WALL_THICKNESS, height, length)
         };
-        model.block(p, size, 0.045, finish);
+        model.block_no_shadow(p, size, 0.045, finish);
     };
     let Some((opening_center, opening_width, opening_height)) = opening else {
         build(
@@ -356,19 +355,6 @@ fn draw_room_wall(
             color,
             model,
         );
-        for along in [start - 0.08, end + 0.08] {
-            let p = if axis_x {
-                vec3(along, 1.55, edge)
-            } else {
-                vec3(edge, 1.55, along)
-            };
-            let size = if axis_x {
-                vec3(0.12, 3.18, 0.21)
-            } else {
-                vec3(0.21, 3.18, 0.12)
-            };
-            model.block(p, size, 0.035, trim);
-        }
     }
 }
 
@@ -411,7 +397,7 @@ fn draw_wall_baseboard(
                 vec3(0.12, 0.24, end - start),
             )
         };
-        model.block(position, size, 0.025, trim);
+        model.block_no_shadow(position, size, 0.025, trim);
     }
 }
 
@@ -464,7 +450,6 @@ fn draw_room_shell(model: &mut Model, scene: SceneId, wall: u32, trim: u32, floo
         right,
         opening(Surface::WallBack),
         wall,
-        trim,
     );
     draw_room_wall(
         model,
@@ -474,7 +459,6 @@ fn draw_room_shell(model: &mut Model, scene: SceneId, wall: u32, trim: u32, floo
         front,
         opening(Surface::WallLeft),
         wall,
-        trim,
     );
     draw_room_wall(
         model,
@@ -484,7 +468,6 @@ fn draw_room_shell(model: &mut Model, scene: SceneId, wall: u32, trim: u32, floo
         front,
         opening(Surface::WallRight),
         wall,
-        trim,
     );
     // The front side stays cut away for the isometric camera. Navigation and
     // furniture still stop at the same measured `front` room edge.
@@ -517,7 +500,7 @@ fn draw_room_shell(model: &mut Model, scene: SceneId, wall: u32, trim: u32, floo
         opening(Surface::WallRight),
         trim,
     );
-    model.block(
+    model.block_no_shadow(
         vec3(center_x, 3.03, back + 0.16),
         vec3(width, 0.16, 0.16),
         0.06,
