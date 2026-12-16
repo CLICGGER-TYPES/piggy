@@ -565,12 +565,8 @@ fn draw_doorway(model: &mut Model, portal: Portal) {
     }
 }
 
-fn stair_rail(model: &mut Model, a: Vec3, b: Vec3, post_drop: f32, color: u32) {
+fn stair_rail(model: &mut Model, a: Vec3, b: Vec3, color: u32) {
     model.rod_no_shadow(a, b, 0.05, color);
-    for t in [0.18, 0.48, 0.78] {
-        let p = a.lerp(b, t);
-        model.rod_no_shadow(p, vec3(p.x, p.y - post_drop, p.z), 0.025, color);
-    }
 }
 
 fn draw_return_stair_frame(model: &mut Model, portal: Portal) {
@@ -652,7 +648,7 @@ fn draw_stairs(model: &mut Model, portal: Portal) {
         block_oriented_no_shadow(
             model,
             portal.threshold + axis * 0.31 + Vec3::Y * 0.016,
-            vec3(width - 0.36, 0.032, 0.62),
+            vec3(width - 0.05, 0.032, 0.62),
             landing_tone,
             yaw,
         );
@@ -710,8 +706,8 @@ fn draw_stairs(model: &mut Model, portal: Portal) {
     if let (Some(first), Some(last)) = (tread_centers.first(), tread_centers.last()) {
         for edge in [-1., 1.] {
             model.rod_no_shadow(
-                *first + tangent * (edge * (width * 0.5 + 0.08)) + Vec3::Y * -0.08,
-                *last + tangent * (edge * (width * 0.5 + 0.08)) + Vec3::Y * -0.08,
+                *first + tangent * (edge * (width * 0.5 + 0.025)) + Vec3::Y * -0.08,
+                *last + tangent * (edge * (width * 0.5 + 0.025)) + Vec3::Y * -0.08,
                 0.11,
                 stringer,
             );
@@ -719,12 +715,21 @@ fn draw_stairs(model: &mut Model, portal: Portal) {
     }
 
     for edge in [-1., 1.] {
-        let rail_offset = tangent * (edge * (width * 0.5 + 0.12));
+        let rail_offset = tangent * (edge * (width * 0.5 + 0.025));
         let first = tread_centers.first().copied().unwrap_or(base);
         let last = tread_centers.last().copied().unwrap_or(portal.stair_end);
-        let a = first - axis * 0.08 + rail_offset + Vec3::Y * 0.66;
-        let b = last + axis * 0.15 + rail_offset + Vec3::Y * 0.66;
-        stair_rail(model, a, b, 0.42, rail_color);
+        let a = first + rail_offset + Vec3::Y * 0.66;
+        let b = last + rail_offset + Vec3::Y * 0.66;
+        stair_rail(model, a, b, rail_color);
+        for tread in &tread_centers {
+            let post = *tread + rail_offset;
+            model.rod_no_shadow(
+                post + Vec3::Y * 0.64,
+                post + Vec3::Y * -0.02,
+                0.035,
+                rail_color,
+            );
+        }
         model.block_no_shadow(a, Vec3::splat(0.08), 0.03, post_cap);
         model.block_no_shadow(b, Vec3::splat(0.08), 0.03, post_cap);
     }
