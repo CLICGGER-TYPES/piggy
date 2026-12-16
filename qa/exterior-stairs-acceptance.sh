@@ -218,6 +218,41 @@ start_app(){
 start_app
 capture 00-main-hall-default-empty
 if [[ -e "$SAVE/room_layout.json" ]]; then note 'fresh_default_layout_after_launch=present'; else note 'fresh_default_layout_after_launch=absent'; fi
+if [[ ${QA_MODE:-full} == portal-hints ]]; then
+  probe_visible_portal(){
+    local name=$1 gx=$2 gy=$3
+    hover_game "$gx" "$gy" "portal destination hint: $name"
+    capture "portal-hint-$name"
+  }
+  # Coordinates are relative to the 1152x756 visible X11 client window.
+  for spec in \
+    'front-left:620:510' 'front-center:660:520' 'front-right:700:530' 'front-edge-right:740:540' \
+    'front-legacy:520:560' 'back-door-parlor-one:620:140' \
+    'left-door-parlor-two:260:350' 'right-door-parlor-three:900:350' \
+    'left-exterior-stair:324:553' 'right-exterior-stair:653:642'; do
+    IFS=: read -r name gx gy <<<"$spec"; probe_visible_portal "$name" "$gx" "$gy"
+  done
+  hall_hints=("$OUT/portal-hint-front-left-game.png" "$OUT/portal-hint-front-center-game.png" "$OUT/portal-hint-front-right-game.png" "$OUT/portal-hint-front-edge-right-game.png" "$OUT/portal-hint-front-legacy-game.png" "$OUT/portal-hint-back-door-parlor-one-game.png" "$OUT/portal-hint-left-door-parlor-two-game.png" "$OUT/portal-hint-right-door-parlor-three-game.png" "$OUT/portal-hint-left-exterior-stair-game.png" "$OUT/portal-hint-right-exterior-stair-game.png")
+  montage -background '#f4f0e8' -fill '#222222' -font DejaVu-Sans -pointsize 12 -label '%f' "${hall_hints[@]}" -tile 3x -geometry 480x300+10+24 "$OUT/main-hall-portal-hint-probes.png"
+  select_visible_scene upstairs 240 185
+  for spec in 'upstairs-return-left:435:270' 'upstairs-return-center:470:275' 'upstairs-return-right:505:280'; do
+    IFS=: read -r name gx gy <<<"$spec"; probe_visible_portal "$name" "$gx" "$gy"
+  done
+  select_visible_scene basement 370 185
+  for spec in 'basement-return-left:680:270' 'basement-return-center:715:285' 'basement-return-right:750:300'; do
+    IFS=: read -r name gx gy <<<"$spec"; probe_visible_portal "$name" "$gx" "$gy"
+  done
+  return_hints=("$OUT/portal-hint-upstairs-return-left-game.png" "$OUT/portal-hint-upstairs-return-center-game.png" "$OUT/portal-hint-upstairs-return-right-game.png" "$OUT/portal-hint-basement-return-left-game.png" "$OUT/portal-hint-basement-return-center-game.png" "$OUT/portal-hint-basement-return-right-game.png")
+  montage -background '#f4f0e8' -fill '#222222' -font DejaVu-Sans -pointsize 12 -label '%f' "${return_hints[@]}" -tile 3x -geometry 480x300+10+24 "$OUT/return-stair-portal-hint-probes.png"
+  select_visible_scene porch 100 230
+  for spec in 'porch-left-door:360:500' 'porch-right-door:600:500' 'porch-rear-door:660:120'; do
+    IFS=: read -r name gx gy <<<"$spec"; probe_visible_portal "$name" "$gx" "$gy"
+  done
+  porch_hints=("$OUT/portal-hint-porch-left-door-game.png" "$OUT/portal-hint-porch-right-door-game.png" "$OUT/portal-hint-porch-rear-door-game.png")
+  montage -background '#f4f0e8' -fill '#222222' -font DejaVu-Sans -pointsize 12 -label '%f' "${porch_hints[@]}" -tile 3x -geometry 480x300+10+24 "$OUT/porch-portal-hint-probes.png"
+  note 'acceptance_scope=visible portal destination-hint coordinate calibration only; no click or route acceptance claimed'
+  exit 0
+fi
 if [[ ${QA_MODE:-full} == title-probe ]]; then
   switch_visible_style warm "${WARM_STYLE_X:-207}" "${WARM_STYLE_Y:-305}"
   capture warm-title-probe-loft

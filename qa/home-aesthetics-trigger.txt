@@ -1,6 +1,6 @@
-mode=rooms
-attempt=6
-phase=bc767-fresh-nine-scenes-and-18-titles
+mode=portal-hints
+attempt=7
+phase=bc767-real-menu-hover-destination-calibration
 product_sha=bc76723720a8c5fe5e86c8dac83ed3ff9216f97a
 product_run_id=49727662733
 artifact_id=16967515484

@@ -18,7 +18,7 @@ jobs:
       QA_EXPECTED_ARTIFACT_ZIP_SHA256: "29668f67e425d8b56cfcc21e2630a686e57cda92b0e09d38243631e872048070"
       QA_EXPECTED_PACKAGE_SHA256: "a88c0d007e80c5911dd74b51494be6763ade41cc03a7b40a413efddb2bb877eb"
       QA_SOURCE_JOB_NAME: "Check and test (ubuntu-latest)"
-      QA_MODE: "rooms"
+      QA_MODE: "portal-hints"
       QA_TEST_SIDE_DOORS: ""
       ROOM_MENU_X: "80"
       ROOM_MENU_Y: "43"
