@@ -40,10 +40,15 @@ hover_game(){
 }
 camera_drag(){
   local start_x=$1 start_y=$2 end_x=$3 end_y=$4 label=$5
+  local dx=$((end_x-start_x)) dy=$((end_y-start_y)) segments=12 i px py
   note "real_camera_orbit=right-drag $label window=($start_x,$start_y)->($end_x,$end_y) absolute=($((X+start_x)),$((Y+start_y)))->($((X+end_x)),$((Y+end_y)))"
   xdotool mousemove --sync "$((X+start_x))" "$((Y+start_y))"
   xdotool mousedown 3
-  xdotool mousemove --sync --duration 450 "$((X+end_x))" "$((Y+end_y))"
+  for ((i=1; i<=segments; i++)); do
+    px=$((start_x + dx * i / segments)); py=$((start_y + dy * i / segments))
+    xdotool mousemove --sync "$((X+px))" "$((Y+py))"
+    sleep 0.035
+  done
   xdotool mouseup 3
   sleep 1.5
 }
@@ -197,6 +202,26 @@ if [[ ${QA_MODE:-calibrate} == calibrate ]]; then
     select_visible_scene "$name" "$mx" "$my"
     capture "room-warm-title-$name"
   done
+  # Confirm the outdoor warm labels after settling and against the menu's
+  # selected scene chip, so stale-title timing or a mis-hit cannot be mistaken.
+  select_visible_scene garden 240 230
+  sleep 5; capture warm-garden-title-after-settle
+  click_game "${ROOM_MENU_X:-144}" "${ROOM_MENU_Y:-43}" 'open scene menu to verify Warm Garden selection highlight'
+  capture warm-garden-selected-menu
+  click_game "${ROOM_MENU_X:-144}" "${ROOM_MENU_Y:-43}" 'close Warm Garden verification menu'
+  sleep 5; capture warm-garden-title-after-menu
+  select_visible_scene riverside 370 230
+  sleep 5; capture warm-riverside-title-after-settle
+  click_game "${ROOM_MENU_X:-144}" "${ROOM_MENU_Y:-43}" 'open scene menu to verify Warm Riverside selection highlight'
+  capture warm-riverside-selected-menu
+  click_game "${ROOM_MENU_X:-144}" "${ROOM_MENU_Y:-43}" 'close Warm Riverside verification menu'
+  sleep 5; capture warm-riverside-title-after-menu
+  montage -background '#f4f0e8' -fill '#222222' -font DejaVu-Sans -pointsize 12 -label '%f' \
+    "$OUT/warm-garden-title-after-settle-game.png" "$OUT/warm-garden-selected-menu-game.png" \
+    "$OUT/warm-garden-title-after-menu-game.png" "$OUT/warm-riverside-title-after-settle-game.png" \
+    "$OUT/warm-riverside-selected-menu-game.png" "$OUT/warm-riverside-title-after-menu-game.png" \
+    -tile 2x -geometry 576x378+12+24 "$OUT/warm-outdoor-title-stability.png"
+  note 'capture=warm-outdoor-title-stability.png'
   # Rotate and zoom over each required portal group under both visual themes.
   capture_portal_angle_set(){
     local style=$1 prefix
