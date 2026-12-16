@@ -96,8 +96,8 @@ const PARLOR_ONE: &[Item] = &[
 ];
 const PARLOR_TWO: &[Item] = &[
     item(CloudRug, 4, 5, 0),
-    item(Bistro, 5, 6, 0),
-    item(Armchair, 2, 5, 1),
+    item(Bistro, 5, 7, 0),
+    item(Armchair, 5, 3, 1),
     item(Pouf, 8, 6, 0),
     item(Flowers, 0, 9, 0),
     item(PlantStand, 9, 1, 0),
@@ -114,7 +114,7 @@ const PARLOR_THREE: &[Item] = &[
     item(Succulent, 10, 8, 0),
     item(Armchair, 5, 6, 2),
     item(Pouf, 8, 7, 0),
-    item(MoonLamp, 9, 9, 0),
+    item(MoonLamp, 12, 9, 0),
     item_on(Painting, 5, 1, 0, Surface::WallBack),
     item_on(WallClock, 10, 4, 0, Surface::WallRight),
     item_on(CeilingLamp, 5, 5, 0, Surface::Ceiling),
@@ -134,7 +134,7 @@ pub const SCENES: [SceneDef; 9] = [
             item(Armchair, 10, 7, 3),
             item(Pouf, 4, 10, 0),
             item(Lamp, 1, 5, 0),
-            item(Monstera, -1, 11, 0),
+            item(Monstera, -1, 1, 0),
             item(Succulent, 15, 4, 0),
             item_on(WallShelf, 11, 2, 0, Surface::WallLeft),
             item_on(HangingPlanter, -2, 1, 0, Surface::WallLeft),
