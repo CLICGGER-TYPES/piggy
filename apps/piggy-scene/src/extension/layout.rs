@@ -144,6 +144,7 @@ pub const SCENES: [SceneDef; 9] = [
             item(Rug, 4, 5, 0),
             item(Shelf, -2, -2, 0),
             item(Desk, 3, -2, 0),
+            item(Aquarium, 13, 0, 0),
             item(Sofa, 2, 6, 1),
             item(Tea, 6, 7, 0),
             item(Armchair, 10, 7, 3),
@@ -153,10 +154,13 @@ pub const SCENES: [SceneDef; 9] = [
             item(CloudRug, -2, 11, 0),
             item(Armchair, -2, 12, 0),
             item(Pouf, 0, 9, 0),
-            item(Succulent, 15, 4, 0),
+            item(Succulent, 14, 2, 0),
+            item(CloudRug, 13, 10, 0),
+            item(Armchair, 13, 10, 0),
+            item(Pouf, 16, 11, 0),
+            item(Lamp, 12, 11, 0),
             item_on(WallShelf, 10, 2, 0, Surface::WallLeft),
             item_on(HangingPlanter, -2, 1, 0, Surface::WallLeft),
-            item_on(Painting, 11, 0, 0, Surface::WallBack),
             item_on(Curtains, 11, 0, 0, Surface::WallRight),
             item_on(CeilingLamp, 5, 5, 0, Surface::Ceiling),
             item_on(Painting, 0, 0, 0, Surface::WallRight),
@@ -309,8 +313,6 @@ fn presets(style: Style) -> Layouts {
         if style == Style::Aero {
             match def.id {
                 SceneId::Loft => {
-                    items[1] = item(Aquarium, 13, 0, 0);
-                    items[2] = item(Desk, 3, -2, 0);
                     items.push(item(AeroGlobe, -2, 2, 0));
                     items.push(item(BubbleMachine, 12, 2, 0));
                 }
