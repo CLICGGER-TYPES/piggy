@@ -76,7 +76,11 @@ impl Model {
                     vec3(
                         (f * 2.4).cos() * w * 0.39,
                         if k == Flowers { 1.37 } else { 1.8 },
-                        (f * 2.4).sin() * d * 0.42,
+                        if k == HangingPlanter {
+                            (f * 2.4).sin().abs() * d * 0.42 + 0.1
+                        } else {
+                            (f * 2.4).sin() * d * 0.42
+                        },
                     ),
                     vec3(0.052, 0.11, 0.052),
                     Glow(0x29cfff, 2),

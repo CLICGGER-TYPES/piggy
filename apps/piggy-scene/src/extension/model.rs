@@ -355,8 +355,30 @@ impl Model {
             c,
         )
     }
+    pub fn orb_no_shadow(&mut self, p: Vec3, s: Vec3, c: impl Into<Finish>) -> &mut Transform {
+        self.part_with_shadow(
+            if s.max_element() < 0.7 {
+                Shape::SmallOrb
+            } else {
+                Shape::Orb
+            },
+            p,
+            s,
+            c,
+            false,
+        )
+    }
     pub fn drum(&mut self, p: Vec3, w: f32, h: f32, c: impl Into<Finish>) -> &mut Transform {
         self.part(Shape::Drum, p, vec3(w, h, w), c)
+    }
+    pub fn drum_no_shadow(
+        &mut self,
+        p: Vec3,
+        w: f32,
+        h: f32,
+        c: impl Into<Finish>,
+    ) -> &mut Transform {
+        self.part_with_shadow(Shape::Drum, p, vec3(w, h, w), c, false)
     }
     pub fn taper(
         &mut self,
@@ -373,8 +395,20 @@ impl Model {
             c,
         )
     }
+    pub fn taper_no_shadow(&mut self, p: Vec3, base: f32, top: f32, h: f32, c: impl Into<Finish>) {
+        self.part_with_shadow(
+            Shape::Taper((top / base).to_bits()),
+            p,
+            vec3(base, h, base),
+            c,
+            false,
+        );
+    }
     pub fn hoop(&mut self, p: Vec3, w: f32, c: impl Into<Finish>) -> &mut Transform {
         self.part(Shape::Hoop, p, Vec3::splat(w), c)
+    }
+    pub fn hoop_no_shadow(&mut self, p: Vec3, w: f32, c: impl Into<Finish>) -> &mut Transform {
+        self.part_with_shadow(Shape::Hoop, p, Vec3::splat(w), c, false)
     }
     pub fn rod(&mut self, a: Vec3, b: Vec3, d: f32, c: impl Into<Finish>) {
         self.drum((a + b) * 0.5, d, a.distance(b), c).rotation =
@@ -758,5 +792,74 @@ impl Finish {
             Glow(0xffc258 | 0xff903b, strength) => Glow(0x70faff, strength),
             _ => self,
         }
+    }
+}
+
+#[cfg(test)]
+mod furniture_geometry_tests {
+    use super::*;
+    use crate::extension::{Mood, catalog::Kind, effects::PropState, layout::Style};
+
+    #[test]
+    fn ceiling_fixtures_are_compact_horizontal_and_do_not_cast_dark_shadows() {
+        for kind in [Kind::CeilingLamp, Kind::PendantLamp, Kind::PaperLantern] {
+            let mut model = Model::new(Style::Warm);
+            model.furniture(kind, PropState::default(), Mood::Day);
+            assert!(!model.parts.is_empty(), "{kind:?} has no geometry");
+            assert!(
+                model.parts.iter().all(|part| !part.casts_shadows),
+                "{kind:?} contains a shadow-casting part"
+            );
+            assert!(
+                model
+                    .parts
+                    .iter()
+                    .all(|part| part.pose.translation.y >= -0.9),
+                "{kind:?} hangs too low"
+            );
+            assert_eq!(model.lights.len(), 1, "{kind:?} should retain light output");
+            if kind == Kind::PaperLantern {
+                assert!(
+                    model
+                        .parts
+                        .iter()
+                        .filter(|part| part.shape == Shape::Hoop)
+                        .all(|part| (part.pose.rotation * Vec3::Y).dot(Vec3::Y) > 0.99),
+                    "paper lantern hoops must stay horizontal"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn wall_mounted_furniture_stays_on_the_room_side_of_its_anchor() {
+        for kind in [
+            Kind::Painting,
+            Kind::WallClock,
+            Kind::HangingPlanter,
+            Kind::WallShelf,
+        ] {
+            let mut model = Model::new(Style::Warm);
+            model.furniture(kind, PropState::default(), Mood::Day);
+            for (index, part) in model.parts.iter().enumerate() {
+                assert!(
+                    part.pose.translation.z >= 0.,
+                    "{kind:?} part {index} is centered behind the +Z-facing wall anchor at {:?}",
+                    part.pose.translation
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn moon_lamp_front_inset_is_light_instead_of_a_dark_badge() {
+        let mut model = Model::new(Style::Warm);
+        model.furniture(Kind::MoonLamp, PropState::default(), Mood::Day);
+        let inset = model
+            .parts
+            .iter()
+            .find(|part| part.pose.translation == vec3(0.13, 1.53, 0.09))
+            .expect("moon lamp front inset exists");
+        assert!(inset.finish == Pearl(0xffefca));
     }
 }

@@ -770,14 +770,9 @@ fn moon_lamp(m: &mut Model, on: bool) {
     };
     m.drum(vec3(0., 1.49, 0.), 0.62, 0.13, moon)
         .rotate_x(FRAC_PI_2);
-    // A forward inset disc leaves the warm crescent visible as a clean silhouette.
-    m.drum(
-        vec3(0.13, 1.53, 0.09),
-        0.52,
-        0.132,
-        if m.aero { Pearl(0x45626b) } else { WALNUT },
-    )
-    .rotate_x(FRAC_PI_2);
+    // A light ivory inset leaves the warm crescent visible without the old dark badge.
+    m.drum(vec3(0.13, 1.53, 0.09), 0.52, 0.132, Pearl(0xffefca))
+        .rotate_x(FRAC_PI_2);
     m.orb(
         vec3(0.42, 1.75, 0.12),
         Vec3::splat(0.07),

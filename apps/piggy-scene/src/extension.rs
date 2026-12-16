@@ -48,6 +48,7 @@ struct Connection(Peer);
 #[derive(Resource, Default)]
 struct Session {
     captures: Option<PathBuf>,
+    home_rooms: bool,
     demo: bool,
 }
 
@@ -290,6 +291,7 @@ pub(crate) fn run() -> io::Result<()> {
             );
             std::fs::create_dir_all(&path)?;
             session.captures = Some(path);
+            session.home_rooms = args.iter().any(|s| s == "--home-rooms");
             app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
                 std::time::Duration::from_secs_f64(1. / 24.),
             ))
@@ -538,6 +540,48 @@ fn capture(
         "08-warm-style-toggle",
     ];
     *frame += 1;
+    // --screenshot-dir DIR --home-rooms uses the real room renderer and HUD
+    // without loading an existing player's room_layout.json.
+    if session.home_rooms {
+        const ROOMS: [(SceneId, &str); 8] = [
+            (SceneId::Loft, "room-aero-loft-game"),
+            (SceneId::ParlorOne, "room-aero-parlor-one-game"),
+            (SceneId::ParlorTwo, "room-aero-parlor-two-game"),
+            (SceneId::ParlorThree, "room-aero-parlor-three-game"),
+            (SceneId::Upstairs, "room-aero-upstairs-game"),
+            (SceneId::Basement, "room-aero-basement-game"),
+            (SceneId::Porch, "room-aero-porch-game"),
+            (SceneId::Loft, "room-warm-loft-game"),
+        ];
+        let Some(tick) = frame.checked_sub(24) else {
+            return;
+        };
+        let index = (tick / 16) as usize;
+        let Some(&(scene, name)) = ROOMS.get(index) else {
+            exit.write(AppExit::Success);
+            return;
+        };
+        match tick % 16 {
+            0 => {
+                game.switch(scene);
+                if index == ROOMS.len() - 1 {
+                    game.set_style(Style::Warm);
+                }
+            }
+            10 => {
+                let path = session
+                    .captures
+                    .as_ref()
+                    .unwrap()
+                    .join(format!("{name}.png"));
+                commands
+                    .spawn(Screenshot::primary_window())
+                    .observe(save_to_disk(path));
+            }
+            _ => {}
+        }
+        return;
+    }
     if *frame < 80 {
         return;
     }

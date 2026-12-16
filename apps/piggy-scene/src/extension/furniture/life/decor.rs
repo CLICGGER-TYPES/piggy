@@ -117,30 +117,30 @@ pub(super) fn book_stack(m: &mut Model) {
 
 pub(super) fn wall_shelf(m: &mut Model) {
     m.block(
-        vec3(0., 1.58, -0.05),
+        vec3(0., 1.58, 0.26),
         vec3(1.45, 0.12, 0.56),
         0.035,
         if m.aero { Pearl(0xd6efeb) } else { OAK },
     );
     for x in [-0.62, 0.62] {
-        m.block(vec3(x, 1.3, -0.2), vec3(0.09, 0.56, 0.13), 0.025, Brass);
+        m.block(vec3(x, 1.3, 0.08), vec3(0.09, 0.56, 0.13), 0.025, Brass);
     }
     for x in [-0.42, -0.12, 0.18] {
         m.block(
-            vec3(x, 1.78, 0.),
+            vec3(x, 1.78, 0.28),
             vec3(0.22, 0.31, 0.2),
             0.025,
             Cloth(if x < 0. { 0x4a8890 } else { 0xd9846b }),
         );
         m.block(
-            vec3(x, 1.72, 0.105),
+            vec3(x, 1.72, 0.39),
             vec3(0.16, 0.025, 0.01),
             0.006,
             Pearl(0xf8ebce),
         );
     }
-    m.taper(vec3(0.49, 1.76, 0.), 0.22, 0.28, 0.32, Glaze(0x8ebc7c));
-    m.plant(vec3(0.49, 1.91, 0.), 0.28, true);
+    m.taper(vec3(0.49, 1.76, 0.28), 0.22, 0.28, 0.32, Glaze(0x8ebc7c));
+    m.plant(vec3(0.49, 1.91, 0.28), 0.28, true);
 }
 
 pub(super) fn terrarium(m: &mut Model) {
