@@ -71,6 +71,7 @@ struct Game {
     ready: bool,
     invalid_file: bool,
     transit: Option<transit::Travel>,
+    portal_guard: Option<(SceneId, f32)>,
 }
 
 impl Default for Game {
@@ -93,6 +94,7 @@ impl Default for Game {
             ready: false,
             invalid_file: false,
             transit: None,
+            portal_guard: None,
         }
     }
 }
@@ -152,6 +154,7 @@ impl Game {
         self.effects.clear();
         self.scene = scene;
         self.transit = None;
+        self.portal_guard = None;
         self.grid = Grid::in_scene(self.scene, self.items());
         self.actors.clear();
         self.ripple = None;
@@ -375,6 +378,7 @@ pub(crate) fn run() -> io::Result<()> {
                 model::preview,
                 model::shimmer,
                 effects::animate,
+                model::walls,
                 play::cast,
                 play::animate,
                 hud::render,

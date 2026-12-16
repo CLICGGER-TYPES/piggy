@@ -196,6 +196,9 @@ impl Game {
             || !self.ready
             || self.editor.active
             || portal.source != self.scene
+            || self
+                .portal_guard
+                .is_some_and(|(blocked_scene, _)| portal.destination == blocked_scene)
             || !self.doorway_clear(portal)
         {
             return false;
@@ -213,6 +216,25 @@ impl Game {
         }
         self.ripple = None;
         true
+    }
+
+    fn refresh_portal_guard(&mut self, dt: f32) {
+        let Some((blocked_scene, elapsed)) = self.portal_guard else {
+            return;
+        };
+        let elapsed = elapsed + dt;
+        let actor_pos = self.actors.first().map(|actor| actor.pos);
+        let reverse = super::portals::portal_specs(self.scene)
+            .into_iter()
+            .find(|portal| portal.destination == blocked_scene);
+        let has_left_entry = actor_pos
+            .zip(reverse)
+            .is_none_or(|(pos, portal)| (pos - portal.threshold).xz().length() > 1.6);
+        self.portal_guard = if elapsed >= 1.5 && has_left_entry {
+            None
+        } else {
+            Some((blocked_scene, elapsed))
+        };
     }
 
     pub fn sync_actors(&mut self) {
@@ -522,9 +544,6 @@ fn manual_portal(scene: SceneId, before: Vec3, after: Vec3) -> Option<super::por
     super::portals::portal_specs(scene)
         .into_iter()
         .filter(|portal| portal.source == scene)
-        // The main hall has one central door. Walking straight out uses that
-        // door; the two outside stair wings require an explicit click target.
-        .filter(|portal| scene != SceneId::Loft || !super::transit::is_stair(*portal))
         .find(|portal| {
             let direction = portal.forward.xz().normalize_or_zero();
             let is_stair = super::transit::is_stair(*portal);
@@ -535,14 +554,42 @@ fn manual_portal(scene: SceneId, before: Vec3, after: Vec3) -> Option<super::por
             };
             let before_offset = (before - anchor).xz();
             let after_offset = (after - anchor).xz();
-            let forward_step = movement.xz().dot(direction) > 0.01;
+            let forward_step = movement.xz().dot(direction) > 0.0001;
             let reached_door = if is_stair {
                 let before_depth = before_offset.dot(direction);
                 let after_depth = after_offset.dot(direction);
                 let side = after_offset - direction * after_depth;
-                before_depth <= 0. && after_depth > 0. && side.length() < 0.9
+                let crossed_approach = before_depth <= 0. && after_depth > 0.;
+                if scene == SceneId::Loft {
+                    // Loft stairs branch from the shared porch door; use
+                    // the accumulated side of the hallway to select a wing.
+                    let stair_side = after_offset.dot(portal.stair_axis.xz().normalize_or_zero());
+                    crossed_approach && side.length() < 0.9 && stair_side > 0.35
+                } else {
+                    // Return stairs run along their doorway normal, so
+                    // their axis has no lateral component to test.
+                    crossed_approach && side.length() < 0.9
+                }
             } else {
-                before_offset.length() > 0.45 && after_offset.length() <= 0.45
+                let before_depth = before_offset.dot(direction);
+                let after_depth = after_offset.dot(direction);
+                let tangent = vec2(direction.y, -direction.x);
+                let before_side = before_offset.dot(tangent);
+                let after_side = after_offset.dot(tangent);
+                let half_width = if portal.kind == super::portals::PortalKind::Outdoor {
+                    0.95
+                } else {
+                    0.9
+                };
+                let crossed_normal = movement.xz().dot(direction) > 0.0001
+                    && before_depth <= -0.4
+                    && after_depth > -0.4
+                    && after_side.abs() <= half_width;
+                let crossed_side = (before_side.abs() > half_width
+                    && after_side.abs() <= half_width)
+                    && after_depth >= -0.85
+                    && after_depth <= 0.35;
+                crossed_normal || crossed_side
             };
             forward_step && reached_door
         })
@@ -582,8 +629,43 @@ fn fitted_view(scene: SceneId) -> View {
     }
 }
 
+// Keep the press origin and gesture until release, even when crossing a HUD strip.
+struct CameraDrag {
+    button: MouseButton,
+    orbit: bool,
+    cursor: Option<Vec2>,
+    pending: Vec2,
+    active: bool,
+}
+
+impl CameraDrag {
+    fn delta(&mut self, cursor: Option<Vec2>, motion: Vec2) -> Vec2 {
+        let delta = match (self.cursor, cursor) {
+            (Some(from), Some(to)) => to - from,
+            (None, None) => motion,
+            _ => Vec2::ZERO,
+        };
+        self.cursor = cursor;
+        if self.active {
+            return delta;
+        }
+        self.pending += delta;
+        self.active = self.pending.length_squared() >= 3. * 3.;
+        if self.active {
+            self.pending
+        } else {
+            Vec2::ZERO
+        }
+    }
+}
+
+fn wrapped_angle(angle: f32) -> f32 {
+    angle.sin().atan2(angle.cos())
+}
+
 #[derive(Resource, Default)]
 pub struct Rig {
+    drag: Option<CameraDrag>,
     current: View,
     goal: View,
     pub over_ui: bool,
@@ -592,6 +674,7 @@ pub struct Rig {
 impl Rig {
     pub fn reset(&mut self) {
         self.goal = default();
+        self.drag = None;
         self.scene = None;
     }
 }
@@ -615,6 +698,7 @@ pub fn controls(
     if rig.scene != Some(game.scene) {
         // Scale with each real floor footprint so a larger room keeps the
         // same screen presence instead of becoming a distant miniature.
+        rig.drag = None;
         rig.goal = fitted_view(game.scene);
         rig.scene = Some(game.scene);
     }
@@ -667,19 +751,47 @@ pub fn controls(
             }
         }
         game.steer(&keys, &mut rig, dt, time.elapsed_secs());
-        let delta = if rig.over_ui {
-            Vec2::ZERO
-        } else {
-            motion.delta
-        };
-        let scroll = if rig.over_ui { 0. } else { wheel.delta.y };
-        let goal = &mut rig.goal;
-        if mouse.pressed(MouseButton::Right) {
-            goal.yaw -= delta.x * 0.005;
-            goal.pitch += delta.y * 0.004;
+        let cursor = window.cursor_position();
+        if rig.drag.as_ref().is_some_and(|d| !mouse.pressed(d.button)) {
+            rig.drag = None;
         }
-        goal.yaw = (goal.yaw + axis(KeyE, KeyQ) * dt).clamp(0.09, 1.38);
-        goal.pitch = goal.pitch.clamp(0.335, 0.786);
+        if rig.drag.is_none()
+            && !rig.over_ui
+            && let Some(button) = [MouseButton::Middle, MouseButton::Right]
+                .into_iter()
+                .find(|b| mouse.just_pressed(*b) && mouse.pressed(*b))
+        {
+            rig.drag = Some(CameraDrag {
+                button,
+                orbit: button == MouseButton::Middle
+                    || keys.pressed(AltLeft)
+                    || keys.pressed(AltRight),
+                cursor,
+                pending: Vec2::ZERO,
+                active: false,
+            });
+        }
+        let scroll = if rig.over_ui { 0. } else { wheel.delta.y };
+        let Rig {
+            drag,
+            goal,
+            current,
+            ..
+        } = &mut *rig;
+        if let Some(drag) = drag {
+            let delta = drag.delta(cursor, motion.delta);
+            if drag.orbit {
+                goal.yaw -= delta.x * 0.006;
+                goal.pitch += delta.y * 0.004;
+            } else {
+                // Invert the orthographic AutoMin projection on the floor plane.
+                let units = (12. / window.width()).max(9.6 / window.height()) * current.scale;
+                let ground = vec3(delta.x, 0., delta.y / current.pitch.sin());
+                goal.focus -= Quat::from_rotation_y(current.yaw) * ground * units;
+            }
+        }
+        goal.yaw = wrapped_angle(goal.yaw + axis(KeyE, KeyQ) * dt * 1.65);
+        goal.pitch = goal.pitch.clamp(0.335, 1.12);
         let step = if wheel.unit == MouseScrollUnit::Line {
             0.079
         } else {
@@ -688,11 +800,13 @@ pub fn controls(
         goal.scale = (goal.scale - scroll * step
             + dt * (axis(Minus, Equal) + axis(NumpadSubtract, NumpadAdd)))
         .clamp(0.56, 1.37);
-        if mouse.pressed(MouseButton::Middle) {
-            let pan = -delta * 0.011 * goal.scale;
-            goal.focus += Quat::from_rotation_y(goal.yaw) * vec3(pan.x, 0., pan.y);
-        }
-        goal.focus = goal.focus.clamp(vec3(-2.4, 1., -2.), vec3(2.4, 1.4, 2.));
+        let (left, right, back, front) = super::house::room_bounds(game.scene).world_edges();
+        goal.focus = goal.focus.clamp(
+            vec3(left - 1.5, 1., back - 2.5),
+            vec3(right + 1.5, 1.4, front + 2.5),
+        );
+    } else {
+        rig.drag = None;
     }
     let mut goal = rig.goal;
     if game.editor.active {
@@ -701,10 +815,11 @@ pub fn controls(
         goal.scale *= 1.13;
         goal.focus.y -= 0.85;
     }
+    let following = rig.drag.as_ref().is_some_and(|d| d.active);
     let cur = &mut rig.current;
-    let a = 1. - (-dt * 11.).exp();
+    let a = 1. - (-dt * if following { 30. } else { 11. }).exp();
     cur.focus = cur.focus.lerp(goal.focus, a);
-    cur.yaw += (goal.yaw - cur.yaw) * a;
+    cur.yaw = wrapped_angle(cur.yaw + wrapped_angle(goal.yaw - cur.yaw) * a);
     cur.pitch += (goal.pitch - cur.pitch) * a;
     cur.scale += (goal.scale - cur.scale) * a;
     let rot = Quat::from_rotation_y(cur.yaw) * Quat::from_rotation_x(-cur.pitch);
@@ -769,6 +884,7 @@ pub fn picking(
         || !game.ready
         || game.transit.is_some()
         || rig.over_ui
+        || rig.drag.is_some()
         || session.captures.is_some()
     {
         return;
@@ -976,10 +1092,12 @@ impl Game {
     }
 
     fn advance(&mut self, dt: f32, now: f32, yaw: f32, autonomous: bool) {
+        self.refresh_portal_guard(dt);
         if self.transit.is_some() {
             self.advance_transit(dt, yaw);
             return;
         }
+        let mut auto_portal = None;
         for i in 0..self.actors.len() {
             let a = &mut self.actors[i];
             if let Some((from, elapsed)) = &mut a.descending {
@@ -991,6 +1109,7 @@ impl Game {
                 continue;
             }
             if let Some(&next) = a.route.front() {
+                let before = a.pos;
                 let to = point(next) - a.pos;
                 let horizontal = to.dot(Quat::from_rotation_y(yaw) * Vec3::X);
                 if horizontal.abs() > 0.006 {
@@ -1007,6 +1126,10 @@ impl Game {
                     a.pos += step * to.normalize();
                 }
                 a.feet = a.pos;
+                if i == 0 && self.mode == ControlMode::Pig && !a.wandering {
+                    let after = a.pos;
+                    auto_portal = manual_portal(self.scene, before, after);
+                }
             } else if let Some(id) = a.target.take() {
                 self.interact(i, id, now);
             } else if let PigActivity::Showering { origin, .. } = a.activity {
@@ -1030,6 +1153,11 @@ impl Game {
                     self.wander(i, (now * 10.) as usize + i * 31);
                 }
             }
+        }
+        if let Some(portal) = auto_portal {
+            // The route reached an entrance; hand the doorway and scene
+            // transition to the shared portal flow.
+            self.begin_portal(portal, true);
         }
     }
 
@@ -1122,10 +1250,9 @@ impl Game {
             super::transit::Phase::Stairs => {
                 travel.elapsed += dt;
                 let t = (travel.elapsed / super::transit::delta(travel.phase)).clamp(0., 1.);
-                let ease = t * t * (3. - 2. * t);
                 let end = travel.portal.stair_end;
-                actor.pos = travel.start.lerp(end, ease);
-                actor.feet = actor.pos + Vec3::Y * (0.12 * (std::f32::consts::PI * t).sin());
+                actor.pos = super::transit::stair_position(travel.start, end, t);
+                actor.feet = actor.pos + Vec3::Y * (0.10 * (std::f32::consts::PI * 6. * t).sin());
                 actor.walking = t < 1.;
                 if t >= 1. {
                     actor.pos = end;
@@ -1139,6 +1266,7 @@ impl Game {
                 if travel.elapsed >= super::transit::delta(travel.phase) {
                     let portal = travel.portal;
                     self.switch(portal.destination);
+                    self.portal_guard = Some((portal.source, 0.));
                     let safe_exit = self
                         .grid
                         .nearest(tile(portal.exit))
@@ -1389,6 +1517,94 @@ mod tests {
         let portal = manual_portal(SceneId::Loft, vec3(0., 0., 4.4), vec3(0., 0., 4.65)).unwrap();
         assert_eq!(portal.destination, SceneId::Porch);
         assert_eq!(portal.kind, super::super::portals::PortalKind::Outdoor);
+    }
+
+    #[test]
+    fn walking_across_the_front_hall_into_each_stair_selects_that_flight() {
+        let up = manual_portal(SceneId::Loft, vec3(-0.35, 0., 3.9), vec3(-0.36, 0., 4.1))
+            .expect("left stair should activate from its side of the shared doorway");
+        let down = manual_portal(SceneId::Loft, vec3(0.35, 0., 3.9), vec3(0.36, 0., 4.1))
+            .expect("right stair should activate from its side of the shared doorway");
+        assert_eq!(up.destination, SceneId::Upstairs);
+        assert_eq!(down.destination, SceneId::Basement);
+    }
+
+    #[test]
+    fn walking_back_through_either_return_stair_selects_the_loft() {
+        for scene in [SceneId::Upstairs, SceneId::Basement] {
+            let portal = super::super::portals::portal_specs(scene)[0];
+            let before = portal.approach - portal.forward * 0.2;
+            let after = portal.approach + portal.forward * 0.2;
+            let selected = manual_portal(scene, before, after)
+                .expect("walking along a return flight should select its portal");
+            assert_eq!(selected.destination, SceneId::Loft);
+        }
+    }
+
+    #[test]
+    fn walking_along_a_wall_does_not_activate_a_portal() {
+        assert!(manual_portal(SceneId::Loft, vec3(-0.95, 0., 4.8), vec3(-0.95, 0., 5.1)).is_none());
+    }
+
+    #[test]
+    fn every_door_and_outdoor_path_end_activates_when_walked_into() {
+        use super::super::portals::PortalKind;
+        for scene in [
+            SceneId::Loft,
+            SceneId::ParlorOne,
+            SceneId::ParlorTwo,
+            SceneId::ParlorThree,
+            SceneId::Upstairs,
+            SceneId::Basement,
+            SceneId::Porch,
+            SceneId::Garden,
+            SceneId::Riverside,
+        ] {
+            for portal in super::super::portals::portal_specs(scene) {
+                if !matches!(portal.kind, PortalKind::Door | PortalKind::Outdoor) {
+                    continue;
+                }
+                let before = portal.threshold - portal.forward * 0.55;
+                let after = portal.threshold - portal.forward * 0.3;
+                let activated = manual_portal(scene, before, after)
+                    .unwrap_or_else(|| panic!("{scene:?} passage did not activate"));
+                assert_eq!(activated.destination, portal.destination);
+            }
+        }
+    }
+
+    #[test]
+    fn held_forward_input_cannot_bounce_back_through_an_outdoor_entry() {
+        let (mut game, mut rig) = room();
+        game.switch(SceneId::Garden);
+        let return_portal = super::super::portals::portal_specs(SceneId::Garden)[0];
+        let incoming_portal = super::super::portals::portal_specs(SceneId::Porch)
+            .into_iter()
+            .find(|portal| portal.destination == SceneId::Garden)
+            .unwrap();
+        game.actors[0].pos = incoming_portal.exit;
+        game.actors[0].feet = incoming_portal.exit;
+        // The actor arrived from the porch, so the reverse outdoor path to
+        // Porch is the entry that must stay locked during the handoff.
+        game.portal_guard = Some((incoming_portal.source, 0.));
+        let mut keys = ButtonInput::default();
+        keys.press(KeyCode::KeyS);
+        game.steer(&keys, &mut rig, 0.1, 0.);
+        assert_eq!(game.scene, SceneId::Garden);
+        assert!(game.transit.is_none());
+
+        // Click-to-enter uses the same guard as keyboard steering.
+        assert!(!game.begin_portal(return_portal, false));
+
+        // Waiting at the path end keeps the guard active after its grace
+        // period. Leaving the entry area restores deliberate re-entry.
+        game.actors[0].pos = return_portal.threshold - return_portal.forward * 0.1;
+        game.refresh_portal_guard(2.0);
+        assert!(!game.begin_portal(return_portal, false));
+        game.actors[0].pos = return_portal.threshold - return_portal.forward * 2.0;
+        game.refresh_portal_guard(0.1);
+        assert!(game.portal_guard.is_none());
+        assert!(game.begin_portal(return_portal, false));
     }
 
     #[test]
@@ -1675,6 +1891,74 @@ mod tests {
             .resource_mut::<Time>()
             .advance_by(std::time::Duration::from_millis(20));
         app
+    }
+
+    #[test]
+    fn right_drag_pans_in_camera_space_after_slop_and_reset_restores_view() {
+        let mut app = input_app(true);
+        app.update();
+        let base = fitted_view(app.world().resource::<Game>().scene);
+        let origin = app.world().resource::<Game>().actors[0].pos;
+        app.world_mut().resource_mut::<Rig>().current.yaw = FRAC_PI_2;
+        app.world_mut().resource_mut::<Rig>().goal.yaw = FRAC_PI_2;
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Right);
+        app.world_mut()
+            .resource_mut::<AccumulatedMouseMotion>()
+            .delta = vec2(1., 0.);
+        app.update();
+        assert_eq!(app.world().resource::<Rig>().goal.focus, base.focus);
+        app.world_mut()
+            .resource_mut::<AccumulatedMouseMotion>()
+            .delta = vec2(260., 0.);
+        app.update();
+        let rig = app.world().resource::<Rig>();
+        assert!(rig.goal.focus.z > base.focus.z + 2.);
+        assert!((rig.goal.focus.x - base.focus.x).abs() < 0.001);
+        assert_eq!(rig.goal.yaw, FRAC_PI_2);
+        assert_eq!(app.world().resource::<Game>().actors[0].pos, origin);
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .release(MouseButton::Right);
+        app.world_mut().resource_mut::<Rig>().reset();
+        app.update();
+        let goal = app.world().resource::<Rig>().goal;
+        assert_eq!(goal.focus, base.focus);
+        assert_eq!(goal.yaw, base.yaw);
+        assert_eq!(goal.scale, base.scale);
+    }
+
+    #[test]
+    fn middle_and_alt_right_orbit_a_full_turn_and_take_the_short_arc() {
+        for button in [MouseButton::Middle, MouseButton::Right] {
+            let mut app = input_app(true);
+            app.update();
+            if button == MouseButton::Right {
+                app.world_mut()
+                    .resource_mut::<ButtonInput<KeyCode>>()
+                    .press(KeyCode::AltLeft);
+            }
+            app.world_mut()
+                .resource_mut::<ButtonInput<MouseButton>>()
+                .press(button);
+            app.world_mut()
+                .resource_mut::<AccumulatedMouseMotion>()
+                .delta = vec2(-30., 0.);
+            let base = app.world().resource::<Rig>().goal;
+            let mut last = base.yaw;
+            let mut total = 0.;
+            for _ in 0..44 {
+                app.update();
+                let rig = app.world().resource::<Rig>();
+                let step = wrapped_angle(rig.current.yaw - last);
+                assert!(step > 0. && step < 0.2, "unexpected step {step}");
+                total += step;
+                last = rig.current.yaw;
+                assert_eq!(rig.goal.focus, base.focus);
+            }
+            assert!(total > std::f32::consts::TAU);
+        }
     }
 
     fn simulate_controls(app: &mut App) {

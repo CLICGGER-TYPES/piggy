@@ -268,6 +268,62 @@ struct Part {
     pose: Transform,
     motion: Option<Motion>,
     casts_shadows: bool,
+    wall: Option<WallMotion>,
+}
+#[derive(Clone, Copy, Debug)]
+pub(super) enum WallSurface {
+    Back,
+    Left,
+    Front,
+    Right,
+}
+#[derive(Clone, Copy, Debug)]
+pub(super) enum WallMotion {
+    Shell(WallSurface),
+    Detail(WallSurface),
+}
+#[derive(Component, Clone, Copy, Debug)]
+pub(super) struct WallPiece {
+    motion: WallMotion,
+    base: Transform,
+}
+fn wall_is_near(surface: WallSurface, forward: Vec3) -> bool {
+    match surface {
+        WallSurface::Back => forward.z > 0.,
+        WallSurface::Front => forward.z < 0.,
+        WallSurface::Left => forward.x > 0.,
+        WallSurface::Right => forward.x < 0.,
+    }
+}
+#[cfg(test)]
+mod wall_tests {
+    use super::{WallSurface, wall_is_near};
+    use bevy::prelude::Vec3;
+
+    #[test]
+    fn camera_quadrants_lower_only_the_two_near_walls() {
+        let cases = [
+            (Vec3::new(-0.7, 0., -0.7), [false, false, true, true]),
+            (Vec3::new(0.7, 0., -0.7), [false, true, true, false]),
+            (Vec3::new(-0.7, 0., 0.7), [true, false, false, true]),
+            (Vec3::new(0.7, 0., 0.7), [true, true, false, false]),
+        ];
+        let surfaces = [
+            WallSurface::Back,
+            WallSurface::Left,
+            WallSurface::Front,
+            WallSurface::Right,
+        ];
+        for (forward, expected) in cases {
+            for (surface, near) in surfaces.into_iter().zip(expected) {
+                assert_eq!(
+                    wall_is_near(surface, forward),
+                    near,
+                    "{surface:?}, {forward:?}"
+                );
+            }
+        }
+    }
 }
 #[derive(Default)]
 pub struct Model {
@@ -284,6 +340,11 @@ impl Model {
     }
     pub fn mark(&self) -> usize {
         self.parts.len()
+    }
+    pub(super) fn wall_since(&mut self, index: usize, motion: WallMotion) {
+        for part in &mut self.parts[index..] {
+            part.wall = Some(motion);
+        }
     }
     pub fn animate_since(&mut self, index: usize, channel: Motion) {
         for part in &mut self.parts[index..] {
@@ -317,6 +378,7 @@ impl Model {
             },
             pose: Transform::from_translation(p).with_scale(size),
             casts_shadows,
+            wall: None,
         });
         &mut self.parts.last_mut().unwrap().pose
     }
@@ -530,6 +592,12 @@ impl Atelier<'_, '_> {
                 MeshMaterial3d(material),
                 part.pose,
             ));
+            if let Some(wall) = part.wall {
+                entity.insert(WallPiece {
+                    motion: wall,
+                    base: part.pose,
+                });
+            }
             if !part.casts_shadows
                 || ghost.is_some()
                 || part.shape == Shape::Glimmer
@@ -594,6 +662,63 @@ impl Atelier<'_, '_> {
                     },
                     Transform::from_translation(position),
                 ));
+            }
+        }
+    }
+}
+pub(super) fn walls(
+    time: Res<Time>,
+    camera: Single<&Transform, With<Camera3d>>,
+    mut pieces: Query<
+        (
+            &WallPiece,
+            &mut Transform,
+            &mut Visibility,
+            Option<&Animated>,
+        ),
+        Without<Camera3d>,
+    >,
+    mut cut: Local<[f32; 4]>,
+) {
+    // Rebuilt geometry inherits the current cut, even during a style change.
+    let alpha = 1. - (-time.delta_secs() * 18.).exp();
+    for side in [
+        WallSurface::Back,
+        WallSurface::Left,
+        WallSurface::Front,
+        WallSurface::Right,
+    ] {
+        let target = if wall_is_near(side, *camera.forward()) {
+            1.
+        } else {
+            0.
+        };
+        let amount = &mut cut[side as usize];
+        *amount += (target - *amount) * alpha;
+        if (target - *amount).abs() < 0.002 {
+            *amount = target;
+        }
+    }
+    for (piece, mut transform, mut visibility, animation) in &mut pieces {
+        match piece.motion {
+            WallMotion::Shell(side) => {
+                let ratio = 1. - cut[side as usize] * (1. - 0.32 / 3.1);
+                transform.scale.y = piece.base.scale.y * ratio;
+                transform.translation.y = piece.base.translation.y * ratio;
+            }
+            WallMotion::Detail(side) => {
+                // Animated parts already have their current pose from effects.
+                let k = (1. - cut[side as usize] * 1.35).max(0.);
+                if k == 0. {
+                    *visibility = Visibility::Hidden;
+                } else {
+                    if animation.is_none() {
+                        *visibility = Visibility::Inherited;
+                        *transform = piece.base;
+                    }
+                    transform.scale *= k;
+                    transform.translation.y *= k;
+                }
             }
         }
     }
@@ -688,11 +813,22 @@ pub fn rebuild(
         if t.surface == super::house::Surface::Floor && !t.kind.is_rug() {
             model.shade(Vec3::Y * 0.043, w * 1.54, d * 1.61, 117);
         }
+        let item_parts = model.mark();
         model.furniture(
             t.kind,
             game.effects.get(&i).copied().unwrap_or_default(),
             mood,
         );
+        let wall = match t.surface {
+            super::house::Surface::WallBack => Some(WallSurface::Back),
+            super::house::Surface::WallLeft => Some(WallSurface::Left),
+            super::house::Surface::WallFront => Some(WallSurface::Front),
+            super::house::Surface::WallRight => Some(WallSurface::Right),
+            _ => None,
+        };
+        if let Some(surface) = wall {
+            model.wall_since(item_parts, WallMotion::Detail(surface));
+        }
         art.draw(model, pose(game.scene, t), Some(i), None, mood);
     }
 }

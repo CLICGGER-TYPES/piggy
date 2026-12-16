@@ -117,6 +117,25 @@ pub(super) fn is_stair(portal: Portal) -> bool {
     )
 }
 
+/// Follow individual risers along the exterior stair flight. The modeled
+/// flights use six steps from `landing` to `stair_end`.
+pub(super) fn stair_position(start: Vec3, end: Vec3, t: f32) -> Vec3 {
+    let t = t.clamp(0., 1.);
+    let eased = t * t * (3. - 2. * t);
+    let steps = 6.;
+    let riser = if t >= 1. {
+        1.
+    } else {
+        (eased * steps).floor() / steps
+    };
+    let horizontal = start.lerp(end, eased);
+    vec3(
+        horizontal.x,
+        start.y + (end.y - start.y) * riser,
+        horizontal.z,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -128,5 +147,16 @@ mod tests {
         assert_eq!(fade_alpha(Phase::Stairs, 0.4), 0.56);
         assert!((fade_alpha(Phase::FadeOut, FADE_SECS / 2.) - 0.78).abs() < 0.001);
         assert!((fade_alpha(Phase::Exit, EXIT_SECS / 2.) - 0.5).abs() < 0.001);
+    }
+
+    #[test]
+    fn stairs_follow_six_risers_and_reach_the_exact_landing_height() {
+        let start = vec3(1.7, 0., 6.25);
+        let end = vec3(3.2, -0.98, 6.25);
+        let first = stair_position(start, end, 0.35);
+        let second = stair_position(start, end, 0.5);
+        assert_eq!(first.y, -0.98 / 6.);
+        assert_eq!(second.y, -0.98 / 2.);
+        assert_eq!(stair_position(start, end, 1.).y, end.y);
     }
 }

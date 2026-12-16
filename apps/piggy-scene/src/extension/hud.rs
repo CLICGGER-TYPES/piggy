@@ -327,6 +327,11 @@ pub fn buttons(
 fn shade() -> BoxShadow {
     BoxShadow::new(rgb(0x3d3428).with_alpha(0.16), px(0), px(3), px(0), px(6))
 }
+// Three equal scene columns, two gaps, and both sides of the drawer padding/border.
+const MENU_CELL: i32 = 176;
+const MENU_GAP: i32 = 8;
+const MENU_WIDTH: i32 = 3 * MENU_CELL + 2 * MENU_GAP + 2 * (18 + 2);
+
 fn row() -> Node {
     Node {
         align_items: AlignItems::Center,
@@ -461,6 +466,11 @@ impl Painter<'_, '_, '_> {
             }
         } else {
             Node {
+                width: if action.in_menu() {
+                    px(MENU_CELL)
+                } else {
+                    Val::Auto
+                },
                 height: px(if small { 42 } else { 50 }),
                 padding: UiRect::horizontal(px(if small { 11 } else { 16 })),
                 column_gap: px(if small { 5 } else { 7 }),
@@ -592,7 +602,7 @@ impl Painter<'_, '_, '_> {
     }
 
     fn menu(&mut self) {
-        let menu = self.drawer(Root::Menu, Some(87), None, 438);
+        let menu = self.drawer(Root::Menu, Some(87), None, MENU_WIDTH);
         self.c.entity(menu).insert(UiJuice::new(Cue::Menu, false));
         let mut index = 0;
         for (title, choices) in [
@@ -641,7 +651,7 @@ impl Painter<'_, '_, '_> {
                         ChildOf(menu),
                         Node {
                             justify_content: JustifyContent::Start,
-                            column_gap: px(8),
+                            column_gap: px(MENU_GAP),
                             ..row()
                         },
                     ))

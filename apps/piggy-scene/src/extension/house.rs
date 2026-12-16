@@ -3,7 +3,10 @@
 //! A doorway has one source of truth for both its visible model and its ray
 //! hit volume.  The hit volume is deliberately broad enough to click the door
 //! itself rather than a small floor tile below it.
-use super::{layout::*, model::Model};
+use super::{
+    layout::*,
+    model::{Model, WallMotion, WallSurface},
+};
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -146,9 +149,17 @@ fn surface_wall_hit(ray: Ray3d, scene: SceneId, surface: Surface) -> Option<(f32
         Surface::WallRight => (vec3(right, 0., 0.), Vec3::NEG_X),
         _ => return None,
     };
+    // A cutaway wall must never intercept a decoration intended for the far side.
+    if ray.direction.dot(normal) >= 0. {
+        return None;
+    }
     let distance = ray.intersect_plane(point, InfinitePlane3d::new(normal))?;
     let hit = ray.get_point(distance);
-    (distance >= 0.).then_some((distance, hit))
+    (distance >= 0.
+        && (0.0..=3.1).contains(&hit.y)
+        && (left - 0.001..=right + 0.001).contains(&hit.x)
+        && (back - 0.001..=front + 0.001).contains(&hit.z))
+    .then_some((distance, hit))
 }
 
 /// Resolve the furniture's mount type against the room surfaces. The hit
@@ -298,7 +309,9 @@ fn draw_room_wall(
     along_max: f32,
     opening: Option<(f32, f32, f32)>,
     color: u32,
+    surface: WallSurface,
 ) {
+    let mark = model.mark();
     const WALL_THICKNESS: f32 = 0.16;
     const WALL_HEIGHT: f32 = 3.1;
     let span = along_max - along_min;
@@ -328,6 +341,7 @@ fn draw_room_wall(
             color,
             model,
         );
+        model.wall_since(mark, WallMotion::Shell(surface));
         return;
     };
     {
@@ -346,6 +360,8 @@ fn draw_room_wall(
                 model,
             );
         }
+        model.wall_since(mark, WallMotion::Shell(surface));
+        let header = model.mark();
         build(
             start,
             opening_width,
@@ -354,6 +370,7 @@ fn draw_room_wall(
             color,
             model,
         );
+        model.wall_since(header, WallMotion::Detail(surface));
     }
 }
 
@@ -449,6 +466,7 @@ fn draw_room_shell(model: &mut Model, scene: SceneId, wall: u32, trim: u32, floo
         right,
         opening(Surface::WallBack),
         wall,
+        WallSurface::Back,
     );
     draw_room_wall(
         model,
@@ -458,6 +476,7 @@ fn draw_room_shell(model: &mut Model, scene: SceneId, wall: u32, trim: u32, floo
         front,
         opening(Surface::WallLeft),
         wall,
+        WallSurface::Left,
     );
     draw_room_wall(
         model,
@@ -467,11 +486,21 @@ fn draw_room_shell(model: &mut Model, scene: SceneId, wall: u32, trim: u32, floo
         front,
         opening(Surface::WallRight),
         wall,
+        WallSurface::Right,
     );
-    // The front side stays cut away for the isometric camera. Navigation and
-    // furniture still stop at the same measured `front` room edge.
+    draw_room_wall(
+        model,
+        true,
+        front,
+        left,
+        right,
+        opening(Surface::WallFront),
+        wall,
+        WallSurface::Front,
+    );
     // Keep low trim out of every door threshold so it cannot cross the
     // casing, sill or walking surface.
+    let mark = model.mark();
     draw_wall_baseboard(
         model,
         true,
@@ -481,6 +510,8 @@ fn draw_room_shell(model: &mut Model, scene: SceneId, wall: u32, trim: u32, floo
         opening(Surface::WallBack),
         trim,
     );
+    model.wall_since(mark, WallMotion::Detail(WallSurface::Back));
+    let mark = model.mark();
     draw_wall_baseboard(
         model,
         false,
@@ -490,6 +521,8 @@ fn draw_room_shell(model: &mut Model, scene: SceneId, wall: u32, trim: u32, floo
         opening(Surface::WallLeft),
         trim,
     );
+    model.wall_since(mark, WallMotion::Detail(WallSurface::Left));
+    let mark = model.mark();
     draw_wall_baseboard(
         model,
         false,
@@ -499,12 +532,26 @@ fn draw_room_shell(model: &mut Model, scene: SceneId, wall: u32, trim: u32, floo
         opening(Surface::WallRight),
         trim,
     );
+    model.wall_since(mark, WallMotion::Detail(WallSurface::Right));
+    let mark = model.mark();
+    draw_wall_baseboard(
+        model,
+        true,
+        front,
+        left,
+        right,
+        opening(Surface::WallFront),
+        trim,
+    );
+    model.wall_since(mark, WallMotion::Detail(WallSurface::Front));
+    let mark = model.mark();
     model.block_no_shadow(
         vec3(center_x, 3.03, back + 0.16),
         vec3(width, 0.16, 0.16),
         0.06,
         trim,
     );
+    model.wall_since(mark, WallMotion::Detail(WallSurface::Back));
 }
 
 fn floor_plank_rows(back: f32, front: f32) -> impl Iterator<Item = (f32, f32)> {

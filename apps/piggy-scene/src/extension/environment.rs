@@ -75,13 +75,18 @@ impl Model {
             // across the expanded room's new side passages.
             SceneId::Loft => {
                 super::house::draw_room_details(self, id);
+                let windows = self.mark();
                 loft_windows::draw(self, mood);
+                self.wall_since(windows, WallMotion::Detail(WallSurface::Back));
             }
             SceneId::ParlorOne | SceneId::ParlorTwo | SceneId::ParlorThree => {
                 super::house::draw_room_details(self, id)
             }
             SceneId::Upstairs | SceneId::Basement => super::house::draw_room_details(self, id),
-            SceneId::Porch => super::house::draw_room_details(self, id),
+            SceneId::Porch => {
+                super::house::draw_room_details(self, id);
+                self.porch_paths();
+            }
             SceneId::Garden => self.garden(),
             SceneId::Riverside => self.river(),
         }
@@ -125,6 +130,155 @@ impl Model {
             }
         }
     }
+    fn porch_paths(&mut self) {
+        // The porch door belongs to a short house facade, visible from the deck.
+        let mark = self.mark();
+        let trim = if self.aero { 0x509b91 } else { 0x9f583d };
+        for side in [-1., 1.] {
+            self.block(
+                vec3(side * 1.79, 1.31, -3.38),
+                vec3(1.56, 2.62, 0.29),
+                0.055,
+                IVORY,
+            );
+            self.block(
+                vec3(side * 1.81, 1.53, -3.21),
+                vec3(0.91, 1.14, 0.09),
+                0.05,
+                trim,
+            );
+            for dx in [-0.19, 0.19] {
+                for dy in [-0.25, 0.25] {
+                    self.block(
+                        vec3(side * 1.81 + dx, 1.53 + dy, -3.15),
+                        vec3(0.33, 0.44, 0.055),
+                        0.02,
+                        Glaze(0xb0e3e9),
+                    );
+                }
+            }
+            self.block(
+                vec3(side * 1.81, 0.92, -3.13),
+                vec3(1.1, 0.11, 0.3),
+                0.025,
+                Wood(0xf2c588),
+            );
+            self.block(
+                vec3(side * 0.45, 1.15, -3.48),
+                vec3(0.89, 2.3, 0.12),
+                0.024,
+                Wood(0x80452a),
+            );
+            for (y, h) in [(0.56, 0.76), (1.61, 1.09)] {
+                self.block(
+                    vec3(side * 0.45, y, -3.41),
+                    vec3(0.73, h, 0.058),
+                    0.03,
+                    Wood(0xbd8352),
+                );
+            }
+            self.orb(vec3(side * 0.12, 1.03, -3.31), Vec3::splat(0.077), 0xffd165);
+        }
+        self.block(vec3(0., 2.62, -3.34), vec3(5.26, 0.27, 0.59), 0.04, IVORY);
+        self.block(vec3(0., 2.83, -3.31), vec3(5.56, 0.21, 1.03), 0.07, trim);
+        self.wall_since(mark, WallMotion::Detail(WallSurface::Back));
+        for i in 0..7 {
+            let z = 1.36 + i as f32 * 0.46;
+            self.block(
+                vec3(-1.35, 0.022, z),
+                vec3(1.14, 0.07, 0.415),
+                0.045,
+                Map(if i % 2 == 0 { 0xe2ece0 } else { 0xbfd8c9 }, Pattern::Stone),
+            );
+            self.block(
+                vec3(1.35, 0.022, z),
+                vec3(1.2, 0.07, 0.43),
+                0.024,
+                if i % 2 == 0 {
+                    Wood(0xbd8352)
+                } else {
+                    Wood(0xf2c588)
+                },
+            );
+        }
+        let post = vec3(0., 0., 2.72);
+        self.block(
+            post + Vec3::Y * 0.83,
+            vec3(0.13, 1.66, 0.14),
+            0.025,
+            Wood(0x80452a),
+        );
+        self.sign_board(post + Vec3::Y * 1.52, "GARDEN", -1.);
+        self.sign_board(post + Vec3::Y * 1.06, "RIVER", 1.);
+    }
+
+    fn return_signpost(&mut self, p: Vec3, point_right: bool) {
+        self.block(
+            p + Vec3::Y * 0.74,
+            vec3(0.13, 1.48, 0.14),
+            0.022,
+            Wood(0x80452a),
+        );
+        self.sign_board(
+            p + Vec3::Y * 1.31,
+            "PORCH",
+            if point_right { 1. } else { -1. },
+        );
+    }
+
+    fn sign_board(&mut self, p: Vec3, word: &str, side: f32) {
+        self.block(p, vec3(1.43, 0.406, 0.12), 0.025, Wood(0x80452a));
+        self.block(
+            p + vec3(side * 0.695, 0., 0.),
+            vec3(0.29, 0.29, 0.115),
+            0.013,
+            Wood(0x80452a),
+        )
+        .rotate_z(std::f32::consts::FRAC_PI_4);
+        for y in [-1., 1.] {
+            self.block(
+                p + vec3(side * 0.67, y * 0.051, 0.071),
+                vec3(0.165, 0.046, 0.027),
+                0.008,
+                IVORY,
+            )
+            .rotate_z(-side * y * 0.7);
+        }
+        // Carved 3 x 5 letters on the front face, with the detailed Chinese
+        // destination also available through the portal hover hint.
+        let cell = 0.048;
+        for (i, letter) in word.chars().enumerate() {
+            let rows = match letter {
+                'A' => [2, 5, 7, 5, 5],
+                'C' => [3, 4, 4, 4, 3],
+                'D' => [6, 5, 5, 5, 6],
+                'E' => [7, 4, 6, 4, 7],
+                'G' => [3, 4, 5, 5, 3],
+                'H' => [5, 5, 7, 5, 5],
+                'I' => [7, 2, 2, 2, 7],
+                'N' => [5, 7, 7, 7, 5],
+                'O' => [7, 5, 5, 5, 7],
+                'P' => [6, 5, 6, 4, 4],
+                'R' => [6, 5, 6, 5, 5],
+                'V' => [5, 5, 5, 5, 2],
+                _ => continue,
+            };
+            for (row, bits) in rows.into_iter().enumerate() {
+                for col in 0..3 {
+                    if bits & (4 >> col) != 0 {
+                        let x = (4 * i + col + 1) as f32 - word.len() as f32 * 2.;
+                        self.block(
+                            p + vec3(x * cell, (2. - row as f32) * cell, 0.067),
+                            vec3(cell * 0.89, cell * 0.89, 0.021),
+                            0.003,
+                            IVORY,
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     fn garden(&mut self) {
         self.block(
             vec3(0., -0.119, 0.),
@@ -132,6 +286,18 @@ impl Model {
             0.101,
             Map(0x9dcc63, Pattern::Grass),
         );
+        self.return_signpost(vec3(1.37, 0., 3.21), false);
+        // A broad stepping-stone walk carries the garden entrance into the
+        // existing path. Keep the entry centre and its approach lane open.
+        for i in 0..7 {
+            let z = 4.22 - i as f32 * 0.51;
+            self.block(
+                vec3(0., -0.015, z),
+                vec3(1.13, 0.084, 0.46),
+                0.045,
+                Map(if i % 2 == 0 { 0xf8e2bd } else { 0xe7ceaa }, Pattern::Stone),
+            );
+        }
         for i in 0..9 {
             self.block(
                 vec3(-2.021, -0.021, -3.346 + i as f32 * 0.311),
@@ -287,6 +453,19 @@ impl Model {
             );
         }
         self.planks(true);
+        self.return_signpost(vec3(1.58, 0., 2.84), false);
+        // A lighter centreline makes the entrance read as a boardwalk into
+        // the fishing deck while leaving the arrival point unobstructed.
+        for i in 0..7 {
+            let z = 4.18 - i as f32 * 0.62;
+            let x = -0.12 + i as f32 * 0.045;
+            self.block(
+                vec3(x, 0.008, z),
+                vec3(1.46, 0.035, 0.54),
+                0.025,
+                Wood(if i % 2 == 0 { 0xf3c786 } else { 0xe7ad6c }),
+            );
+        }
         for i in 0..6 {
             let x = -3.924 + i as f32 * 1.571;
             for p in [

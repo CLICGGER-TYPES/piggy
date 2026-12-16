@@ -2,7 +2,10 @@
 //!
 //! The same portal record drives the passage, its clickable volume, and
 //! the points used by travel animation. Coordinates are world-space metres.
-use super::{layout::*, model::Model};
+use super::{
+    layout::*,
+    model::{Model, WallMotion, WallSurface},
+};
 use bevy::prelude::*;
 
 const DOOR_WIDTH: f32 = 2.0;
@@ -388,6 +391,75 @@ fn draw_entry_threshold(model: &mut Model, portal: Portal) {
     let yaw = portal.yaw();
     let width = 3.7;
 
+    // A solid, slightly ajar oak leaf gives the main hall a readable front
+    // entrance while keeping the center passage usable from the isometric view.
+    let door_mark = model.mark();
+    let (door, inset, handle) = if model.aero {
+        (0x9fc8bc, 0xc9e1d8, 0xe5bf70)
+    } else {
+        (0x81563a, 0xb88455, 0xe3bd72)
+    };
+    let hinge = point - tangent * 0.92;
+    let leaf = Quat::from_rotation_y(0.34) * tangent;
+    let inside = Quat::from_rotation_y(0.34) * -forward;
+    block_oriented_no_shadow(
+        model,
+        hinge + leaf * 0.81 + Vec3::Y * 1.11,
+        vec3(1.62, 2.22, 0.12),
+        door,
+        yaw + 0.34,
+    );
+    for y in [0.565, 1.64] {
+        block_oriented_no_shadow(
+            model,
+            hinge + leaf * 0.81 + Vec3::Y * y + inside * 0.07,
+            vec3(1.32, 0.84, 0.035),
+            inset,
+            yaw + 0.34,
+        );
+    }
+    model.orb_no_shadow(
+        hinge + leaf * 1.43 + Vec3::Y * 1.05 + inside * 0.13,
+        Vec3::splat(0.075),
+        handle,
+    );
+    // Casing remains tied to the wall so it retracts with the near wall.
+    let frame = if model.aero { 0xc3d9d4 } else { 0xb48455 };
+    for side in [-1., 1.] {
+        block_oriented_no_shadow(
+            model,
+            point + tangent * (side * 1.06) + Vec3::Y * 1.2,
+            vec3(0.13, 2.4, 0.18),
+            frame,
+            yaw,
+        );
+    }
+    block_oriented_no_shadow(
+        model,
+        point + Vec3::Y * 2.38,
+        vec3(2.25, 0.16, 0.18),
+        frame,
+        yaw,
+    );
+    model.wall_since(door_mark, WallMotion::Detail(WallSurface::Front));
+
+    // Keep the threshold and two guide inlays visible in cutaway view.
+    block_oriented_no_shadow(
+        model,
+        point + Vec3::Y * 0.074,
+        vec3(1.96, 0.16, 0.34),
+        frame,
+        yaw,
+    );
+    for side in [-1., 1.] {
+        block_oriented_no_shadow(
+            model,
+            point + Vec3::Y * 0.157 + tangent * (side * 0.13),
+            vec3(0.35, 0.015, 0.07),
+            0xfff1cc,
+            yaw + side * 0.55,
+        );
+    }
     // A shallow, broad porch begins fully beyond the room's front edge. It
     // joins the centered door to both lateral stair wings without consuming
     // a single interior furnishing tile.
@@ -481,6 +553,7 @@ fn draw_doorway(model: &mut Model, portal: Portal) {
             (0.89, far_floor, opening_width - 0.72),
         ]
     };
+    let frame_mark;
     if !free_porch_gate {
         for (distance, color, width) in floor_strips {
             mat_oriented_no_shadow(
@@ -492,6 +565,7 @@ fn draw_doorway(model: &mut Model, portal: Portal) {
                 yaw,
             );
         }
+        frame_mark = model.mark();
         for side in [-1., 1.] {
             let near = point + outward * 0.08 + tangent * (side * (opening_width * 0.5 - 0.25));
             let far = point + outward * reveal_depth + tangent * (side * end_width * 0.5);
@@ -499,6 +573,8 @@ fn draw_doorway(model: &mut Model, portal: Portal) {
             let reveal = near.lerp(far, 0.58) + Vec3::Y * 0.12;
             model.rod_no_shadow(reveal, reveal + Vec3::Y * 1.96, 0.025, reveal_edge);
         }
+    } else {
+        frame_mark = model.mark();
     }
 
     // Keep the passage open; a blended inset here produced dark overdraw and
@@ -536,6 +612,16 @@ fn draw_doorway(model: &mut Model, portal: Portal) {
         edge,
         yaw,
     );
+    let surface = if outward.z < -0.5 {
+        WallSurface::Back
+    } else if outward.z > 0.5 {
+        WallSurface::Front
+    } else if outward.x < -0.5 {
+        WallSurface::Left
+    } else {
+        WallSurface::Right
+    };
+    model.wall_since(frame_mark, WallMotion::Detail(surface));
     let sill = if model.aero { 0xd8e6dd } else { 0xe2c89f };
     block_oriented_no_shadow(
         model,
@@ -740,15 +826,19 @@ pub fn draw_portals(model: &mut Model, scene: SceneId) {
     for portal in portal_specs(scene) {
         match portal.kind {
             PortalKind::Door => draw_doorway(model, portal),
+            // Outdoor connections are open path ends. The house's front
+            // vestibule stays visible, while landscape entrances have no frame.
             PortalKind::Outdoor
                 if portal.source == SceneId::Loft && portal.destination == SceneId::Porch =>
             {
                 draw_entry_threshold(model, portal)
             }
-            PortalKind::Outdoor => draw_doorway(model, portal),
+            PortalKind::Outdoor => {}
             PortalKind::StairUp | PortalKind::StairDown => {
                 if matches!(scene, SceneId::Upstairs | SceneId::Basement) {
+                    let mark = model.mark();
                     draw_return_stair_frame(model, portal);
+                    model.wall_since(mark, WallMotion::Detail(WallSurface::Back));
                 }
                 draw_stairs(model, portal);
             }
