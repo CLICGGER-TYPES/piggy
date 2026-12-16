@@ -61,9 +61,24 @@ camera_zoom(){
   xdotool click --repeat "$steps" --delay 120 "$button"
   sleep 1.5
 }
+camera_pan(){
+  local dx=$1 dy=$2 label=$3
+  local segments=12 i px py
+  note "real_camera_pan=middle-drag $label delta=($dx,$dy) start_window=(780,350) end_window=($((780+dx)),$((350+dy)))"
+  xdotool mousemove --sync "$((X+780))" "$((Y+350))"
+  xdotool mousedown 2
+  for ((i=1; i<=segments; i++)); do
+    px=$((780 + dx * i / segments)); py=$((350 + dy * i / segments))
+    xdotool mousemove --sync "$((X+px))" "$((Y+py))"
+    sleep 0.035
+  done
+  xdotool mouseup 2
+  sleep 1.5
+}
 capture_camera_angles(){
-  local prefix=$1
+  local prefix=$1 pan_dx=${2:-0} pan_dy=${3:-0}
   capture "$prefix-default-angle"
+  if (( pan_dx != 0 || pan_dy != 0 )); then camera_pan "$pan_dx" "$pan_dy" "$prefix-focus-doorway"; fi
   camera_zoom 2
   capture "$prefix-close-up"
   camera_drag 780 350 740 350 "$prefix-oblique-left"
@@ -72,6 +87,7 @@ capture_camera_angles(){
   capture "$prefix-oblique-right"
   camera_drag 820 350 780 350 "$prefix-reset-yaw"
   camera_zoom -2
+  if (( pan_dx != 0 || pan_dy != 0 )); then camera_pan "$((-pan_dx))" "$((-pan_dy))" "$prefix-reset-focus"; fi
 }
 make_angle_sheet(){
   local prefix=$1 output=$2
@@ -110,13 +126,13 @@ capture_portal_angle_set(){
   local style=$1 prefix
   prefix="$style-"
   select_visible_scene Loft "${LOFT_MENU_X:-100}" "${LOFT_MENU_Y:-140}"
-  capture_camera_angles "${prefix}main-hall-front-and-exterior-stairs"
-  select_visible_scene parlor-one 240 140; capture_camera_angles "${prefix}parlor-one-return-door"
-  select_visible_scene parlor-two 370 140; capture_camera_angles "${prefix}parlor-two-return-door"
-  select_visible_scene parlor-three 100 185; capture_camera_angles "${prefix}parlor-three-return-door"
+  capture_camera_angles "${prefix}main-hall-front-and-exterior-stairs" 0 -90
+  select_visible_scene parlor-one 240 140; capture_camera_angles "${prefix}parlor-one-return-door" 0 80
+  select_visible_scene parlor-two 370 140; capture_camera_angles "${prefix}parlor-two-return-door" 90 0
+  select_visible_scene parlor-three 100 185; capture_camera_angles "${prefix}parlor-three-return-door" -90 0
   select_visible_scene upstairs "${UPSTAIRS_MENU_X:-240}" "${UPSTAIRS_MENU_Y:-185}"
-  capture_camera_angles "${prefix}upstairs-rear-return-stair-door"
-  select_visible_scene basement 370 185; capture_camera_angles "${prefix}basement-rear-return-stair-door"
+  capture_camera_angles "${prefix}upstairs-rear-return-stair-door" 0 80
+  select_visible_scene basement 370 185; capture_camera_angles "${prefix}basement-rear-return-stair-door" 0 80
   select_visible_scene porch 100 230; capture_camera_angles "${prefix}porch-three-doorways"
   select_visible_scene Loft "${LOFT_MENU_X:-100}" "${LOFT_MENU_Y:-140}"
   make_angle_sheet "${prefix}main-hall-front-and-exterior-stairs" "${style}-main-hall-front-and-exterior-stairs-angles.png"

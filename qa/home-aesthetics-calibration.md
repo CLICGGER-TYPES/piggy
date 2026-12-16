@@ -4,9 +4,9 @@ This is a runner plan, not an acceptance result. It must use the exact successfu
 
 ## Fixed candidate
 
-- Fixed visual candidate: `57d2e53c680580e2ebc0a06bc0a9914494784f39`, hosted CI run `49711683919` success.
-- Linux artifact `piggy-linux-x86_64`, artifact ID `16959503400`; outer ZIP SHA256 `57fdf81621936522b561f3455176dccde20205a70ad19a4dd8fa5ec3e7b56aca`; inner package `piggy-0.1.3-linux-x86_64.tar.gz` SHA256 `24d56d089965652af7df2f1c5c706d7b6219c872130dd0cd732ab9c73830b9ca`.
-- Scene binary SHA256 observed in successful hosted calibration `49714331815`: `e494bd1652a77ea0ab839c3e1ff2b2cf41e39790264f4bbe3a1a1a26607684ac`.
+- Fixed candidate for the current validation pass: `bc76723720a8c5fe5e86c8dac83ed3ff9216f97a`, hosted CI run `49727662733` success on both OSes.
+- Linux artifact `piggy-linux-x86_64`, artifact ID `16967515484`; outer ZIP SHA256 `29668f67e425d8b56cfcc21e2630a686e57cda92b0e09d38243631e872048070`; inner package `piggy-0.1.3-linux-x86_64.tar.gz` SHA256 `a88c0d007e80c5911dd74b51494be6763ade41cc03a7b40a413efddb2bb877eb`.
+- Older candidate `57d2e53c680580e2ebc0a06bc0a9914494784f39` remains a diagnostic-only reference; its artifact and scene-binary hashes are recorded in its run artifacts, not reused for this pass.
 - The QA workflow is manual and checks the product CI run conclusion, expected source SHA, Linux job conclusion and downloaded archive digest before launch.
 
 ## First hosted calibration pass
