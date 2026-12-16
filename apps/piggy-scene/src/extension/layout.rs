@@ -82,34 +82,42 @@ const fn item_on(kind: Kind, x: i32, z: i32, rotation: u8, surface: Surface) -> 
     }
 }
 const PARLOR_ONE: &[Item] = &[
-    item(Rug, 4, 5, 0),
-    item(Sofa, 2, 6, 1),
-    item(Tea, 5, 8, 0),
-    item(Lamp, 10, 9, 0),
-    item(Monstera, 0, 12, 0),
-    item(Cabinet, 11, 2, 0),
-    item(WallClock, 11, 3, 0),
-    item_on(Painting, 0, 2, 0, Surface::WallBack),
+    item(Rug, 3, 4, 0),
+    item(Sofa, 2, 5, 1),
+    item(Tea, 6, 6, 0),
+    item(Armchair, 8, 5, 2),
+    item(Lamp, 8, 9, 0),
+    item(Monstera, 0, 9, 0),
+    item(Cabinet, 9, 1, 0),
+    item(WallClock, 9, 3, 0),
+    item_on(Painting, 0, 1, 0, Surface::WallBack),
+    item_on(Curtains, 3, 1, 0, Surface::WallLeft),
+    item_on(PendantLamp, 5, 5, 0, Surface::Ceiling),
 ];
 const PARLOR_TWO: &[Item] = &[
-    item(CloudRug, 5, 8, 0),
-    item(Armchair, 8, 9, 3),
-    item(Pouf, 10, 5, 0),
-    item(Bistro, 5, 9, 0),
-    item(Flowers, 1, 10, 0),
-    item(PlantStand, 1, 2, 0),
-    item(HangingPlanter, 9, 2, 0),
-    item_on(Painting, 3, 2, 0, Surface::WallBack),
+    item(CloudRug, 4, 5, 0),
+    item(Bistro, 5, 6, 0),
+    item(Armchair, 2, 5, 1),
+    item(Pouf, 8, 6, 0),
+    item(Flowers, 0, 9, 0),
+    item(PlantStand, 9, 1, 0),
+    item(HangingPlanter, 0, 1, 0),
+    item_on(Painting, 4, 1, 0, Surface::WallBack),
+    item_on(Curtains, 5, 1, 0, Surface::WallRight),
+    item_on(PaperLantern, 5, 5, 0, Surface::Ceiling),
 ];
 const PARLOR_THREE: &[Item] = &[
-    item(Runner, 6, 5, 1),
-    item(Desk, 5, 2, 0),
-    item(Shelf, 10, 2, 0),
-    item(Easel, 1, 9, 0),
-    item(Succulent, 9, 8, 0),
+    item(Runner, 5, 4, 1),
+    item(Desk, 1, 1, 0),
+    item(Shelf, 9, 1, 0),
+    item(Easel, 1, 8, 0),
+    item(Succulent, 10, 8, 0),
     item(Armchair, 5, 6, 2),
-    item(PendantLamp, 7, 6, 0),
-    item_on(Painting, 9, 2, 0, Surface::WallBack),
+    item(Pouf, 8, 7, 0),
+    item(MoonLamp, 9, 9, 0),
+    item_on(Painting, 5, 1, 0, Surface::WallBack),
+    item_on(WallClock, 10, 4, 0, Surface::WallRight),
+    item_on(CeilingLamp, 5, 5, 0, Surface::Ceiling),
 ];
 pub const SCENES: [SceneDef; 9] = [
     SceneDef {
@@ -118,17 +126,21 @@ pub const SCENES: [SceneDef; 9] = [
         aero_title: "阳光玻璃大客厅",
         icon: "🏡",
         furniture: &[
-            item(Rug, 5, 5, 0),
+            item(Rug, 4, 5, 0),
             item(Shelf, -2, -2, 0),
             item(Desk, 3, -2, 0),
-            item(Sofa, 3, 5, 1),
-            item(Tea, 5, 7, 0),
+            item(Sofa, 2, 6, 1),
+            item(Tea, 6, 7, 0),
             item(Armchair, 10, 7, 3),
-            item(Lamp, 1, 3, 0),
-            item(Monstera, 0, 12, 0),
+            item(Pouf, 4, 10, 0),
+            item(Lamp, 1, 5, 0),
+            item(Monstera, -1, 11, 0),
             item(Succulent, 15, 4, 0),
             item_on(WallShelf, 11, 2, 0, Surface::WallLeft),
             item_on(HangingPlanter, -2, 1, 0, Surface::WallLeft),
+            item_on(Painting, -2, 0, 0, Surface::WallBack),
+            item_on(Curtains, 11, 0, 0, Surface::WallBack),
+            item_on(CeilingLamp, 5, 5, 0, Surface::Ceiling),
         ],
     },
     SceneDef {
@@ -158,15 +170,17 @@ pub const SCENES: [SceneDef; 9] = [
         aero_title: "云上起居室",
         icon: "🌤",
         furniture: &[
-            item(Rug, 9, 6, 0),
+            item(Rug, 4, 6, 0),
             item(Bed, 12, 2, 0),
-            item(Tea, 4, 9, 0),
-            item(Armchair, 1, 10, 1),
-            item(MoonLamp, 16, 6, 0),
-            item(PlantStand, 18, 9, 0),
+            item(Tea, 5, 8, 0),
+            item(Armchair, 1, 8, 1),
+            item(MoonLamp, 16, 7, 0),
+            item(PlantStand, 1, 2, 0),
             item(Cabinet, 17, 2, 0),
             item(PigPortrait, 15, 3, 0),
-            item_on(Painting, 9, 2, 0, Surface::WallBack),
+            item_on(Painting, 5, 2, 0, Surface::WallBack),
+            item_on(Curtains, 9, 1, 0, Surface::WallLeft),
+            item_on(CeilingLamp, 7, 6, 0, Surface::Ceiling),
         ],
     },
     SceneDef {
@@ -175,15 +189,17 @@ pub const SCENES: [SceneDef; 9] = [
         aero_title: "底层游乐厅",
         icon: "🎵",
         furniture: &[
-            item(CheckRug, 7, 6, 0),
+            item(CheckRug, 7, 5, 0),
             item(Piano, 1, 2, 0),
-            item(Arcade, 17, 2, 0),
-            item(Tv, 6, 1, 0),
-            item(RecordPlayer, 2, 10, 0),
+            item(Arcade, 18, 2, 0),
+            item(Tv, 8, 1, 0),
+            item(RecordPlayer, 1, 10, 0),
             item(Beanbag, 12, 8, 0),
-            item(DrumKit, 17, 10, 0),
+            item(DrumKit, 18, 10, 0),
             item_on(WallClock, 11, 3, 0, Surface::WallLeft),
-            item_on(Painting, 1, 2, 0, Surface::WallBack),
+            item_on(Painting, 1, 0, 0, Surface::WallBack),
+            item_on(Curtains, -4, 0, 0, Surface::WallBack),
+            item_on(PaperLantern, 8, 6, 0, Surface::Ceiling),
         ],
     },
     SceneDef {
@@ -192,13 +208,14 @@ pub const SCENES: [SceneDef; 9] = [
         aero_title: "晴空门廊",
         icon: "🚪",
         furniture: &[
-            item(Runner, 6, 4, 0),
+            item(Runner, 6, 3, 0),
             item(Flowers, 0, 7, 0),
             item(Flowers, 12, 7, 0),
             item(Bench, 1, 4, 0),
             item(Lantern, 1, 2, 0),
             item(Lantern, 14, 2, 0),
             item(PlantStand, 12, 10, 0),
+            item_on(PaperLantern, 7, 7, 0, Surface::Ceiling),
         ],
     },
     SceneDef {
@@ -756,6 +773,13 @@ mod tests {
     #[test]
     fn roundtrip_all_scenes() {
         let root = std::env::temp_dir().join(format!("piggy-world-{}", std::process::id()));
+        assert!(load(&root).unwrap().is_empty());
+        let pouf = item(Pouf, 2, 12, 0);
+        assert!(pouf.fits_in(SceneId::Loft, &[], None));
+        let mut user_layout = Layouts::new();
+        user_layout.insert(SceneId::Loft, vec![pouf]);
+        save(&root, &user_layout).unwrap();
+        assert_eq!(load(&root).unwrap(), user_layout);
         let mut layouts = presets(Style::Warm);
         layouts.get_mut(&SceneId::Garden).unwrap().pop();
         save(&root, &layouts).unwrap();
@@ -987,7 +1011,7 @@ mod tests {
     #[test]
     fn furniture_at_a_former_stair_position_roundtrips_through_the_layout_save() {
         let root = std::env::temp_dir().join(format!("piggy-stair-save-{}", std::process::id()));
-        let pouf = item(Kind::Pouf, 3, 15, 0);
+        let pouf = item(Kind::Pouf, 2, 12, 0);
         assert!(pouf.fits_in(SceneId::Loft, &[], None));
         let mut layouts = Layouts::new();
         layouts.insert(SceneId::Loft, vec![pouf]);
