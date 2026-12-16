@@ -650,7 +650,7 @@ mod tests {
                     continue;
                 };
                 let (min, max) = match surface {
-                    Surface::WallBack => (left, right),
+                    Surface::WallBack | Surface::WallFront => (left, right),
                     Surface::WallLeft | Surface::WallRight => (back, front),
                     Surface::Floor | Surface::Ceiling => unreachable!(),
                 };

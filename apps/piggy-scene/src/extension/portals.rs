@@ -2,10 +2,7 @@
 //!
 //! The same portal record drives the passage, its clickable volume, and
 //! the points used by travel animation. Coordinates are world-space metres.
-use super::{
-    layout::*,
-    model::{Finish, Model},
-};
+use super::{layout::*, model::Model};
 use bevy::prelude::*;
 
 const DOOR_WIDTH: f32 = 2.0;
