@@ -234,7 +234,20 @@ impl Game {
             let mut actor = if let Some(idx) = roster.iter().position(|a| a.id == id) {
                 roster.remove(idx)
             } else {
-                let spawn = [ivec2(8, 8), ivec2(10, 4), ivec2(5, 4), ivec2(10, 12)][i];
+                // Leave room for the whole pig at the first view of a preset.
+                // The nearest free tile to the centre may be behind a chair.
+                let spawn = if i == 0 && !self.layouts.contains_key(&self.scene) {
+                    match self.scene {
+                        SceneId::Loft => ivec2(9, 12),
+                        SceneId::ParlorOne | SceneId::ParlorTwo => ivec2(7, 12),
+                        SceneId::ParlorThree => ivec2(4, 6),
+                        SceneId::Upstairs => ivec2(12, 10),
+                        SceneId::Porch => ivec2(4, 7),
+                        _ => ivec2(8, 8),
+                    }
+                } else {
+                    [ivec2(8, 8), ivec2(10, 4), ivec2(5, 4), ivec2(10, 12)][i]
+                };
                 let pos = point(self.grid.nearest(spawn).unwrap());
                 Actor {
                     id: id.into(),

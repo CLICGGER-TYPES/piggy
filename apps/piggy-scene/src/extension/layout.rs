@@ -180,7 +180,7 @@ pub const SCENES: [SceneDef; 9] = [
         furniture: &[
             item(Piano, 0, 2, 0),
             item(Tv, 8, 2, 0),
-            item(Arcade, 18, 2, 0),
+            item(Arcade, 16, 2, 0),
             item(CheckRug, -3, 8, 0),
             item(Beanbag, 2, 9, 0),
             item(RecordPlayer, -3, 12, 0),
@@ -197,8 +197,8 @@ pub const SCENES: [SceneDef; 9] = [
         icon: "🚪",
         furniture: &[
             item(Runner, 7, 8, 0),
-            item(Bench, 2, 4, 0),
-            item(Bench, 10, 4, 0),
+            item(Bench, 1, 4, 0),
+            item(Bench, 11, 4, 0),
             item(Flowers, 1, 9, 0),
             item(Flowers, 11, 9, 0),
             item(Fountain, 6, 4, 0),
