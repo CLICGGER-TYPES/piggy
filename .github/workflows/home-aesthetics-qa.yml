@@ -59,6 +59,7 @@ jobs:
           SOURCE_RUN_ID="$QA_SOURCE_RUN_ID"
           EXPECTED_SHA="$QA_EXPECTED_SOURCE_SHA"
           SOURCE_JOB_NAME="$QA_SOURCE_JOB_NAME"
+          export SOURCE_JOB_NAME
           actual=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN_ID}" --jq .head_sha)
           run_conclusion=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN_ID}" --jq .conclusion)
           [[ "$actual" == "$EXPECTED_SHA" ]]
