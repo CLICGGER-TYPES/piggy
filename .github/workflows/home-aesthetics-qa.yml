@@ -22,6 +22,10 @@ on:
         description: SHA256 digest of the GitHub artifact ZIP from the artifact API
         required: true
         type: string
+      package_sha256:
+        description: SHA256 of the inner original Linux package tar.gz
+        required: true
+        type: string
       qa_mode:
         description: Use calibrate for the first visible-menu pass; full for the pinned regression and capture manifest
         required: true
@@ -41,6 +45,7 @@ jobs:
       QA_ARTIFACT_NAME: ${{ inputs.artifact_name }}
       QA_ARTIFACT_ID: ${{ inputs.artifact_id }}
       QA_EXPECTED_ARTIFACT_ZIP_SHA256: ${{ inputs.artifact_zip_sha256 }}
+      QA_EXPECTED_PACKAGE_SHA256: ${{ inputs.package_sha256 }}
       QA_SOURCE_JOB_NAME: "Check and test (ubuntu-latest)"
       QA_MODE: ${{ inputs.qa_mode }}
       QA_TEST_SIDE_DOORS: ${{ inputs.qa_mode == 'full' && '1' || '' }}
@@ -100,6 +105,7 @@ jobs:
           EXPECTED_ARTIFACT_ID: ${{ inputs.artifact_id }}
           EXPECTED_ARTIFACT_NAME: ${{ inputs.artifact_name }}
           EXPECTED_ARTIFACT_ZIP_SHA256: ${{ inputs.artifact_zip_sha256 }}
+          EXPECTED_PACKAGE_SHA256: ${{ inputs.package_sha256 }}
         run: |
           artifact_json=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${EXPECTED_ARTIFACT_ID}")
           [[ $(jq -r .id <<<"$artifact_json") == "$EXPECTED_ARTIFACT_ID" ]]
@@ -122,6 +128,7 @@ jobs:
           mapfile -t archives < <(find "$RUNNER_TEMP/piggy-incoming" -type f -name '*.tar.gz' -print)
           [[ ${#archives[@]} == 1 ]]
           actual=$(sha256sum "${archives[0]}" | awk '{print $1}')
+          [[ "$actual" == "$EXPECTED_PACKAGE_SHA256" ]]
           echo "package_archive_name=$(basename "${archives[0]}")" | tee -a "$GITHUB_WORKSPACE/output/home-aesthetics/qa/summary.txt"
           echo "package_archive_sha256=$actual" | tee -a "$GITHUB_WORKSPACE/output/home-aesthetics/qa/summary.txt"
           echo "PACKAGE_SHA256=$actual" >> "$GITHUB_ENV"
