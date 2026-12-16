@@ -406,10 +406,6 @@ impl Model {
         self.panel(p, w, h, c)
             .rotate_x(-std::f32::consts::FRAC_PI_2)
     }
-    pub fn mat_no_shadow(&mut self, p: Vec3, w: f32, h: f32, c: impl Into<Finish>) {
-        self.panel_no_shadow(p, w, h, c)
-            .rotate_x(-std::f32::consts::FRAC_PI_2)
-    }
     pub fn glimmer(&mut self, pos: Vec3) {
         self.part(
             Shape::Glimmer,

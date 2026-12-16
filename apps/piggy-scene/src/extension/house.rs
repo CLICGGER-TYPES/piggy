@@ -332,7 +332,6 @@ fn draw_room_wall(
     };
     {
         let start = opening_center - opening_width * 0.5;
-        let end = opening_center + opening_width * 0.5;
         for (segment_start, segment_end) in wall_segments(
             along_min,
             along_max,

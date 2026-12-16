@@ -351,16 +351,8 @@ pub(super) fn wall_opening(
         })
 }
 
-fn block_oriented(model: &mut Model, center: Vec3, size: Vec3, color: u32, yaw: f32) {
-    model.block(center, size, 0.035, color).rotation = Quat::from_rotation_y(yaw);
-}
 fn block_oriented_no_shadow(model: &mut Model, center: Vec3, size: Vec3, color: u32, yaw: f32) {
     model.block_no_shadow(center, size, 0.035, color).rotation = Quat::from_rotation_y(yaw);
-}
-
-fn mat_oriented(model: &mut Model, center: Vec3, width: f32, depth: f32, color: u32, yaw: f32) {
-    model.panel(center, width, depth, color).rotation =
-        Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
 }
 
 fn mat_oriented_no_shadow(
