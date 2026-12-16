@@ -267,6 +267,7 @@ struct Part {
     finish: Finish,
     pose: Transform,
     motion: Option<Motion>,
+    casts_shadows: bool,
 }
 #[derive(Default)]
 pub struct Model {
@@ -296,6 +297,16 @@ impl Model {
         size: Vec3,
         finish: impl Into<Finish>,
     ) -> &mut Transform {
+        self.part_with_shadow(shape, p, size, finish, true)
+    }
+    fn part_with_shadow(
+        &mut self,
+        shape: Shape,
+        p: Vec3,
+        size: Vec3,
+        finish: impl Into<Finish>,
+        casts_shadows: bool,
+    ) -> &mut Transform {
         self.parts.push(Part {
             shape,
             motion: None,
@@ -305,6 +316,7 @@ impl Model {
                 finish.into()
             },
             pose: Transform::from_translation(p).with_scale(size),
+            casts_shadows,
         });
         &mut self.parts.last_mut().unwrap().pose
     }
@@ -314,6 +326,21 @@ impl Model {
             p,
             Vec3::ONE,
             c,
+        )
+    }
+    pub fn block_no_shadow(
+        &mut self,
+        p: Vec3,
+        s: Vec3,
+        r: f32,
+        c: impl Into<Finish>,
+    ) -> &mut Transform {
+        self.part_with_shadow(
+            Shape::Block([s.x, s.y, s.z, r].map(f32::to_bits)),
+            p,
+            Vec3::ONE,
+            c,
+            false,
         )
     }
     pub fn orb(&mut self, p: Vec3, s: Vec3, c: impl Into<Finish>) -> &mut Transform {
@@ -353,8 +380,27 @@ impl Model {
         self.drum((a + b) * 0.5, d, a.distance(b), c).rotation =
             Quat::from_rotation_arc(Vec3::Y, (b - a).normalize());
     }
+    pub fn rod_no_shadow(&mut self, a: Vec3, b: Vec3, d: f32, c: impl Into<Finish>) {
+        self.part_with_shadow(
+            Shape::Drum,
+            (a + b) * 0.5,
+            vec3(d, a.distance(b), d),
+            c,
+            false,
+        )
+        .rotation = Quat::from_rotation_arc(Vec3::Y, (b - a).normalize());
+    }
     pub fn panel(&mut self, p: Vec3, w: f32, h: f32, c: impl Into<Finish>) -> &mut Transform {
         self.part(Shape::Plane, p, vec3(w, h, 1.), c)
+    }
+    pub fn panel_no_shadow(
+        &mut self,
+        p: Vec3,
+        w: f32,
+        h: f32,
+        c: impl Into<Finish>,
+    ) -> &mut Transform {
+        self.part_with_shadow(Shape::Plane, p, vec3(w, h, 1.), c, false)
     }
     pub fn mat(&mut self, p: Vec3, w: f32, h: f32, c: impl Into<Finish>) {
         self.panel(p, w, h, c)
@@ -450,7 +496,8 @@ impl Atelier<'_, '_> {
                 MeshMaterial3d(material),
                 part.pose,
             ));
-            if ghost.is_some()
+            if !part.casts_shadows
+                || ghost.is_some()
                 || part.shape == Shape::Glimmer
                 || decal
                 || matches!(
