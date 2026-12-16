@@ -1,37 +1,8 @@
 name: Home aesthetics hosted GUI acceptance
 on:
-  workflow_dispatch:
-    inputs:
-      source_run_id:
-        description: Successful product CI run containing the frozen candidate artifact
-        required: true
-        type: string
-      source_sha:
-        description: Exact product commit SHA verified against the CI run
-        required: true
-        type: string
-      artifact_name:
-        description: Exact Linux artifact name from the product CI run
-        required: true
-        type: string
-      artifact_id:
-        description: GitHub Actions artifact ID belonging to the product CI run
-        required: true
-        type: string
-      artifact_zip_sha256:
-        description: SHA256 digest of the GitHub artifact ZIP from the artifact API
-        required: true
-        type: string
-      package_sha256:
-        description: SHA256 of the inner original Linux package tar.gz
-        required: true
-        type: string
-      qa_mode:
-        description: Use calibrate for the first visible-menu pass; full for the pinned regression and capture manifest
-        required: true
-        type: choice
-        options: [calibrate, full]
-        default: calibrate
+  push:
+    branches: [qa/home-aesthetics-20261216]
+    paths: [qa/home-aesthetics-trigger.txt]
 permissions:
   actions: read
   contents: read
@@ -40,15 +11,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      QA_SOURCE_RUN_ID: ${{ inputs.source_run_id }}
-      QA_EXPECTED_SOURCE_SHA: ${{ inputs.source_sha }}
-      QA_ARTIFACT_NAME: ${{ inputs.artifact_name }}
-      QA_ARTIFACT_ID: ${{ inputs.artifact_id }}
-      QA_EXPECTED_ARTIFACT_ZIP_SHA256: ${{ inputs.artifact_zip_sha256 }}
-      QA_EXPECTED_PACKAGE_SHA256: ${{ inputs.package_sha256 }}
+      QA_SOURCE_RUN_ID: "49711683919"
+      QA_EXPECTED_SOURCE_SHA: "57d2e53c680580e2ebc0a06bc0a9914494784f39"
+      QA_ARTIFACT_NAME: "piggy-linux-x86_64"
+      QA_ARTIFACT_ID: "16959503400"
+      QA_EXPECTED_ARTIFACT_ZIP_SHA256: "57fdf81621936522b561f3455176dccde20205a70ad19a4dd8fa5ec3e7b56aca"
+      QA_EXPECTED_PACKAGE_SHA256: "24d56d089965652af7df2f1c5c706d7b6219c872130dd0cd732ab9c73830b9ca"
       QA_SOURCE_JOB_NAME: "Check and test (ubuntu-latest)"
-      QA_MODE: ${{ inputs.qa_mode }}
-      QA_TEST_SIDE_DOORS: ${{ inputs.qa_mode == 'full' && '1' || '' }}
+      QA_MODE: "calibrate"
+      QA_TEST_SIDE_DOORS: ""
       PARLOR_ONE_DOOR_X: ""
       PARLOR_ONE_DOOR_Y: ""
       PARLOR_TWO_DOOR_X: ""
@@ -84,10 +55,10 @@ jobs:
       - name: Verify exact successful Linux product CI run
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
-          EXPECTED_SHA: ${{ inputs.source_sha }}
-          SOURCE_JOB_NAME: ${{ env.QA_SOURCE_JOB_NAME }}
         run: |
+          SOURCE_RUN_ID="$QA_SOURCE_RUN_ID"
+          EXPECTED_SHA="$QA_EXPECTED_SOURCE_SHA"
+          SOURCE_JOB_NAME="$QA_SOURCE_JOB_NAME"
           actual=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN_ID}" --jq .head_sha)
           run_conclusion=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN_ID}" --jq .conclusion)
           [[ "$actual" == "$EXPECTED_SHA" ]]
@@ -102,11 +73,11 @@ jobs:
       - name: Verify exact artifact metadata, download and extract original package
         env:
           GH_TOKEN: ${{ github.token }}
-          EXPECTED_ARTIFACT_ID: ${{ inputs.artifact_id }}
-          EXPECTED_ARTIFACT_NAME: ${{ inputs.artifact_name }}
-          EXPECTED_ARTIFACT_ZIP_SHA256: ${{ inputs.artifact_zip_sha256 }}
-          EXPECTED_PACKAGE_SHA256: ${{ inputs.package_sha256 }}
         run: |
+          EXPECTED_ARTIFACT_ID="$QA_ARTIFACT_ID"
+          EXPECTED_ARTIFACT_NAME="$QA_ARTIFACT_NAME"
+          EXPECTED_ARTIFACT_ZIP_SHA256="$QA_EXPECTED_ARTIFACT_ZIP_SHA256"
+          EXPECTED_PACKAGE_SHA256="$QA_EXPECTED_PACKAGE_SHA256"
           artifact_json=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${EXPECTED_ARTIFACT_ID}")
           [[ $(jq -r .id <<<"$artifact_json") == "$EXPECTED_ARTIFACT_ID" ]]
           [[ $(jq -r .name <<<"$artifact_json") == "$EXPECTED_ARTIFACT_NAME" ]]
@@ -136,10 +107,10 @@ jobs:
           tar -xzf "${archives[0]}" -C "$RUNNER_TEMP/piggy-package"
       - name: Run visible-input route, placement, save/reopen and camera capture
         env:
-          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
-          SOURCE_SHA: ${{ inputs.source_sha }}
+          SOURCE_RUN_ID: ${{ env.QA_SOURCE_RUN_ID }}
+          SOURCE_SHA: ${{ env.QA_EXPECTED_SOURCE_SHA }}
           PIGGY_EXTERIOR_STAIRS_OUT: ${{ github.workspace }}/output/home-aesthetics/qa
-          QA_HOME_AESTHETICS_SCENARIO: ${{ inputs.qa_mode == 'full' && 'qa/home-aesthetics-scenario.json' || '' }}
+          QA_HOME_AESTHETICS_SCENARIO: ${{ env.QA_MODE == 'full' && 'qa/home-aesthetics-scenario.json' || '' }}
         run: bash qa/exterior-stairs-acceptance.sh "$RUNNER_TEMP/piggy-package"
       - name: Upload screenshots, camera views, videos, saves and logs
         if: always()
