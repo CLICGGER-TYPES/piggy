@@ -553,7 +553,7 @@ fn capture(
             (SceneId::Porch, "room-aero-porch-game"),
             (SceneId::Loft, "room-warm-loft-game"),
         ];
-        let Some(tick) = frame.checked_sub(24) else {
+        let Some(tick) = frame.checked_sub(90) else {
             return;
         };
         let index = (tick / 16) as usize;
