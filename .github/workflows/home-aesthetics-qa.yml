@@ -1,0 +1,150 @@
+name: Home aesthetics hosted GUI acceptance
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Successful product CI run containing the frozen candidate artifact
+        required: true
+        type: string
+      source_sha:
+        description: Exact product commit SHA verified against the CI run
+        required: true
+        type: string
+      artifact_name:
+        description: Exact Linux artifact name from the product CI run
+        required: true
+        type: string
+      artifact_id:
+        description: GitHub Actions artifact ID belonging to the product CI run
+        required: true
+        type: string
+      artifact_zip_sha256:
+        description: SHA256 digest of the GitHub artifact ZIP from the artifact API
+        required: true
+        type: string
+      qa_mode:
+        description: Use calibrate for the first visible-menu pass; full for the pinned regression and capture manifest
+        required: true
+        type: choice
+        options: [calibrate, full]
+        default: calibrate
+permissions:
+  actions: read
+  contents: read
+jobs:
+  hosted-visible-input-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      QA_SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+      QA_EXPECTED_SOURCE_SHA: ${{ inputs.source_sha }}
+      QA_ARTIFACT_NAME: ${{ inputs.artifact_name }}
+      QA_ARTIFACT_ID: ${{ inputs.artifact_id }}
+      QA_EXPECTED_ARTIFACT_ZIP_SHA256: ${{ inputs.artifact_zip_sha256 }}
+      QA_SOURCE_JOB_NAME: "Check and test (ubuntu-latest)"
+      QA_MODE: ${{ inputs.qa_mode }}
+      QA_TEST_SIDE_DOORS: ${{ inputs.qa_mode == 'full' && '1' || '' }}
+      PARLOR_ONE_DOOR_X: ""
+      PARLOR_ONE_DOOR_Y: ""
+      PARLOR_TWO_DOOR_X: ""
+      PARLOR_TWO_DOOR_Y: ""
+      PARLOR_THREE_DOOR_X: ""
+      PARLOR_THREE_DOOR_Y: ""
+      PORCH_GARDEN_DOOR_X: ""
+      PORCH_GARDEN_DOOR_Y: ""
+      PORCH_RIVERSIDE_DOOR_X: ""
+      PORCH_RIVERSIDE_DOOR_Y: ""
+      PORCH_MAIN_DOOR_X: ""
+      PORCH_MAIN_DOOR_Y: ""
+      PORCH_MENU_X: ""
+      PORCH_MENU_Y: ""
+      STAIR_UP_X: "324"
+      STAIR_UP_Y: "553"
+      STAIR_DOWN_X: "653"
+      STAIR_DOWN_Y: "642"
+      UP_RETURN_X: "462"
+      UP_RETURN_Y: "299"
+      DOWN_RETURN_X: "760"
+      DOWN_RETURN_Y: "290"
+      PORCH_X: "520"
+      PORCH_Y: "560"
+      HAND_APPROACH_X: "503"
+      HAND_APPROACH_Y: "455"
+      OLD_STAIR_PLACE_X: "424"
+      OLD_STAIR_PLACE_Y: "430"
+      EXPECTED_OLD_FOOTPRINT_X: "2"
+      EXPECTED_OLD_FOOTPRINT_Z: "12"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify exact successful Linux product CI run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          EXPECTED_SHA: ${{ inputs.source_sha }}
+          SOURCE_JOB_NAME: ${{ env.QA_SOURCE_JOB_NAME }}
+        run: |
+          actual=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN_ID}" --jq .head_sha)
+          run_conclusion=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN_ID}" --jq .conclusion)
+          [[ "$actual" == "$EXPECTED_SHA" ]]
+          [[ "$run_conclusion" == success ]]
+          conclusion=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN_ID}/jobs?per_page=100" --jq '.jobs[] | select(.name == env.SOURCE_JOB_NAME) | .conclusion')
+          [[ "$conclusion" == success ]]
+          echo "Verified successful full Linux CI run $SOURCE_RUN_ID for $actual"
+      - name: Install hosted GUI evidence tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb openbox xdotool scrot x11-utils x11-apps ffmpeg libvulkan1 mesa-vulkan-drivers vulkan-tools libasound2t64 libudev1 libgl1 libegl1 libxcb-xkb1 libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 libx11-xcb1 libxcb1 libfontconfig1 libfreetype6 ca-certificates jq gh imagemagick
+      - name: Verify exact artifact metadata, download and extract original package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_ARTIFACT_ID: ${{ inputs.artifact_id }}
+          EXPECTED_ARTIFACT_NAME: ${{ inputs.artifact_name }}
+          EXPECTED_ARTIFACT_ZIP_SHA256: ${{ inputs.artifact_zip_sha256 }}
+        run: |
+          artifact_json=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${EXPECTED_ARTIFACT_ID}")
+          [[ $(jq -r .id <<<"$artifact_json") == "$EXPECTED_ARTIFACT_ID" ]]
+          [[ $(jq -r .name <<<"$artifact_json") == "$EXPECTED_ARTIFACT_NAME" ]]
+          [[ $(jq -r .workflow_run.id <<<"$artifact_json") == "$QA_SOURCE_RUN_ID" ]]
+          [[ $(jq -r .workflow_run.head_sha <<<"$artifact_json") == "$QA_EXPECTED_SOURCE_SHA" ]]
+          [[ $(jq -r .digest <<<"$artifact_json" | sed 's/^sha256://') == "$EXPECTED_ARTIFACT_ZIP_SHA256" ]]
+          mkdir -p "$RUNNER_TEMP/piggy-incoming" "$RUNNER_TEMP/piggy-package" "$GITHUB_WORKSPACE/output/home-aesthetics/qa"
+          zip="$RUNNER_TEMP/piggy-linux-artifact.zip"
+          curl --fail --silent --show-error --location \
+            -H 'Accept: application/vnd.github+json' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/${EXPECTED_ARTIFACT_ID}/zip" \
+            --output "$zip"
+          actual_zip_sha256=$(sha256sum "$zip" | awk '{print $1}')
+          [[ "$actual_zip_sha256" == "$EXPECTED_ARTIFACT_ZIP_SHA256" ]]
+          echo "github_artifact_zip_sha256=$actual_zip_sha256" | tee -a "$GITHUB_WORKSPACE/output/home-aesthetics/qa/summary.txt"
+          unzip -q "$zip" -d "$RUNNER_TEMP/piggy-incoming"
+          unzip -Z1 "$zip" > "$GITHUB_WORKSPACE/output/home-aesthetics/qa/product-artifact-zip-members.txt"
+          mapfile -t archives < <(find "$RUNNER_TEMP/piggy-incoming" -type f -name '*.tar.gz' -print)
+          [[ ${#archives[@]} == 1 ]]
+          actual=$(sha256sum "${archives[0]}" | awk '{print $1}')
+          echo "package_archive_name=$(basename "${archives[0]}")" | tee -a "$GITHUB_WORKSPACE/output/home-aesthetics/qa/summary.txt"
+          echo "package_archive_sha256=$actual" | tee -a "$GITHUB_WORKSPACE/output/home-aesthetics/qa/summary.txt"
+          echo "PACKAGE_SHA256=$actual" >> "$GITHUB_ENV"
+          tar -tzf "${archives[0]}" > "$GITHUB_WORKSPACE/output/home-aesthetics/qa/product-package-members.txt"
+          tar -xzf "${archives[0]}" -C "$RUNNER_TEMP/piggy-package"
+      - name: Run visible-input route, placement, save/reopen and camera capture
+        env:
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          PIGGY_EXTERIOR_STAIRS_OUT: ${{ github.workspace }}/output/home-aesthetics/qa
+          QA_HOME_AESTHETICS_SCENARIO: ${{ inputs.qa_mode == 'full' && 'qa/home-aesthetics-scenario.json' || '' }}
+        run: bash qa/exterior-stairs-acceptance.sh "$RUNNER_TEMP/piggy-package"
+      - name: Upload screenshots, camera views, videos, saves and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: piggy-home-aesthetics-qa-${{ github.run_id }}
+          path: |
+            output/home-aesthetics/qa/**/*.png
+            output/home-aesthetics/qa/**/*.mp4
+            output/home-aesthetics/qa/**/*.json
+            output/home-aesthetics/qa/**/*.txt
+            output/home-aesthetics/qa/**/*.log
+            output/home-aesthetics/qa/summary.txt
+          if-no-files-found: warn
+          retention-days: 30

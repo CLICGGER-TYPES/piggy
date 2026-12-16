@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "ready": false,
+  "product_sha": "FILL_FROM_PROJECT_FIXED_SHA",
+  "product_ci_run_id": "FILL_FROM_SUCCESSFUL_HOSTED_CI",
+  "product_artifact_name": "FILL_FROM_CI_ARTIFACT",
+  "product_artifact_sha256": "FILL_FROM_CI_ARCHIVE_SHA256",
+  "capture_matrix": {
+    "room_overviews": [
+      {"scene": "Loft", "title": "阳光大客厅", "aero_title": "阳光玻璃大客厅"},
+      {"scene": "ParlorOne", "title": "阳光小客厅", "aero_title": "薄荷小客厅"},
+      {"scene": "ParlorTwo", "title": "花园小客厅", "aero_title": "花语小客厅"},
+      {"scene": "ParlorThree", "title": "阅读小客厅", "aero_title": "星光阅读室"},
+      {"scene": "Upstairs", "title": "楼上起居室", "aero_title": "云上起居室"},
+      {"scene": "Basement", "title": "底层活动室", "aero_title": "底层游乐厅"},
+      {"scene": "Porch", "title": "门廊", "aero_title": "晴空门廊"}
+    ],
+    "additional_scene_titles_to_read": [
+      {"scene": "Garden", "title": "屋后公园", "aero_title": "晴空公园"},
+      {"scene": "Riverside", "title": "河畔钓鱼处", "aero_title": "碧水钓鱼台"}
+    ],
+    "main_hall_style_comparison": ["Aero 玻璃", "暖木动森"],
+    "main_hall_interfaces": [
+      {"feature": "前门 + 左外梯/右外梯共享外口", "prior_click": [520, 560]},
+      {"feature": "后门→ParlorOne", "approach": [-0.25, -5.0]},
+      {"feature": "左门→ParlorTwo", "approach": [-5.0, 0.25]},
+      {"feature": "右门→ParlorThree", "approach": [5.0, 0.25]},
+      {"feature": "左外梯→Upstairs", "prior_click": [324, 553]},
+      {"feature": "右外梯→Basement", "prior_click": [653, 642]}
+    ],
+    "other_interfaces": [
+      {"scene": "Upstairs", "feature": "后返梯门→Loft", "prior_return_click": [462, 299]},
+      {"scene": "Basement", "feature": "后返梯门→Loft", "prior_return_click": [760, 290]},
+      {"scene": "Porch", "feature": "左门→Garden", "world_approach": [-1.35, 3.22]},
+      {"scene": "Porch", "feature": "右门→Riverside", "world_approach": [1.35, 3.22]},
+      {"scene": "Porch", "feature": "中央后门→Loft", "world_approach": [0.0, -3.22]}
+    ],
+    "angles_per_interface": ["正面近景", "左斜角", "右斜角"],
+    "camera_gesture": "右键拖拽改变 yaw/pitch；中键拖拽平移；滚轮缩放。输入必须由可见场景窗口接收，避开 HUD。"
+  },
+  "steps": []
+}
