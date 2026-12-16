@@ -29,38 +29,48 @@ impl Kind {
         use self::Interaction::*;
         use Kind::*;
         match self {
-            Sofa | Bench | Chair | Armchair | Pouf => Sit,
-            Bed => Nap,
-            Desk => Surf,
+            Sofa | Bench | Chair | Armchair | Pouf | CornerSofa | BarStool | BedBench
+            | SaunaBench => Sit,
+            Bed | CanopyBed | PigBed => Nap,
+            Desk | DrawingTable | GamingDesk => Surf,
             Tea | Bistro | Umbrella | Sink | Cupboard | Bathtub | Toilet | Vanity | TowelRail
             | Hamper => Refresh,
-            Aquarium => FeedFish,
+            Aquarium | AutoFeeder | SnackTower => FeedFish,
             AeroGlobe => CycleLight,
-            Fountain | BubbleMachine => ToggleBubbles,
+            Fountain | BubbleMachine | WaterFountain | MudSpa => ToggleBubbles,
             Lamp | MoonLamp | Lantern | Lights => ToggleLight,
-            Flowers | Monstera | Citrus | Succulent | PlantStand | Cactus => Water,
-            Shelf | Easel => Read,
+            Flowers | Monstera | Citrus | Succulent | PlantStand | Cactus | Bonsai | CherryTree => {
+                Water
+            }
+            Shelf | Easel | TrophyCase | Wardrobe | Dresser | ChestDrawers | CoatRack => Read,
             Cabinet => ToggleDevice,
-            FloorMirror => Admire,
-            Piano => PlayMusic,
-            Tv | RecordPlayer | Fridge | Range | CoffeeCart => ToggleDevice,
-            Arcade => PlayToy,
-            Pier => Relax,
-            Rug | Runner | CheckRug | CloudRug => Relax,
+            FloorMirror | Fireplace | SnowGlobe | ShipModel | Tapestry | BulletinBoard
+            | BathCabinet => Admire,
+            Piano | Harp | Synthesizer => PlayMusic,
+            Tv | RecordPlayer | Fridge | Range | CoffeeCart | EspressoMachine | BakeryOven
+            | MicrowaveRack | WaterDispenser | AirPurifier => ToggleDevice,
+            Arcade | ClawMachine | Foosball | PigSlide | RockingHorse | Dollhouse => PlayToy,
+            Pier | Tent | YogaMat => Relax,
+            Rug | Runner | CheckRug | CloudRug | StarRug => Relax,
             Kind::Shower => Interaction::Shower,
-            Painting | PigPortrait | WallClock | PhotoFrame | Sculpture => Admire,
+            Painting | PigPortrait | WallClock | PhotoFrame | Sculpture | NeonSign | DiscoBall => {
+                Admire
+            }
             Curtains => ToggleCurtains,
             HangingPlanter | Vase | Terrarium => Water,
             WindChime => Relax,
             CeilingLamp | Chandelier | PendantLamp | PaperLantern | StarProjector => ToggleLight,
-            CeilingFan => ToggleFan,
+            CeilingFan | SkyMobile => ToggleFan,
             BookStack | WallShelf => Read,
             Guitar | DrumKit | Microphone => PlayMusic,
             Speaker | Radio | Projector => ToggleDevice,
             TrainSet | BuildingBlocks | ToyBox | PlushPig | Kite | Pinwheel => PlayToy,
             Washer | AirConditioner | Heater | Humidifier | VacuumRobot => ToggleDevice,
-            Toaster => UseAppliance,
-            Hammock | Telescope | ExerciseBike | PicnicBasket | Beanbag | Swing => Relax,
+            Toaster | DiningTable | BarCounter | DessertCase | TeaCart | MenuBoard => UseAppliance,
+            Hammock | Telescope | ExerciseBike | PicnicBasket | Beanbag | Swing | Gazebo
+            | BbqGrill => Relax,
+            Nightstand | FoldingScreen | KitchenIsland => Refresh,
+            ScratchPost => Relax,
         }
     }
 }
@@ -97,7 +107,11 @@ impl Game {
             },
             Nap => PigActivity::Napping {
                 prop,
-                bed_pos: local(0.86, 0.08),
+                bed_pos: if item.kind == Kind::PigBed {
+                    local(0.16, 0.22)
+                } else {
+                    local(0.86, 0.08)
+                },
                 started,
             },
             Surf => PigActivity::UsingDesk { prop, started },
@@ -111,6 +125,8 @@ impl Game {
         let line = match action {
             Sit if item.kind == Kind::Sofa => "🛋️ 窝在沙发里太惬意啦～",
             Sit => "🌿 坐下来吹吹风～",
+            Nap if item.kind == Kind::PigBed => "🐽 蜷进软软的猪猪窝垫，呼噜呼噜～",
+            Nap if item.kind == Kind::CanopyBed => "👑 躲进纱幔里，做个甜甜的梦～",
             Nap => "💤 盖好被子小憩一会儿…",
             Surf => "💻 在复古电脑上冲浪听歌中～",
             Shower => unreachable!("showers are handled before regular interactions"),
@@ -136,6 +152,7 @@ impl Game {
             Admire if item.kind == Kind::WallClock => "🕰️ 看看时间，指针还在滴答走呢。",
             Admire if item.kind == Kind::PhotoFrame => "📷 回忆里的时光真温暖。",
             Admire if item.kind == Kind::Sculpture => "🗿 每个小细节都雕得很漂亮。",
+            Admire if item.kind == Kind::Fireplace => "🔥 壁炉暖烘烘的，烤烤小猪蹄～",
             Admire => "✨ 仔细看看这个小摆设。",
             FeedFish => {
                 state.fed = Some(started);
@@ -231,6 +248,7 @@ impl Game {
                     Kind::Guitar => "🎸 拨动琴弦，弹首轻快的小曲！",
                     Kind::DrumKit => "🥁 咚哒咚哒，打出一段节奏！",
                     Kind::Microphone => "🎤 对着麦克风唱一首歌！",
+                    Kind::Harp => "🎼 轻拨竖琴，叮咚奏出星星的声音～",
                     _ => "🎵 演奏一段喜欢的旋律～",
                 }
             }
@@ -238,6 +256,9 @@ impl Game {
                 state.triggered = Some(started);
                 match item.kind {
                     Kind::Arcade => "🕹️ 投入一枚游戏币，开始闯关！",
+                    Kind::ClawMachine => "🧸 摇摇爪子，夹一只软乎乎的小伙伴！",
+                    Kind::PigSlide => "🛝 咻——顺着小猪滑梯滑下来啦！",
+                    Kind::RockingHorse => "🐴 骑上木马摇呀摇，出发去冒险！",
                     Kind::TrainSet => "🚂 小火车绕着轨道开起来啦！",
                     Kind::BuildingBlocks => "🧱 再搭一块，城堡更高啦！",
                     Kind::ToyBox => "🧸 打开玩具箱挑个玩具！",
@@ -255,19 +276,23 @@ impl Game {
                 };
                 state.triggered = Some(started);
                 self.revision += 1;
-                if state.off {
-                    "🍞 烤箱已经关闭。"
-                } else {
-                    "🍞 面包正在烤，香味出来啦！"
+                match (item.kind, state.off) {
+                    (Kind::DessertCase, true) => "🍰 甜品柜的灯关掉啦，点心乖乖休息。",
+                    (Kind::DessertCase, false) => "🍰 打开甜品柜，草莓蛋糕香甜诱人！",
+                    (Kind::BakeryOven, true) => "🥐 烘焙烤箱已经关闭。",
+                    (Kind::BakeryOven, false) => "🥐 烤箱飘出刚出炉的面包香！",
+                    _ if state.off => "🍞 烤箱已经关闭。",
+                    _ => "🍞 面包正在烤，香味出来啦！",
                 }
             }
             ToggleBubbles => {
                 state.off = !state.off;
                 state.triggered = (!state.off).then_some(started);
-                if state.off {
-                    "🫧 让泡泡休息一会儿～"
-                } else {
-                    "🫧 满屋子都是彩虹水泡！"
+                match (item.kind, state.off) {
+                    (Kind::MudSpa, true) => "🛁 泡泡澡桶歇一会儿，擦擦小鼻子～",
+                    (Kind::MudSpa, false) => "🫧 跳进泡泡澡桶，咕嘟咕嘟洗香香！",
+                    (_, true) => "🫧 让泡泡休息一会儿～",
+                    _ => "🫧 满屋子都是彩虹水泡！",
                 }
             }
             Water if item.kind == Kind::Vase => {
@@ -289,6 +314,8 @@ impl Game {
                 Kind::PicnicBasket => "🧺 打开野餐篮，享受一份小点心。",
                 Kind::Beanbag => "🪑 整个人陷进懒人沙发里～",
                 Kind::Swing => "🎠 荡起秋千，风从耳边吹过！",
+                Kind::Tent => "⛺ 钻进小帐篷，听风讲睡前故事～",
+                Kind::BbqGrill => "🍖 烧烤炉滋滋作响，烤点蔬菜和玉米！",
                 Kind::WindChime => "🎐 听风铃叮当响，清脆又好听。",
                 Kind::Pier => "🎣 在钓鱼台边坐一会儿～",
                 Kind::Piano => "🎹 弹一段轻快的旋律～",
@@ -373,6 +400,44 @@ impl Game {
         }
         if changed {
             self.revision += 1;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn featured_furniture_has_its_own_interaction_feedback_and_pig_bed_posture() {
+        let cases = [
+            (Kind::PigBed, "🐽 蜷进软软的猪猪窝垫，呼噜呼噜～"),
+            (Kind::MudSpa, "🛁 泡泡澡桶歇一会儿，擦擦小鼻子～"),
+            (Kind::PigSlide, "🛝 咻——顺着小猪滑梯滑下来啦！"),
+            (Kind::CanopyBed, "👑 躲进纱幔里，做个甜甜的梦～"),
+            (Kind::Fireplace, "🔥 壁炉暖烘烘的，烤烤小猪蹄～"),
+            (Kind::ClawMachine, "🧸 摇摇爪子，夹一只软乎乎的小伙伴！"),
+            (Kind::DessertCase, "🍰 打开甜品柜，草莓蛋糕香甜诱人！"),
+            (Kind::Tent, "⛺ 钻进小帐篷，听风讲睡前故事～"),
+            (Kind::RockingHorse, "🐴 骑上木马摇呀摇，出发去冒险！"),
+            (Kind::Harp, "🎼 轻拨竖琴，叮咚奏出星星的声音～"),
+            (Kind::BbqGrill, "🍖 烧烤炉滋滋作响，烤点蔬菜和玉米！"),
+        ];
+
+        for (kind, expected) in cases {
+            let mut game = Game::default();
+            game.layouts
+                .insert(SceneId::Loft, vec![super::super::item(kind, 10, 1, 0)]);
+            game.grid = Grid::in_scene(SceneId::Loft, game.items());
+            game.sync_actors();
+            game.interact(0, 0, 1.);
+            assert_eq!(game.actors[0].bubble(), Some(expected), "{kind:?}");
+            if kind == Kind::PigBed {
+                let PigActivity::Napping { bed_pos, .. } = game.actors[0].activity else {
+                    panic!("PigBed should use the napping activity");
+                };
+                assert!(bed_pos.y < 0.3, "PigBed sleep pose floats at {bed_pos:?}");
+            }
         }
     }
 }

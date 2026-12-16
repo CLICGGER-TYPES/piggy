@@ -96,6 +96,7 @@ const PARLOR_TWO: &[Item] = &[
     item(Flowers, 1, 2, 0),
     item(Rug, 4, 4, 0),
     item(Bistro, 7, 7, 0),
+    item(DessertCase, 10, 10, 0),
     item(Chair, 5, 7, 1),
     item(Chair, 9, 7, 3),
     item(Monstera, 11, 2, 0),
@@ -159,8 +160,10 @@ pub const SCENES: [SceneDef; 9] = [
         aero_title: "云上起居室",
         icon: "🌤",
         furniture: &[
-            item(Bed, 11, 2, 0),
-            item(Cabinet, 16, 2, 0),
+            item(CanopyBed, 11, 2, 0),
+            item(Wardrobe, 16, 2, 0),
+            item(Nightstand, 15, 8, 0),
+            item(PigBed, 10, 9, 0),
             item(MoonLamp, 17, 5, 0),
             item(Sofa, 0, 7, 1),
             item(CloudRug, 3, 8, 0),
@@ -181,6 +184,8 @@ pub const SCENES: [SceneDef; 9] = [
             item(Piano, 0, 2, 0),
             item(Tv, 8, 2, 0),
             item(Arcade, 16, 2, 0),
+            item(ClawMachine, 12, 6, 0),
+            item(Tent, 10, 10, 0),
             item(CheckRug, -3, 8, 0),
             item(Beanbag, 2, 9, 0),
             item(RecordPlayer, -3, 12, 0),
@@ -214,6 +219,7 @@ pub const SCENES: [SceneDef; 9] = [
         furniture: &[
             item(Lights, 0, 0, 0),
             item(Bench, 2, 1, 0),
+            item(CherryTree, 4, 4, 0),
             item(Flowers, 10, 0, 0),
             item(Flowers, 0, 5, 1),
             item(Flowers, 0, 10, 1),
@@ -717,13 +723,13 @@ mod tests {
     }
 
     #[test]
-    fn catalog_has_fifteen_complete_groups_and_90_unique_items() {
+    fn catalog_has_eighteen_complete_groups_and_144_unique_items() {
         let groups = Category::ALL.map(Category::items);
-        assert!(groups.iter().all(|group| group.len() == 6));
+        assert!(groups.iter().all(|group| group.len() == 8));
         let all: Vec<_> = groups.into_iter().flatten().collect();
         let unique: std::collections::BTreeSet<_> = all.iter().copied().collect();
-        assert_eq!(all.len(), 90);
-        assert_eq!(unique.len(), 90);
+        assert_eq!(all.len(), 144);
+        assert_eq!(unique.len(), 144);
         for kind in all {
             let item = item(kind, 0, 0, 0);
             assert!(
@@ -809,8 +815,9 @@ mod tests {
             for def in &SCENES {
                 assert!(
                     valid_in(def.id, preset(def.id, style)),
-                    "{style:?}: {}",
-                    def.title
+                    "{style:?}: {} {:?}",
+                    def.title,
+                    preset(def.id, style)
                 );
             }
         }

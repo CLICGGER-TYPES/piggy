@@ -94,6 +94,60 @@ pub enum Kind {
     PicnicBasket,
     Beanbag,
     Swing,
+    PigBed,
+    AutoFeeder,
+    WaterFountain,
+    SnackTower,
+    MudSpa,
+    PigSlide,
+    ScratchPost,
+    TrophyCase,
+    CanopyBed,
+    Nightstand,
+    Wardrobe,
+    Dresser,
+    ChestDrawers,
+    FoldingScreen,
+    CoatRack,
+    BedBench,
+    CornerSofa,
+    Fireplace,
+    DrawingTable,
+    GamingDesk,
+    KitchenIsland,
+    MicrowaveRack,
+    ClawMachine,
+    Foosball,
+    Gazebo,
+    BbqGrill,
+    Bonsai,
+    CherryTree,
+    StarRug,
+    NeonSign,
+    SaunaBench,
+    BathCabinet,
+    Tapestry,
+    BulletinBoard,
+    SkyMobile,
+    DiscoBall,
+    SnowGlobe,
+    ShipModel,
+    Harp,
+    Synthesizer,
+    RockingHorse,
+    Dollhouse,
+    WaterDispenser,
+    AirPurifier,
+    Tent,
+    YogaMat,
+    DiningTable,
+    BarCounter,
+    BarStool,
+    DessertCase,
+    EspressoMachine,
+    BakeryOven,
+    TeaCart,
+    MenuBoard,
 }
 use Kind::*;
 
@@ -115,10 +169,13 @@ pub enum Category {
     Toys,
     Appliances,
     Leisure,
+    Pet,
+    Bedroom,
+    Cafe,
 }
 
 impl Category {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 18] = [
         Self::Living,
         Self::Study,
         Self::Kitchen,
@@ -134,6 +191,9 @@ impl Category {
         Self::Toys,
         Self::Appliances,
         Self::Leisure,
+        Self::Pet,
+        Self::Bedroom,
+        Self::Cafe,
     ];
 
     pub fn title(self) -> &'static str {
@@ -153,19 +213,64 @@ impl Category {
             Self::Toys => "玩具",
             Self::Appliances => "家电",
             Self::Leisure => "休闲",
+            Self::Pet => "萌宠",
+            Self::Bedroom => "卧室",
+            Self::Cafe => "餐饮",
         }
     }
 
-    pub fn items(self) -> [Kind; 6] {
+    pub fn items(self) -> [Kind; 8] {
         match self {
-            Self::Living => [Sofa, Bed, Tea, Chair, Armchair, Pouf],
-            Self::Study => [Desk, Shelf, AeroGlobe, Cabinet, Easel, FloorMirror],
-            Self::Kitchen => [Bistro, Fridge, Range, Sink, Cupboard, CoffeeCart],
-            Self::Play => [Aquarium, BubbleMachine, Piano, Tv, RecordPlayer, Arcade],
-            Self::Garden => [Umbrella, Bench, Fountain, Pier, Lights, Lantern],
-            Self::Plants => [Monstera, Succulent, Citrus, Flowers, PlantStand, Cactus],
-            Self::Soft => [Rug, Runner, CheckRug, CloudRug, Lamp, MoonLamp],
-            Self::Bath => [Shower, Bathtub, Toilet, Vanity, TowelRail, Hamper],
+            Self::Living => [Sofa, Bed, Tea, Chair, Armchair, Pouf, CornerSofa, Fireplace],
+            Self::Study => [
+                Desk,
+                Shelf,
+                AeroGlobe,
+                Cabinet,
+                Easel,
+                FloorMirror,
+                DrawingTable,
+                GamingDesk,
+            ],
+            Self::Kitchen => [
+                Bistro,
+                Fridge,
+                Range,
+                Sink,
+                Cupboard,
+                CoffeeCart,
+                KitchenIsland,
+                MicrowaveRack,
+            ],
+            Self::Play => [
+                Aquarium,
+                BubbleMachine,
+                Piano,
+                Tv,
+                RecordPlayer,
+                Arcade,
+                ClawMachine,
+                Foosball,
+            ],
+            Self::Garden => [
+                Umbrella, Bench, Fountain, Pier, Lights, Lantern, Gazebo, BbqGrill,
+            ],
+            Self::Plants => [
+                Monstera, Succulent, Citrus, Flowers, PlantStand, Cactus, Bonsai, CherryTree,
+            ],
+            Self::Soft => [
+                Rug, Runner, CheckRug, CloudRug, Lamp, MoonLamp, StarRug, NeonSign,
+            ],
+            Self::Bath => [
+                Shower,
+                Bathtub,
+                Toilet,
+                Vanity,
+                TowelRail,
+                Hamper,
+                SaunaBench,
+                BathCabinet,
+            ],
             Self::WallDecor => [
                 Painting,
                 PigPortrait,
@@ -173,6 +278,8 @@ impl Category {
                 Curtains,
                 HangingPlanter,
                 WindChime,
+                Tapestry,
+                BulletinBoard,
             ],
             Self::Ceiling => [
                 CeilingLamp,
@@ -181,10 +288,32 @@ impl Category {
                 CeilingFan,
                 PaperLantern,
                 StarProjector,
+                SkyMobile,
+                DiscoBall,
             ],
-            Self::Decor => [Vase, PhotoFrame, Sculpture, BookStack, WallShelf, Terrarium],
-            Self::Music => [Guitar, DrumKit, Speaker, Radio, Projector, Microphone],
-            Self::Toys => [TrainSet, BuildingBlocks, ToyBox, PlushPig, Kite, Pinwheel],
+            Self::Decor => [
+                Vase, PhotoFrame, Sculpture, BookStack, WallShelf, Terrarium, SnowGlobe, ShipModel,
+            ],
+            Self::Music => [
+                Guitar,
+                DrumKit,
+                Speaker,
+                Radio,
+                Projector,
+                Microphone,
+                Harp,
+                Synthesizer,
+            ],
+            Self::Toys => [
+                TrainSet,
+                BuildingBlocks,
+                ToyBox,
+                PlushPig,
+                Kite,
+                Pinwheel,
+                RockingHorse,
+                Dollhouse,
+            ],
             Self::Appliances => [
                 Washer,
                 AirConditioner,
@@ -192,6 +321,8 @@ impl Category {
                 Humidifier,
                 VacuumRobot,
                 Toaster,
+                WaterDispenser,
+                AirPurifier,
             ],
             Self::Leisure => [
                 Hammock,
@@ -200,6 +331,38 @@ impl Category {
                 PicnicBasket,
                 Beanbag,
                 Swing,
+                Tent,
+                YogaMat,
+            ],
+            Self::Pet => [
+                PigBed,
+                AutoFeeder,
+                WaterFountain,
+                SnackTower,
+                MudSpa,
+                PigSlide,
+                ScratchPost,
+                TrophyCase,
+            ],
+            Self::Bedroom => [
+                CanopyBed,
+                Nightstand,
+                Wardrobe,
+                Dresser,
+                ChestDrawers,
+                FoldingScreen,
+                CoatRack,
+                BedBench,
+            ],
+            Self::Cafe => [
+                DiningTable,
+                BarCounter,
+                BarStool,
+                DessertCase,
+                EspressoMachine,
+                BakeryOven,
+                TeaCart,
+                MenuBoard,
             ],
         }
     }
@@ -306,6 +469,60 @@ impl Kind {
             PicnicBasket => ("野餐篮", "🧺", 2, 2),
             Beanbag => ("懒人沙发", "🪑", 3, 3),
             Swing => ("秋千", "🎠", 4, 3),
+            PigBed => ("猪猪窝垫", "🐷", 3, 2),
+            AutoFeeder => ("自动喂食机", "🥣", 2, 2),
+            WaterFountain => ("宠物饮水机", "💧", 2, 2),
+            SnackTower => ("零食架", "🍪", 2, 2),
+            MudSpa => ("泡泡澡桶", "🛁", 3, 3),
+            PigSlide => ("小猪滑梯", "🛝", 4, 2),
+            ScratchPost => ("蹭背柱", "🪵", 2, 2),
+            TrophyCase => ("奖杯柜", "🏆", 3, 2),
+            CanopyBed => ("纱幔大床", "🛏", 5, 5),
+            Nightstand => ("床头柜", "🛏", 2, 2),
+            Wardrobe => ("双门衣柜", "🚪", 4, 2),
+            Dresser => ("梳妆台", "🪞", 4, 2),
+            ChestDrawers => ("五斗柜", "🗄", 3, 2),
+            FoldingScreen => ("折扇屏风", "🪭", 4, 1),
+            CoatRack => ("衣帽架", "🧥", 2, 2),
+            BedBench => ("床尾凳", "🪑", 4, 2),
+            CornerSofa => ("转角沙发", "🛋", 5, 4),
+            Fireplace => ("壁炉", "🔥", 4, 2),
+            DrawingTable => ("绘图桌", "🎨", 4, 2),
+            GamingDesk => ("双屏电脑桌", "🖥", 4, 2),
+            KitchenIsland => ("中岛台", "🍽", 4, 3),
+            MicrowaveRack => ("微波炉架", "🍲", 2, 2),
+            ClawMachine => ("娃娃机", "🕹", 3, 3),
+            Foosball => ("桌上足球", "⚽", 4, 3),
+            Gazebo => ("庭院凉亭", "⛺", 5, 5),
+            BbqGrill => ("烧烤炉", "🍖", 3, 2),
+            Bonsai => ("盆景松", "🌲", 2, 2),
+            CherryTree => ("樱花盆树", "🌸", 3, 3),
+            StarRug => ("星月地毯", "🌟", 5, 5),
+            NeonSign => ("霓虹挂灯", "💡", 3, 2),
+            SaunaBench => ("桑拿木凳", "🪵", 3, 2),
+            BathCabinet => ("浴室镜柜", "🪞", 3, 2),
+            Tapestry => ("编织挂毯", "🧶", 3, 3),
+            BulletinBoard => ("软木照片板", "📌", 4, 3),
+            SkyMobile => ("云朵挂饰", "☁", 3, 3),
+            DiscoBall => ("迪斯科球", "🪩", 2, 2),
+            SnowGlobe => ("水晶球", "❄", 2, 2),
+            ShipModel => ("帆船模型", "⛵", 3, 2),
+            Harp => ("竖琴", "🎼", 2, 2),
+            Synthesizer => ("合成器", "🎹", 4, 2),
+            RockingHorse => ("木马摇椅", "🐴", 3, 2),
+            Dollhouse => ("迷你屋", "🏠", 3, 2),
+            WaterDispenser => ("饮水机", "🚰", 2, 2),
+            AirPurifier => ("空气净化器", "🌬", 2, 2),
+            Tent => ("小帐篷", "⛺", 4, 4),
+            YogaMat => ("瑜伽垫", "🧘", 2, 4),
+            DiningTable => ("家庭餐桌", "🍽", 5, 3),
+            BarCounter => ("吧台柜", "🍸", 5, 2),
+            BarStool => ("高脚吧凳", "🪑", 2, 2),
+            DessertCase => ("甜品柜", "🍰", 4, 2),
+            EspressoMachine => ("咖啡机", "☕", 2, 2),
+            BakeryOven => ("烘焙烤箱", "🥐", 3, 2),
+            TeaCart => ("下午茶车", "🫖", 3, 2),
+            MenuBoard => ("招牌黑板", "📋", 2, 2),
         }
     }
 
@@ -313,16 +530,17 @@ impl Kind {
         use Mount::*;
         match self {
             Painting | PigPortrait | WallClock | Curtains | HangingPlanter | WindChime
-            | WallShelf | AirConditioner => Wall,
-            CeilingLamp | Chandelier | PendantLamp | CeilingFan | PaperLantern | StarProjector => {
-                Ceiling
+            | WallShelf | AirConditioner | NeonSign | BathCabinet | Tapestry | BulletinBoard => {
+                Wall
             }
+            CeilingLamp | Chandelier | PendantLamp | CeilingFan | PaperLantern | StarProjector
+            | SkyMobile | DiscoBall => Ceiling,
             _ => Floor,
         }
     }
 
     pub fn is_rug(self) -> bool {
-        matches!(self, Rug | Runner | CheckRug | CloudRug)
+        matches!(self, Rug | Runner | CheckRug | CloudRug | StarRug | YogaMat)
     }
 }
 
@@ -331,17 +549,213 @@ mod tests {
     use super::{Category, Kind, Mount};
 
     #[test]
-    fn catalog_has_fifteen_groups_of_six_unique_items() {
+    fn catalog_has_eighteen_groups_of_eight_unique_items() {
         let mut all = Vec::new();
         for category in Category::ALL {
             let items = category.items();
-            assert_eq!(items.len(), 6);
+            assert_eq!(items.len(), 8);
             for kind in items {
                 assert!(!all.contains(&kind), "duplicate catalog item: {kind:?}");
                 all.push(kind);
             }
         }
-        assert_eq!(all.len(), 90);
+        assert_eq!(all.len(), 144);
+    }
+
+    #[test]
+    fn legacy_kind_wire_names_remain_stable() {
+        use Kind::*;
+        let kinds = [
+            Aquarium,
+            AeroGlobe,
+            BubbleMachine,
+            Sofa,
+            Bed,
+            Tea,
+            Desk,
+            Shelf,
+            Lamp,
+            Monstera,
+            Rug,
+            Umbrella,
+            Flowers,
+            Bench,
+            Lantern,
+            Succulent,
+            Fountain,
+            Bistro,
+            Chair,
+            Citrus,
+            Pier,
+            Lights,
+            Armchair,
+            Pouf,
+            Cabinet,
+            Easel,
+            FloorMirror,
+            Fridge,
+            Range,
+            Sink,
+            Cupboard,
+            CoffeeCart,
+            Piano,
+            Tv,
+            RecordPlayer,
+            Arcade,
+            PlantStand,
+            Cactus,
+            Runner,
+            CheckRug,
+            CloudRug,
+            MoonLamp,
+            Shower,
+            Bathtub,
+            Toilet,
+            Vanity,
+            TowelRail,
+            Hamper,
+            Painting,
+            PigPortrait,
+            WallClock,
+            Curtains,
+            HangingPlanter,
+            WindChime,
+            CeilingLamp,
+            Chandelier,
+            PendantLamp,
+            CeilingFan,
+            PaperLantern,
+            StarProjector,
+            Vase,
+            PhotoFrame,
+            Sculpture,
+            BookStack,
+            WallShelf,
+            Terrarium,
+            Guitar,
+            DrumKit,
+            Speaker,
+            Radio,
+            Projector,
+            Microphone,
+            TrainSet,
+            BuildingBlocks,
+            ToyBox,
+            PlushPig,
+            Kite,
+            Pinwheel,
+            Washer,
+            AirConditioner,
+            Heater,
+            Humidifier,
+            VacuumRobot,
+            Toaster,
+            Hammock,
+            Telescope,
+            ExerciseBike,
+            PicnicBasket,
+            Beanbag,
+            Swing,
+        ];
+        let wire_names = [
+            "aquarium",
+            "aero_globe",
+            "bubble_machine",
+            "sofa",
+            "bed",
+            "tea",
+            "desk",
+            "shelf",
+            "lamp",
+            "monstera",
+            "rug",
+            "umbrella",
+            "flowers",
+            "bench",
+            "lantern",
+            "succulent",
+            "fountain",
+            "bistro",
+            "chair",
+            "citrus",
+            "pier",
+            "lights",
+            "armchair",
+            "pouf",
+            "cabinet",
+            "easel",
+            "floor_mirror",
+            "fridge",
+            "range",
+            "sink",
+            "cupboard",
+            "coffee_cart",
+            "piano",
+            "tv",
+            "record_player",
+            "arcade",
+            "plant_stand",
+            "cactus",
+            "runner",
+            "check_rug",
+            "cloud_rug",
+            "moon_lamp",
+            "shower",
+            "bathtub",
+            "toilet",
+            "vanity",
+            "towel_rail",
+            "hamper",
+            "painting",
+            "pig_portrait",
+            "wall_clock",
+            "curtains",
+            "hanging_planter",
+            "wind_chime",
+            "ceiling_lamp",
+            "chandelier",
+            "pendant_lamp",
+            "ceiling_fan",
+            "paper_lantern",
+            "star_projector",
+            "vase",
+            "photo_frame",
+            "sculpture",
+            "book_stack",
+            "wall_shelf",
+            "terrarium",
+            "guitar",
+            "drum_kit",
+            "speaker",
+            "radio",
+            "projector",
+            "microphone",
+            "train_set",
+            "building_blocks",
+            "toy_box",
+            "plush_pig",
+            "kite",
+            "pinwheel",
+            "washer",
+            "air_conditioner",
+            "heater",
+            "humidifier",
+            "vacuum_robot",
+            "toaster",
+            "hammock",
+            "telescope",
+            "exercise_bike",
+            "picnic_basket",
+            "beanbag",
+            "swing",
+        ];
+        assert_eq!(kinds.len(), wire_names.len());
+        for (kind, expected) in kinds.into_iter().zip(wire_names) {
+            assert_eq!(
+                serde_json::to_string(&kind).unwrap(),
+                format!("\"{expected}\"")
+            );
+        }
     }
 
     #[test]
@@ -355,6 +769,10 @@ mod tests {
             Kind::WindChime,
             Kind::WallShelf,
             Kind::AirConditioner,
+            Kind::NeonSign,
+            Kind::BathCabinet,
+            Kind::Tapestry,
+            Kind::BulletinBoard,
         ] {
             assert_eq!(kind.mount(), Mount::Wall, "{kind:?}");
         }
@@ -365,26 +783,13 @@ mod tests {
             Kind::CeilingFan,
             Kind::PaperLantern,
             Kind::StarProjector,
+            Kind::SkyMobile,
+            Kind::DiscoBall,
         ] {
             assert_eq!(kind.mount(), Mount::Ceiling, "{kind:?}");
         }
         assert_eq!(Kind::FloorMirror.mount(), Mount::Floor);
         assert_eq!(Kind::Shower.mount(), Mount::Floor);
-    }
-
-    #[test]
-    fn legacy_kind_wire_names_remain_stable() {
-        assert_eq!(
-            serde_json::to_string(&Kind::AeroGlobe).unwrap(),
-            "\"aero_globe\""
-        );
-        assert_eq!(
-            serde_json::to_string(&Kind::FloorMirror).unwrap(),
-            "\"floor_mirror\""
-        );
-        assert_eq!(
-            serde_json::to_string(&Kind::MoonLamp).unwrap(),
-            "\"moon_lamp\""
-        );
+        assert_eq!(Kind::MenuBoard.mount(), Mount::Floor);
     }
 }

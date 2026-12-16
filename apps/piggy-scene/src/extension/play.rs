@@ -1450,9 +1450,9 @@ mod tests {
     #[test]
     fn category_shortcuts_wrap_across_all_tabs() {
         let categories = Category::ALL;
-        assert_eq!(categories.len(), 15);
-        assert_eq!(adjacent_category(categories[0], -1), categories[14]);
-        assert_eq!(adjacent_category(categories[14], 1), categories[0]);
+        assert_eq!(categories.len(), 18);
+        assert_eq!(adjacent_category(categories[0], -1), categories[17]);
+        assert_eq!(adjacent_category(categories[17], 1), categories[0]);
     }
 
     fn shower_room() -> Game {

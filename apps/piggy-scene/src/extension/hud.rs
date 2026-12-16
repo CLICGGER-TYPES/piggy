@@ -448,7 +448,7 @@ impl Painter<'_, '_, '_> {
         let small = action.in_menu() || action.in_chat();
         let node = if category {
             Node {
-                width: px(50),
+                width: px(66),
                 height: px(34),
                 padding: UiRect::horizontal(px(2)),
                 border_radius: BorderRadius::all(px(10)),
@@ -458,7 +458,7 @@ impl Painter<'_, '_, '_> {
         } else if catalog {
             Node {
                 width: px(76),
-                height: px(77),
+                height: px(70),
                 border_radius: BorderRadius::all(px(17)),
                 flex_direction: FlexDirection::Column,
                 row_gap: px(2),
@@ -503,7 +503,7 @@ impl Painter<'_, '_, '_> {
                 e,
                 icon,
                 if catalog {
-                    37.
+                    31.
                 } else if small {
                     23.
                 } else {
@@ -517,7 +517,7 @@ impl Painter<'_, '_, '_> {
             if category {
                 12.
             } else if catalog {
-                15.
+                12.
             } else if small {
                 16.
             } else {
@@ -689,8 +689,18 @@ impl Painter<'_, '_, '_> {
             13.,
             MUTED,
         );
-        for row_categories in Category::ALL.chunks(8) {
-            let tabs = self.c.spawn((ChildOf(catalog), row())).id();
+        for row_categories in Category::ALL.chunks(9) {
+            let tabs = self
+                .c
+                .spawn((
+                    ChildOf(catalog),
+                    Node {
+                        width: percent(100),
+                        justify_content: JustifyContent::SpaceBetween,
+                        ..row()
+                    },
+                ))
+                .id();
             for &category in row_categories {
                 let button = self.button(
                     tabs,

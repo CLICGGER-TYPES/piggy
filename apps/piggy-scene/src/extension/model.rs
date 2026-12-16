@@ -936,6 +936,27 @@ mod furniture_geometry_tests {
     use super::*;
     use crate::extension::{Mood, catalog::Kind, effects::PropState, layout::Style};
 
+    fn part_half_extents(part: &Part) -> Vec3 {
+        let local = match part.shape {
+            Shape::Block(key) => {
+                vec3(
+                    f32::from_bits(key[0]),
+                    f32::from_bits(key[1]),
+                    f32::from_bits(key[2]),
+                ) * 0.5
+            }
+            Shape::Orb | Shape::SmallOrb => part.pose.scale * 0.5,
+            Shape::Drum | Shape::Taper(_) | Shape::Hoop => part.pose.scale * 0.5,
+            Shape::Plane | Shape::Glimmer => {
+                vec3(part.pose.scale.x * 0.5, 0., part.pose.scale.z * 0.5)
+            }
+        };
+        let x = (part.pose.rotation * Vec3::X).abs();
+        let y = (part.pose.rotation * Vec3::Y).abs();
+        let z = (part.pose.rotation * Vec3::Z).abs();
+        x * local.x + y * local.y + z * local.z
+    }
+
     #[test]
     fn ceiling_fixtures_are_compact_horizontal_and_do_not_cast_dark_shadows() {
         for kind in [Kind::CeilingLamp, Kind::PendantLamp, Kind::PaperLantern] {
@@ -997,5 +1018,115 @@ mod furniture_geometry_tests {
             .find(|part| part.pose.translation == vec3(0.13, 1.53, 0.09))
             .expect("moon lamp front inset exists");
         assert!(inset.finish == Pearl(0xffefca));
+    }
+
+    #[test]
+    fn new_wall_and_floor_furniture_keeps_geometry_on_its_mounting_surface() {
+        for kind in [
+            Kind::BathCabinet,
+            Kind::NeonSign,
+            Kind::Tapestry,
+            Kind::BulletinBoard,
+        ] {
+            for style in [Style::Warm, Style::Aero] {
+                let mut model = Model::new(style);
+                model.furniture(kind, PropState::default(), Mood::Day);
+                assert!(!model.parts.is_empty(), "{kind:?} has no geometry");
+                for (index, part) in model.parts.iter().enumerate() {
+                    let min_z = part.pose.translation.z - part_half_extents(part).z;
+                    assert!(
+                        min_z >= -0.025,
+                        "{kind:?} ({style:?}) part {index} crosses wall plane: min z={min_z}"
+                    );
+                    assert!(
+                        matches!(part.wall, Some(WallMotion::Detail(WallSurface::Back))),
+                        "{kind:?} ({style:?}) part {index} must use detail wall motion"
+                    );
+                }
+            }
+        }
+        for kind in [Kind::StarRug, Kind::YogaMat] {
+            for style in [Style::Warm, Style::Aero] {
+                let mut model = Model::new(style);
+                model.furniture(kind, PropState::default(), Mood::Day);
+                assert!(!model.parts.is_empty(), "{kind:?} has no geometry");
+                for (index, part) in model.parts.iter().enumerate() {
+                    let extents = part_half_extents(part);
+                    let bottom = part.pose.translation.y - extents.y;
+                    let top = part.pose.translation.y + extents.y;
+                    assert!(
+                        bottom >= -0.025,
+                        "{kind:?} ({style:?}) part {index} sinks below floor: {bottom}"
+                    );
+                    assert!(
+                        top <= 0.22,
+                        "{kind:?} ({style:?}) rug/pad is too thick: top={top}"
+                    );
+                }
+            }
+        }
+        for kind in [Kind::SkyMobile, Kind::DiscoBall] {
+            for style in [Style::Warm, Style::Aero] {
+                let mut model = Model::new(style);
+                model.furniture(kind, PropState::default(), Mood::Day);
+                assert!(!model.parts.is_empty(), "{kind:?} has no geometry");
+                let ceiling = model
+                    .parts
+                    .iter()
+                    .map(|part| part.pose.translation.y + part_half_extents(part).y)
+                    .fold(f32::NEG_INFINITY, f32::max);
+                let lowest = model
+                    .parts
+                    .iter()
+                    .map(|part| part.pose.translation.y - part_half_extents(part).y)
+                    .fold(f32::INFINITY, f32::min);
+                assert!(
+                    (1.65..=2.15).contains(&ceiling),
+                    "{kind:?} ({style:?}) is not attached near ceiling: top={ceiling}"
+                );
+                assert!(
+                    lowest > 0.2,
+                    "{kind:?} ({style:?}) hangs into furniture space: bottom={lowest}"
+                );
+            }
+        }
+        let mut menu = Model::new(Style::Warm);
+        menu.furniture(Kind::MenuBoard, PropState::default(), Mood::Day);
+        let base = menu
+            .parts
+            .iter()
+            .map(|part| part.pose.translation.y - part_half_extents(part).y)
+            .fold(f32::INFINITY, f32::min);
+        assert!(
+            base >= -0.025,
+            "MenuBoard base crosses below the floor: y={base}"
+        );
+    }
+
+    #[test]
+    fn all_144_furniture_models_build_multi_part_geometry_in_both_themes() {
+        use crate::extension::catalog::Category;
+        let kinds: Vec<_> = Category::ALL
+            .into_iter()
+            .flat_map(Category::items)
+            .collect();
+        assert_eq!(kinds.len(), 144);
+        for style in [Style::Warm, Style::Aero] {
+            for kind in kinds.iter().copied() {
+                let mut model = Model::new(style);
+                model.furniture(kind, PropState::default(), Mood::Day);
+                assert!(
+                    model.parts.len() > 1,
+                    "{kind:?} ({style:?}) should have a detailed multi-part model, got {} parts",
+                    model.parts.len()
+                );
+                assert!(
+                    model.parts.iter().all(
+                        |part| part.pose.translation.is_finite() && part.pose.scale.is_finite()
+                    ),
+                    "{kind:?} ({style:?}) has non-finite part transforms"
+                );
+            }
+        }
     }
 }

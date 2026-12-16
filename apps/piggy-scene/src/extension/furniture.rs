@@ -8,6 +8,7 @@ use super::{
 use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, TAU};
 
+mod extra;
 mod life;
 mod models;
 
@@ -23,6 +24,7 @@ const BOOKS: [u32; 7] = [
 impl Model {
     pub fn furniture(&mut self, k: Kind, state: PropState, mood: Mood) {
         use Kind::*;
+        let item_mark = self.mark();
         let on = !state.off;
         match k {
             Aquarium => self.aquarium(),
@@ -66,6 +68,16 @@ impl Model {
             | Toaster | Hammock | Telescope | ExerciseBike | PicnicBasket | Beanbag | Swing => {
                 life::draw(self, k, state, mood)
             }
+            PigBed | AutoFeeder | WaterFountain | SnackTower | MudSpa | PigSlide | ScratchPost
+            | TrophyCase | CanopyBed | Nightstand | Wardrobe | Dresser | ChestDrawers
+            | FoldingScreen | CoatRack | BedBench | DiningTable | BarCounter | BarStool
+            | DessertCase | EspressoMachine | BakeryOven | TeaCart | MenuBoard => {
+                extra::draw(self, k, state, mood)
+            }
+            _ => extra::draw(self, k, state, mood),
+        }
+        if matches!(k, BathCabinet | NeonSign | Tapestry | BulletinBoard) {
+            self.wall_since(item_mark, WallMotion::Detail(WallSurface::Back));
         }
         if k.interaction() == super::play::Interaction::Water {
             let (w, d) = k.info_size();

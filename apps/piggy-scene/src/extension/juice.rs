@@ -250,5 +250,6 @@ mod tests {
         assert_eq!(Cue::Choice(1).delay(true), 0.026);
         assert_eq!(Cue::Choice(8).delay(false), 0.026);
         assert_eq!(Cue::Card(5).delay(true), 5. * 0.026);
+        assert_eq!(Cue::Card(7).delay(true), 7. * 0.026);
     }
 }
