@@ -334,22 +334,20 @@ fn draw_room_wall(
     {
         let start = opening_center - opening_width * 0.5;
         let end = opening_center + opening_width * 0.5;
-        build(
+        for (segment_start, segment_end) in wall_segments(
             along_min,
-            start - along_min,
-            WALL_HEIGHT * 0.5,
-            WALL_HEIGHT,
-            color,
-            model,
-        );
-        build(
-            end,
-            along_max - end,
-            WALL_HEIGHT * 0.5,
-            WALL_HEIGHT,
-            color,
-            model,
-        );
+            along_max,
+            Some((opening_center, opening_width, opening_height)),
+        ) {
+            build(
+                segment_start,
+                segment_end - segment_start,
+                WALL_HEIGHT * 0.5,
+                WALL_HEIGHT,
+                color,
+                model,
+            );
+        }
         build(
             start,
             opening_width,
@@ -371,6 +369,49 @@ fn draw_room_wall(
             };
             model.block(p, size, 0.035, trim);
         }
+    }
+}
+
+fn wall_segments(
+    along_min: f32,
+    along_max: f32,
+    opening: Option<(f32, f32, f32)>,
+) -> Vec<(f32, f32)> {
+    let Some((center, width, _)) = opening else {
+        return vec![(along_min, along_max)];
+    };
+    let cut_start = (center - width * 0.5).clamp(along_min, along_max);
+    let cut_end = (center + width * 0.5).clamp(along_min, along_max);
+    [(along_min, cut_start), (cut_end, along_max)]
+        .into_iter()
+        .filter(|(start, end)| *end - *start > 0.02)
+        .collect()
+}
+
+fn draw_wall_baseboard(
+    model: &mut Model,
+    axis_x: bool,
+    edge: f32,
+    along_min: f32,
+    along_max: f32,
+    opening: Option<(f32, f32, f32)>,
+    trim: u32,
+) {
+    for (start, end) in wall_segments(along_min, along_max, opening) {
+        let center = (start + end) * 0.5;
+        let (position, size) = if axis_x {
+            (
+                vec3(center, 0.12, edge + 0.1),
+                vec3(end - start, 0.24, 0.12),
+            )
+        } else {
+            let side = if edge < 0.0 { 1.0 } else { -1.0 };
+            (
+                vec3(edge + side * 0.1, 0.12, center),
+                vec3(0.12, 0.24, end - start),
+            )
+        };
+        model.block(position, size, 0.025, trim);
     }
 }
 
@@ -447,23 +488,33 @@ fn draw_room_shell(model: &mut Model, scene: SceneId, wall: u32, trim: u32, floo
     );
     // The front side stays cut away for the isometric camera. Navigation and
     // furniture still stop at the same measured `front` room edge.
-    // Low trim and crown follow the same measured room bounds as placement.
-    model.block(
-        vec3(center_x, 0.12, back + 0.1),
-        vec3(width, 0.24, 0.12),
-        0.025,
+    // Keep low trim out of every door threshold so it cannot cross the
+    // casing, sill or walking surface.
+    draw_wall_baseboard(
+        model,
+        true,
+        back,
+        left,
+        right,
+        opening(Surface::WallBack),
         trim,
     );
-    model.block(
-        vec3(left + 0.1, 0.12, center_z),
-        vec3(0.12, 0.24, depth),
-        0.025,
+    draw_wall_baseboard(
+        model,
+        false,
+        left,
+        back,
+        front,
+        opening(Surface::WallLeft),
         trim,
     );
-    model.block(
-        vec3(right - 0.1, 0.12, center_z),
-        vec3(0.12, 0.24, depth),
-        0.025,
+    draw_wall_baseboard(
+        model,
+        false,
+        right,
+        back,
+        front,
+        opening(Surface::WallRight),
         trim,
     );
     model.block(
@@ -573,6 +624,42 @@ mod tests {
             assert!(rows.iter().all(|(center, depth)| {
                 center - depth * 0.5 >= back - 1e-5 && center + depth * 0.5 <= front + 1e-5
             }));
+        }
+    }
+    #[test]
+    fn wall_baseboards_stop_at_portal_thresholds() {
+        assert_eq!(
+            wall_segments(-5.0, 5.0, Some((0.0, 2.0, 2.45))),
+            vec![(-5.0, -1.0), (1.0, 5.0)]
+        );
+        for scene in [
+            SceneId::Loft,
+            SceneId::ParlorOne,
+            SceneId::ParlorTwo,
+            SceneId::ParlorThree,
+            SceneId::Upstairs,
+            SceneId::Basement,
+            SceneId::Porch,
+        ] {
+            let bounds = room_bounds(scene);
+            let (left, right, back, front) = bounds.world_edges();
+            for surface in [Surface::WallBack, Surface::WallLeft, Surface::WallRight] {
+                let Some((center, width, height)) =
+                    super::super::portals::wall_opening(scene, surface)
+                else {
+                    continue;
+                };
+                let (min, max) = match surface {
+                    Surface::WallBack => (left, right),
+                    Surface::WallLeft | Surface::WallRight => (back, front),
+                    Surface::Floor | Surface::Ceiling => unreachable!(),
+                };
+                for (start, end) in wall_segments(min, max, Some((center, width, height))) {
+                    assert!(
+                        end <= center - width * 0.5 + 1e-5 || start >= center + width * 0.5 - 1e-5
+                    );
+                }
+            }
         }
     }
 
