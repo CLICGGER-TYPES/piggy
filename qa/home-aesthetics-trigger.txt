@@ -1,5 +1,6 @@
 mode=calibrate
-attempt=2
+attempt=3
+phase=seven-room-two-style-and-doorway-multiview
 product_sha=57d2e53c680580e2ebc0a06bc0a9914494784f39
 product_run_id=49711683919
 artifact_id=16959503400

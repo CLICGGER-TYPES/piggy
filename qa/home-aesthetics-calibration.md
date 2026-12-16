@@ -4,8 +4,9 @@ This is a runner plan, not an acceptance result. It must use the exact successfu
 
 ## Fixed candidate
 
-- Latest project handoff: candidate `84e8e8500c7a4ff6ca273d05988055ebc85fb7c1`, hosted CI run `49707698767` in progress. Replace these pins if project supplies a newer candidate.
-- Linux artifact name, archive SHA256 and inner scene-binary SHA256: pending successful run metadata.
+- Fixed visual candidate: `57d2e53c680580e2ebc0a06bc0a9914494784f39`, hosted CI run `49711683919` success.
+- Linux artifact `piggy-linux-x86_64`, artifact ID `16959503400`; outer ZIP SHA256 `57fdf81621936522b561f3455176dccde20205a70ad19a4dd8fa5ec3e7b56aca`; inner package `piggy-0.1.3-linux-x86_64.tar.gz` SHA256 `24d56d089965652af7df2f1c5c706d7b6219c872130dd0cd732ab9c73830b9ca`.
+- Scene binary SHA256 observed in successful hosted calibration `49714331815`: `e494bd1652a77ea0ab839c3e1ff2b2cf41e39790264f4bbe3a1a1a26607684ac`.
 - The QA workflow is manual and checks the product CI run conclusion, expected source SHA, Linux job conclusion and downloaded archive digest before launch.
 
 ## First hosted calibration pass

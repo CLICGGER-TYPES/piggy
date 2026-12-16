@@ -33,6 +33,49 @@ click_game(){
   note "real_mouse_click=$label game=($gx,$gy) absolute=($((X+gx)),$((Y+gy)))"
   xdotool mousemove --sync "$((X+gx))" "$((Y+gy))"; sleep .4; xdotool click 1; sleep .8
 }
+hover_game(){
+  local gx=$1 gy=$2 label=$3
+  note "real_mouse_hover=$label game=($gx,$gy) absolute=($((X+gx)),$((Y+gy)))"
+  xdotool mousemove --sync "$((X+gx))" "$((Y+gy))"; sleep 1
+}
+camera_drag(){
+  local start_x=$1 start_y=$2 end_x=$3 end_y=$4 label=$5
+  note "real_camera_orbit=right-drag $label window=($start_x,$start_y)->($end_x,$end_y) absolute=($((X+start_x)),$((Y+start_y)))->($((X+end_x)),$((Y+end_y)))"
+  xdotool mousemove --sync "$((X+start_x))" "$((Y+start_y))"
+  xdotool mousedown 3
+  xdotool mousemove --sync --duration 450 "$((X+end_x))" "$((Y+end_y))"
+  xdotool mouseup 3
+  sleep 1.5
+}
+camera_zoom(){
+  local steps=$1
+  local button=4 direction=up
+  if (( steps < 0 )); then button=5; direction=down; steps=$((-steps)); fi
+  note "real_camera_zoom=mouse-wheel-$direction steps=$steps window=(780,350) absolute=($((X+780)),$((Y+350)))"
+  xdotool mousemove --sync "$((X+780))" "$((Y+350))"
+  xdotool click --repeat "$steps" --delay 120 "$button"
+  sleep 1.5
+}
+capture_camera_angles(){
+  local prefix=$1
+  capture "$prefix-default-angle"
+  camera_zoom 2
+  capture "$prefix-close-up"
+  camera_drag 780 350 740 350 "$prefix-oblique-left"
+  capture "$prefix-oblique-left"
+  camera_drag 740 350 820 350 "$prefix-oblique-right"
+  capture "$prefix-oblique-right"
+  camera_drag 820 350 780 350 "$prefix-reset-yaw"
+  camera_zoom -2
+}
+make_angle_sheet(){
+  local prefix=$1 output=$2
+  montage -background '#f4f0e8' -fill '#222222' -font DejaVu-Sans -pointsize 12 -label '%f' \
+    "$OUT/$prefix-default-angle-game.png" "$OUT/$prefix-close-up-game.png" \
+    "$OUT/$prefix-oblique-left-game.png" "$OUT/$prefix-oblique-right-game.png" \
+    -tile 2x2 -geometry 480x300+10+24 "$OUT/$output"
+  note "capture=$output"
+}
 record_start(){
   local name=$1
   note "recording=$name.mp4"
@@ -116,35 +159,118 @@ if [[ ${QA_MODE:-full} == hand-control ]]; then
   exit 0
 fi
 if [[ ${QA_MODE:-calibrate} == calibrate ]]; then
-  # Capture upstairs and its editor through the visible scene menu. The
-  # basement has no room-menu entry, so calibrate it through the exterior stair.
+  # The selector is visible and has nine choices in three rows at 1152x756.
+  # Capturing all scenes in both themes verifies titles against fresh presets.
   click_game "${ROOM_MENU_X:-144}" "${ROOM_MENU_Y:-43}" 'open visible room menu for coordinate calibration'
   capture 01-room-menu-calibration
   click_game "${ROOM_MENU_X:-144}" "${ROOM_MENU_Y:-43}" 'close room menu after calibration capture'
-  for spec in "upstairs:${UPSTAIRS_MENU_X:-240}:${UPSTAIRS_MENU_Y:-185}"; do
+  scene_specs=(
+    'loft:100:140'
+    'parlor-one:240:140'
+    'parlor-two:370:140'
+    'parlor-three:100:185'
+    'upstairs:240:185'
+    'basement:370:185'
+    'porch:100:230'
+    'garden:240:230'
+    'riverside:370:230'
+  )
+  select_visible_scene(){
+    local name=$1 mx=$2 my=$3
+    click_game "${ROOM_MENU_X:-144}" "${ROOM_MENU_Y:-43}" "open visible room selector for $name"
+    click_game "$mx" "$my" "select $name from visible scene menu"
+    click_game "${ROOM_MENU_X:-144}" "${ROOM_MENU_Y:-43}" "close visible room selector in $name"
+    sleep 2
+  }
+  for spec in "${scene_specs[@]}"; do
     IFS=: read -r name mx my <<<"$spec"
-    click_game "${ROOM_MENU_X:-144}" "${ROOM_MENU_Y:-43}" "open menu to select $name"
-    click_game "$mx" "$my" "select $name for grid-coordinate calibration"
-    click_game "${ROOM_MENU_X:-144}" "${ROOM_MENU_Y:-43}" "close menu in $name"
-    capture "02-$name-default"
-    click_game "${DECOR_X:-1080}" "${DECOR_Y:-708}" "open $name decoration grid"
-    capture "03-$name-decoration-grid"
-    click_game "${DONE_X:-1080}" "${DONE_Y:-515}" "close $name decoration grid"
-    click_game "${ROOM_MENU_X:-144}" "${ROOM_MENU_Y:-43}" "open menu after $name grid"
-    click_game "${LOFT_MENU_X:-100}" "${LOFT_MENU_Y:-140}" 'return to main hall for next calibration'
-    click_game "${ROOM_MENU_X:-144}" "${ROOM_MENU_Y:-43}" 'close menu in main hall'
+    select_visible_scene "$name" "$mx" "$my"
+    capture "room-aero-$name"
   done
+  click_game "${ROOM_MENU_X:-144}" "${ROOM_MENU_Y:-43}" 'open scene menu to switch all rooms to warm wood'
+  click_game "${WARM_STYLE_X:-207}" "${WARM_STYLE_Y:-305}" 'select visible Warm Wood style'
+  click_game "${ROOM_MENU_X:-144}" "${ROOM_MENU_Y:-43}" 'close menu after selecting Warm Wood style'
+  select_visible_scene Loft "${LOFT_MENU_X:-100}" "${LOFT_MENU_Y:-140}"
+  capture room-warm-title-loft
+  for spec in "${scene_specs[@]:1}"; do
+    IFS=: read -r name mx my <<<"$spec"
+    select_visible_scene "$name" "$mx" "$my"
+    capture "room-warm-title-$name"
+  done
+  # Rotate and zoom over each required portal group under both visual themes.
+  capture_portal_angle_set(){
+    local style=$1 prefix
+    prefix="$style-"
+    select_visible_scene Loft "${LOFT_MENU_X:-100}" "${LOFT_MENU_Y:-140}"
+    capture_camera_angles "${prefix}main-hall-front-and-exterior-stairs"
+    select_visible_scene parlor-one 240 140; capture_camera_angles "${prefix}parlor-one-return-door"
+    select_visible_scene parlor-two 370 140; capture_camera_angles "${prefix}parlor-two-return-door"
+    select_visible_scene parlor-three 100 185; capture_camera_angles "${prefix}parlor-three-return-door"
+    select_visible_scene upstairs "${UPSTAIRS_MENU_X:-240}" "${UPSTAIRS_MENU_Y:-185}"
+    capture_camera_angles "${prefix}upstairs-rear-return-stair-door"
+    select_visible_scene basement 370 185; capture_camera_angles "${prefix}basement-rear-return-stair-door"
+    select_visible_scene porch 100 230; capture_camera_angles "${prefix}porch-three-doorways"
+    select_visible_scene Loft "${LOFT_MENU_X:-100}" "${LOFT_MENU_Y:-140}"
+    make_angle_sheet "${prefix}main-hall-front-and-exterior-stairs" "${style}-main-hall-front-and-exterior-stairs-angles.png"
+    make_angle_sheet "${prefix}parlor-one-return-door" "${style}-parlor-one-return-door-angles.png"
+    make_angle_sheet "${prefix}parlor-two-return-door" "${style}-parlor-two-return-door-angles.png"
+    make_angle_sheet "${prefix}parlor-three-return-door" "${style}-parlor-three-return-door-angles.png"
+    make_angle_sheet "${prefix}upstairs-rear-return-stair-door" "${style}-upstairs-return-stair-angles.png"
+    make_angle_sheet "${prefix}basement-rear-return-stair-door" "${style}-basement-return-stair-angles.png"
+    make_angle_sheet "${prefix}porch-three-doorways" "${style}-porch-three-doorways-angles.png"
+    montage -background '#f4f0e8' -fill '#222222' -font DejaVu-Sans -pointsize 12 -label '%f' \
+      "$OUT/$style-main-hall-front-and-exterior-stairs-angles.png" \
+      "$OUT/$style-parlor-one-return-door-angles.png" \
+      "$OUT/$style-parlor-two-return-door-angles.png" \
+      "$OUT/$style-parlor-three-return-door-angles.png" \
+      "$OUT/$style-upstairs-return-stair-angles.png" \
+      "$OUT/$style-basement-return-stair-angles.png" \
+      "$OUT/$style-porch-three-doorways-angles.png" \
+      -tile 2x -geometry 600x400+12+28 "$OUT/$style-all-doorway-angles-overview.png"
+    note "capture=$style-all-doorway-angles-overview.png"
+  }
+  capture_portal_angle_set warm
+  click_game "${ROOM_MENU_X:-144}" "${ROOM_MENU_Y:-43}" 'open visible style selector to restore Aero for portal views'
+  click_game "${AERO_STYLE_X:-96}" "${AERO_STYLE_Y:-305}" 'select visible Aero style before portal view set'
+  click_game "${ROOM_MENU_X:-144}" "${ROOM_MENU_Y:-43}" 'close menu after restoring Aero for portal views'
+  capture_portal_angle_set aero
+  click_game "${ROOM_MENU_X:-144}" "${ROOM_MENU_Y:-43}" 'open scene menu to restore Aero for detail calibration'
+  click_game "${AERO_STYLE_X:-96}" "${AERO_STYLE_Y:-305}" 'restore visible Aero style'
+  click_game "${ROOM_MENU_X:-144}" "${ROOM_MENU_Y:-43}" 'close menu after restoring Aero style'
+  select_visible_scene Loft "${LOFT_MENU_X:-100}" "${LOFT_MENU_Y:-140}"
+  mkdir -p "$OUT"
+  aero_rooms=("$OUT/room-aero-loft-game.png" "$OUT/room-aero-parlor-one-game.png" "$OUT/room-aero-parlor-two-game.png" "$OUT/room-aero-parlor-three-game.png" "$OUT/room-aero-upstairs-game.png" "$OUT/room-aero-basement-game.png" "$OUT/room-aero-porch-game.png")
+  aero_rooms_all=("${aero_rooms[@]}" "$OUT/room-aero-garden-game.png" "$OUT/room-aero-riverside-game.png")
+  montage -background '#f4f0e8' -fill '#222222' -font DejaVu-Sans -pointsize 12 -label '%f' "${aero_rooms_all[@]}" -tile 3x -geometry 480x300+10+24 "$OUT/nine-aero-title-overview.png"
+  montage -background '#f4f0e8' -fill '#222222' -font DejaVu-Sans -pointsize 12 -label '%f' "${aero_rooms[@]}" -tile 3x -geometry 480x300+10+24 "$OUT/seven-room-aero-overview.png"
+  outdoor_rooms=("$OUT/room-aero-garden-game.png" "$OUT/room-aero-riverside-game.png")
+  montage -background '#f4f0e8' -fill '#222222' -font DejaVu-Sans -pointsize 12 -label '%f' "${outdoor_rooms[@]}" -tile 2x1 -geometry 480x300+10+24 "$OUT/outdoor-destinations-aero-overview.png"
+  warm_rooms=("$OUT/room-warm-title-loft-game.png" "$OUT/room-warm-title-parlor-one-game.png" "$OUT/room-warm-title-parlor-two-game.png" "$OUT/room-warm-title-parlor-three-game.png" "$OUT/room-warm-title-upstairs-game.png" "$OUT/room-warm-title-basement-game.png" "$OUT/room-warm-title-porch-game.png" "$OUT/room-warm-title-garden-game.png" "$OUT/room-warm-title-riverside-game.png")
+  montage -background '#f4f0e8' -fill '#222222' -font DejaVu-Sans -pointsize 12 -label '%f' "${warm_rooms[@]}" -tile 3x -geometry 480x300+10+24 "$OUT/nine-warm-title-overview.png"
+  montage -background '#f4f0e8' -fill '#222222' -font DejaVu-Sans -pointsize 12 -label '%f' "$OUT/room-aero-loft-game.png" "$OUT/room-warm-title-loft-game.png" -tile 2x1 -geometry 720x473+12+28 "$OUT/main-hall-aero-vs-warm-wood.png"
+  note 'capture=seven-room-aero-overview.png'
+  note 'capture=outdoor-destinations-aero-overview.png'
+  note 'capture=nine-aero-title-overview.png'
+  note 'capture=nine-warm-title-overview.png'
+  note 'capture=main-hall-aero-vs-warm-wood.png'
+  # Restore the main hall and decorate rooms through their actual opening routes.
+  select_visible_scene upstairs "${UPSTAIRS_MENU_X:-240}" "${UPSTAIRS_MENU_Y:-185}"
+  capture upstairs-arrival-through-visible-menu
+  click_game "${DECOR_X:-1080}" "${DECOR_Y:-708}" 'open upstairs decoration grid'
+  capture upstairs-decoration-grid
+  click_game "${DONE_X:-1080}" "${DONE_Y:-515}" 'close upstairs decoration grid'
+  select_visible_scene Loft "${LOFT_MENU_X:-100}" "${LOFT_MENU_Y:-140}"
   click_game "${DECOR_X:-1080}" "${DECOR_Y:-708}" 'open main hall decoration grid'
-  capture 04-main-hall-decoration-grid
+  capture main-hall-decoration-grid
   click_game "${DONE_X:-1080}" "${DONE_Y:-515}" 'close main hall editor before basement stair calibration'
   click_game "${STAIR_DOWN_X:-653}" "${STAIR_DOWN_Y:-642}" 'trial real-mouse route down right exterior stair for basement calibration'
-  sleep 8; capture 05-basement-arrival-via-stair
+  sleep 8; capture basement-arrival-via-exterior-stair
   click_game "${DECOR_X:-1080}" "${DECOR_Y:-708}" 'open basement decoration grid reached by exterior stair'
-  capture 06-basement-decoration-grid-via-stair
+  capture basement-decoration-grid
   click_game "${DONE_X:-1080}" "${DONE_Y:-515}" 'close basement editor before manual-control calibration'
-  click_game "${ROOM_MENU_X:-144}" "${ROOM_MENU_Y:-43}" 'open room menu to restore main hall for control calibration'
-  click_game "${LOFT_MENU_X:-100}" "${LOFT_MENU_Y:-140}" 'restore main hall for control calibration'
-  click_game "${ROOM_MENU_X:-144}" "${ROOM_MENU_Y:-43}" 'close room menu before manual-control calibration'
+  select_visible_scene Loft "${LOFT_MENU_X:-100}" "${LOFT_MENU_Y:-140}"
+  note 'fresh_room_capture_scope=all nine scenes selected via visible menu in both styles; seven housing/porch scenes and two outdoor destination titles'
+  # These room/title captures are diagnostic; full acceptance proves actual routes.
   note 'keyboard_input=default control-pig mode; W+D held for five seconds toward the visible main-door direction'
   record_start 07-hand-control-door-direction-probe
   xdotool keydown w keydown d; sleep 5; xdotool keyup w keyup d
@@ -152,8 +278,37 @@ if [[ ${QA_MODE:-calibrate} == calibrate ]]; then
   click_game "${ROOM_MENU_X:-144}" "${ROOM_MENU_Y:-43}" 'restore main hall after manual-control probe'
   click_game "${LOFT_MENU_X:-100}" "${LOFT_MENU_Y:-140}" 'select main hall after manual-control probe'
   click_game "${ROOM_MENU_X:-144}" "${ROOM_MENU_Y:-43}" 'close room menu before door calibration'
-  click_game "${PORCH_X:-694}" "${PORCH_Y:-145}" 'trial visible main-door click to calibrate porch and return'
-  sleep 8; capture 08-porch-arrival-via-main-door
+  # Probe the previous candidate and visible pixels around the front opening.
+  # The HUD's actual destination hint confirms a hotspot before a route click.
+  probe_visible_portal(){
+    local name=$1 mx=$2 my=$3
+    hover_game "$mx" "$my" "visible portal hint probe $name"
+    capture "portal-hint-$name"
+  }
+  for spec in \
+    'front-legacy:520:560' \
+    'front-a:620:510' 'front-b:660:520' 'front-c:700:530' 'front-d:740:540' \
+    'back-door-parlor-one:620:140' \
+    'left-door-parlor-two:260:350' \
+    'right-door-parlor-three:900:350' \
+    'left-exterior-stair:324:553' \
+    'right-exterior-stair:653:642'; do
+    IFS=: read -r name mx my <<<"$spec"
+    probe_visible_portal "$name" "$mx" "$my"
+  done
+  hall_hints=("$OUT/portal-hint-front-legacy-game.png" "$OUT/portal-hint-front-a-game.png" "$OUT/portal-hint-front-b-game.png" "$OUT/portal-hint-front-c-game.png" "$OUT/portal-hint-front-d-game.png" "$OUT/portal-hint-back-door-parlor-one-game.png" "$OUT/portal-hint-left-door-parlor-two-game.png" "$OUT/portal-hint-right-door-parlor-three-game.png" "$OUT/portal-hint-left-exterior-stair-game.png" "$OUT/portal-hint-right-exterior-stair-game.png")
+  montage -background '#f4f0e8' -fill '#222222' -font DejaVu-Sans -pointsize 12 -label '%f' "${hall_hints[@]}" -tile 3x -geometry 480x300+10+24 "$OUT/main-hall-visible-portal-hints.png"
+  select_visible_scene upstairs "${UPSTAIRS_MENU_X:-240}" "${UPSTAIRS_MENU_Y:-185}"
+  for spec in 'upstairs-return-a:435:270' 'upstairs-return-b:470:275' 'upstairs-return-c:505:280'; do
+    IFS=: read -r name mx my <<<"$spec"; probe_visible_portal "$name" "$mx" "$my"
+  done
+  select_visible_scene basement 370 185
+  for spec in 'basement-return-a:680:270' 'basement-return-b:715:285' 'basement-return-c:750:300'; do
+    IFS=: read -r name mx my <<<"$spec"; probe_visible_portal "$name" "$mx" "$my"
+  done
+  select_visible_scene Loft "${LOFT_MENU_X:-100}" "${LOFT_MENU_Y:-140}"
+  return_hints=("$OUT/portal-hint-upstairs-return-a-game.png" "$OUT/portal-hint-upstairs-return-b-game.png" "$OUT/portal-hint-upstairs-return-c-game.png" "$OUT/portal-hint-basement-return-a-game.png" "$OUT/portal-hint-basement-return-b-game.png" "$OUT/portal-hint-basement-return-c-game.png")
+  montage -background '#f4f0e8' -fill '#222222' -font DejaVu-Sans -pointsize 12 -label '%f' "${return_hints[@]}" -tile 3x -geometry 480x300+10+24 "$OUT/return-stair-visible-portal-hints.png"
   montage -background '#f4f0e8' -fill '#222222' -font DejaVu-Sans -pointsize 12 -label '%f' \
     "$OUT/00-main-hall-default-empty-game.png" \
     "$OUT/01-room-menu-calibration-game.png" \
@@ -163,10 +318,11 @@ if [[ ${QA_MODE:-calibrate} == calibrate ]]; then
     "$OUT/05-basement-arrival-via-stair-game.png" \
     "$OUT/06-basement-decoration-grid-via-stair-game.png" \
     "$OUT/07-hand-control-after-forward-diagonal-game.png" \
-    "$OUT/08-porch-arrival-via-main-door-game.png" \
+    "$OUT/main-hall-visible-portal-hints.png" \
+    "$OUT/return-stair-visible-portal-hints.png" \
     -tile 3x -geometry 480x300+10+24 "$OUT/calibration-overview.png"
   note 'capture=calibration-overview.png'
-  note 'calibration_result=manual_review_required; no interaction acceptance claimed'
+  note 'calibration_result=visible-doorway-scenes-and-hover-destination-hints; no route acceptance claimed'
   exit 0
 fi
 
