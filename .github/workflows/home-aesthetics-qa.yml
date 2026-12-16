@@ -20,6 +20,8 @@ jobs:
       QA_SOURCE_JOB_NAME: "Check and test (ubuntu-latest)"
       QA_MODE: "calibrate"
       QA_TEST_SIDE_DOORS: ""
+      ROOM_MENU_X: "80"
+      ROOM_MENU_Y: "43"
       PARLOR_ONE_DOOR_X: ""
       PARLOR_ONE_DOOR_Y: ""
       PARLOR_TWO_DOOR_X: ""

@@ -81,6 +81,62 @@ make_angle_sheet(){
     -tile 2x2 -geometry 480x300+10+24 "$OUT/$output"
   note "capture=$output"
 }
+SCENE_MENU_SPECS=(
+  'loft:100:140'
+  'parlor-one:240:140'
+  'parlor-two:370:140'
+  'parlor-three:100:185'
+  'upstairs:240:185'
+  'basement:370:185'
+  'porch:100:230'
+  'garden:240:230'
+  'riverside:370:230'
+)
+select_visible_scene(){
+  local name=$1 mx=$2 my=$3
+  click_game "${ROOM_MENU_X:-80}" "${ROOM_MENU_Y:-43}" "open visible room selector for $name"
+  click_game "$mx" "$my" "select $name from visible scene menu"
+  click_game "${ROOM_MENU_X:-80}" "${ROOM_MENU_Y:-43}" "close visible room selector in $name"
+  sleep 2
+}
+switch_visible_style(){
+  local style=$1 mx=$2 my=$3
+  click_game "${ROOM_MENU_X:-80}" "${ROOM_MENU_Y:-43}" "open visible style selector for $style"
+  click_game "$mx" "$my" "select visible $style style"
+  click_game "${ROOM_MENU_X:-80}" "${ROOM_MENU_Y:-43}" "close visible selector after choosing $style"
+  sleep 2
+}
+capture_portal_angle_set(){
+  local style=$1 prefix
+  prefix="$style-"
+  select_visible_scene Loft "${LOFT_MENU_X:-100}" "${LOFT_MENU_Y:-140}"
+  capture_camera_angles "${prefix}main-hall-front-and-exterior-stairs"
+  select_visible_scene parlor-one 240 140; capture_camera_angles "${prefix}parlor-one-return-door"
+  select_visible_scene parlor-two 370 140; capture_camera_angles "${prefix}parlor-two-return-door"
+  select_visible_scene parlor-three 100 185; capture_camera_angles "${prefix}parlor-three-return-door"
+  select_visible_scene upstairs "${UPSTAIRS_MENU_X:-240}" "${UPSTAIRS_MENU_Y:-185}"
+  capture_camera_angles "${prefix}upstairs-rear-return-stair-door"
+  select_visible_scene basement 370 185; capture_camera_angles "${prefix}basement-rear-return-stair-door"
+  select_visible_scene porch 100 230; capture_camera_angles "${prefix}porch-three-doorways"
+  select_visible_scene Loft "${LOFT_MENU_X:-100}" "${LOFT_MENU_Y:-140}"
+  make_angle_sheet "${prefix}main-hall-front-and-exterior-stairs" "${style}-main-hall-front-and-exterior-stairs-angles.png"
+  make_angle_sheet "${prefix}parlor-one-return-door" "${style}-parlor-one-return-door-angles.png"
+  make_angle_sheet "${prefix}parlor-two-return-door" "${style}-parlor-two-return-door-angles.png"
+  make_angle_sheet "${prefix}parlor-three-return-door" "${style}-parlor-three-return-door-angles.png"
+  make_angle_sheet "${prefix}upstairs-rear-return-stair-door" "${style}-upstairs-return-stair-angles.png"
+  make_angle_sheet "${prefix}basement-rear-return-stair-door" "${style}-basement-return-stair-angles.png"
+  make_angle_sheet "${prefix}porch-three-doorways" "${style}-porch-three-doorways-angles.png"
+  montage -background '#f4f0e8' -fill '#222222' -font DejaVu-Sans -pointsize 12 -label '%f' \
+    "$OUT/$style-main-hall-front-and-exterior-stairs-angles.png" \
+    "$OUT/$style-parlor-one-return-door-angles.png" \
+    "$OUT/$style-parlor-two-return-door-angles.png" \
+    "$OUT/$style-parlor-three-return-door-angles.png" \
+    "$OUT/$style-upstairs-return-stair-angles.png" \
+    "$OUT/$style-basement-return-stair-angles.png" \
+    "$OUT/$style-porch-three-doorways-angles.png" \
+    -tile 2x -geometry 600x400+12+28 "$OUT/$style-all-doorway-angles-overview.png"
+  note "capture=$style-all-doorway-angles-overview.png"
+}
 record_start(){
   local name=$1
   note "recording=$name.mp4"
@@ -146,6 +202,49 @@ start_app(){
 start_app
 capture 00-main-hall-default-empty
 if [[ -e "$SAVE/room_layout.json" ]]; then note 'fresh_default_layout_after_launch=present'; else note 'fresh_default_layout_after_launch=absent'; fi
+if [[ ${QA_MODE:-full} == title-probe ]]; then
+  switch_visible_style warm "${WARM_STYLE_X:-207}" "${WARM_STYLE_Y:-305}"
+  capture warm-title-probe-loft
+  select_scene_with_menu_and_stable_title(){
+    local name=$1 mx=$2 my=$3 phase=$4
+    click_game "${ROOM_MENU_X:-80}" "${ROOM_MENU_Y:-43}" "open visible selector for $name title probe"
+    sleep 2; capture "warm-title-probe-$name-$phase-menu-open"
+    click_game "$mx" "$my" "select $name and hold its selected scene chip"
+    sleep 2; capture "warm-title-probe-$name-$phase-menu-selected"
+    click_game "${ROOM_MENU_X:-80}" "${ROOM_MENU_Y:-43}" "close visible selector in $name"
+    sleep 5; capture "warm-title-probe-$name-$phase-stable"
+  }
+  select_scene_with_menu_and_stable_title garden 240 230 first
+  select_visible_scene porch 100 230
+  capture warm-title-probe-porch-between-garden
+  select_scene_with_menu_and_stable_title garden 240 230 reentry
+  select_visible_scene porch 100 230
+  capture warm-title-probe-porch-between-riverside
+  select_scene_with_menu_and_stable_title riverside 370 230 first
+  select_visible_scene porch 100 230
+  capture warm-title-probe-porch-between-riverside-reentry
+  select_scene_with_menu_and_stable_title riverside 370 230 reentry
+  title_probe_images=(
+    "$OUT/warm-title-probe-garden-first-menu-open-game.png"
+    "$OUT/warm-title-probe-garden-first-menu-selected-game.png"
+    "$OUT/warm-title-probe-garden-first-stable-game.png"
+    "$OUT/warm-title-probe-porch-between-garden-game.png"
+    "$OUT/warm-title-probe-garden-reentry-menu-open-game.png"
+    "$OUT/warm-title-probe-garden-reentry-menu-selected-game.png"
+    "$OUT/warm-title-probe-garden-reentry-stable-game.png"
+    "$OUT/warm-title-probe-riverside-first-menu-open-game.png"
+    "$OUT/warm-title-probe-riverside-first-menu-selected-game.png"
+    "$OUT/warm-title-probe-riverside-first-stable-game.png"
+    "$OUT/warm-title-probe-porch-between-riverside-game.png"
+    "$OUT/warm-title-probe-riverside-reentry-menu-open-game.png"
+    "$OUT/warm-title-probe-riverside-reentry-menu-selected-game.png"
+    "$OUT/warm-title-probe-riverside-reentry-stable-game.png"
+  )
+  montage -background '#f4f0e8' -fill '#222222' -font DejaVu-Sans -pointsize 12 -label '%f' "${title_probe_images[@]}" -tile 3x -geometry 480x300+10+24 "$OUT/warm-outdoor-title-reentry-probe.png"
+  note 'capture=warm-outdoor-title-reentry-probe.png'
+  note 'acceptance_scope=Warm outdoor title menu-open/selected/stable and leave-reenter diagnostic only'
+  exit 0
+fi
 if [[ ${QA_MODE:-full} == hand-control ]]; then
   click_game "${HAND_APPROACH_X:-503}" "${HAND_APPROACH_Y:-455}" 'approach central door from interior carpet at (503,455)'
   sleep 5; capture 01-approach-503-455-before-s
@@ -163,7 +262,26 @@ if [[ ${QA_MODE:-full} == hand-control ]]; then
   note 'acceptance_scope=two independent mouse approaches from interior floor, then default hand control toward the central front door'
   exit 0
 fi
-if [[ ${QA_MODE:-calibrate} == calibrate ]]; then
+if [[ ${QA_MODE:-full} == angles ]]; then
+  switch_visible_style warm "${WARM_STYLE_X:-207}" "${WARM_STYLE_Y:-305}"
+  capture_portal_angle_set warm
+  switch_visible_style aero "${AERO_STYLE_X:-96}" "${AERO_STYLE_Y:-305}"
+  capture_portal_angle_set aero
+  note 'acceptance_scope=visible room selection plus real camera orbit/zoom captures for required portal groups in Warm and Aero; route acceptance deferred'
+  exit 0
+fi
+if [[ ${QA_MODE:-full} == aero-angles ]]; then
+  capture_portal_angle_set aero
+  note 'acceptance_scope=Aero real-camera portal views only; route acceptance deferred'
+  exit 0
+fi
+if [[ ${QA_MODE:-full} == warm-angles ]]; then
+  switch_visible_style warm "${WARM_STYLE_X:-207}" "${WARM_STYLE_Y:-305}"
+  capture_portal_angle_set warm
+  note 'acceptance_scope=Warm Wood real-camera portal views only; route acceptance deferred'
+  exit 0
+fi
+if [[ ${QA_MODE:-calibrate} == calibrate || ${QA_MODE:-calibrate} == rooms ]]; then
   # The selector is visible and has nine choices in three rows at 1152x756.
   # Capturing all scenes in both themes verifies titles against fresh presets.
   click_game "${ROOM_MENU_X:-144}" "${ROOM_MENU_Y:-43}" 'open visible room menu for coordinate calibration'
@@ -278,6 +396,10 @@ if [[ ${QA_MODE:-calibrate} == calibrate ]]; then
   note 'capture=nine-aero-title-overview.png'
   note 'capture=nine-warm-title-overview.png'
   note 'capture=main-hall-aero-vs-warm-wood.png'
+  if [[ ${QA_MODE:-calibrate} == rooms ]]; then
+    note 'acceptance_scope=fresh-save nine-scene overviews and 18 title snapshots; portal angles and route/save acceptance run separately'
+    exit 0
+  fi
   # Restore the main hall and decorate rooms through their actual opening routes.
   select_visible_scene upstairs "${UPSTAIRS_MENU_X:-240}" "${UPSTAIRS_MENU_Y:-185}"
   capture upstairs-arrival-through-visible-menu
@@ -337,12 +459,13 @@ if [[ ${QA_MODE:-calibrate} == calibrate ]]; then
   montage -background '#f4f0e8' -fill '#222222' -font DejaVu-Sans -pointsize 12 -label '%f' \
     "$OUT/00-main-hall-default-empty-game.png" \
     "$OUT/01-room-menu-calibration-game.png" \
-    "$OUT/02-upstairs-default-game.png" \
-    "$OUT/03-upstairs-decoration-grid-game.png" \
-    "$OUT/04-main-hall-decoration-grid-game.png" \
-    "$OUT/05-basement-arrival-via-stair-game.png" \
-    "$OUT/06-basement-decoration-grid-via-stair-game.png" \
-    "$OUT/07-hand-control-after-forward-diagonal-game.png" \
+    "$OUT/nine-aero-title-overview.png" \
+    "$OUT/seven-room-aero-overview.png" \
+    "$OUT/nine-warm-title-overview.png" \
+    "$OUT/main-hall-aero-vs-warm-wood.png" \
+    "$OUT/warm-outdoor-title-stability.png" \
+    "$OUT/aero-all-doorway-angles-overview.png" \
+    "$OUT/warm-all-doorway-angles-overview.png" \
     "$OUT/main-hall-visible-portal-hints.png" \
     "$OUT/return-stair-visible-portal-hints.png" \
     -tile 3x -geometry 480x300+10+24 "$OUT/calibration-overview.png"
