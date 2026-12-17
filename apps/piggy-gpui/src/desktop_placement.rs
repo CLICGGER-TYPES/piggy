@@ -288,6 +288,60 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn x11_drag_uses_full_physical_monitor_at_one_and_two_x_scale() {
+        let screen = Rect {
+            x: 0,
+            y: 0,
+            width: 3840,
+            height: 2160,
+        };
+        // This EWMH work area excludes a 58 px top panel and 132 px bottom
+        // reservation. Dragging the pet must still reach the physical edges.
+        let work_area = Rect {
+            x: 0,
+            y: 58,
+            width: 3840,
+            height: 1970,
+        };
+        for scale in [1., 2.] {
+            let sprite = Rect {
+                x: (51. * scale) as i32,
+                y: (155. * scale) as i32,
+                width: (72. * scale) as i32,
+                height: (72. * scale) as i32,
+            };
+            for (request, expected) in [
+                ((-10_000, -10_000), (-sprite.x, -sprite.y)),
+                (
+                    (10_000, -10_000),
+                    (3840 - sprite.x - sprite.width, -sprite.y),
+                ),
+                (
+                    (-10_000, 10_000),
+                    (-sprite.x, 2160 - sprite.y - sprite.height),
+                ),
+                (
+                    (10_000, 10_000),
+                    (
+                        3840 - sprite.x - sprite.width,
+                        2160 - sprite.y - sprite.height,
+                    ),
+                ),
+            ] {
+                let origin = screen.clamp_surface_origin(request, sprite);
+                assert_eq!(origin, expected, "scale={scale}");
+                let visible = Rect {
+                    x: origin.0 + sprite.x,
+                    y: origin.1 + sprite.y,
+                    ..sprite
+                };
+                assert!(visible.x >= 0 && visible.y >= 0, "scale={scale}");
+                assert!(visible.right() <= 3840 && visible.bottom() <= 2160);
+                assert!(visible.y < work_area.y || visible.bottom() > work_area.bottom());
+            }
+        }
+    }
 
     #[test]
     fn draggable_surface_supports_monitors_with_negative_origins() {

@@ -277,7 +277,17 @@ impl PetX11 {
             y: y.saturating_add(visible.y),
             ..visible
         };
-        let area = self.work_area.on_monitor(&self.monitors, on_screen);
+        // Desktop pet dragging is bounded by the physical monitor, not the
+        // EWMH work area. The latter excludes panels such as GNOME's top bar
+        // (and can reserve a large bottom dock area), creating an invisible
+        // wall while the visible sprite is still far from the screen edge.
+        let screen = Rect {
+            x: 0,
+            y: 0,
+            width: self.width,
+            height: self.height,
+        };
+        let area = screen.on_monitor(&self.monitors, on_screen);
         let origin = area.clamp_surface_origin((x, y), visible);
         let _ = self
             .connection
