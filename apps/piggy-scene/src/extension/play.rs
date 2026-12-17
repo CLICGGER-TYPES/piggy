@@ -1378,11 +1378,12 @@ pub fn cast(
         c.spawn((
             Card(i),
             Mesh3d(quad.clone()),
-            MeshMaterial3d(mats.add(super::skins::card(
+            MeshMaterial3d(lib.card_material(
                 key,
                 &mut images,
+                &mut mats,
                 game.style == Style::Aero,
-            ))),
+            )),
             Transform::default(),
         ));
         c.spawn((

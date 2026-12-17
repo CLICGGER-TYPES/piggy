@@ -4577,7 +4577,9 @@ name = "piggy-scene"
 version = "0.1.3"
 dependencies = [
  "bevy",
+ "fontique",
  "piggy-core",
+ "read-fonts",
  "serde",
  "serde_json",
  "wgpu-types",

@@ -8,7 +8,7 @@ use super::{
 };
 use bevy::{
     image::{CompressedImageFormats, ImageSampler, ImageType},
-    text::{FontSize, FontSource},
+    text::{FontCx, FontSize, FontSource},
     window::PrimaryWindow,
 };
 
@@ -31,10 +31,16 @@ const ICONS: &str =
 #[derive(Resource)]
 pub struct Type {
     font: FontSource,
+    chat_font: FontSource,
     icons: Handle<Image>,
 }
 
-pub fn setup(mut c: Commands, mut fonts: ResMut<Assets<Font>>, mut images: ResMut<Assets<Image>>) {
+pub fn setup(
+    mut c: Commands,
+    mut fonts: ResMut<Assets<Font>>,
+    mut font_cx: ResMut<FontCx>,
+    mut images: ResMut<Assets<Image>>,
+) {
     c.spawn(super::transit::overlay_node());
     let latin = fonts.add(Font::from_bytes(
         include_bytes!("../../assets/Nunito-ExtraBold.ttf").to_vec(),
@@ -42,6 +48,17 @@ pub fn setup(mut c: Commands, mut fonts: ResMut<Assets<Font>>, mut images: ResMu
     let chinese = fonts.add(Font::from_bytes(
         include_bytes!("../../assets/NotoSansSC-subset.ttf").to_vec(),
     ));
+    // System family sources go through Parley's short-lived path cache. Copy
+    // the selected face data into a memory-backed family once so repeated HUD
+    // layouts reuse its Blob id after that cache prunes the path entry.
+    let cjk_fallback =
+        register_system_font("Noto Sans CJK SC", "Piggy Noto Sans CJK SC", &mut font_cx)
+            .map(|(source, _)| source)
+            .unwrap_or_else(|| FontSource::family("Noto Sans CJK SC"));
+    let emoji_fallback =
+        register_system_font("Noto Color Emoji", "Piggy Noto Color Emoji", &mut font_cx)
+            .map(|(source, _)| source)
+            .unwrap_or_else(|| FontSource::family("Noto Color Emoji"));
     let atlas = Image::from_buffer(
         include_bytes!("../../assets/island-icons.png"),
         ImageType::Extension("png"),
@@ -53,14 +70,295 @@ pub fn setup(mut c: Commands, mut fonts: ResMut<Assets<Font>>, mut images: ResMu
     .expect("bundled island icon atlas");
     c.insert_resource(Type {
         font: FontSource::list([
+            FontSource::Handle(latin.clone()),
+            FontSource::Handle(chinese.clone()),
+        ]),
+        chat_font: FontSource::list([
             FontSource::Handle(latin),
             FontSource::Handle(chinese),
-            FontSource::families(
-                "'Noto Sans CJK SC', 'Microsoft YaHei', 'Noto Color Emoji', sans-serif",
-            ),
+            cjk_fallback,
+            emoji_fallback,
         ]),
         icons: images.add(atlas),
     });
+}
+
+fn register_system_font(
+    family: &str,
+    alias: &str,
+    font_cx: &mut FontCx,
+) -> Option<(FontSource, u32)> {
+    let family_id = font_cx.collection.family_id(family)?;
+    let context = &mut font_cx.context;
+    let mut query = context.collection.query(&mut context.source_cache);
+    query.set_families([family_id]);
+    let mut data = None;
+    query.matches_with(|font| {
+        data = Some((font.blob.clone(), font.index));
+        fontique::QueryStatus::Stop
+    });
+    drop(query);
+    let (data, source_index) = data?;
+    let font = read_fonts::FontRef::from_index(data.as_ref(), source_index).ok()?;
+    let standalone = standalone_font_data(&font)?;
+    let registered = font_cx.collection.register_fonts(
+        fontique::Blob::from(standalone),
+        Some(fontique::FontInfoOverride {
+            family_name: Some(alias),
+            ..Default::default()
+        }),
+    );
+    drop(registered);
+
+    // A standalone SFNT is index zero. Extracting the exact original TTC face
+    // before registration avoids alias selection choosing another region.
+    let alias_id = font_cx.collection.family_id(alias)?;
+    let context = &mut font_cx.context;
+    let mut query = context.collection.query(&mut context.source_cache);
+    query.set_families([alias_id]);
+    let mut alias_index = None;
+    query.matches_with(|font| {
+        alias_index = Some(font.index);
+        fontique::QueryStatus::Stop
+    });
+    if alias_index != Some(0) {
+        #[cfg(test)]
+        eprintln!(
+            "font face alias mismatch family={family:?} source_index={source_index} alias_index={alias_index:?}"
+        );
+        return None;
+    }
+    Some((FontSource::family(alias), source_index))
+}
+
+fn standalone_font_data(font: &read_fonts::FontRef<'_>) -> Option<Vec<u8>> {
+    let directory = font.table_directory();
+    let records = directory.table_records();
+    let count = records.len();
+    if count == 0 || count > u16::MAX as usize {
+        return None;
+    }
+    let max_power = 1usize.checked_shl(usize::BITS - 1 - count.leading_zeros())?;
+    let search_range = max_power.checked_mul(16)?;
+    let mut output = Vec::with_capacity(12 + count * 16);
+    output.extend_from_slice(&directory.sfnt_version().to_be_bytes());
+    output.extend_from_slice(&(count as u16).to_be_bytes());
+    output.extend_from_slice(&(search_range as u16).to_be_bytes());
+    output.extend_from_slice(&((usize::BITS - 1 - count.leading_zeros()) as u16).to_be_bytes());
+    output.extend_from_slice(&((count * 16 - search_range) as u16).to_be_bytes());
+
+    let data_start = 12 + count * 16;
+    let mut table_data = Vec::new();
+    let mut head_offset = None;
+    let mut records_bytes = Vec::with_capacity(count * 16);
+    for record in records {
+        while (data_start + table_data.len()) % 4 != 0 {
+            table_data.push(0);
+        }
+        let offset = data_start.checked_add(table_data.len())?;
+        let bytes = font.table_data(record.tag())?.as_bytes();
+        if record.tag().to_be_bytes() == *b"head" {
+            head_offset = Some(offset);
+        }
+        records_bytes.extend_from_slice(&record.tag().to_be_bytes());
+        records_bytes.extend_from_slice(&record.checksum().to_be_bytes());
+        records_bytes.extend_from_slice(&(offset as u32).to_be_bytes());
+        records_bytes.extend_from_slice(&(bytes.len() as u32).to_be_bytes());
+        table_data.extend_from_slice(bytes);
+    }
+    output.extend_from_slice(&records_bytes);
+    output.extend_from_slice(&table_data);
+    let head_offset = head_offset?;
+    if head_offset + 12 > output.len() {
+        return None;
+    }
+    output[head_offset + 8..head_offset + 12].fill(0);
+    let checksum = output.chunks(4).fold(0u32, |sum, chunk| {
+        let mut word = [0u8; 4];
+        word[..chunk.len()].copy_from_slice(chunk);
+        sum.wrapping_add(u32::from_be_bytes(word))
+    });
+    output[head_offset + 8..head_offset + 12]
+        .copy_from_slice(&0xB1B0_AFBAu32.wrapping_sub(checksum).to_be_bytes());
+    Some(output)
+}
+
+#[cfg(test)]
+mod font_fallback_tests {
+    use super::*;
+    use bevy::text::{ComputedTextBlock, LayoutCx, RemSize, TextElement, TextPipeline};
+
+    #[test]
+    fn repeated_text_layout_reuses_real_and_fixture_fallback_faces_after_prunes() {
+        let mut font_cx = FontCx::default();
+        let families = ["Noto Sans CJK SC", "Noto Color Emoji"];
+        let mut sources = Vec::new();
+        for (index, family) in families.into_iter().enumerate() {
+            if let Some(path) = system_font_path(family) {
+                let is_ttc = path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("ttc"));
+                font_cx.collection.load_fonts_from_paths([path]);
+                let family_id = font_cx.collection.family_id(family).unwrap();
+                let context = &mut font_cx.context;
+                let mut query = context.collection.query(&mut context.source_cache);
+                query.set_families([family_id]);
+                let mut original = None;
+                query.matches_with(|font| {
+                    original = Some((font.blob.clone(), font.index));
+                    fontique::QueryStatus::Stop
+                });
+                drop(query);
+                let original = original.expect("system font must resolve to an original face");
+                let alias = format!("Piggy Test {family}");
+                let source = register_system_font(family, &alias, &mut font_cx)
+                    .expect("memory alias must select the original TTC face index");
+                assert_eq!(source.1, original.1);
+                sources.push((source.0, Some(source.1), is_ttc, Some(original)));
+            } else {
+                let alias = format!("Piggy Test Fixture {index}");
+                font_cx.collection.register_fonts(
+                    fontique::Blob::from(
+                        include_bytes!("../../assets/NotoSansSC-subset.ttf").to_vec(),
+                    ),
+                    Some(fontique::FontInfoOverride {
+                        family_name: Some(&alias),
+                        ..Default::default()
+                    }),
+                );
+                sources.push((FontSource::family(alias), None, false, None));
+            }
+        }
+
+        let fonts = Assets::<Font>::default();
+        let mut pipeline = TextPipeline::default();
+        let mut layout_cx = LayoutCx::default();
+        for (source, expected_source_index, is_ttc, original) in sources {
+            let font = TextFont {
+                font: source.clone(),
+                font_size: FontSize::Px(16.),
+                ..default()
+            };
+            let alias = match &source {
+                FontSource::Family(name) => name.as_str(),
+                _ => panic!("fallback source must be a family"),
+            };
+            let family_id = font_cx.collection.family_id(alias).unwrap();
+            let mut expected = None;
+            let mut computed = ComputedTextBlock::default();
+            for _round in 0..10 {
+                for _ in 0..5 {
+                    let context = &mut font_cx.context;
+                    let mut query = context.collection.query(&mut context.source_cache);
+                    query.set_families([family_id]);
+                    let mut matched_face = None;
+                    query.matches_with(|font| {
+                        matched_face = Some((font.blob.clone(), font.index));
+                        fontique::QueryStatus::Stop
+                    });
+                    drop(query);
+                    let (face_blob, face_index) =
+                        matched_face.expect("fallback family must match a face");
+                    let face = (face_blob.id(), face_index);
+                    if expected_source_index.is_some() {
+                        assert_eq!(
+                            face.1, 0,
+                            "extracted system TTC face must become SFNT index 0"
+                        );
+                        if _round == 0 {
+                            let (source_blob, source_index) = original.as_ref().unwrap();
+                            assert_same_face_tables(
+                                source_blob,
+                                *source_index,
+                                &face_blob,
+                                face_index,
+                            );
+                        }
+                    }
+                    if is_ttc {
+                        assert!(
+                            expected_source_index.unwrap() > 0,
+                            "CJK TTC test must cover a nonzero source face"
+                        );
+                    }
+                    if let Some(expected) = expected {
+                        assert_eq!(face, expected, "fallback face changed after prune");
+                    } else {
+                        expected = Some(face);
+                    }
+
+                    let text = "Piggy 房间重复排版 🐷";
+                    let element = TextElement::Text {
+                        text,
+                        font: &font,
+                        color: Color::WHITE,
+                        line_height: default(),
+                        letter_spacing: default(),
+                    };
+                    let measured = pipeline
+                        .create_text_measure(
+                            Entity::PLACEHOLDER,
+                            &fonts,
+                            std::iter::once((Entity::PLACEHOLDER, 0, element)),
+                            1.,
+                            &TextLayout::default(),
+                            &mut computed,
+                            &mut font_cx,
+                            &mut layout_cx,
+                            Vec2::new(800., 600.),
+                            RemSize(16.),
+                        )
+                        .unwrap();
+                    assert!(measured.max.x > 0., "text must produce a nonempty layout");
+                    font_cx.source_cache.prune(2, false);
+                }
+            }
+        }
+    }
+
+    fn system_font_path(family: &str) -> Option<std::path::PathBuf> {
+        let result = std::process::Command::new("fc-match")
+            .args(["-f", "%{family}\n%{file}", family])
+            .output()
+            .ok()?;
+        if !result.status.success() {
+            return None;
+        }
+        let output = String::from_utf8(result.stdout).ok()?;
+        let mut lines = output.lines();
+        let matched_family = lines.next()?.split(',').next()?.trim();
+        if !matched_family.eq_ignore_ascii_case(family) {
+            return None;
+        }
+        let path = std::path::PathBuf::from(lines.next()?.trim());
+        path.is_file().then_some(path)
+    }
+
+    fn assert_same_face_tables(
+        source_blob: &fontique::Blob<u8>,
+        source_index: u32,
+        alias_blob: &fontique::Blob<u8>,
+        alias_index: u32,
+    ) {
+        let source = read_fonts::FontRef::from_index(source_blob.as_ref(), source_index).unwrap();
+        let alias = read_fonts::FontRef::from_index(alias_blob.as_ref(), alias_index).unwrap();
+        let source_tables = source.table_directory().table_records();
+        let alias_tables = alias.table_directory().table_records();
+        assert_eq!(source_tables.len(), alias_tables.len());
+        for record in source_tables {
+            let mut source_bytes = source.table_data(record.tag()).unwrap().as_bytes().to_vec();
+            let mut alias_bytes = alias.table_data(record.tag()).unwrap().as_bytes().to_vec();
+            if record.tag().to_be_bytes() == *b"head" {
+                // The standalone SFNT requires a newly calculated adjustment.
+                source_bytes[8..12].fill(0);
+                alias_bytes[8..12].fill(0);
+            }
+            assert_eq!(
+                source_bytes, alias_bytes,
+                "registered memory alias must contain the exact selected TTC face tables"
+            );
+        }
+    }
 }
 
 #[derive(Resource, Default)]
@@ -399,16 +697,15 @@ impl Painter<'_, '_, '_> {
             .id()
     }
     fn icon(&mut self, parent: Entity, key: &str, size: f32) {
-        let Some(index) = key
-            .chars()
-            .next()
-            .and_then(|key| ICONS.chars().position(|c| c == key))
-        else {
-            // Use the text fallback font for newer furniture glyphs that are
-            // not present in the shipped legacy icon atlas.
-            self.text(parent, key, size, INK);
+        let Some(glyph) = key.chars().next() else {
             return;
         };
+        if !ICONS.contains(glyph) && glyph != '🚿' {
+            self.chat_text(parent, key, size, INK);
+            return;
+        }
+        let glyph = if glyph == '🚿' { '🫧' } else { glyph };
+        let index = ICONS.chars().position(|c| c == glyph).unwrap();
         let min = vec2((index % 8) as f32, (index / 8) as f32) * 72.;
         self.c.spawn((
             ChildOf(parent),
@@ -424,11 +721,17 @@ impl Painter<'_, '_, '_> {
         ));
     }
     fn text(&mut self, parent: Entity, line: &str, size: f32, color: u32) {
+        self.text_font(parent, line, size, color, self.assets.font.clone());
+    }
+    fn chat_text(&mut self, parent: Entity, line: &str, size: f32, color: u32) {
+        self.text_font(parent, line, size, color, self.assets.chat_font.clone());
+    }
+    fn text_font(&mut self, parent: Entity, line: &str, size: f32, color: u32, font: FontSource) {
         self.c.spawn((
             ChildOf(parent),
             Text::new(line),
             TextFont {
-                font: self.assets.font.clone(),
+                font,
                 font_size: FontSize::Px(size),
                 ..default()
             },
@@ -939,7 +1242,7 @@ impl Painter<'_, '_, '_> {
             } else {
                 abbreviate(&entry.sender_name, 10)
             };
-            self.text(line, &format!("{name}  ·  {}", entry.text), 16., INK);
+            self.chat_text(line, &format!("{name}  ·  {}", entry.text), 16., INK);
         }
         let phrases = self
             .c
@@ -985,7 +1288,7 @@ impl Painter<'_, '_, '_> {
             Draft,
             Text::new(""),
             TextFont {
-                font: self.assets.font.clone(),
+                font: self.assets.chat_font.clone(),
                 font_size: FontSize::Px(16.),
                 ..default()
             },
@@ -1080,7 +1383,7 @@ impl Painter<'_, '_, '_> {
                 self.icon(balloon, &ch.to_string(), 21.);
                 line = line[ch.len_utf8()..].trim_start_matches(['\u{fe0f}', ' ']);
             }
-            self.text(balloon, line, 16., INK);
+            self.chat_text(balloon, line, 16., INK);
         }
         let plate = self
             .c

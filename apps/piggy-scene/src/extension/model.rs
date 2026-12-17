@@ -59,9 +59,35 @@ pub struct Library {
     meshes: HashMap<Shape, Handle<Mesh>>,
     materials: HashMap<Finish, Handle<StandardMaterial>>,
     images: HashMap<Pattern, Handle<Image>>,
+    cards: HashMap<(bool, String), Handle<StandardMaterial>>,
     screens: [Vec<Handle<StandardMaterial>>; 2],
 }
 impl Library {
+    pub fn cached_asset_counts(&self) -> (usize, usize, usize, usize) {
+        (
+            self.meshes.len(),
+            self.materials.len(),
+            self.images.len(),
+            self.cards.len(),
+        )
+    }
+
+    pub fn card_material(
+        &mut self,
+        skin: &str,
+        images: &mut Assets<Image>,
+        materials: &mut Assets<StandardMaterial>,
+        aero: bool,
+    ) -> Handle<StandardMaterial> {
+        let key = (aero, skin.to_owned());
+        if let Some(material) = self.cards.get(&key) {
+            return material.clone();
+        }
+        let material = materials.add(super::skins::card(skin, images, aero));
+        self.cards.insert(key, material.clone());
+        material
+    }
+
     // The desktop on a monitor is only about 65 pixels wide. Cache its
     // animated UV offsets once instead of re-preparing a GPU material every tick.
     fn prepare_screens(
@@ -527,6 +553,8 @@ pub struct Prop(pub usize);
 #[derive(Component)]
 pub struct Scenery;
 #[derive(Component)]
+pub struct HouseSun;
+#[derive(Component)]
 pub struct Ghost;
 #[derive(Component)]
 pub struct Glint(pub Vec3);
@@ -729,15 +757,20 @@ fn pose(scene: SceneId, t: Item) -> Transform {
 pub fn rebuild(
     mut art: Atelier,
     game: Res<Game>,
-    roots: Query<Entity, With<Scenery>>,
+    roots: Query<(Entity, Option<&HouseSun>), With<Scenery>>,
     mut last: Local<Option<u64>>,
 ) {
     if *last == Some(game.revision) {
         return;
     }
     *last = Some(game.revision);
-    for e in &roots {
-        art.commands.entity(e).despawn();
+    let mut sun_entity = None;
+    for (entity, sun) in &roots {
+        if sun.is_some() {
+            sun_entity = Some(entity);
+        } else {
+            art.commands.entity(entity).despawn();
+        }
     }
     let mood = game.mood;
     let (sun, angle, strength, sky, ambient) = match mood {
@@ -759,8 +792,7 @@ pub fn rebuild(
         brightness: ambient,
         ..default()
     });
-    art.commands.spawn((
-        Scenery,
+    let sun = (
         DirectionalLight {
             illuminance: strength,
             color: rgb(sun),
@@ -777,7 +809,12 @@ pub fn rebuild(
             ..default()
         }
         .build(),
-    ));
+    );
+    if let Some(entity) = sun_entity {
+        art.commands.entity(entity).insert(sun);
+    } else {
+        art.commands.spawn((Scenery, HouseSun, sun));
+    }
     let mut model = Model::new(game.style);
     model.environment(game.scene, game.mood, game.breeze);
     if game.editor.active {

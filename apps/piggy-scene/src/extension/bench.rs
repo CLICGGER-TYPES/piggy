@@ -77,6 +77,11 @@ fn cycle_rooms(
     mut cycle: ResMut<RoomCycle>,
     mut game: ResMut<Game>,
     entities: Query<Entity>,
+    meshes: Res<Assets<Mesh>>,
+    materials: Res<Assets<StandardMaterial>>,
+    images: Res<Assets<Image>>,
+    fonts: Res<bevy::text::FontAtlasSet>,
+    library: Res<super::model::Library>,
     mut exit: MessageWriter<AppExit>,
 ) {
     const ROOMS: [SceneId; 5] = [
@@ -98,10 +103,29 @@ fn cycle_rooms(
     cycle.frames = 0;
     let scene = ROOMS[cycle.room];
     let rss_kib = resident_kib().unwrap_or(0);
+    let (cached_meshes, cached_materials, cached_images, cached_cards) =
+        library.cached_asset_counts();
+    let font_atlases: usize = fonts.values().map(Vec::len).sum();
+    let font_bytes = fonts.total_bytes(&images);
+    let mut font_keys: Vec<(u32, u32)> = fonts
+        .keys()
+        .map(|key| (key.id, key.font_size_bits))
+        .collect();
+    font_keys.sort_unstable();
     info!(
-        "room-cycle cycle={} scene={scene:?} entities={} rss_kib={rss_kib}",
+        "room-cycle cycle={} scene={scene:?} entities={} assets_meshes={} assets_materials={} assets_images={} font_keys={font_keys:?} font_atlas_keys={} font_atlases={} font_bytes={} cached_meshes={} cached_materials={} cached_pattern_images={} cached_cards={} rss_kib={rss_kib}",
         cycle.samples / ROOMS.len() as u32 + 1,
         entities.iter().count(),
+        meshes.len(),
+        materials.len(),
+        images.len(),
+        fonts.len(),
+        font_atlases,
+        font_bytes,
+        cached_meshes,
+        cached_materials,
+        cached_images,
+        cached_cards,
     );
     cycle.samples += 1;
     cycle.room += 1;
