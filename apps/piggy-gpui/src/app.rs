@@ -132,7 +132,7 @@ impl Render for PiggyPanel {
                     .into_any_element(),
             ))
             .children(top);
-        if desktop::skip_attached_panel_motion(cx) {
+        if desktop::skip_x11_panel_open_motion(cx) {
             shell.into_any_element()
         } else {
             piggy_ui::juice::pop("panel-open", shell)
