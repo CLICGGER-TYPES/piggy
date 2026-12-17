@@ -1,6 +1,6 @@
 use crate::desktop_pet::FloatingSpeech;
 use crate::desktop_placement::{
-    PanelEdge, Rect, ScreenAnchor, logical_panel_bounds, panel_layout_changed,
+    PanelEdge, Rect, ScreenAnchor, panel_layout_changed, panel_window_bounds,
 };
 use crate::*;
 use std::ffi::OsString;
@@ -455,16 +455,19 @@ pub(crate) fn show_panel(cx: &mut App) {
     } else {
         None
     };
-    let (x, y, initial_layout) =
-        initial_scale.map_or((fallback_x, fallback_y, None), |(anchor, scale)| {
-            let (physical, edge) = anchor.panel(
-                (width * scale).ceil() as i32,
-                (height * scale).ceil() as i32,
-                None,
-            );
-            let (logical, _) = logical_panel_bounds(anchor, width, height, scale, Some(edge));
-            (logical.x as f32, logical.y as f32, Some((physical, edge)))
-        });
+    let (x, y, window_width, window_height, initial_layout) = initial_scale.map_or(
+        (fallback_x, fallback_y, width, height, None),
+        |(anchor, scale)| {
+            let (physical, logical, edge) = panel_window_bounds(anchor, width, height, scale, None);
+            (
+                logical.0,
+                logical.1,
+                logical.2,
+                logical.3,
+                Some((physical, edge)),
+            )
+        },
+    );
     let anchored_popup = if platform == platform::PlatformKind::Wayland {
         attachment.map(|pet| gpui::AnchoredPopup {
             parent: pet.parent,
@@ -478,7 +481,6 @@ pub(crate) fn show_panel(cx: &mut App) {
     let result = cx.open_window(
         WindowOptions {
             anchored_popup,
-            #[cfg(windows)]
             kind: if panel_only {
                 gpui::WindowKind::Normal
             } else {
@@ -486,7 +488,7 @@ pub(crate) fn show_panel(cx: &mut App) {
             },
             window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                 point(px(x), px(y)),
-                size(px(width), px(height)),
+                size(px(window_width), px(window_height)),
             ))),
             titlebar: None,
             is_resizable: false,
@@ -518,7 +520,7 @@ pub(crate) fn show_panel(cx: &mut App) {
             desktop.native_panel = None;
             desktop.last_panel_layout = initial_layout.map(|(layout, _)| layout);
             desktop.panel_edge = initial_layout.map(|(_, edge)| edge);
-            desktop.last_requested_size = Some(size(px(width), px(height)));
+            desktop.last_requested_size = Some(size(px(window_width), px(window_height)));
             desktop.menu_grab = false;
             desktop.dragging_slider = false;
             desktop.panel_input_size = None;
@@ -526,19 +528,24 @@ pub(crate) fn show_panel(cx: &mut App) {
                 // A static pet also needs to swap popup speech for inline text.
                 let model = desktop.model.clone();
                 model.update(cx, |_, cx| cx.notify());
-                if platform != platform::PlatformKind::Wayland {
+                #[cfg(target_os = "linux")]
+                if platform == platform::PlatformKind::X11 {
                     cx.spawn(async move |cx| {
                         // X11 window managers may reparent the panel after it maps.
                         Timer::after(Duration::from_millis(80)).await;
                         let _ = cx.update(|cx| {
-                            let matches = cx
-                                .global::<Desktop>()
-                                .native_panel
-                                .as_ref()
-                                .zip(cx.global::<Desktop>().last_panel_layout)
-                                .is_some_and(|(native, layout)| native.panel_matches(layout));
-                            if cx.global::<Desktop>().panel == Some(panel) && !matches {
+                            if cx.global::<Desktop>().panel == Some(panel) {
                                 layout_native_panel(cx);
+                                let matches = cx
+                                    .global::<Desktop>()
+                                    .native_panel
+                                    .as_ref()
+                                    .zip(cx.global::<Desktop>().last_panel_layout)
+                                    .is_some_and(|(native, layout)| native.panel_matches(layout));
+                                if !matches {
+                                    cx.global_mut::<Desktop>().last_panel_layout = None;
+                                    layout_native_panel(cx);
+                                }
                             }
                         });
                     })
@@ -644,18 +651,17 @@ fn layout_native_panel(cx: &mut App) {
         );
         desktop.panel_edge = Some(edge);
         let layout_changed = panel_layout_changed(desktop.last_panel_layout, layout);
-        #[cfg(target_os = "linux")]
-        let geometry_changed = !native.panel_matches(layout);
-        #[cfg(not(target_os = "linux"))]
-        let geometry_changed = false;
-        if layout_changed || geometry_changed {
+        if layout_changed {
             native.place_panel(layout);
-            #[cfg(target_os = "linux")]
-            native.shape_panel(layout.width, layout.height, native.pixels(_radius));
             desktop.last_panel_layout = Some(layout);
         }
         #[cfg(target_os = "linux")]
-        native.menu_backdrop(desktop.menu_grab, layout, anchor.pet);
+        {
+            native.shape_panel(layout.width, layout.height, native.pixels(_radius));
+            if desktop.menu_grab && (layout_changed || needs_window) {
+                native.menu_backdrop(true, layout, anchor.pet);
+            }
+        }
     }
 }
 

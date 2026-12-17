@@ -144,28 +144,30 @@ impl ScreenAnchor {
     }
 }
 
-pub(crate) fn logical_panel_bounds(
+pub(crate) fn panel_window_bounds(
     anchor: ScreenAnchor,
     width: f32,
     height: f32,
     scale: f32,
     edge: Option<PanelEdge>,
-) -> (Rect, PanelEdge) {
+) -> (Rect, (f32, f32, f32, f32), PanelEdge) {
     let scale = if scale.is_finite() && scale > 0. {
         scale
     } else {
         1.
     };
-    let (mut rect, edge) = anchor.panel(
-        (width * scale).ceil() as i32,
-        (height * scale).ceil() as i32,
+    let (rect, edge) = anchor.panel(
+        (width * scale).round() as i32,
+        (height * scale).round() as i32,
         edge,
     );
-    rect.x = (rect.x as f32 / scale).round() as i32;
-    rect.y = (rect.y as f32 / scale).round() as i32;
-    rect.width = (rect.width as f32 / scale).ceil() as i32;
-    rect.height = (rect.height as f32 / scale).ceil() as i32;
-    (rect, edge)
+    let logical = (
+        rect.x as f32 / scale,
+        rect.y as f32 / scale,
+        rect.width as f32 / scale,
+        rect.height as f32 / scale,
+    );
+    (rect, logical, edge)
 }
 
 pub(crate) fn panel_layout_changed(previous: Option<Rect>, next: Rect) -> bool {
@@ -206,17 +208,40 @@ mod tests {
             },
             gap: 10,
         };
-        let (layout, edge) = logical_panel_bounds(anchor, 400., 300., 2., None);
+        let (layout, logical, edge) = panel_window_bounds(anchor, 400., 300., 2., None);
         assert_eq!(edge, PanelEdge::Above);
         assert_eq!(
             layout,
             Rect {
-                x: 180,
+                x: 360,
                 y: 0,
-                width: 400,
-                height: 245
+                width: 800,
+                height: 490
             }
         );
+        assert_eq!(logical, (180., 0., 400., 245.));
+    }
+
+    #[test]
+    fn odd_physical_panel_coordinates_keep_fractional_logical_bounds() {
+        let anchor = ScreenAnchor {
+            pet: Rect {
+                x: 201,
+                y: 401,
+                width: 100,
+                height: 100,
+            },
+            work_area: Rect {
+                x: 0,
+                y: 0,
+                width: 1000,
+                height: 1000,
+            },
+            gap: 10,
+        };
+        let (physical, logical, _) = panel_window_bounds(anchor, 100., 100., 2., None);
+        assert_eq!(physical.x % 2, 1);
+        assert_eq!(logical.0, physical.x as f32 / 2.);
     }
     #[test]
     fn panel_layout_avoids_redundant_reposition_requests() {
