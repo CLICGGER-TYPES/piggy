@@ -417,7 +417,7 @@ pub fn form_info(key: &str) -> Option<&'static FormInfo> {
 
 fn stage_rank(key: &str) -> u8 {
     match key {
-        "middle" => 3,
+        "middle" | "adult" | "elder" => 3,
         "young" => 2,
         "piglet" => 1,
         _ => 0,
@@ -425,34 +425,40 @@ fn stage_rank(key: &str) -> u8 {
 }
 
 pub fn form_requirements_met(save: &NativeSave, form: &FormInfo) -> bool {
+    form_missing_requirements(save, form).is_empty()
+}
+
+pub fn form_missing_requirements(save: &NativeSave, form: &FormInfo) -> Vec<String> {
     let pig = match pig(save) {
         Ok(p) => p,
-        Err(_) => return false,
+        Err(_) => return vec!["成年猪".into()],
     };
     let stage = pig.get("stage").and_then(Value::as_str).unwrap_or("box");
-    if stage_rank(stage) < stage_rank(form.stage) {
-        return false;
+    let mut missing = Vec::new();
+    let level = crate::growth::level_for(
+        pig.get("xp")
+            .and_then(Value::as_f64)
+            .map(|xp| xp.floor().clamp(0.0, i64::MAX as f64) as i64)
+            .unwrap_or(0),
+    );
+    if stage_rank(stage) < stage_rank(form.stage) && level < 40 {
+        missing.push("成年猪".to_string());
     }
-    let trait_of = |key: &str| {
-        pig.get("traits")
-            .and_then(|t| t.get(key))
-            .and_then(Value::as_i64)
-            .unwrap_or(0)
-    };
-    let stats = pig.get("stats");
-    let jobs = stats
-        .and_then(|s| s.get("jobs"))
-        .and_then(Value::as_i64)
-        .unwrap_or(0);
-    let plays = stats
-        .and_then(|s| s.get("plays"))
-        .and_then(Value::as_i64)
-        .unwrap_or(0);
-    trait_of("intel") >= form.intel
-        && trait_of("charm") >= form.charm
-        && trait_of("strong") >= form.strong
-        && jobs >= form.jobs
-        && plays >= form.plays
+    let trait_of = |key: &str| super::trait_count(save, key);
+    let jobs = super::stat_count(save, "jobs");
+    let plays = super::stat_count(save, "plays");
+    for (label, required, current, unit) in [
+        ("智力", form.intel, trait_of("intel"), "点"),
+        ("魅力", form.charm, trait_of("charm"), "点"),
+        ("武力", form.strong, trait_of("strong"), "点"),
+        ("打工", form.jobs, jobs, "次"),
+        ("玩耍", form.plays, plays, "次"),
+    ] {
+        if required > current {
+            missing.push(format!("{label}还差 {}{unit}", required - current));
+        }
+    }
+    missing
 }
 
 pub fn crown(save: &mut NativeSave, form_key: &str, now_ms: i64) -> Result<(), LifeError> {
@@ -460,18 +466,29 @@ pub fn crown(save: &mut NativeSave, form_key: &str, now_ms: i64) -> Result<(), L
         return Err(LifeError::Dead);
     }
     let form = form_info(form_key).ok_or(LifeError::Unknown)?;
-    if !form_requirements_met(save, form) {
-        return Err(LifeError::Empty);
-    }
-    let owner = save.owner.as_object_mut().unwrap();
-    let inventory = owner.entry("inventory").or_insert_with(|| json!({}));
-    let have = inventory
-        .get(form.item)
-        .and_then(Value::as_i64)
+    let have = save
+        .owner
+        .get("inventory")
+        .and_then(|inventory| inventory.get(form.item))
+        .and_then(Value::as_f64)
+        .map(|n| n.floor() as i64)
         .unwrap_or(0);
     if have <= 0 {
         return Err(LifeError::Empty);
     }
+    if pig(save)?
+        .get("form")
+        .and_then(Value::as_str)
+        .and_then(form_info)
+        .is_some_and(|current| current.key == form.key)
+    {
+        return Err(LifeError::AlreadyForm);
+    }
+    if !form_requirements_met(save, form) {
+        return Err(LifeError::RequirementsNotMet);
+    }
+    let owner = save.owner.as_object_mut().unwrap();
+    let inventory = owner.entry("inventory").or_insert_with(|| json!({}));
     inventory
         .as_object_mut()
         .unwrap()

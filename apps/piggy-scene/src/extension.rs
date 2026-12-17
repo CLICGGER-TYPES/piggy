@@ -342,7 +342,7 @@ pub(crate) fn run() -> io::Result<()> {
                 })
                 .set(WindowPlugin {
                     primary_window: Some(Window {
-                        title: "我的家园".into(),
+                        title: "出猪屋".into(),
                         name: Some("piggy-3d".into()),
                         #[cfg(windows)]
                         window_level: super::platform::ScenePlatform::detect().window_level(),
@@ -390,7 +390,7 @@ pub(crate) fn run() -> io::Result<()> {
         .add_systems(PostUpdate, hud::project.after(TransformSystems::Propagate))
         .run();
     if exit.is_error() {
-        Err(io::Error::other("我的家园异常退出"))
+        Err(io::Error::other("出猪屋异常退出"))
     } else {
         Ok(())
     }

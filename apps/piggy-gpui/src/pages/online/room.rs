@@ -232,9 +232,9 @@ impl PiggyPanel {
             mini_button(
                 "room-house",
                 if can_open {
-                    "🏡 一起打开我的家园"
+                    "🏡 一起打开出猪屋"
                 } else {
-                    "🏡 我的家园已启动"
+                    "🏡 出猪屋已启动"
                 },
                 false,
             )

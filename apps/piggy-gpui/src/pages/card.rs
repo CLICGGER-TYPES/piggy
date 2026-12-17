@@ -201,12 +201,7 @@ impl PiggyPanel {
         let mut column = div().flex().flex_col().gap(px(4.)).mt(px(6.));
         let mut shown = false;
         for form in piggy_core::life::FORMS {
-            let owned = save
-                .owner
-                .get("inventory")
-                .and_then(|i| i.get(form.item))
-                .and_then(Value::as_i64)
-                .unwrap_or(0);
+            let owned = crate::panel::life_actions::item_count(save, form.item);
             if owned <= 0 {
                 continue;
             }
@@ -230,28 +225,13 @@ impl PiggyPanel {
                     ),
                 );
             } else {
-                let mut needs = Vec::new();
-                if form.intel > 0 {
-                    needs.push(format!("智力 {}", form.intel));
-                }
-                if form.charm > 0 {
-                    needs.push(format!("魅力 {}", form.charm));
-                }
-                if form.strong > 0 {
-                    needs.push(format!("武力 {}", form.strong));
-                }
-                if form.jobs > 0 {
-                    needs.push(format!("打工 {}", form.jobs));
-                }
-                if form.plays > 0 {
-                    needs.push(format!("玩耍 {}", form.plays));
-                }
+                let needs = piggy_core::life::form_missing_requirements(save, &form);
                 column = column.child(
                     div()
                         .text_size(px(9.5))
                         .text_color(rgb(theme::TEXT_2))
                         .child(format!(
-                            "{} {}：成年猪后还差 {}",
+                            "{} {}：还差 {}",
                             form.emoji,
                             form.label,
                             needs.join(" / ")

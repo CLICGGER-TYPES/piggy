@@ -85,7 +85,8 @@ impl SaveStore {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(SaveError::Io(error)),
         };
-        let save: NativeSave = serde_json::from_slice(&bytes)?;
+        let mut save: NativeSave = serde_json::from_slice(&bytes)?;
+        save.normalize_compat();
         save.validate()?;
         Ok(Some(save))
     }
@@ -128,10 +129,11 @@ impl SaveStore {
                         Ok(bytes) => bytes,
                         Err(_) => continue,
                     };
-                    let save: NativeSave = match serde_json::from_slice(&bytes) {
+                    let mut save: NativeSave = match serde_json::from_slice(&bytes) {
                         Ok(save) => save,
                         Err(_) => continue,
                     };
+                    save.normalize_compat();
                     if save.validate().is_err() {
                         continue;
                     }
@@ -343,6 +345,29 @@ mod tests {
         save.owner = serde_json::json!({"coins": 500});
         store.write_native(&save).unwrap();
         assert_eq!(store.read_native().unwrap(), Some(save));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn native_read_normalizes_mature_legacy_alias_and_remains_crownable() {
+        let root = temp_root("compat-read");
+        let _ = fs::remove_dir_all(&root);
+        let store = SaveStore::new(&root);
+        let mut save = NativeSave::empty();
+        save.pig["stage"] = serde_json::json!("elder");
+        save.pig["xp"] = serde_json::json!(10.75);
+        save.pig["traits"] = serde_json::json!({"intel":20,"charm":20,"strong":20});
+        save.owner["inventory"] = serde_json::json!({"crown":1.0});
+        save.owner["stats"] = serde_json::json!({"jobs":10.0});
+        store.write_native(&save).unwrap();
+        let mut loaded = store.read_native().unwrap().unwrap();
+        assert!(crate::life::crown(&mut loaded, "king", 1).is_ok());
+        assert_eq!(loaded.owner["inventory"]["crown"], 0);
+
+        loaded.pig["form"] = serde_json::json!("crown");
+        store.write_native(&loaded).unwrap();
+        let loaded = store.read_native().unwrap().unwrap();
+        assert_eq!(loaded.pig["form"], "king");
         let _ = fs::remove_dir_all(&root);
     }
 

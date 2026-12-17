@@ -142,6 +142,7 @@ pub(crate) fn burst(effect: sound::Effect) -> &'static [&'static str] {
         Poke(_) => &["💨", "💨"],
         Hatch => &["✨", "🎉", "💨", "✨", "🎉", "💨"],
         Feed => &[],
+        Oink(_) => &[],
         Bathe => &["🫧", "✨"],
         Pet => &["❤️", "✨"],
         Play => &["🎾", "⭐"],

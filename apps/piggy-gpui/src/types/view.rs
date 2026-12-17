@@ -42,6 +42,10 @@ pub(crate) struct PanelView {
     pub(crate) window_x: i32,
     pub(crate) window_y: i32,
     pub(crate) quiet: bool,
+    pub(crate) bubble_frequency: String,
+    pub(crate) idle_bubble_silent: bool,
+    pub(crate) bubble_quiet_activities: Value,
+    pub(crate) voice_style: String,
     pub(crate) notify_enabled: bool,
     pub(crate) notify_quiet: String,
     pub(crate) notify_interval_secs: u64,
@@ -140,12 +144,7 @@ impl PanelView {
         let pig = &save.pig;
         let owner = &save.owner;
         let number = |value: &Value, key: &str| value.get(key).and_then(Value::as_i64).unwrap_or(0);
-        let trait_value = |key: &str| {
-            pig.get("traits")
-                .and_then(|traits| traits.get(key))
-                .and_then(Value::as_i64)
-                .unwrap_or(0) as i32
-        };
+        let trait_value = |key: &str| piggy_core::life::trait_count(save, key) as i32;
         let clamp_u8 = |value: i64| value.clamp(0, 255) as u8;
         // Old `daily.signIn.index` is zero-based; the panel shows 1..=7.
         let sign_in_index = owner
@@ -205,7 +204,7 @@ impl PanelView {
                 inventory
                     .iter()
                     .filter_map(|(key, value)| {
-                        let count = value.as_i64().unwrap_or(0);
+                        let count = value.as_f64().map(|n| n.floor() as i64).unwrap_or(0);
                         (count > 0).then(|| (key.clone(), count))
                     })
                     .collect()
@@ -227,6 +226,22 @@ impl PanelView {
             .or_else(|| pig.get("dialogue")?.get("quiet"))
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        let settings = pig.get("settings").unwrap_or(&Value::Null);
+        let bubble_frequency = settings["bubbleFrequency"]
+            .as_str()
+            .filter(|value| ["frequent", "normal", "occasional", "rare"].contains(value))
+            .unwrap_or("normal")
+            .to_string();
+        let idle_bubble_silent = settings["idleBubbleSilent"].as_bool().unwrap_or(false);
+        let bubble_quiet_activities = settings
+            .get("bubbleQuietActivities")
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!({}));
+        let voice_style = settings["voiceStyle"]
+            .as_str()
+            .filter(|value| ["animalese", "oink", "mixed"].contains(value))
+            .unwrap_or("mixed")
+            .to_string();
         let raw_notify_enabled = pig
             .get("notifyEnabled")
             .and_then(Value::as_bool)
@@ -456,6 +471,10 @@ impl PanelView {
             window_x,
             window_y,
             quiet,
+            bubble_frequency,
+            idle_bubble_silent,
+            bubble_quiet_activities,
+            voice_style,
             notify_enabled,
             notify_quiet,
             notify_interval_secs,
@@ -626,6 +645,10 @@ impl PanelView {
             window_x: 0,
             window_y: 0,
             quiet: false,
+            bubble_frequency: "normal".to_string(),
+            idle_bubble_silent: false,
+            bubble_quiet_activities: serde_json::json!({}),
+            voice_style: "mixed".to_string(),
             notify_enabled: true,
             notify_quiet: "22-8".to_string(),
             notify_interval_secs: 300,

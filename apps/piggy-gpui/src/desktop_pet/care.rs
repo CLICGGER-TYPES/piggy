@@ -1,5 +1,14 @@
 use super::*;
 
+pub(super) fn any_activity_is_bubble_quiet<'a>(
+    active: impl IntoIterator<Item = &'a str>,
+    settings: &Value,
+) -> bool {
+    active
+        .into_iter()
+        .any(|key| settings[key].as_bool().unwrap_or(false))
+}
+
 impl PiggyPanel {
     pub(crate) fn box_reply(&self) -> Option<&str> {
         self.desktop_feedback
@@ -92,6 +101,26 @@ impl PiggyPanel {
         } else {
             view.activity.as_ref().map(|_| Activity::Travel)
         };
+        let mut active_keys = Vec::new();
+        if view.work_activity.is_some() {
+            active_keys.push("work");
+        }
+        if view.study_activity.is_some() || view.interest_activity.is_some() {
+            active_keys.push("study");
+        }
+        if view.activity.is_some() {
+            active_keys.push("travel");
+        }
+        if self
+            .save
+            .as_ref()
+            .is_some_and(|save| save.pig["sleeping"] == true)
+        {
+            active_keys.push("sleep");
+        }
+        if any_activity_is_bubble_quiet(active_keys, &self.view.bubble_quiet_activities) {
+            return false;
+        }
         let scene = Situation {
             satiety: view.satiety,
             happiness: view.happiness,
@@ -107,8 +136,11 @@ impl PiggyPanel {
         .scene(self.talk.turn);
         let line = self.dialogue_line(scene);
         self.talk.turn = self.talk.turn.wrapping_add(1);
-        self.pet_line(PetMotionState::Speak, line);
-        self.talk.next = Some(now + TALK_INTERVAL);
+        self.pet_reaction_from(PetMotionState::Speak, &line, None, true);
+        if let Some(feedback) = &mut self.desktop_feedback {
+            feedback.proactive = true;
+        }
+        self.talk.next = Some(now + bubble_interval(&self.view.bubble_frequency));
         true
     }
 
@@ -180,12 +212,22 @@ impl PiggyPanel {
         line: &str,
         effect: Option<sound::Effect>,
     ) {
+        self.pet_reaction_from(state, line, effect, false);
+    }
+    fn pet_reaction_from(
+        &mut self,
+        state: PetMotionState,
+        line: &str,
+        effect: Option<sound::Effect>,
+        proactive: bool,
+    ) {
         if !self.view.quiet
+            && !(proactive && self.view.idle_bubble_silent)
             && let Some(sink) = &mut self.voice_sink
         {
             sink.on_voice_event(&VoiceEvent::PetLine(line.to_owned()));
         }
-        self.talk.next = Some(Instant::now() + TALK_INTERVAL);
+        self.talk.next = Some(Instant::now() + bubble_interval(&self.view.bubble_frequency));
         self.desktop_feedback = Some(PetFeedback {
             state,
             line: line.to_owned(),
@@ -194,6 +236,7 @@ impl PiggyPanel {
             contact: None,
             food: None,
             prop: None,
+            proactive,
         });
     }
 

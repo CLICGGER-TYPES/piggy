@@ -129,8 +129,8 @@ fn synthetic_samples_keep_expected_mappings() {
     .unwrap();
     assert_eq!(v4.owner["coins"], 500);
     assert_eq!(v4.pig["hatched"], true);
-    assert_eq!(v4.pig["stage"], "piglet");
-    assert_eq!(v4.pig["form"], "crown");
+    assert_eq!(v4.pig["stage"], "middle");
+    assert_eq!(v4.pig["form"], "king");
     assert_eq!(v4.owner["inventory"]["apple"], 1);
     assert!(v4.owner["inventory"].get("med1").is_none());
 

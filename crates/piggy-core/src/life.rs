@@ -165,6 +165,8 @@ pub enum LifeError {
     NotSick,
     WrongMedicine,
     Empty,
+    AlreadyForm,
+    RequirementsNotMet,
     TooLong,
     Unknown,
     Poor,
@@ -183,6 +185,8 @@ impl LifeError {
             Self::NotSick => "小猪没有生病",
             Self::WrongMedicine => "吃错药了，病情加重",
             Self::Empty => "背包里没有这个",
+            Self::AlreadyForm => "已经是这种形态了",
+            Self::RequirementsNotMet => "还没有满足形态条件",
             Self::TooLong => "名字太长了",
             Self::Unknown => "不认识这个选项",
             Self::Poor => "金币不够",
@@ -384,14 +388,70 @@ pub fn record_dex_once(save: &mut NativeSave, section: &str, key: &str, now_ms: 
 
 /// Add to a pig generation counter used by achievements and forms.
 pub fn bump_stat(save: &mut NativeSave, key: &str, amount: i64) {
-    let Some(pig) = save.pig.as_object_mut() else {
-        return;
-    };
-    let stats = pig.entry("stats").or_insert_with(|| json!({}));
-    if let Some(stats) = stats.as_object_mut() {
-        let current = stats.get(key).and_then(Value::as_i64).unwrap_or(0);
-        stats.insert(key.to_string(), json!(current + amount));
+    let current = stat_count(save, key);
+    let next = current.saturating_add(amount).max(0);
+    if let Some(pig) = save.pig.as_object_mut() {
+        let stats = pig.entry("stats").or_insert_with(|| json!({}));
+        if let Some(stats) = stats.as_object_mut() {
+            stats.insert(key.to_string(), json!(next));
+        }
     }
+    if matches!(key, "jobs" | "plays") {
+        if let Some(owner) = save.owner.as_object_mut() {
+            let stats = owner.entry("stats").or_insert_with(|| json!({}));
+            if let Some(stats) = stats.as_object_mut() {
+                stats.insert(key.to_string(), json!(next));
+            }
+        }
+    }
+}
+
+pub fn stat_count(save: &NativeSave, key: &str) -> i64 {
+    let pig = save
+        .pig
+        .get("stats")
+        .and_then(|stats| stats.get(key))
+        .and_then(Value::as_f64)
+        .map(|n| n.floor() as i64)
+        .unwrap_or(0);
+    let owner = save
+        .owner
+        .get("stats")
+        .and_then(|stats| stats.get(key))
+        .and_then(Value::as_f64)
+        .map(|n| n.floor() as i64)
+        .unwrap_or(0);
+    pig.max(owner).max(0)
+}
+
+pub fn bump_trait(save: &mut NativeSave, key: &str, amount: i64) {
+    let next = trait_count(save, key).saturating_add(amount).max(0);
+    for body in [&mut save.pig, &mut save.owner] {
+        if let Some(object) = body.as_object_mut() {
+            let traits = object.entry("traits").or_insert_with(|| json!({}));
+            if let Some(traits) = traits.as_object_mut() {
+                traits.insert(key.to_string(), json!(next));
+            }
+        }
+    }
+}
+
+pub fn trait_count(save: &NativeSave, key: &str) -> i64 {
+    let pig = save
+        .pig
+        .get("traits")
+        .and_then(|traits| traits.get(key))
+        .and_then(Value::as_f64)
+        .map(|n| n.floor() as i64)
+        .unwrap_or(0);
+    let owner = save
+        .owner
+        .get("traits")
+        .and_then(|traits| traits.get(key))
+        .and_then(Value::as_f64)
+        .map(|n| n.floor() as i64)
+        .unwrap_or(0);
+    pig.max(owner).max(0)
 }
 
 pub fn remember(save: &mut NativeSave, text: &str, now_ms: i64) -> Result<(), LifeError> {

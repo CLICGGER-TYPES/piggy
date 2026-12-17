@@ -744,13 +744,13 @@ fn embedded_lan_invite_direct_join_presence_chat_and_shutdown() {
         .client
         .as_mut()
         .unwrap()
-        .send_chat(Some("一起去家园！"), None)
+        .send_chat(Some("一起去出猪屋！"), None)
         .unwrap();
     for client in [&mut host, &mut third, &mut fourth] {
         poll_until(client, |s| {
             s.chat_log
                 .back()
-                .is_some_and(|m| m.text.as_deref() == Some("一起去家园！"))
+                .is_some_and(|m| m.text.as_deref() == Some("一起去出猪屋！"))
         });
     }
     host.client.as_mut().unwrap().leave().unwrap();

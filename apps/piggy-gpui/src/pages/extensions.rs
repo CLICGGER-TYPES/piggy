@@ -46,9 +46,9 @@ pub(super) fn extension_preview(entry: &ExtStatus, stage: Stage) -> Preview {
         let (status, action) = house_status(stage);
         lines.push(format!("内置 · v{} · {status}", entry.version));
         if stage == Stage::Stopping {
-            "正在关闭我的家园".into()
+            "正在关闭出猪屋".into()
         } else {
-            format!("点选后可{action}「我的家园」")
+            format!("点选后可{action}「出猪屋」")
         }
     } else if entry.installed {
         let status = if entry.enabled {
@@ -87,9 +87,9 @@ impl PiggyPanel {
         // its process controls never touch the save's extension registry.
         let house = ExtStatus {
             key: HOUSE,
-            label: "我的家园",
+            label: "出猪屋",
             emoji: "🏡",
-            description: "和小猪逛逛我的家园，独处时可以装修，联机时好友会来串门。",
+            description: "和小猪逛逛出猪屋，独处时可以装修，联机时好友会来串门。",
             version: piggy_core::VERSION.into(),
             latest: piggy_core::VERSION,
             installed: true,

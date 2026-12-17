@@ -6,6 +6,62 @@ use std::time::{Duration, Instant};
 const BEAT: u64 = 61;
 const MAX_REVEAL: u64 = 2400;
 
+/// Render one to three soft nasal grunts at a fixed PCM rate. Count is
+/// zero-based to match the UI's single/double/triple selector.
+pub fn oink_samples(count: u8, rate: u32, volume: u8) -> impl Iterator<Item = f32> {
+    let repetitions = usize::from(count.min(2)) + 1;
+    let starts = [0., 181., 371.];
+    let lengths = [72., 68., 75.];
+    let pitches = [0., -4., 3.];
+    let gains = [1., 0.88, 0.94];
+    let frames =
+        ((starts[repetitions - 1] + lengths[repetitions - 1] + 24.) * rate as f32 / 1000.) as usize;
+    let gain = 0.15 * (f32::from(volume.min(100)) / 100.).powi(2);
+    let mut phases = [0.; 3];
+    let mut low_noise = 0.;
+    (0..frames).map(move |frame| {
+        let t = frame as f32 * 1000. / rate as f32;
+        let raw_noise = ((frame as u32).wrapping_mul(747_796_405).rotate_left(13) as i32 as f32)
+            / i32::MAX as f32;
+        low_noise += 0.12 * (raw_noise - low_noise);
+        let mut out = 0.;
+        for pulse in 0..repetitions {
+            let start = starts[pulse];
+            let age = t - start;
+            if !(0. ..lengths[pulse]).contains(&age) {
+                continue;
+            }
+            let x = age / lengths[pulse];
+            let envelope = (age / 7.).clamp(0., 1.) * (1. - x).powf(1.8);
+            let jitter = (((frame as u32)
+                .wrapping_add(pulse as u32 * 53)
+                .wrapping_mul(2_246_822_519)
+                .rotate_left(7)
+                & 255) as f32
+                / 255.
+                - 0.5)
+                * 0.012;
+            let f0 = (137. + pitches[pulse]) * (1. + 0.14 * x) * (1. + jitter);
+            phases[pulse] += TAU * f0 / rate as f32;
+            let phase = phases[pulse];
+            let mut nasal = 0.;
+            for harmonic in 1..=12 {
+                let hz = f0 * harmonic as f32;
+                let peak = |center: f32, width: f32| 1. / (1. + ((hz - center) / width).powi(2));
+                let formant = 0.95 * peak(300., 115.) + peak(590., 95.) + 0.78 * peak(815., 105.);
+                let source = if harmonic == 2 {
+                    0.68
+                } else {
+                    1. / harmonic as f32
+                };
+                nasal += (phase * harmonic as f32).sin() * formant * source;
+            }
+            out += envelope * gains[pulse] * (nasal + low_noise * 0.025);
+        }
+        (out * gain).tanh()
+    })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Syllable {
     pub profile: u8,
@@ -198,6 +254,18 @@ impl Typewriter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn oink_count_selects_one_two_or_three_pulses_without_overflow() {
+        let rate = 22_050;
+        let singles = oink_samples(0, rate, 100).collect::<Vec<_>>();
+        let doubles = oink_samples(1, rate, 100).collect::<Vec<_>>();
+        let triples = oink_samples(2, rate, 100).collect::<Vec<_>>();
+        assert!(singles.len() < doubles.len() && doubles.len() < triples.len());
+        assert_eq!(singles.len(), (96. * rate as f32 / 1000.) as usize);
+        assert!(triples.iter().all(|s| s.is_finite() && s.abs() < 1.));
+        assert!(triples[doubles.len()..].iter().any(|s| *s != 0.));
+    }
 
     #[test]
     fn deterministic_voicing_and_silent_punctuation() {

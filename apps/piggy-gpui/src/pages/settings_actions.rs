@@ -1,3 +1,4 @@
+use crate::desktop_pet::bubble_interval;
 use crate::*;
 use gpui::prelude::*;
 
@@ -379,16 +380,36 @@ impl PiggyPanel {
             candidate.voice_on = value.as_bool().unwrap_or(candidate.voice_on);
         } else if key == "work_events_on" {
             candidate.work_events_on = value.as_bool().unwrap_or(candidate.work_events_on);
+        } else if [
+            "bubbleFrequency",
+            "idleBubbleSilent",
+            "bubbleQuietActivities",
+            "voiceStyle",
+        ]
+        .contains(&key)
+        {
+            if let Some(pig) = candidate.pig.as_object_mut() {
+                let settings = pig
+                    .entry("settings")
+                    .or_insert_with(|| Value::Object(Default::default()));
+                if let Some(settings) = settings.as_object_mut() {
+                    settings.insert(key.to_string(), value.clone());
+                }
+            }
         } else if let Some(pig) = candidate.pig.as_object_mut() {
             pig.insert(key.to_string(), value.clone());
         }
         let view = PanelView::from_native(&candidate);
         let result = self.save_change(candidate, PendingChange::View(view));
+        let saved = result.is_ok();
         self.notice = match result {
             Ok(_)
                 if matches!(
                     self.settings_section,
                     Some(SettingsSection::SoundMotion | SettingsSection::Appearance)
+                ) || matches!(
+                    key,
+                    "bubbleFrequency" | "idleBubbleSilent" | "bubbleQuietActivities"
                 ) =>
             {
                 None
@@ -396,6 +417,9 @@ impl PiggyPanel {
             Ok(_) => Some("设置已保存".into()),
             Err(error) => Some(format!("设置保存失败，可点重试：{error}")),
         };
+        if saved && key == "bubbleFrequency" {
+            self.talk.next = Some(Instant::now() + bubble_interval(&self.view.bubble_frequency));
+        }
         if key == "clickOutsideCollapse" && self.notice.is_none() {
             desktop::refresh_dismissal(cx);
         }

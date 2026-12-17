@@ -16,7 +16,7 @@ impl AppKey {
             Self::Bag => "使用物品，翻看日记和纪念品",
             Self::Pomodoro => "让小猪陪你专注，完成后领取奖励",
             Self::Fishing => "挑选钓具和钓点，抛竿钓鱼",
-            Self::Extensions => "打开我的家园，管理番茄钟",
+            Self::Extensions => "打开出猪屋，管理番茄钟",
             Self::Stats => "查看小猪的成长记录",
             Self::Online => "创建或加入房间，和朋友聊天、互动",
             Self::Settings => "调整声音、外观、通知、存档和系统设置",

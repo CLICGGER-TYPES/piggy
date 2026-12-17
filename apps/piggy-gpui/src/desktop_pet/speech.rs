@@ -91,6 +91,7 @@ mod tests {
             contact: None,
             food: None,
             prop: None,
+            proactive: false,
         }
     }
 

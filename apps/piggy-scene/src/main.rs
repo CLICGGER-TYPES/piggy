@@ -288,7 +288,7 @@ fn main() {
             piggy_core::gpu::prefer_integrated_vulkan();
         }
         if let Err(error) = extension::run() {
-            eprintln!("无法打开我的家园：{error}");
+            eprintln!("无法打开出猪屋：{error}");
             std::process::exit(1);
         }
         return;

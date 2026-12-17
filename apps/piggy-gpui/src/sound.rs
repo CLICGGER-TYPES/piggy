@@ -13,6 +13,7 @@ pub(crate) enum Effect {
     Coin,
     Chime,
     LevelUp,
+    Oink(u8),
 }
 
 const RATE: u32 = 22_050;
@@ -57,11 +58,15 @@ impl Effect {
                 (784., 144, 155),
                 (1047., 200, 168),
             ],
+            Self::Oink(_) => &[],
         }
     }
 }
 
-fn effect_samples(effect: Effect, volume: u8) -> impl Iterator<Item = f32> {
+fn effect_samples(effect: Effect, volume: u8) -> Box<dyn Iterator<Item = f32>> {
+    if let Effect::Oink(count) = effect {
+        return Box::new(oink_samples(count, volume));
+    }
     let notes = effect.notes();
     let duration = notes
         .iter()
@@ -70,7 +75,7 @@ fn effect_samples(effect: Effect, volume: u8) -> impl Iterator<Item = f32> {
         .unwrap();
     let frames = RATE * duration / 1000;
     let gain = 0.18 * (f32::from(volume.min(100)) / 100.).powi(2) / (notes.len() as f32).sqrt();
-    (0..frames).map(move |frame| {
+    Box::new((0..frames).map(move |frame| {
         let ms = frame as f32 * 1000. / RATE as f32;
         let sample = notes
             .iter()
@@ -85,7 +90,59 @@ fn effect_samples(effect: Effect, volume: u8) -> impl Iterator<Item = f32> {
             })
             .sum::<f32>();
         sample * gain
-    })
+    }))
+}
+
+/// Soft voiced pig grunts, synthesized as a glottal pulse train filtered by
+/// broad nasal formants. `count` is 0/1/2 for one/two/three grunts.
+fn oink_samples(count: u8, volume: u8) -> impl Iterator<Item = f32> {
+    piggy_core::animalese::oink_samples(count, RATE, volume)
+}
+
+pub(crate) fn play_oink(count: u8) {
+    output::enqueue(Sound::Effect(Effect::Oink(count)));
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum VoiceStyle {
+    Animalese,
+    Oink,
+    Mixed,
+}
+
+pub(crate) fn play_voice_style(style: VoiceStyle, syllable: Syllable) {
+    match style {
+        VoiceStyle::Animalese => output::enqueue(Sound::Voice(syllable)),
+        VoiceStyle::Oink => {
+            if oink_throttle().allow_at(std::time::Instant::now()) {
+                play_oink(0);
+            }
+        }
+        VoiceStyle::Mixed => {
+            output::enqueue(Sound::Voice(syllable));
+            if oink_throttle().allow_at(std::time::Instant::now()) {
+                play_oink(0);
+            }
+        }
+    }
+}
+
+struct OinkThrottle(std::sync::Mutex<Option<std::time::Instant>>);
+impl OinkThrottle {
+    fn allow_at(&self, now: std::time::Instant) -> bool {
+        let mut last = self.0.lock().unwrap_or_else(|poison| poison.into_inner());
+        if last.is_some_and(|at| {
+            now.saturating_duration_since(at) < std::time::Duration::from_millis(175)
+        }) {
+            return false;
+        }
+        *last = Some(now);
+        true
+    }
+}
+fn oink_throttle() -> &'static OinkThrottle {
+    static THROTTLE: std::sync::OnceLock<OinkThrottle> = std::sync::OnceLock::new();
+    THROTTLE.get_or_init(|| OinkThrottle(std::sync::Mutex::new(None)))
 }
 
 impl crate::PanelView {
@@ -182,7 +239,11 @@ mod output {
                     self.mix(1, syllable.samples(RATE).map(|v| v * 0.23));
                 }
                 Sound::Effect(effect) => {
-                    self.mix(0, effect_samples(effect, 100));
+                    if let Effect::Oink(count) = effect {
+                        self.mix(1, oink_samples(count, 100));
+                    } else {
+                        self.mix(0, effect_samples(effect, 100));
+                    }
                 }
             }
         }
@@ -390,7 +451,12 @@ impl crate::PiggyPanel {
     pub(crate) fn chirp(&self, syllable: Syllable) {
         if self.view.voice_volume().is_some() {
             self.view.sync_sound_levels();
-            output::enqueue(Sound::Voice(syllable));
+            let style = match self.view.voice_style.as_str() {
+                "animalese" => VoiceStyle::Animalese,
+                "oink" => VoiceStyle::Oink,
+                _ => VoiceStyle::Mixed,
+            };
+            play_voice_style(style, syllable);
         }
     }
 }
@@ -398,6 +464,16 @@ impl crate::PiggyPanel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn oink_throttle_rejects_typing_rate_and_allows_natural_spacing() {
+        let throttle = OinkThrottle(std::sync::Mutex::new(None));
+        let t = std::time::Instant::now();
+        assert!(throttle.allow_at(t));
+        assert!(!throttle.allow_at(t + std::time::Duration::from_millis(61)));
+        assert!(!throttle.allow_at(t + std::time::Duration::from_millis(174)));
+        assert!(throttle.allow_at(t + std::time::Duration::from_millis(175)));
+    }
 
     #[test]
     fn effects_are_distinct_short_pcm_waves_and_volume_changes_samples() {
@@ -423,6 +499,11 @@ mod tests {
             assert!(waves[..index].iter().all(|other| other != wave));
         }
         assert!(effect_samples(Effect::Hatch, 0).all(|sample| sample == 0.));
+        for count in 0..=2 {
+            let wave = effect_samples(Effect::Oink(count), 100).collect::<Vec<_>>();
+            assert!(!wave.is_empty());
+            assert!(wave.iter().all(|s| s.is_finite() && s.abs() < 1.));
+        }
     }
 
     #[test]

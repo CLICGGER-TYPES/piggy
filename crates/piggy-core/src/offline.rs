@@ -186,23 +186,6 @@ fn settle_study(save: &mut NativeSave, raw: &RawActivity) -> Option<OfflineStudy
         stats.insert("courses".to_string(), Value::from(courses));
     }
 
-    let mut traits = pig
-        .get("traits")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
-    let add = |traits: &mut serde_json::Map<String, Value>, key: &str, amount: i64| {
-        let current = traits.get(key).and_then(Value::as_i64).unwrap_or(0);
-        traits.insert(key.to_string(), Value::from(current + amount));
-    };
-    add(&mut traits, subject.primary_trait, stage.gain);
-    if let Some(secondary) = subject.secondary_trait
-        && stage.secondary_gain > 0
-    {
-        add(&mut traits, secondary, stage.secondary_gain);
-    }
-    pig.insert("traits".to_string(), Value::Object(traits));
-
     let satiety = pig.get("satiety").and_then(Value::as_i64).unwrap_or(0);
     let happiness = pig.get("happiness").and_then(Value::as_i64).unwrap_or(0);
     pig.insert(
@@ -213,6 +196,12 @@ fn settle_study(save: &mut NativeSave, raw: &RawActivity) -> Option<OfflineStudy
         "happiness".to_string(),
         Value::from((happiness + stage.happiness).clamp(0, 100)),
     );
+    crate::life::bump_trait(save, subject.primary_trait, stage.gain);
+    if let Some(secondary) = subject.secondary_trait
+        && stage.secondary_gain > 0
+    {
+        crate::life::bump_trait(save, secondary, stage.secondary_gain);
+    }
 
     let mut gains = format!("{} +{}", trait_label(subject.primary_trait), stage.gain);
     if let Some(secondary) = subject.secondary_trait
@@ -248,21 +237,6 @@ fn settle_interest(save: &mut NativeSave, raw: &RawActivity) -> Option<OfflineIn
     interests.insert(interest.key.to_string(), Value::from(next));
     pig.insert("interests".to_string(), Value::Object(interests));
 
-    let mut traits = pig
-        .get("traits")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
-    let current = traits
-        .get(interest.trait_key)
-        .and_then(Value::as_i64)
-        .unwrap_or(0);
-    traits.insert(
-        interest.trait_key.to_string(),
-        Value::from(current + interest.gain),
-    );
-    pig.insert("traits".to_string(), Value::Object(traits));
-
     let satiety = pig.get("satiety").and_then(Value::as_i64).unwrap_or(0);
     let happiness = pig.get("happiness").and_then(Value::as_i64).unwrap_or(0);
     pig.insert(
@@ -273,6 +247,7 @@ fn settle_interest(save: &mut NativeSave, raw: &RawActivity) -> Option<OfflineIn
         "happiness".to_string(),
         Value::from((happiness + 3).clamp(0, 100)),
     );
+    crate::life::bump_trait(save, interest.trait_key, interest.gain);
 
     if let Some(owner) = save.owner.as_object_mut() {
         let mut stats = owner
@@ -335,9 +310,6 @@ fn settle_work(save: &mut NativeSave, raw: &RawActivity) -> Option<OfflineWork> 
                 .unwrap_or(0)
                 + 1;
             stats.insert("shortShifts".to_string(), Value::from(shifts));
-        } else {
-            let jobs = stats.get("jobs").and_then(Value::as_i64).unwrap_or(0) + 1;
-            stats.insert("jobs".to_string(), Value::from(jobs));
         }
         let earned = stats
             .get("coinsEarned")
@@ -346,6 +318,9 @@ fn settle_work(save: &mut NativeSave, raw: &RawActivity) -> Option<OfflineWork> 
             + coins;
         stats.insert("coinsEarned".to_string(), Value::from(earned));
         owner.insert("stats".to_string(), Value::Object(stats));
+    }
+    if share >= 1.0 {
+        crate::life::bump_stat(save, "jobs", 1);
     }
 
     Some(OfflineWork {

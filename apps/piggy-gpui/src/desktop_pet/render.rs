@@ -114,7 +114,13 @@ impl Render for DesktopPet {
             model.desktop_feedback.as_ref(),
             dead && !quiet,
             |sound| {
-                if !scene_voices_chat {
+                let silently_proactive = chat.is_none()
+                    && model.view.idle_bubble_silent
+                    && model
+                        .desktop_feedback
+                        .as_ref()
+                        .is_some_and(|feedback| feedback.proactive);
+                if !scene_voices_chat && !silently_proactive {
                     model.chirp(sound);
                 }
             },

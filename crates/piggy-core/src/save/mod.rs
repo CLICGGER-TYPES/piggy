@@ -146,6 +146,100 @@ impl NativeSave {
             .clamp(f64::from(*bounds.start()), f64::from(*bounds.end())) as u8
     }
 
+    /// Canonicalize aliases and mirrored fields in already-native saves.
+    /// This is safe to run repeatedly: legacy pig inventory is removed once,
+    /// and mirrored counters use max rather than addition.
+    pub fn normalize_compat(&mut self) {
+        if !self.pig.is_object() || !self.owner.is_object() {
+            return;
+        }
+        if self.pig.get("form").and_then(Value::as_str) == Some("crown") {
+            self.pig["form"] = Value::from("king");
+        }
+        if let Some(old) = self
+            .pig
+            .as_object_mut()
+            .and_then(|pig| pig.remove("inventory"))
+        {
+            if let Some(old) = old.as_object().filter(|map| !map.is_empty()) {
+                let inventory = self
+                    .owner
+                    .as_object_mut()
+                    .unwrap()
+                    .entry("inventory")
+                    .or_insert_with(|| Value::Object(Default::default()));
+                if let Some(current) = inventory.as_object_mut() {
+                    for (key, value) in old {
+                        let old = value.as_f64().unwrap_or(0.0).floor().max(0.0) as i64;
+                        let current_count = current
+                            .get(key)
+                            .and_then(Value::as_f64)
+                            .unwrap_or(0.0)
+                            .floor()
+                            .max(0.0) as i64;
+                        current.insert(key.clone(), Value::from(old.max(current_count)));
+                    }
+                }
+            }
+        }
+        if let Some(inventory) = self
+            .owner
+            .get_mut("inventory")
+            .and_then(Value::as_object_mut)
+        {
+            for value in inventory.values_mut() {
+                *value = Value::from(value.as_f64().unwrap_or(0.0).floor().max(0.0) as i64);
+            }
+        }
+        let counter = |body: &Value, section: &str, key: &str| {
+            body.get(section)
+                .and_then(|map| map.get(key))
+                .and_then(Value::as_f64)
+                .map(|n| n.floor().max(0.0) as i64)
+                .unwrap_or(0)
+        };
+        for key in ["jobs", "plays"] {
+            let p = counter(&self.pig, "stats", key);
+            let o = counter(&self.owner, "stats", key);
+            let value = p.max(o);
+            if value > 0 {
+                for body in [&mut self.pig, &mut self.owner] {
+                    let object = body.as_object_mut().unwrap();
+                    let stats = object
+                        .entry("stats")
+                        .or_insert_with(|| Value::Object(Default::default()));
+                    if !stats.is_object() {
+                        *stats = Value::Object(Default::default());
+                    }
+                    stats
+                        .as_object_mut()
+                        .unwrap()
+                        .insert(key.to_string(), Value::from(value));
+                }
+            }
+        }
+        for key in ["intel", "charm", "strong"] {
+            let p = counter(&self.pig, "traits", key);
+            let o = counter(&self.owner, "traits", key);
+            let value = p.max(o);
+            if value > 0 {
+                for body in [&mut self.pig, &mut self.owner] {
+                    let object = body.as_object_mut().unwrap();
+                    let traits = object
+                        .entry("traits")
+                        .or_insert_with(|| Value::Object(Default::default()));
+                    if !traits.is_object() {
+                        *traits = Value::Object(Default::default());
+                    }
+                    traits
+                        .as_object_mut()
+                        .unwrap()
+                        .insert(key.to_string(), Value::from(value));
+                }
+            }
+        }
+    }
+
     /// Reject unknown formats and future native schemas instead of silently
     /// downgrading them.
     pub fn validate(&self) -> Result<(), SaveError> {
@@ -415,13 +509,21 @@ fn migrate_flat(mut object: serde_json::Map<String, Value>) -> Result<NativeSave
             .unwrap_or(false);
         let dead = object.get("dead").and_then(Value::as_bool).unwrap_or(false);
         if hatched && !dead {
-            let level = level_on_curve(growth, v9_level_floor, 60);
-            let stage = if level >= 40 {
+            let explicit_adult = matches!(
+                object.get("stage").and_then(Value::as_str),
+                Some("middle" | "adult" | "elder")
+            );
+            let stage = if explicit_adult {
                 "middle"
-            } else if level >= 10 {
-                "young"
             } else {
-                "piglet"
+                let level = level_on_curve(growth, v9_level_floor, 60);
+                if level >= 40 {
+                    "middle"
+                } else if level >= 10 {
+                    "young"
+                } else {
+                    "piglet"
+                }
             };
             object.insert("stage".to_string(), Value::from(stage));
         } else if object.get("stage").and_then(Value::as_str) == Some("elder") {
@@ -525,6 +627,11 @@ fn migrate_flat(mut object: serde_json::Map<String, Value>) -> Result<NativeSave
     // v12: finalForm was renamed to form.
     if version < 12 {
         if let Some(form) = object.remove("finalForm") {
+            let form = if form.as_str() == Some("crown") {
+                Value::from("king")
+            } else {
+                form
+            };
             object.entry("form".to_string()).or_insert(form);
         }
         steps.push("v11->v12".to_string());

@@ -1,4 +1,5 @@
 use super::*;
+use serde_json::json;
 
 #[test]
 fn empty_native_save_roundtrips() {
@@ -94,8 +95,10 @@ fn imports_v4_structural_chain() {
     assert_eq!(save.provenance.legacy_version, Some(4));
     assert_eq!(save.owner["coins"], 500);
     assert_eq!(save.pig["hatched"], true);
-    assert_eq!(save.pig["stage"], "piglet");
-    assert_eq!(save.pig["form"], "crown");
+    assert_eq!(save.pig["stage"], "middle");
+    // V9 preserves the old level and progress: 10 v8 XP becomes 122 v9 XP.
+    assert_eq!(save.pig["xp"], 122);
+    assert_eq!(save.pig["form"], "king");
     assert_eq!(save.pig["isOfflineFeedEnabled"], true);
     assert_eq!(save.pig["criticalDoctorVisits"], 0);
     assert_eq!(save.pig["dialogue"]["open"]["scene"], Value::Null);
@@ -110,6 +113,84 @@ fn imports_v4_structural_chain() {
             .migration_chain
             .contains(&"v15->native-v1".to_string())
     );
+}
+
+#[test]
+fn imports_v8_final_form_and_floors_legacy_progress() {
+    let save = import_legacy(br#"{"version":8,"name":"pig","xp":1500,"hatched":true,"stage":"elder","finalForm":"crown","inventory":{"crown":1.9},"traits":{"intel":4.9},"stats":{"jobs":3.8,"plays":2.9}}"#).unwrap();
+    assert_eq!(save.pig["form"], "king");
+    assert_eq!(save.owner["inventory"]["crown"], 1);
+    assert_eq!(save.pig["traits"]["intel"], 4);
+    assert_eq!(save.pig["stats"]["jobs"], 3);
+    assert_eq!(save.owner["stats"]["jobs"], 3);
+    assert_eq!(save.pig["stats"]["plays"], 2);
+}
+
+#[test]
+fn legacy_inventory_and_mirrored_counters_merge_idempotently() {
+    let mut save = NativeSave::empty();
+    save.owner["inventory"] = json!({"crown": 2, "apple": 1});
+    save.pig["inventory"] = json!({"crown": 3, "soap": 4.8});
+    save.pig["stats"] = json!({"jobs": 8.9, "plays": 4});
+    save.owner["stats"] = json!({"jobs": 3, "plays": 7});
+    save.pig["traits"] = json!({"intel": 5.9, "charm": 2});
+    save.owner["traits"] = json!({"intel": 3, "charm": 4});
+    legacy::finish(&mut save);
+    assert_eq!(
+        save.owner["inventory"],
+        json!({"crown":3,"apple":1,"soap":4})
+    );
+    assert!(save.pig.get("inventory").is_none());
+    assert_eq!(save.pig["stats"]["jobs"], 8);
+    assert_eq!(save.owner["stats"]["jobs"], 8);
+    assert_eq!(save.pig["stats"]["plays"], 7);
+    assert_eq!(save.pig["traits"]["intel"], 5);
+    assert_eq!(save.owner["traits"]["charm"], 4);
+    let inventory = save.owner["inventory"].clone();
+    legacy::finish(&mut save);
+    assert_eq!(save.owner["inventory"], inventory);
+}
+
+#[test]
+fn v4_v8_v15_imported_saves_can_promote_and_native_alias_normalizes_idempotently() {
+    for version in [4, 8, 15] {
+        let raw = format!(
+            r#"{{"version":{version},"name":"pig","xp":10.75,"hatched":true,"stage":"elder","inventory":{{"crown":1.0}},"traits":{{"intel":20,"charm":20,"strong":20}},"stats":{{"jobs":10}}}}"#
+        );
+        let mut save = import_legacy(raw.as_bytes()).unwrap();
+        assert!(
+            crate::life::crown(&mut save, "king", 1).is_ok(),
+            "version {version}"
+        );
+        assert_eq!(save.pig["form"], "king");
+        assert_eq!(save.owner["inventory"]["crown"], 0);
+        if version < 15 {
+            assert_eq!(save.pig["stage"], "middle");
+        }
+    }
+    let imported_v15 = import_legacy(br#"{"version":15,"name":"pig","form":"crown"}"#).unwrap();
+    assert_eq!(imported_v15.pig["form"], "king");
+    let mut native = NativeSave::empty();
+    native.pig["form"] = Value::from("crown");
+    native.pig["inventory"] = json!({"crown": 1.9, "soap": 2});
+    native.owner["inventory"] = json!({"crown": 0, "apple": 1.9});
+    native.pig["stats"] = json!({"jobs": 4.8});
+    native.owner["stats"] = json!({"jobs": 2});
+    native.normalize_compat();
+    let inventory = native.owner["inventory"].clone();
+    native.normalize_compat();
+    assert_eq!(native.pig["form"], "king");
+    assert_eq!(
+        native.owner["inventory"],
+        json!({"crown":1,"soap":2,"apple":1})
+    );
+    assert_eq!(native.owner["inventory"], inventory);
+    assert_eq!(native.pig["stats"]["jobs"], 4);
+    assert_eq!(native.owner["stats"]["jobs"], 4);
+    let mut malformed = NativeSave::empty();
+    malformed.owner = Value::Null;
+    malformed.normalize_compat();
+    assert!(matches!(malformed.validate(), Err(SaveError::NotObject)));
 }
 
 #[test]

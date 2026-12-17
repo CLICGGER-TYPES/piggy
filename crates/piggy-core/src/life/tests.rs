@@ -207,14 +207,21 @@ fn birthday_cake_is_visual_and_once_per_day() {
 #[test]
 fn crown_requires_item_and_requirements() {
     let mut s = save();
-    s.owner["inventory"]["crown"] = json!(1);
+    s.owner["inventory"]["contract"] = json!(1);
     assert_eq!(crown(&mut s, "king", 5), Err(LifeError::Empty));
     s.pig["stage"] = json!("middle");
+    s.owner["inventory"]["crown"] = json!(1);
     assert!(crown(&mut s, "king", 10).is_ok());
     assert_eq!(s.pig["form"], "king");
     assert_eq!(s.owner["inventory"]["crown"], 0);
+    s.owner["inventory"]["crown"] = json!(1);
+    assert_eq!(crown(&mut s, "king", 15), Err(LifeError::AlreadyForm));
     s.pig["traits"]["intel"] = json!(0);
-    assert_eq!(crown(&mut s, "king", 20), Err(LifeError::Empty));
+    s.owner["inventory"]["crown"] = json!(1);
+    assert_eq!(
+        crown(&mut s, "devil", 20),
+        Err(LifeError::RequirementsNotMet)
+    );
 
     let mut d = save();
     d.pig["stage"] = json!("middle");
@@ -223,4 +230,45 @@ fn crown_requires_item_and_requirements() {
     assert!(crown(&mut d, "devil", 30).is_ok());
     assert_eq!(d.pig["form"], "devil");
     assert_eq!(d.owner["inventory"]["contract"], 0);
+}
+
+#[test]
+fn mirrored_progress_reads_max_then_writes_both_sides_without_resurrection() {
+    let mut save = save();
+    save.pig["stats"]["jobs"] = json!(8);
+    save.owner["stats"]["jobs"] = json!(5);
+    bump_stat(&mut save, "jobs", -3);
+    assert_eq!(stat_count(&save, "jobs"), 5);
+    assert_eq!(save.pig["stats"]["jobs"], 5);
+    assert_eq!(save.owner["stats"]["jobs"], 5);
+
+    save.pig["traits"]["intel"] = json!(7);
+    save.owner["traits"]["intel"] = json!(3);
+    bump_trait(&mut save, "intel", -2);
+    assert_eq!(trait_count(&save, "intel"), 5);
+    assert_eq!(save.pig["traits"]["intel"], 5);
+    assert_eq!(save.owner["traits"]["intel"], 5);
+    bump_trait(&mut save, "intel", 1);
+    assert_eq!(trait_count(&save, "intel"), 6);
+    assert_eq!(save.pig["traits"]["intel"], 6);
+    assert_eq!(save.owner["traits"]["intel"], 6);
+}
+
+#[test]
+fn form_missing_requirements_reports_only_actual_gaps_and_level_40_is_adult() {
+    let mut save = save();
+    let king = form_info("king").unwrap();
+    save.pig["stage"] = json!("middle");
+    save.pig["traits"]["intel"] = json!(18);
+    save.pig["stats"]["jobs"] = json!(8);
+    save.owner["stats"]["jobs"] = json!(8);
+    assert_eq!(
+        form_missing_requirements(&save, king),
+        vec!["智力还差 2点".to_string(), "打工还差 2次".to_string()]
+    );
+    save.pig["stage"] = json!("piglet");
+    save.pig["xp"] = json!(crate::growth::xp_for_level(40) as f64 + 0.9);
+    save.pig["traits"]["intel"] = json!(20);
+    save.pig["stats"]["jobs"] = json!(10);
+    assert!(form_missing_requirements(&save, king).is_empty());
 }

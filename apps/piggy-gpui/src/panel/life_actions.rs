@@ -194,7 +194,19 @@ impl PiggyPanel {
         match life::crown(&mut candidate, form, now_ms()) {
             Ok(()) => self.life_commit(candidate, "加冕完成 👑".into(), window, cx),
             Err(error) => {
-                self.notice = Some(error.zh().into());
+                self.notice = Some(if error == life::LifeError::RequirementsNotMet {
+                    piggy_core::life::form_info(form)
+                        .map(|info| {
+                            format!(
+                                "尚未满足条件：{}",
+                                piggy_core::life::form_missing_requirements(&candidate, info)
+                                    .join("、")
+                            )
+                        })
+                        .unwrap_or_else(|| error.zh().into())
+                } else {
+                    error.zh().into()
+                });
                 cx.notify();
             }
         }
@@ -248,7 +260,8 @@ pub(crate) fn item_count(save: &NativeSave, key: &str) -> i64 {
     save.owner
         .get("inventory")
         .and_then(|inventory| inventory.get(key))
-        .and_then(Value::as_i64)
+        .and_then(Value::as_f64)
+        .map(|count| count.floor() as i64)
         .unwrap_or(0)
 }
 
@@ -258,7 +271,11 @@ pub(crate) fn spend_item(save: &mut NativeSave, key: &str, count: i64) {
         .get_mut("inventory")
         .and_then(Value::as_object_mut)
     {
-        let have = inventory.get(key).and_then(Value::as_i64).unwrap_or(0);
+        let have = inventory
+            .get(key)
+            .and_then(Value::as_f64)
+            .map(|count| count.floor() as i64)
+            .unwrap_or(0);
         inventory.insert(key.to_string(), Value::from((have - count).max(0)));
     }
 }

@@ -339,15 +339,8 @@ pub(super) fn finish(save: &mut NativeSave) {
             crate::life::record_dex(save, "forms", form, 0);
         }
     }
-    // The original JSON split owner and pig resources differently from the
-    // current gameplay code. Keep the shared metadata and seed its live view.
-    if let Some(achievements) = save.owner.get("achievements") {
-        // Native badge settlement rebuilds the unlocked map from its own catalogue.
-        save.legacy_opaque["achievements"] = achievements.clone();
-    }
-    if save.pig["stats"].is_object() {
-        save.owner["stats"] = save.pig["stats"].clone();
-    }
+    // Normalize aliases and old split fields once for legacy imports and native loads.
+    save.normalize_compat();
     if save.owner["customSkins"].is_array() {
         save.pig["customSkins"] = save.owner["customSkins"].clone();
     }

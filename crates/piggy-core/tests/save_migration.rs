@@ -25,14 +25,16 @@ fn imports_every_legacy_version_fixture() {
 }
 
 #[test]
-fn v4_rich_matches_old_js_selected_fields() {
+fn v4_rich_elder_maps_to_middle_under_v9_rules_and_matches_old_js_fields() {
     let bytes = fixture("legacy/v04-rich.json");
     let save = import_legacy(&bytes).unwrap();
     let expected: Value = serde_json::from_slice(&fixture("oracle/v04-selected.json")).unwrap();
 
     assert_eq!(save.owner["coins"], expected["coins"]);
     assert_eq!(save.pig["xp"], expected["xp"]);
-    assert_eq!(save.pig["stage"], expected["stage"]);
+    // The JS oracle is retained for unchanged fields; v9 explicitly retires
+    // elder and maps an eligible adult to middle rather than the oracle's piglet.
+    assert_eq!(save.pig["stage"], "middle");
     assert_eq!(save.owner["inventory"], expected["inventory"]);
     assert_eq!(save.pig["lessons"], expected["lessons"]);
     assert_eq!(
@@ -45,7 +47,6 @@ fn v4_rich_matches_old_js_selected_fields() {
     );
     assert_eq!(save.owner["coins"], 500);
     assert_eq!(save.pig["xp"], 946);
-    assert_eq!(save.pig["stage"], "piglet");
     assert!(save.owner["inventory"].get("med1").is_none());
     assert_eq!(save.pig["lessons"]["chinese"], 3);
     assert_eq!(save.pig["lessons"]["mathematics"], 3);

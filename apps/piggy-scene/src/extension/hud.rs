@@ -877,7 +877,7 @@ impl Painter<'_, '_, '_> {
                 s.visitors.len() + 1
             )
         } else {
-            "我的家园 · 单人".to_owned()
+            "出猪屋 · 单人".to_owned()
         };
         let title = self
             .c

@@ -45,12 +45,21 @@ const INPUT_MARGIN: f32 = 4.0;
 #[cfg(target_os = "linux")]
 const INITIAL_POSITION: (i32, i32) = (455, 135);
 const REACTION_TIME: Duration = Duration::from_secs(3);
-const TALK_INTERVAL: Duration = Duration::from_secs(60);
+#[cfg(test)]
+const TALK_INTERVAL: Duration = Duration::from_secs(180);
+pub(crate) fn bubble_interval(frequency: &str) -> Duration {
+    Duration::from_secs(match frequency {
+        "frequent" => 60,
+        "occasional" => 480,
+        "rare" => 1200,
+        _ => 180,
+    })
+}
 
 #[derive(Default)]
 pub(crate) struct Talk {
     script: Dialogue,
-    next: Option<Instant>,
+    pub(crate) next: Option<Instant>,
     turn: usize,
     contact: Option<&'static str>,
 }
@@ -65,6 +74,7 @@ pub(crate) struct PetFeedback {
     contact: Option<&'static str>,
     food: Option<String>,
     prop: Option<&'static str>,
+    proactive: bool,
 }
 
 pub(crate) struct DesktopPet {
@@ -600,7 +610,7 @@ impl DesktopPet {
         self.landing = None;
         self.snap.press(self.started.elapsed());
         self.model.update(cx, |state, _| {
-            state.talk.next = Some(Instant::now() + TALK_INTERVAL);
+            state.talk.next = Some(Instant::now() + bubble_interval(&state.view.bubble_frequency));
             state.touch_desktop_pet();
         });
         self.press = Some(Press {

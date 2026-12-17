@@ -128,7 +128,7 @@ impl SettingsSection {
         match self {
             Self::SoundMotion => "总声音、提示音、小猪说话声、音量与动画强度",
             Self::Appearance => "调整大小、点击外部收起菜单、活动进度条样式和置顶",
-            Self::Notifications => "免打扰时段、提醒间隔，饥饿、心情和番茄钟提醒",
+            Self::Notifications => "提醒与勿扰：主动冒泡频率、静音时段与提醒",
             Self::SaveSync => "导入或导出存档包，设置本地云存档和同步目录",
             Self::SystemNet => "本机工作事件、开机自启、代理、时间倍率与离线照顾",
             Self::Updates => "查看当前版本，检查和下载更新",
@@ -139,7 +139,7 @@ impl SettingsSection {
         match self {
             Self::SoundMotion => ("sound", "🔊", "声音动效", TileColor::Pink),
             Self::Appearance => ("appearance", "🖥️", "外观窗口", TileColor::Blue),
-            Self::Notifications => ("notifications", "🔔", "通知勿扰", TileColor::Yellow),
+            Self::Notifications => ("notifications", "🔔", "提醒与勿扰", TileColor::Yellow),
             Self::SaveSync => ("save", "💾", "存档同步", TileColor::Teal),
             Self::SystemNet => ("system", "🌐", "系统网络", TileColor::Lime),
             Self::Updates => ("updates", "🔄", "版本更新", TileColor::Peach),
@@ -208,6 +208,31 @@ impl PiggyPanel {
                 this.apply_setting("sfx_on", Value::Bool(!this.view.sfx_on), window, cx);
             }));
         let muted = !self.view.sound_on;
+        let mut voice_style_control = segmented_control();
+        for (key, label) in [
+            ("animalese", "动森风"),
+            ("oink", "猪猪哼唧"),
+            ("mixed", "混合"),
+        ] {
+            voice_style_control = voice_style_control.child(
+                segment_button(
+                    gpui::SharedString::from(format!("voice-style-{key}")),
+                    label,
+                    self.view.voice_style == key,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_setting("voiceStyle", Value::from(key), window, cx);
+                })),
+            );
+        }
+        let preview_oink = mini_button("voice-oink-preview", "🐷 试听哼唧", false).on_click(
+            cx.listener(|this, _, _, _| {
+                if this.view.voice_volume().is_some() {
+                    this.view.sync_sound_levels();
+                    sound::play_oink(2);
+                }
+            }),
+        );
         let mut emoji_control = segmented_control();
         for (key, label) in [("color", "内置"), ("text", "系统自带")] {
             emoji_control = emoji_control.child(
@@ -253,10 +278,16 @@ impl PiggyPanel {
                     ))
                     .child(setting_switch_block(
                         "🗣️ 小猪说话声",
-                        "说话时播放动森风逐字配音",
+                        "选择小猪说话的声音",
                         voice,
                     )),
             )
+            .child(setting_body_block(
+                "说话声线",
+                "默认使用混合声线",
+                voice_style_control,
+            ))
+            .child(preview_oink)
             .child(Percent::Volume.control(&self.view, cx))
             .child(Percent::Animation.control(&self.view, cx))
             .child(setting_switch_block(
@@ -528,12 +559,95 @@ impl PiggyPanel {
                 })),
             );
         }
+        let mut bubble_frequency_control = div().flex().flex_wrap().gap(px(4.));
+        for (key, label) in [
+            ("frequent", "频繁"),
+            ("normal", "适中"),
+            ("occasional", "偶尔"),
+            ("rare", "极少"),
+        ] {
+            bubble_frequency_control = bubble_frequency_control.child(
+                mini_button(
+                    gpui::SharedString::from(format!("bubble-frequency-{key}")),
+                    label,
+                    self.view.bubble_frequency == key,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_setting("bubbleFrequency", Value::from(key), window, cx);
+                })),
+            );
+        }
+        let silent = switch("idle-bubble-silent", self.view.idle_bubble_silent).on_click(
+            cx.listener(|this, _, window, cx| {
+                this.apply_setting(
+                    "idleBubbleSilent",
+                    Value::Bool(!this.view.idle_bubble_silent),
+                    window,
+                    cx,
+                );
+            }),
+        );
+        let mut activity_controls = div().flex().flex_wrap().gap(px(4.));
+        for (key, label) in [
+            ("study", "上课"),
+            ("work", "打工"),
+            ("travel", "外出"),
+            ("sleep", "睡觉"),
+        ] {
+            let selected = self.view.bubble_quiet_activities[key]
+                .as_bool()
+                .unwrap_or(false);
+            activity_controls = activity_controls.child(
+                mini_button(
+                    gpui::SharedString::from(format!("bubble-quiet-{key}")),
+                    label,
+                    selected,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    let mut activities = this
+                        .view
+                        .bubble_quiet_activities
+                        .as_object()
+                        .cloned()
+                        .unwrap_or_default();
+                    activities.insert(
+                        key.into(),
+                        Value::Bool(
+                            !this.view.bubble_quiet_activities[key]
+                                .as_bool()
+                                .unwrap_or(false),
+                        ),
+                    );
+                    this.apply_setting(
+                        "bubbleQuietActivities",
+                        Value::Object(activities),
+                        window,
+                        cx,
+                    );
+                })),
+            );
+        }
 
         content
             .child(setting_switch_block(
                 "免打扰",
                 "不主动弹气泡，手动操作仍有反馈",
                 quiet,
+            ))
+            .child(setting_body_block(
+                "主动冒泡频率",
+                "频繁 1 分钟 · 适中 3 分钟 · 偶尔 8 分钟 · 极少 20 分钟",
+                bubble_frequency_control,
+            ))
+            .child(setting_switch_block(
+                "主动气泡静音",
+                "只静音主动冒泡，手动互动照常",
+                silent,
+            ))
+            .child(setting_body_block(
+                "特定行为不冒泡",
+                "上课、打工、外出或睡觉时跳过主动闲聊",
+                activity_controls,
             ))
             .child(setting_notify_block(
                 notify_switch,

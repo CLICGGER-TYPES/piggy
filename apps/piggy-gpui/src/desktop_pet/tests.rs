@@ -1,6 +1,82 @@
 use super::*;
 
 #[test]
+fn proactive_bubble_frequency_uses_all_four_durations_and_defaults_to_normal() {
+    assert_eq!(bubble_interval("frequent"), Duration::from_secs(60));
+    assert_eq!(bubble_interval("normal"), Duration::from_secs(180));
+    assert_eq!(bubble_interval("occasional"), Duration::from_secs(480));
+    assert_eq!(bubble_interval("rare"), Duration::from_secs(1200));
+    assert_eq!(bubble_interval("unknown"), TALK_INTERVAL);
+}
+
+#[test]
+fn activity_quiet_settings_cover_each_activity_and_only_enabled_keys() {
+    let settings = serde_json::json!({
+        "study": true,
+        "work": true,
+        "travel": true,
+        "sleep": true
+    });
+    for key in ["study", "work", "travel", "sleep"] {
+        assert!(care::any_activity_is_bubble_quiet([key], &settings));
+    }
+    assert!(care::any_activity_is_bubble_quiet(
+        ["study", "work"],
+        &settings
+    ));
+    assert!(!care::any_activity_is_bubble_quiet(
+        ["study"],
+        &serde_json::json!({"study": false, "work": true})
+    ));
+}
+
+#[test]
+fn silent_proactive_bubbles_remain_silent_while_manual_reactions_are_audible() {
+    let mut p = PiggyPanel::new();
+    p.view.hatched = true;
+    p.view.onboarding_done = true;
+    p.view.dead = false;
+    p.view.idle_bubble_silent = true;
+    p.view.bubble_frequency = "occasional".into();
+    assert!(p.try_idle_talk(Instant::now(), false));
+    assert!(p.desktop_feedback.as_ref().unwrap().proactive);
+    assert!(p.talk.next.unwrap() >= Instant::now() + Duration::from_secs(479));
+    p.pet_line(PetMotionState::Speak, "手动互动".into());
+    assert!(!p.desktop_feedback.as_ref().unwrap().proactive);
+    assert!(p.talk.next.unwrap() >= Instant::now() + Duration::from_secs(479));
+}
+
+#[test]
+fn manual_reaction_schedule_uses_selected_non_default_frequency() {
+    let mut p = PiggyPanel::new();
+    p.view.bubble_frequency = "rare".into();
+    p.pet_line(PetMotionState::Speak, "手动说话".into());
+    assert!(p.talk.next.unwrap() >= Instant::now() + Duration::from_secs(1199));
+}
+
+#[test]
+fn bubble_preferences_default_and_round_trip_in_nested_settings() {
+    let mut save = NativeSave::empty();
+    let default_view = PanelView::from_native(&save);
+    assert_eq!(default_view.bubble_frequency, "normal");
+    assert!(!default_view.idle_bubble_silent);
+    assert_eq!(default_view.voice_style, "mixed");
+
+    save.pig["settings"] = serde_json::json!({
+        "bubbleFrequency": "rare",
+        "idleBubbleSilent": true,
+        "bubbleQuietActivities": {"study": true, "sleep": true},
+        "voiceStyle": "oink"
+    });
+    let view = PanelView::from_native(&save);
+    assert_eq!(view.bubble_frequency, "rare");
+    assert!(view.idle_bubble_silent);
+    assert!(view.bubble_quiet_activities["study"].as_bool().unwrap());
+    assert!(view.bubble_quiet_activities["sleep"].as_bool().unwrap());
+    assert_eq!(view.voice_style, "oink");
+}
+
+#[test]
 fn speech_headroom_is_outside_window_geometry_at_every_pet_scale() {
     for percent in save::PET_SCALE {
         let top = BASELINE - PIG_SIZE * percent as f32 / 100.;

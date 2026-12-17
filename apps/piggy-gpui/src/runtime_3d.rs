@@ -30,7 +30,7 @@ impl Runtime3d {
                 true
             }
             Err(error) => {
-                eprintln!("我的家园启动失败：{error}");
+                eprintln!("出猪屋启动失败：{error}");
                 self.stage = Stage::Failed;
                 false
             }
@@ -50,7 +50,7 @@ impl Runtime3d {
                 }
             }
             Err(error) => {
-                eprintln!("我的家园已结束：{error}");
+                eprintln!("出猪屋已结束：{error}");
                 self.stage = Stage::Failed;
                 self.process = None;
             }
@@ -65,7 +65,7 @@ impl PiggyPanel {
             if self.runtime_3d.stage != Stage::Stopping {
                 process.stop();
                 self.runtime_3d.stage = Stage::Stopping;
-                self.notice = Some("正在关闭我的家园".into());
+                self.notice = Some("正在关闭出猪屋".into());
             }
         } else if self.runtime_3d.start() {
             cx.spawn(async move |this, cx| {
@@ -99,10 +99,10 @@ impl PiggyPanel {
                             if previous != state.runtime_3d.stage {
                                 state.notice = match state.runtime_3d.stage {
                                     Stage::Failed => {
-                                        Some("我的家园启动异常，请检查运行时后重试".into())
+                                        Some("出猪屋启动异常，请检查运行时后重试".into())
                                     }
-                                    Stage::Closed => Some("已关闭我的家园".into()),
-                                    Stage::Open => Some("已打开我的家园".into()),
+                                    Stage::Closed => Some("已关闭出猪屋".into()),
+                                    Stage::Open => Some("已打开出猪屋".into()),
                                     _ => None,
                                 };
                             }
@@ -120,7 +120,7 @@ impl PiggyPanel {
             .detach();
         }
         if self.runtime_3d.stage == Stage::Failed {
-            self.notice = Some("无法打开我的家园，请检查是否已安装 piggy-scene".into());
+            self.notice = Some("无法打开出猪屋，请检查是否已安装 piggy-scene".into());
         }
         cx.notify();
     }
@@ -237,7 +237,7 @@ mod child {
             .ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::NotFound,
-                    "找不到可执行的 piggy-scene，请安装 我的家园运行时或设置 PIGGY_3D_RUNTIME",
+                    "找不到可执行的 piggy-scene，请安装 出猪屋运行时或设置 PIGGY_3D_RUNTIME",
                 )
             })
     }
@@ -296,7 +296,7 @@ mod child {
                 return if status.success() || self.stopping.is_some() {
                     Ok(Stage::Closed)
                 } else {
-                    Err(io::Error::other(format!("我的家园已退出（{status}）")))
+                    Err(io::Error::other(format!("出猪屋已退出（{status}）")))
                 };
             }
             let now = Instant::now();

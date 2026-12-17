@@ -161,10 +161,8 @@ fn apply_patch(save: &mut NativeSave, action: Action, now: i64) -> Result<String
             );
         }
         Action::Traits => {
-            let traits = object(&mut save.pig["traits"]);
             for key in ["intel", "charm", "strong"] {
-                let have = traits.get(key).and_then(Value::as_i64).unwrap_or(0);
-                traits.insert(key.into(), json!(have.saturating_add(5)));
+                piggy_core::life::bump_trait(save, key, 5);
             }
         }
         Action::GiveAll => {
