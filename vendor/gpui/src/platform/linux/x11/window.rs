@@ -66,6 +66,9 @@ x11rb::atom_manager! {
         _NET_WM_STATE_FULLSCREEN,
         _NET_WM_STATE_HIDDEN,
         _NET_WM_STATE_FOCUSED,
+        _NET_WM_STATE_ABOVE,
+        _NET_WM_STATE_SKIP_TASKBAR,
+        _NET_WM_STATE_SKIP_PAGER,
         _NET_ACTIVE_WINDOW,
         _NET_WM_SYNC_REQUEST,
         _NET_WM_SYNC_REQUEST_COUNTER,
@@ -74,6 +77,7 @@ x11rb::atom_manager! {
         _NET_WM_WINDOW_TYPE,
         _NET_WM_WINDOW_TYPE_NOTIFICATION,
         _NET_WM_WINDOW_TYPE_DIALOG,
+        _NET_WM_WINDOW_TYPE_UTILITY,
         _NET_WM_SYNC,
         _NET_SUPPORTED,
         _MOTIF_WM_HINTS,
@@ -273,6 +277,8 @@ pub struct X11WindowState {
     edge_constraints: Option<EdgeConstraints>,
     pub handle: AnyWindowHandle,
     last_insets: [u32; 4],
+    map_requested: bool,
+    mapped: bool,
 }
 
 impl X11WindowState {
@@ -455,7 +461,7 @@ impl X11WindowState {
                     visual.depth,
                     x_window,
                     visual_set.root,
-                    bounds.origin.x.0 + 2,
+                    bounds.origin.x.0,
                     bounds.origin.y.0,
                     bounds.size.width.0,
                     bounds.size.height.0
@@ -465,7 +471,7 @@ impl X11WindowState {
                 visual.depth,
                 x_window,
                 visual_set.root,
-                (bounds.origin.x.0 + 2) as i16,
+                bounds.origin.x.0 as i16,
                 bounds.origin.y.0 as i16,
                 bounds.size.width.0 as u16,
                 bounds.size.height.0 as u16,
@@ -490,32 +496,59 @@ impl X11WindowState {
                 ),
             )?;
 
+            let mut size_hints = WmSizeHints::new();
+            size_hints.position = Some((
+                x11rb::properties::WmSizeHintsSpecification::ProgramSpecified,
+                bounds.origin.x.0,
+                bounds.origin.y.0,
+            ));
+            size_hints.size = Some((
+                x11rb::properties::WmSizeHintsSpecification::ProgramSpecified,
+                bounds.size.width.0,
+                bounds.size.height.0,
+            ));
             if let Some(size) = params.window_min_size {
-                let mut size_hints = WmSizeHints::new();
-                let min_size = (size.width.0 as i32, size.height.0 as i32);
-                size_hints.min_size = Some(min_size);
-                check_reply(
-                    || {
-                        format!(
-                            "X11 change of WM_SIZE_HINTS failed. min_size: {:?}",
-                            min_size
-                        )
-                    },
-                    size_hints.set_normal_hints(xcb, x_window),
-                )?;
+                size_hints.min_size = Some((size.width.0 as i32, size.height.0 as i32));
             }
-
-            let reply = get_reply(|| "X11 GetGeometry failed.", xcb.get_geometry(x_window))?;
-            if reply.x == 0 && reply.y == 0 {
-                bounds.origin.x.0 += 2;
-                // Work around a bug where our rendered content appears
-                // outside the window bounds when opened at the default position
-                // (14px, 49px on X + Gnome + Ubuntu 22).
-                let x = bounds.origin.x.0;
-                let y = bounds.origin.y.0;
+            check_reply(
+                || "X11 change of WM_NORMAL_HINTS failed.",
+                size_hints.set_normal_hints(xcb, x_window),
+            )?;
+            check_reply(
+                || "X11 ConfigureWindow failed while setting initial bounds.",
+                xcb.configure_window(
+                    x_window,
+                    &xproto::ConfigureWindowAux::new()
+                        .x(bounds.origin.x.0)
+                        .y(bounds.origin.y.0)
+                        .width(bounds.size.width.0 as u32)
+                        .height(bounds.size.height.0 as u32),
+                ),
+            )?;
+            if params.kind == WindowKind::PopUp {
                 check_reply(
-                    || format!("X11 ConfigureWindow failed. x: {}, y: {}", x, y),
-                    xcb.configure_window(x_window, &xproto::ConfigureWindowAux::new().x(x).y(y)),
+                    || "X11 setting popup utility window type failed.",
+                    xcb.change_property32(
+                        xproto::PropMode::REPLACE,
+                        x_window,
+                        atoms._NET_WM_WINDOW_TYPE,
+                        xproto::AtomEnum::ATOM,
+                        &[atoms._NET_WM_WINDOW_TYPE_UTILITY],
+                    ),
+                )?;
+                check_reply(
+                    || "X11 setting popup window states failed.",
+                    xcb.change_property32(
+                        xproto::PropMode::REPLACE,
+                        x_window,
+                        atoms._NET_WM_STATE,
+                        xproto::AtomEnum::ATOM,
+                        &[
+                            atoms._NET_WM_STATE_ABOVE,
+                            atoms._NET_WM_STATE_SKIP_TASKBAR,
+                            atoms._NET_WM_STATE_SKIP_PAGER,
+                        ],
+                    ),
                 )?;
             }
             if let Some(titlebar) = params.titlebar
@@ -689,6 +722,8 @@ impl X11WindowState {
                 client_side_decorations_supported,
                 decorations: WindowDecorations::Server,
                 last_insets: [0, 0, 0, 0],
+                map_requested: false,
+                mapped: false,
                 edge_constraints: None,
                 counter_id: sync_request_counter,
                 last_sync_counter: None,
@@ -1406,10 +1441,9 @@ impl PlatformWindow for X11Window {
     }
 
     fn map_window(&mut self) -> anyhow::Result<()> {
-        check_reply(
-            || "X11 MapWindow failed.",
-            self.0.xcb.map_window(self.0.x_window),
-        )?;
+        // Vulkan surfaces may not reliably present while the X11 window is unmapped.
+        // Defer mapping until draw() has submitted the first real scene.
+        self.0.state.borrow_mut().map_requested = true;
         Ok(())
     }
 
@@ -1509,6 +1543,18 @@ impl PlatformWindow for X11Window {
     fn draw(&self, scene: &Scene) {
         let mut inner = self.0.state.borrow_mut();
         inner.renderer.draw(scene);
+        if inner.map_requested && !inner.mapped {
+            match self.0.xcb.map_window(self.0.x_window) {
+                Ok(cookie) => match cookie.check() {
+                    Ok(()) => {
+                        inner.mapped = true;
+                        xcb_flush(&self.0.xcb);
+                    }
+                    Err(error) => log::error!("X11 MapWindow failed: {error}"),
+                },
+                Err(error) => log::error!("X11 MapWindow request failed: {error}"),
+            }
+        }
     }
 
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
