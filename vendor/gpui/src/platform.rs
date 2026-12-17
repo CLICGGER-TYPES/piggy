@@ -553,6 +553,10 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn map_window(&mut self) -> anyhow::Result<()> {
         Ok(())
     }
+    /// Whether this platform window must wait for the first rendered frame before mapping.
+    fn defer_mapping_until_present(&self) -> bool {
+        false
+    }
     fn window_controls(&self) -> WindowControls {
         WindowControls::default()
     }

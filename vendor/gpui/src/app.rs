@@ -976,6 +976,14 @@ impl App {
                     let clear = window.draw(cx);
                     clear.clear();
 
+                    #[cfg(target_os = "linux")]
+                    if window.defers_mapping_until_present()
+                        && let Err(error) = window.present_and_map_on_open()
+                    {
+                        cx.windows.remove(id);
+                        return Err(error.context("Presenting and mapping initial X11 window"));
+                    }
+
                     // WM_SHOWWINDOW can precede callback registration. Submit the
                     // first scene here, even for an unfocused or static popup.
                     #[cfg(windows)]

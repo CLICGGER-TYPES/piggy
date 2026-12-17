@@ -277,7 +277,6 @@ pub struct X11WindowState {
     edge_constraints: Option<EdgeConstraints>,
     pub handle: AnyWindowHandle,
     last_insets: [u32; 4],
-    map_requested: bool,
     mapped: bool,
 }
 
@@ -514,28 +513,7 @@ impl X11WindowState {
                 || "X11 change of WM_NORMAL_HINTS failed.",
                 size_hints.set_normal_hints(xcb, x_window),
             )?;
-            check_reply(
-                || "X11 ConfigureWindow failed while setting initial bounds.",
-                xcb.configure_window(
-                    x_window,
-                    &xproto::ConfigureWindowAux::new()
-                        .x(bounds.origin.x.0)
-                        .y(bounds.origin.y.0)
-                        .width(bounds.size.width.0 as u32)
-                        .height(bounds.size.height.0 as u32),
-                ),
-            )?;
             if params.kind == WindowKind::PopUp {
-                check_reply(
-                    || "X11 setting popup utility window type failed.",
-                    xcb.change_property32(
-                        xproto::PropMode::REPLACE,
-                        x_window,
-                        atoms._NET_WM_WINDOW_TYPE,
-                        xproto::AtomEnum::ATOM,
-                        &[atoms._NET_WM_WINDOW_TYPE_UTILITY],
-                    ),
-                )?;
                 check_reply(
                     || "X11 setting popup window states failed.",
                     xcb.change_property32(
@@ -574,7 +552,7 @@ impl X11WindowState {
                         x_window,
                         atoms._NET_WM_WINDOW_TYPE,
                         xproto::AtomEnum::ATOM,
-                        &[atoms._NET_WM_WINDOW_TYPE_NOTIFICATION],
+                        &[atoms._NET_WM_WINDOW_TYPE_UTILITY],
                     ),
                 )?;
             }
@@ -722,7 +700,6 @@ impl X11WindowState {
                 client_side_decorations_supported,
                 decorations: WindowDecorations::Server,
                 last_insets: [0, 0, 0, 0],
-                map_requested: false,
                 mapped: false,
                 edge_constraints: None,
                 counter_id: sync_request_counter,
@@ -1441,10 +1418,20 @@ impl PlatformWindow for X11Window {
     }
 
     fn map_window(&mut self) -> anyhow::Result<()> {
-        // Vulkan surfaces may not reliably present while the X11 window is unmapped.
-        // Defer mapping until draw() has submitted the first real scene.
-        self.0.state.borrow_mut().map_requested = true;
+        if self.0.state.borrow().mapped {
+            return Ok(());
+        }
+        check_reply(
+            || "X11 MapWindow failed.",
+            self.0.xcb.map_window(self.0.x_window),
+        )?;
+        self.0.state.borrow_mut().mapped = true;
+        xcb_flush(&self.0.xcb);
         Ok(())
+    }
+
+    fn defer_mapping_until_present(&self) -> bool {
+        true
     }
 
     fn set_background_appearance(&self, background_appearance: WindowBackgroundAppearance) {
@@ -1543,18 +1530,6 @@ impl PlatformWindow for X11Window {
     fn draw(&self, scene: &Scene) {
         let mut inner = self.0.state.borrow_mut();
         inner.renderer.draw(scene);
-        if inner.map_requested && !inner.mapped {
-            match self.0.xcb.map_window(self.0.x_window) {
-                Ok(cookie) => match cookie.check() {
-                    Ok(()) => {
-                        inner.mapped = true;
-                        xcb_flush(&self.0.xcb);
-                    }
-                    Err(error) => log::error!("X11 MapWindow failed: {error}"),
-                },
-                Err(error) => log::error!("X11 MapWindow request failed: {error}"),
-            }
-        }
     }
 
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {

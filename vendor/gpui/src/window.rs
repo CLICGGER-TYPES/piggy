@@ -1237,7 +1237,9 @@ impl Window {
             platform_window.set_app_id(&app_id);
         }
 
-        platform_window.map_window().unwrap();
+        if !platform_window.defer_mapping_until_present() {
+            platform_window.map_window()?;
+        }
 
         Ok(Window {
             handle,
@@ -2091,6 +2093,17 @@ impl Window {
         self.platform_window
             .draw_on_open(&self.rendered_frame.scene)?;
         self.needs_present.set(false);
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn defers_mapping_until_present(&self) -> bool {
+        self.platform_window.defer_mapping_until_present()
+    }
+    #[cfg(target_os = "linux")]
+    pub(crate) fn present_and_map_on_open(&mut self) -> Result<()> {
+        self.platform_window.draw(&self.rendered_frame.scene);
+        self.platform_window.map_window()?;
         Ok(())
     }
 
