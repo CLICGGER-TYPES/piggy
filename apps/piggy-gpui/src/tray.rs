@@ -168,9 +168,18 @@ mod linux {
         let window = find_window(&connection, root).ok_or_else(|| "未找到面板窗口".to_string())?;
         log(&format!("target window 0x{window:x} visible={visible}"));
         if visible {
+            // Desktop panels are repositioned while unmapped. Restore the
+            // fallback 1x1 hide geometry only when no newer placement exists.
+            let geometry = connection
+                .get_geometry(window)
+                .map_err(|error| error.to_string())?
+                .reply()
+                .map_err(|error| error.to_string())?;
             let saved = HIDDEN_GEOMETRY.lock().ok().and_then(|mut slot| slot.take());
-            if let Some((x, y, width, height)) = saved {
-                wm_move_resize(&connection, root, window, x, y, width, height)?;
+            if geometry.width <= 1 || geometry.height <= 1 {
+                if let Some((x, y, width, height)) = saved {
+                    wm_move_resize(&connection, root, window, x, y, width, height)?;
+                }
             }
             connection
                 .map_window(window)

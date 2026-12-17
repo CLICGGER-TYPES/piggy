@@ -85,6 +85,7 @@ impl Launch {
 struct Desktop {
     model: Entity<PiggyPanel>,
     panel: Option<gpui::WindowHandle<PiggyPanel>>,
+    panel_visible: bool,
     speech: Option<gpui::WindowHandle<FloatingSpeech>>,
     panel_only: bool,
     panel_allowed: bool,
@@ -117,6 +118,7 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
     cx.set_global(Desktop {
         model: model.clone(),
         panel: None,
+        panel_visible: false,
         speech: None,
         panel_only: launch.mode == Mode::Panel,
         panel_allowed: launch.mode != Mode::Pet,
@@ -233,9 +235,10 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
 pub(crate) fn pet_panel_open(cx: &App) -> bool {
     let desktop = cx.global::<Desktop>();
     desktop.open_pending
-        || desktop
-            .panel
-            .is_some_and(|panel| cx.windows().contains(&panel.into()))
+        || (desktop.panel_visible
+            && desktop
+                .panel
+                .is_some_and(|panel| cx.windows().contains(&panel.into())))
 }
 
 pub(crate) fn has_desktop_pet(cx: &App) -> bool {
@@ -265,6 +268,9 @@ pub(crate) fn refresh_dismissal(cx: &mut App) {
 pub(crate) fn hide_panel(cx: &mut App) {
     let desktop = cx.global_mut::<Desktop>();
     desktop.open_pending = false;
+    let keep_x11_window =
+        !desktop.panel_only && platform::PlatformKind::detect() == platform::PlatformKind::X11;
+    desktop.panel_visible = false;
     desktop.dragging_slider = false;
     desktop.native_panel = None;
     desktop.last_panel_layout = None;
@@ -274,7 +280,7 @@ pub(crate) fn hide_panel(cx: &mut App) {
     let Some(panel) = desktop.panel else { return };
     let panel_only = desktop.panel_only;
     let _ = panel.update(cx, |model, window, _| {
-        if panel_only {
+        if panel_only || keep_x11_window {
             model.platform.window.hide(window);
         } else {
             window.remove_window();
@@ -419,10 +425,13 @@ pub(crate) fn show_panel(cx: &mut App) {
             model.resize_panel(window, cx);
             if panel_only {
                 model.platform.window.show(window);
+            } else if platform::PlatformKind::detect() == platform::PlatformKind::X11 {
+                model.platform.window.show(window);
             } else if platform::PlatformKind::detect() != platform::PlatformKind::Wayland {
                 window.activate_window();
             }
         });
+        cx.global_mut::<Desktop>().panel_visible = true;
         return;
     }
     if !panel_only && attachment.is_none() {
@@ -516,6 +525,7 @@ pub(crate) fn show_panel(cx: &mut App) {
         Ok(panel) => {
             let desktop = cx.global_mut::<Desktop>();
             desktop.panel = Some(panel);
+            desktop.panel_visible = true;
             desktop.native_panel = None;
             desktop.last_panel_layout = initial_layout.map(|(layout, _)| layout);
             desktop.panel_edge = initial_layout.map(|(_, edge)| edge);
