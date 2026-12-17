@@ -395,9 +395,21 @@ pub(crate) fn show_panel(cx: &mut App) {
         return;
     }
     let panel_only = desktop.panel_only;
-    let attachment = desktop.attachment;
+    let mut attachment = desktop.attachment;
+    let existing_panel = desktop.panel;
     let model = desktop.model.clone();
-    if let Some(panel) = desktop.panel {
+    let initial_scale =
+        if platform::PlatformKind::detect() == platform::PlatformKind::X11 && !panel_only {
+            let (refreshed, scale) = refresh_x11_attachment(attachment, cx);
+            attachment = refreshed.or(attachment);
+            scale
+        } else {
+            None
+        };
+    if let Some(panel) = existing_panel {
+        if initial_scale.is_some() {
+            layout_native_panel(cx);
+        }
         // A busy window must not be mistaken for a closed window.
         if !cx.windows().contains(&panel.into()) {
             cx.global_mut::<Desktop>().open_pending = true;
@@ -439,18 +451,8 @@ pub(crate) fn show_panel(cx: &mut App) {
         env_x.unwrap_or(saved_x as f32),
         env_y.unwrap_or(saved_y as f32),
     );
-    let initial_scale = if platform == platform::PlatformKind::X11 && !panel_only {
-        attachment
-            .and_then(|pet| pet.screen.map(|anchor| (pet.parent, anchor)))
-            .and_then(|(parent, anchor)| {
-                let scale = parent
-                    .update(cx, |_, window, _| window.platform_scale_factor())
-                    .ok()?;
-                (scale.is_finite() && scale > 0.).then_some((anchor, scale))
-            })
-    } else {
-        None
-    };
+    let initial_scale =
+        initial_scale.and_then(|scale| attachment.and_then(|pet| pet.screen.map(|a| (a, scale))));
     let (x, y, window_width, window_height, initial_layout) = initial_scale.map_or(
         (fallback_x, fallback_y, width, height, None),
         |(anchor, scale)| {
@@ -539,9 +541,7 @@ pub(crate) fn show_panel(cx: &mut App) {
                                 let desktop = cx.global::<Desktop>();
                                 if let (Some(native), Some(layout)) =
                                     (desktop.native_panel.as_ref(), desktop.last_panel_layout)
-                                    && should_correct_panel_geometry(Some(
-                                        native.panel_matches(layout),
-                                    ))
+                                    && should_correct_panel_geometry(native.panel_matches(layout))
                                 {
                                     native.place_panel(layout);
                                 } else if desktop.native_panel.is_none() {
@@ -579,6 +579,46 @@ pub(crate) fn show_panel(cx: &mut App) {
             }
         }
     }
+}
+
+#[cfg(target_os = "linux")]
+fn refresh_x11_attachment(
+    attachment: Option<PetAttachment>,
+    cx: &mut App,
+) -> (Option<PetAttachment>, Option<f32>) {
+    let Some(attachment) = attachment else {
+        return (None, None);
+    };
+    let Some(pet) = attachment
+        .parent
+        .downcast::<crate::desktop_pet::DesktopPet>()
+    else {
+        return (Some(attachment), None);
+    };
+    let Ok(Some((scale, actual_origin))) = attachment.parent.update(cx, |_, window, cx| {
+        let native = native_window(window, cx, "piggy-pet")?;
+        Some((window.platform_scale_factor(), native.origin()?))
+    }) else {
+        return (Some(attachment), None);
+    };
+    let Ok(corrected) = pet.update(cx, |pet, _, _| {
+        pet.rebase_attachment(attachment, actual_origin)
+    }) else {
+        return (Some(attachment), None);
+    };
+    cx.global_mut::<Desktop>().attachment = Some(corrected);
+    (
+        Some(corrected),
+        (scale.is_finite() && scale > 0.).then_some(scale),
+    )
+}
+
+#[cfg(not(target_os = "linux"))]
+fn refresh_x11_attachment(
+    attachment: Option<PetAttachment>,
+    _cx: &mut App,
+) -> (Option<PetAttachment>, Option<f32>) {
+    (attachment, None)
 }
 
 pub(crate) fn update_attachment(pet: PetAttachment, cx: &mut App) {

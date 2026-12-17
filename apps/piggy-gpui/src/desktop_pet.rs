@@ -344,6 +344,26 @@ pub(crate) fn open(model: &Entity<PiggyPanel>, cx: &mut App) -> gpui::Result<()>
 }
 
 impl DesktopPet {
+    #[cfg(target_os = "linux")]
+    pub(crate) fn rebase_attachment(
+        &mut self,
+        mut attachment: desktop::PetAttachment,
+        actual_origin: (i32, i32),
+    ) -> desktop::PetAttachment {
+        if let (Some(previous), Some(anchor), Some(native)) =
+            (self.native_origin, attachment.screen, self.native.as_ref())
+        {
+            attachment.screen = Some(native.rebase_anchor(
+                anchor,
+                actual_origin.0 - previous.0,
+                actual_origin.1 - previous.1,
+            ));
+        }
+        self.native_origin = Some(actual_origin);
+        self.last_attachment = Some(attachment);
+        attachment
+    }
+
     fn new(
         model: Entity<PiggyPanel>,
         observe: Subscription,

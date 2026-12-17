@@ -206,6 +206,19 @@ impl PetX11 {
         }
     }
 
+    pub(crate) fn rebase_anchor(&self, anchor: ScreenAnchor, dx: i32, dy: i32) -> ScreenAnchor {
+        let pet = Rect {
+            x: anchor.pet.x.saturating_add(dx),
+            y: anchor.pet.y.saturating_add(dy),
+            ..anchor.pet
+        };
+        ScreenAnchor {
+            pet,
+            work_area: self.work_area.on_monitor(&self.monitors, pet),
+            ..anchor
+        }
+    }
+
     pub(crate) fn pointer(&self) -> Option<(i32, i32)> {
         let reply = self
             .connection
@@ -285,24 +298,27 @@ impl PetX11 {
         let _ = self.connection.flush();
     }
 
-    pub(crate) fn panel_matches(&self, layout: Rect) -> bool {
+    pub(crate) fn panel_matches(&self, layout: Rect) -> Option<bool> {
         let Ok(cookie) = self.connection.get_geometry(self.id) else {
-            return false;
+            return None;
         };
         let Ok(geometry) = cookie.reply() else {
-            return false;
+            return None;
         };
         let Ok(cookie) = self
             .connection
             .translate_coordinates(self.id, self.root, 0, 0)
         else {
-            return false;
+            return None;
         };
         let Ok(origin) = cookie.reply() else {
-            return false;
+            return None;
         };
-        (i32::from(geometry.width), i32::from(geometry.height)) == (layout.width, layout.height)
-            && (origin.dst_x.into(), origin.dst_y.into()) == (layout.x, layout.y)
+        Some(
+            (i32::from(geometry.width), i32::from(geometry.height))
+                == (layout.width, layout.height)
+                && (origin.dst_x.into(), origin.dst_y.into()) == (layout.x, layout.y),
+        )
     }
 
     /// Rootless Xwayland only receives events over mapped X surfaces, even
