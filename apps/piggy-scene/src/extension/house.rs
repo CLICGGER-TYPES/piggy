@@ -430,7 +430,9 @@ fn draw_room_shell(model: &mut Model, scene: SceneId, wall: u32, trim: u32, floo
         0.045,
         floor,
     );
-    let plank_shades = if model.aero && scene == SceneId::Loft {
+    let plank_shades = if scene == SceneId::Basement {
+        [0x463129, 0x52392f, 0x3e2c26, 0x594033]
+    } else if model.aero && scene == SceneId::Loft {
         [0xf0e8d7, 0xf8f3e8, 0xe8dcc6, 0xf4eddf]
     } else if model.aero {
         [0xe9dfcc, 0xf2eadb, 0xe5d9c5, 0xf5eddd]
@@ -592,9 +594,13 @@ pub fn draw_room_details(model: &mut Model, scene: SceneId) {
         SceneId::Basement if model.aero => {
             // A warm red-brown masonry palette reads as a traditional finished
             // basement even in the bright Aero theme; walnut trim frames it.
-            draw_room_shell(model, scene, 0x78483d, 0x422e29, 0x806347)
+            draw_room_shell(model, scene, 0x78483d, 0x422e29, 0x49352c);
+            draw_basement_brickwork(model, scene);
         }
-        SceneId::Basement => draw_room_shell(model, scene, 0x68443a, 0x3d2b27, 0x8a6947),
+        SceneId::Basement => {
+            draw_room_shell(model, scene, 0x68443a, 0x3d2b27, 0x49352c);
+            draw_basement_brickwork(model, scene);
+        }
         SceneId::Porch => {
             model.block(vec3(0., -0.075, 0.), vec3(8., 0.15, 7.), 0.045, 0xd4c2a5);
             for row in 0..9 {
@@ -632,6 +638,30 @@ pub fn draw_room_details(model: &mut Model, scene: SceneId) {
         }
         _ => {}
     }
+}
+
+fn draw_basement_brickwork(model: &mut Model, scene: SceneId) {
+    let (left, _, back, _) = room_bounds(scene).world_edges();
+    let mark = model.mark();
+    let colors = [0xa5533d, 0x934936, 0xb26045, 0x874332];
+    for row in 0..9 {
+        let y = 0.52 + row as f32 * 0.28;
+        let offset = if row % 2 == 0 { 0.0 } else { 0.38 };
+        for column in 0..17 {
+            let x = left + 0.45 + column as f32 * 0.76 + offset;
+            // Keep the brick face out of the stair opening in the back wall.
+            if (2.5 - 1.2..2.5 + 1.2).contains(&x) || x > 6.2 {
+                continue;
+            }
+            model.block_no_shadow(
+                vec3(x, y, back + 0.105),
+                vec3(0.70, 0.22, 0.045),
+                0.012,
+                colors[(row + column) % colors.len()],
+            );
+        }
+    }
+    model.wall_since(mark, WallMotion::Detail(WallSurface::Back));
 }
 
 pub use super::portals::{draw_portals, portal_target};
