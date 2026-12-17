@@ -439,11 +439,7 @@ pub(crate) fn show_panel(cx: &mut App) {
         env_x.unwrap_or(saved_x as f32),
         env_y.unwrap_or(saved_y as f32),
     );
-    let initial_scale = if platform == platform::PlatformKind::X11
-        && !panel_only
-        && env_x.is_none()
-        && env_y.is_none()
-    {
+    let initial_scale = if platform == platform::PlatformKind::X11 && !panel_only {
         attachment
             .and_then(|pet| pet.screen.map(|anchor| (pet.parent, anchor)))
             .and_then(|(parent, anchor)| {
@@ -483,8 +479,17 @@ pub(crate) fn show_panel(cx: &mut App) {
             anchored_popup,
             kind: if panel_only {
                 gpui::WindowKind::Normal
-            } else {
+            } else if platform == platform::PlatformKind::X11 {
                 gpui::WindowKind::PopUp
+            } else {
+                #[cfg(windows)]
+                {
+                    gpui::WindowKind::PopUp
+                }
+                #[cfg(not(windows))]
+                {
+                    gpui::WindowKind::Normal
+                }
             },
             window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                 point(px(x), px(y)),
@@ -528,6 +533,9 @@ pub(crate) fn show_panel(cx: &mut App) {
                 // A static pet also needs to swap popup speech for inline text.
                 let model = desktop.model.clone();
                 model.update(cx, |_, cx| cx.notify());
+                if platform == platform::PlatformKind::X11 && initial_layout.is_some() {
+                    layout_native_panel(cx);
+                }
                 #[cfg(target_os = "linux")]
                 if platform == platform::PlatformKind::X11 {
                     cx.spawn(async move |cx| {
@@ -535,17 +543,24 @@ pub(crate) fn show_panel(cx: &mut App) {
                         Timer::after(Duration::from_millis(80)).await;
                         let _ = cx.update(|cx| {
                             if cx.global::<Desktop>().panel == Some(panel) {
-                                layout_native_panel(cx);
-                                let matches = cx
+                                let (matches, layout) = cx
                                     .global::<Desktop>()
                                     .native_panel
                                     .as_ref()
                                     .zip(cx.global::<Desktop>().last_panel_layout)
-                                    .is_some_and(|(native, layout)| native.panel_matches(layout));
-                                if !matches {
-                                    cx.global_mut::<Desktop>().last_panel_layout = None;
-                                    layout_native_panel(cx);
+                                    .map_or((false, None), |(native, layout)| {
+                                        (native.panel_matches(layout), Some(layout))
+                                    });
+                                if !matches && let Some(layout) = layout {
+                                    if let Some(native) =
+                                        cx.global::<Desktop>().native_panel.as_ref()
+                                    {
+                                        native.place_panel(layout);
+                                    }
                                 }
+                                let _ = panel.update(cx, |state, window, cx| {
+                                    sync_menu_grab(window, state, cx);
+                                });
                             }
                         });
                     })
