@@ -1,4 +1,4 @@
-//! Short synthesized effects played off the UI thread.
+//! Short sampled and synthesized effects played off the UI thread.
 use piggy_core::animalese::Syllable;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,16 +109,26 @@ const OINK_TRIPLE: &[u8] = include_bytes!("../../../assets/audio/oink_triple.wav
 fn decode_oink(wav: &[u8], volume: u8) -> Vec<f32> {
     let samples = wav.get(44..).unwrap_or_default().chunks_exact(2);
     let gain = 0.18 * (f32::from(volume.min(100)) / 100.).powi(2);
-    samples.map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768. * gain).collect()
+    samples
+        .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768. * gain)
+        .collect()
 }
 
 /// Real sampled pig grunts: 0/1 = varied single, 2 = double, 3+ = triple.
 fn oink_samples(count: u8, volume: u8) -> impl Iterator<Item = f32> {
-    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static LAST: AtomicUsize = AtomicUsize::new(0);
     let wav = match count {
         2 => OINK_DOUBLE,
         3.. => OINK_TRIPLE,
-        _ => OINKS[NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % OINKS.len()],
+        _ => {
+            // Advance by a random, nonzero interval so adjacent grunts differ.
+            let mut byte = [0];
+            let _ = getrandom::getrandom(&mut byte);
+            let step = 1 + usize::from(byte[0]) % (OINKS.len() - 1);
+            let last = LAST.fetch_add(step, Ordering::Relaxed);
+            OINKS[last.wrapping_add(step) % OINKS.len()]
+        }
     };
     decode_oink(wav, volume).into_iter()
 }
@@ -523,10 +533,39 @@ mod tests {
             assert!(waves[..index].iter().all(|other| other != wave));
         }
         assert!(effect_samples(Effect::Hatch, 0).all(|sample| sample == 0.));
-        for count in 0..=2 {
+        for count in 0..=3 {
             let wave = effect_samples(Effect::Oink(count), 100).collect::<Vec<_>>();
             assert!(!wave.is_empty());
             assert!(wave.iter().all(|s| s.is_finite() && s.abs() < 1.));
+        }
+    }
+
+    #[test]
+    fn sampled_grunts_have_clean_edges_and_the_requested_number_of_beats() {
+        for (wav, expected) in OINKS
+            .iter()
+            .map(|&w| (w, 1))
+            .chain([(OINK_DOUBLE, 2), (OINK_TRIPLE, 3)])
+        {
+            assert_eq!(&wav[..4], b"RIFF");
+            assert_eq!(&wav[8..16], b"WAVEfmt ");
+            assert_eq!(&wav[20..24], &[1, 0, 1, 0]);
+            assert_eq!(&wav[24..28], &RATE.to_le_bytes());
+            assert_eq!(&wav[34..40], b"\x10\x00data");
+            let samples = decode_oink(wav, 100);
+            assert_eq!(samples.first(), Some(&0.));
+            assert_eq!(samples.last(), Some(&0.));
+            // Count loud attacks separated by at least 60 ms of quiet.
+            let (mut beats, mut quiet) = (0, 6);
+            for frame in samples.chunks(RATE as usize / 100) {
+                if frame.iter().any(|s| s.abs() > 0.032) {
+                    beats += usize::from(quiet >= 6);
+                    quiet = 0;
+                } else {
+                    quiet += 1;
+                }
+            }
+            assert_eq!(beats, expected);
         }
     }
 

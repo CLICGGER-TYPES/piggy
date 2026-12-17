@@ -6,67 +6,6 @@ use std::time::{Duration, Instant};
 const BEAT: u64 = 61;
 const MAX_REVEAL: u64 = 2400;
 
-/// Render one to three cute nasal pig grunts at a fixed PCM rate. Count is
-/// zero-based to match the UI's single/double/triple selector.
-pub fn oink_samples(count: u8, rate: u32, volume: u8) -> impl Iterator<Item = f32> {
-    let repetitions = usize::from(count.min(2)) + 1;
-    let starts = [0., 175., 355.];
-    let lengths = [95., 88., 102.];
-    let base_f0 = [132., 146., 138.];
-    let rise = [0.18, 0.28, 0.24];
-    let trill_hz = [36., 41., 38.];
-    let gains = [1., 0.92, 0.96];
-    let frames =
-        ((starts[repetitions - 1] + lengths[repetitions - 1] + 30.) * rate as f32 / 1000.) as usize;
-    let gain = 0.34 * (f32::from(volume.min(100)) / 100.).powi(2);
-    let mut phases = [0.; 3];
-    let mut lp1 = 0.;
-    let mut lp2 = 0.;
-    (0..frames).map(move |frame| {
-        let t = frame as f32 * 1000. / rate as f32;
-        let raw_noise = ((frame as u32).wrapping_mul(747_796_405).rotate_left(13) as i32 as f32)
-            / i32::MAX as f32;
-        lp1 += 0.32 * (raw_noise - lp1);
-        lp2 += 0.08 * (lp1 - lp2);
-        let snort_noise = lp1 - lp2;
-        let mut out = 0.;
-        for pulse in 0..repetitions {
-            let age = t - starts[pulse];
-            let length = lengths[pulse];
-            if !(0. ..length).contains(&age) {
-                continue;
-            }
-            let x = age / length;
-            let env = (PI * x).sin().max(0.).powf(0.72) * (1. - 0.25 * x);
-            let flutter = 0.62 + 0.38 * (TAU * trill_hz[pulse] * age / 1000.).sin();
-            let contour = 1. - 0.06 * (PI * (x * 1.4).min(1.)).sin() + rise[pulse] * x.powf(1.35);
-            let f0 = base_f0[pulse] * contour;
-            phases[pulse] += TAU * f0 / rate as f32;
-            let phase = phases[pulse];
-            let f1 = 290. + 165. * x.powf(1.1);
-            let f2 = 580. + 290. * x.powf(1.2);
-            let f3 = 1150. + 350. * x;
-            let mut nasal = 0.;
-            for harmonic in 1..=14 {
-                let h = harmonic as f32;
-                let hz = f0 * h;
-                let peak = |center: f32, width: f32| 1. / (1. + ((hz - center) / width).powi(2));
-                let formant = 0.95 * peak(f1, 95.) + 1.05 * peak(f2, 115.) + 0.42 * peak(f3, 180.);
-                let source = match harmonic {
-                    2 => 0.85,
-                    3 => 0.72,
-                    _ => 1. / h.powf(0.85),
-                };
-                nasal += (phase * h).sin() * formant * source;
-            }
-            let voiced = (nasal * 0.55).tanh() * flutter;
-            let breath = snort_noise * (0.28 * (-age / 18.).exp() + 0.14 * flutter);
-            out += env * gains[pulse] * (voiced + breath);
-        }
-        (out * gain).tanh()
-    })
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Syllable {
     pub profile: u8,
@@ -259,18 +198,6 @@ impl Typewriter {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn oink_count_selects_one_two_or_three_pulses_without_overflow() {
-        let rate = 22_050;
-        let singles = oink_samples(0, rate, 100).collect::<Vec<_>>();
-        let doubles = oink_samples(1, rate, 100).collect::<Vec<_>>();
-        let triples = oink_samples(2, rate, 100).collect::<Vec<_>>();
-        assert!(singles.len() < doubles.len() && doubles.len() < triples.len());
-        assert_eq!(singles.len(), (125. * rate as f32 / 1000.) as usize);
-        assert!(triples.iter().all(|s| s.is_finite() && s.abs() < 1.));
-        assert!(triples[doubles.len()..].iter().any(|s| *s != 0.));
-    }
 
     #[test]
     fn deterministic_voicing_and_silent_punctuation() {
