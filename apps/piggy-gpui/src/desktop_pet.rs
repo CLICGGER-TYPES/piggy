@@ -305,6 +305,15 @@ pub(crate) fn open(model: &Entity<PiggyPanel>, cx: &mut App) -> gpui::Result<()>
             focus: false,
             #[cfg(windows)]
             kind: gpui::WindowKind::PopUp,
+            // Mutter constrains managed windows by their entire transparent
+            // canvas. Let the X11 pet place its own surface so the visible
+            // sprite, not the space reserved for bubbles, meets the monitor.
+            #[cfg(target_os = "linux")]
+            kind: if crate::platform::PlatformKind::detect() == crate::platform::PlatformKind::X11 {
+                gpui::WindowKind::PopUp
+            } else {
+                gpui::WindowKind::Normal
+            },
             is_resizable: false,
             window_background: WindowBackgroundAppearance::Transparent,
             window_decorations: Some(WindowDecorations::Client),
