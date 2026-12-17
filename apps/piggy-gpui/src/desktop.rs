@@ -1,5 +1,7 @@
 use crate::desktop_pet::FloatingSpeech;
-use crate::desktop_placement::{PanelEdge, Rect, ScreenAnchor};
+use crate::desktop_placement::{
+    PanelEdge, Rect, ScreenAnchor, logical_panel_bounds, panel_layout_changed,
+};
 use crate::*;
 use std::ffi::OsString;
 
@@ -433,10 +435,36 @@ pub(crate) fn show_panel(cx: &mut App) {
     let (env_x, env_y) = (coordinate("PIGGY_X"), coordinate("PIGGY_Y"));
     let (saved_x, saved_y) = saved_position.unwrap_or((100, 100));
     let platform = platform::PlatformKind::detect();
-    let (x, y) = platform.initial_window_origin(
+    let (fallback_x, fallback_y) = platform.initial_window_origin(
         env_x.unwrap_or(saved_x as f32),
         env_y.unwrap_or(saved_y as f32),
     );
+    let initial_scale = if platform == platform::PlatformKind::X11
+        && !panel_only
+        && env_x.is_none()
+        && env_y.is_none()
+    {
+        attachment
+            .and_then(|pet| pet.screen.map(|anchor| (pet.parent, anchor)))
+            .and_then(|(parent, anchor)| {
+                let scale = parent
+                    .update(cx, |_, window, _| window.platform_scale_factor())
+                    .ok()?;
+                (scale.is_finite() && scale > 0.).then_some((anchor, scale))
+            })
+    } else {
+        None
+    };
+    let (x, y, initial_layout) =
+        initial_scale.map_or((fallback_x, fallback_y, None), |(anchor, scale)| {
+            let (physical, edge) = anchor.panel(
+                (width * scale).ceil() as i32,
+                (height * scale).ceil() as i32,
+                None,
+            );
+            let (logical, _) = logical_panel_bounds(anchor, width, height, scale, Some(edge));
+            (logical.x as f32, logical.y as f32, Some((physical, edge)))
+        });
     let anchored_popup = if platform == platform::PlatformKind::Wayland {
         attachment.map(|pet| gpui::AnchoredPopup {
             parent: pet.parent,
@@ -488,9 +516,9 @@ pub(crate) fn show_panel(cx: &mut App) {
             let desktop = cx.global_mut::<Desktop>();
             desktop.panel = Some(panel);
             desktop.native_panel = None;
-            desktop.last_panel_layout = None;
-            desktop.panel_edge = None;
-            desktop.last_requested_size = None;
+            desktop.last_panel_layout = initial_layout.map(|(layout, _)| layout);
+            desktop.panel_edge = initial_layout.map(|(_, edge)| edge);
+            desktop.last_requested_size = Some(size(px(width), px(height)));
             desktop.menu_grab = false;
             desktop.dragging_slider = false;
             desktop.panel_input_size = None;
@@ -503,7 +531,13 @@ pub(crate) fn show_panel(cx: &mut App) {
                         // X11 window managers may reparent the panel after it maps.
                         Timer::after(Duration::from_millis(80)).await;
                         let _ = cx.update(|cx| {
-                            if cx.global::<Desktop>().panel == Some(panel) {
+                            let matches = cx
+                                .global::<Desktop>()
+                                .native_panel
+                                .as_ref()
+                                .zip(cx.global::<Desktop>().last_panel_layout)
+                                .is_some_and(|(native, layout)| native.panel_matches(layout));
+                            if cx.global::<Desktop>().panel == Some(panel) && !matches {
                                 layout_native_panel(cx);
                             }
                         });
@@ -609,14 +643,19 @@ fn layout_native_panel(cx: &mut App) {
             desktop.panel_edge,
         );
         desktop.panel_edge = Some(edge);
-        if desktop.last_panel_layout != Some(layout) {
+        let layout_changed = panel_layout_changed(desktop.last_panel_layout, layout);
+        #[cfg(target_os = "linux")]
+        let geometry_changed = !native.panel_matches(layout);
+        #[cfg(not(target_os = "linux"))]
+        let geometry_changed = false;
+        if layout_changed || geometry_changed {
             native.place_panel(layout);
             #[cfg(target_os = "linux")]
             native.shape_panel(layout.width, layout.height, native.pixels(_radius));
-            #[cfg(target_os = "linux")]
-            native.menu_backdrop(desktop.menu_grab, layout, anchor.pet);
             desktop.last_panel_layout = Some(layout);
         }
+        #[cfg(target_os = "linux")]
+        native.menu_backdrop(desktop.menu_grab, layout, anchor.pet);
     }
 }
 
@@ -654,8 +693,14 @@ pub(crate) fn sync_menu_grab(window: &Window, state: &PiggyPanel, cx: &mut App) 
         && window.set_menu_grab(state.dismiss_on_outside())
     {
         desktop.menu_grab = state.dismiss_on_outside();
-        desktop.last_panel_layout = None;
-        desktop.last_requested_size = None;
+        #[cfg(target_os = "linux")]
+        if let (Some(native), Some(layout), Some(anchor)) = (
+            desktop.native_panel.as_mut(),
+            desktop.last_panel_layout,
+            desktop.attachment.and_then(|pet| pet.screen),
+        ) {
+            native.menu_backdrop(desktop.menu_grab, layout, anchor.pet);
+        }
     }
 }
 

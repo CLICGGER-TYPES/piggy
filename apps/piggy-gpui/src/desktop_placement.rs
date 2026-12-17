@@ -144,6 +144,34 @@ impl ScreenAnchor {
     }
 }
 
+pub(crate) fn logical_panel_bounds(
+    anchor: ScreenAnchor,
+    width: f32,
+    height: f32,
+    scale: f32,
+    edge: Option<PanelEdge>,
+) -> (Rect, PanelEdge) {
+    let scale = if scale.is_finite() && scale > 0. {
+        scale
+    } else {
+        1.
+    };
+    let (mut rect, edge) = anchor.panel(
+        (width * scale).ceil() as i32,
+        (height * scale).ceil() as i32,
+        edge,
+    );
+    rect.x = (rect.x as f32 / scale).round() as i32;
+    rect.y = (rect.y as f32 / scale).round() as i32;
+    rect.width = (rect.width as f32 / scale).ceil() as i32;
+    rect.height = (rect.height as f32 / scale).ceil() as i32;
+    (rect, edge)
+}
+
+pub(crate) fn panel_layout_changed(previous: Option<Rect>, next: Rect) -> bool {
+    previous != Some(next)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,6 +188,54 @@ mod tests {
         };
         assert_eq!(small.pet_origin(174, 363, 227, 1.), (40, 33));
         assert_eq!(small.pet_origin(250, 430, 227, 1.), (40, 20));
+    }
+    #[test]
+    fn panel_bounds_scale_from_root_pixels_to_window_logical_pixels_once() {
+        let anchor = ScreenAnchor {
+            pet: Rect {
+                x: 700,
+                y: 500,
+                width: 120,
+                height: 140,
+            },
+            work_area: Rect {
+                x: 0,
+                y: 0,
+                width: 1600,
+                height: 1000,
+            },
+            gap: 10,
+        };
+        let (layout, edge) = logical_panel_bounds(anchor, 400., 300., 2., None);
+        assert_eq!(edge, PanelEdge::Above);
+        assert_eq!(
+            layout,
+            Rect {
+                x: 180,
+                y: 0,
+                width: 400,
+                height: 245
+            }
+        );
+    }
+    #[test]
+    fn panel_layout_avoids_redundant_reposition_requests() {
+        let target = Rect {
+            x: 20,
+            y: 30,
+            width: 400,
+            height: 250,
+        };
+        assert!(panel_layout_changed(None, target));
+        assert!(!panel_layout_changed(Some(target), target));
+        assert!(panel_layout_changed(
+            Some(target),
+            Rect {
+                x: 20,
+                y: 31,
+                ..target
+            }
+        ));
     }
 
     #[test]

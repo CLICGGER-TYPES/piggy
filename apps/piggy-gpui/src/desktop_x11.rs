@@ -285,6 +285,26 @@ impl PetX11 {
         let _ = self.connection.flush();
     }
 
+    pub(crate) fn panel_matches(&self, layout: Rect) -> bool {
+        let Ok(cookie) = self.connection.get_geometry(self.id) else {
+            return false;
+        };
+        let Ok(geometry) = cookie.reply() else {
+            return false;
+        };
+        let Ok(cookie) = self
+            .connection
+            .translate_coordinates(self.id, self.root, 0, 0)
+        else {
+            return false;
+        };
+        let Ok(origin) = cookie.reply() else {
+            return false;
+        };
+        (i32::from(geometry.width), i32::from(geometry.height)) == (layout.width, layout.height)
+            && (origin.dst_x.into(), origin.dst_y.into()) == (layout.x, layout.y)
+    }
+
     /// Rootless Xwayland only receives events over mapped X surfaces, even
     /// during an XI2 grab. Supply a transparent surface for the duration of
     /// the menu, cutting out both the actual panel and its parent. The grab
