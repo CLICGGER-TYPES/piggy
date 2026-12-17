@@ -476,6 +476,22 @@ impl Game {
         if let Some(host) = self.actors.first_mut() {
             host.walking = false;
         }
+        // A short indoor landing can finish inside the 1.6-unit entry guard.
+        // Once movement has been released, the next crossing is deliberate.
+        // Keep held keys blocked through the handoff and preserve outdoor guards.
+        if input == Vec2::ZERO
+            && matches!(self.portal_guard, Some((SceneId::Loft, _)))
+            && matches!(
+                self.scene,
+                SceneId::ParlorOne
+                    | SceneId::ParlorTwo
+                    | SceneId::ParlorThree
+                    | SceneId::Upstairs
+                    | SceneId::Basement
+            )
+        {
+            self.portal_guard = None;
+        }
         if input == Vec2::ZERO {
             return;
         }
@@ -1660,7 +1676,9 @@ mod tests {
             super::super::layout::Style::Warm,
         ] {
             for destination in destinations {
-                let (mut game, _) = room();
+                let (mut game, mut rig) = room();
+                rig.current.yaw = 0.;
+                game.mode = ControlMode::Pig;
                 game.style = style;
                 game.switch(SceneId::Loft);
                 let outgoing = super::super::portals::portal_specs(SceneId::Loft)
@@ -1681,7 +1699,7 @@ mod tests {
                 assert_eq!(game.scene, destination, "failed to enter {destination:?}");
                 let actor = &game.actors[0];
                 assert!(
-                    game.grid.nearest(tile(actor.pos)).is_some(),
+                    game.grid.open(tile(actor.pos)),
                     "invalid {destination:?} arrival"
                 );
 
@@ -1689,25 +1707,36 @@ mod tests {
                     .into_iter()
                     .find(|portal| portal.destination == SceneId::Loft)
                     .unwrap_or_else(|| panic!("missing return route from {destination:?}"));
-                // The arrival guard prevents bounce-back. Walk away from the entry
-                // before clearing it, just as a player must do in the real room.
-                let safe_step = returning.threshold - returning.forward * 2.0;
-                game.actors[0].pos = safe_step;
-                game.actors[0].feet = safe_step;
-                game.refresh_portal_guard(2.0);
+                let dt = 1. / 60.;
+                assert!(game.portal_guard.is_some());
+                for _ in 0..120 {
+                    game.steer(&ButtonInput::default(), &mut rig, dt, 0.);
+                    game.advance(dt, 0., 0., false);
+                    assert!(game.transit.is_none(), "bounce entering {destination:?}");
+                }
+                let mut keys = ButtonInput::default();
+                keys.press(match destination {
+                    SceneId::ParlorTwo => KeyCode::KeyA,
+                    SceneId::ParlorThree => KeyCode::KeyD,
+                    _ => KeyCode::KeyW,
+                });
+                let start = game.actors[0].pos;
+                for _ in 0..100 {
+                    game.steer(&keys, &mut rig, dt, 0.);
+                    if game.transit.is_some() {
+                        break;
+                    }
+                    game.advance(dt, 0., 0., false);
+                }
                 assert!(
-                    game.portal_guard.is_none(),
-                    "entry guard stuck in {destination:?}"
+                    game.transit.is_some(),
+                    "stuck in {style:?} {destination:?} from {start:?} to {:?}, approach {:?}, threshold {:?}, guard {:?}, clear {}",
+                    game.actors[0].pos,
+                    returning.approach,
+                    returning.threshold,
+                    game.portal_guard,
+                    game.doorway_clear(returning)
                 );
-                assert!(
-                    game.doorway_clear(returning),
-                    "return doorway blocked in {style:?} {destination:?}"
-                );
-                assert!(
-                    game.begin_portal(returning, false),
-                    "could not walk back from {destination:?}"
-                );
-
                 for _ in 0..600 {
                     game.advance_transit(1. / 60., 0.28);
                     if game.scene == SceneId::Loft && game.transit.is_none() {
@@ -1719,16 +1748,23 @@ mod tests {
                     SceneId::Loft,
                     "failed to return from {destination:?}"
                 );
-                let return_grid = Grid::in_scene(SceneId::Loft, &[]);
-                let return_tile = return_grid.nearest(tile(game.actors[0].pos));
+                let landing = game.actors[0].pos;
                 assert!(
-                    return_tile.is_some(),
-                    "unsafe Loft landing from {destination:?}"
+                    game.grid.open(tile(landing)),
+                    "unsafe landing from {destination:?}"
+                );
+                assert!(
+                    landing.distance(returning.exit) < 1.6,
+                    "wrong Loft exit from {destination:?}"
                 );
                 assert!(
                     game.portal_guard.is_some(),
                     "return landing did not prevent bounce-back"
                 );
+                for _ in 0..120 {
+                    game.advance(dt, 0., 0., false);
+                    assert!(game.transit.is_none(), "bounce from {destination:?}");
+                }
             }
         }
     }
