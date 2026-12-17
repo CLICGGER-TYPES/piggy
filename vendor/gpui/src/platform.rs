@@ -553,6 +553,15 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn map_window(&mut self) -> anyhow::Result<()> {
         Ok(())
     }
+    /// Set the initial above state before the window is first mapped.
+    fn set_window_always_on_top(&mut self, _on: bool) -> anyhow::Result<()> {
+        Ok(())
+    }
+    /// Present the opening frame, waiting for platform-specific completion if needed.
+    fn draw_and_wait_on_open(&self, scene: &Scene) -> anyhow::Result<()> {
+        self.draw(scene);
+        Ok(())
+    }
     /// Whether this platform window must wait for the first rendered frame before mapping.
     fn defer_mapping_until_present(&self) -> bool {
         false

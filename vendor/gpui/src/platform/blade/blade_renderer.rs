@@ -641,6 +641,12 @@ impl BladeRenderer {
     }
 
     pub fn draw(&mut self, scene: &Scene) {
+        self.draw_internal(scene, false);
+    }
+    pub fn draw_and_wait(&mut self, scene: &Scene) {
+        self.draw_internal(scene, true);
+    }
+    fn draw_internal(&mut self, scene: &Scene, wait_for_current_frame: bool) {
         self.command_encoder.start();
         self.atlas.before_frame(&mut self.command_encoder);
 
@@ -913,8 +919,13 @@ impl BladeRenderer {
         self.instance_belt.flush(&sync_point);
         self.atlas.after_frame(&sync_point);
 
-        self.wait_for_gpu();
-        self.last_sync_point = Some(sync_point);
+        if wait_for_current_frame {
+            self.last_sync_point = Some(sync_point);
+            self.wait_for_gpu();
+        } else {
+            self.wait_for_gpu();
+            self.last_sync_point = Some(sync_point);
+        }
     }
 }
 

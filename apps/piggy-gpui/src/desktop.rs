@@ -770,11 +770,11 @@ pub(crate) fn panel_is_attached(cx: &App) -> bool {
         .is_some_and(|desktop| desktop.attachment.is_some())
 }
 
-pub(crate) fn skip_first_panel_motion(cx: &App) -> bool {
+pub(crate) fn skip_attached_panel_motion(cx: &App) -> bool {
     platform::PlatformKind::detect() == platform::PlatformKind::X11
-        && cx
-            .try_global::<Desktop>()
-            .is_some_and(|desktop| desktop.opening)
+        && cx.try_global::<Desktop>().is_some_and(|desktop| {
+            !desktop.panel_only && desktop.attachment.is_some_and(|pet| pet.screen.is_some())
+        })
 }
 
 pub(crate) fn close_panel_if_group_inactive(panel: gpui::AnyWindowHandle, cx: &mut App) {

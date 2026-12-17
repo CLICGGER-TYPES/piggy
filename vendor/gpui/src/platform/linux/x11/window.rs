@@ -522,7 +522,6 @@ impl X11WindowState {
                         atoms._NET_WM_STATE,
                         xproto::AtomEnum::ATOM,
                         &[
-                            atoms._NET_WM_STATE_ABOVE,
                             atoms._NET_WM_STATE_SKIP_TASKBAR,
                             atoms._NET_WM_STATE_SKIP_PAGER,
                         ],
@@ -1432,6 +1431,59 @@ impl PlatformWindow for X11Window {
 
     fn defer_mapping_until_present(&self) -> bool {
         true
+    }
+
+    fn set_window_always_on_top(&mut self, on: bool) -> anyhow::Result<()> {
+        let state = self.0.state.borrow();
+        if state.mapped {
+            anyhow::bail!("Initial X11 above state must be set before mapping");
+        }
+        let reply = get_reply(
+            || "X11 GetProperty for initial _NET_WM_STATE failed.",
+            self.0.xcb.get_property(
+                false,
+                self.0.x_window,
+                state.atoms._NET_WM_STATE,
+                xproto::AtomEnum::ATOM,
+                0,
+                u32::MAX,
+            ),
+        )?;
+        let mut wm_states: Vec<u32> = reply
+            .value
+            .chunks_exact(4)
+            .map(|chunk| u32::from_ne_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+            .filter(|atom| *atom != state.atoms._NET_WM_STATE_ABOVE)
+            .collect();
+        if on {
+            wm_states.push(state.atoms._NET_WM_STATE_ABOVE);
+        }
+        if wm_states.is_empty() {
+            self.0
+                .xcb
+                .delete_property(self.0.x_window, state.atoms._NET_WM_STATE)?
+                .check()
+                .context("X11 delete empty _NET_WM_STATE failed")?;
+        } else {
+            self.0
+                .xcb
+                .change_property32(
+                    xproto::PropMode::REPLACE,
+                    self.0.x_window,
+                    state.atoms._NET_WM_STATE,
+                    xproto::AtomEnum::ATOM,
+                    &wm_states,
+                )?
+                .check()
+                .context("X11 set initial _NET_WM_STATE failed")?;
+        }
+        xcb_flush(&self.0.xcb);
+        Ok(())
+    }
+
+    fn draw_and_wait_on_open(&self, scene: &Scene) -> anyhow::Result<()> {
+        self.0.state.borrow_mut().renderer.draw_and_wait(scene);
+        Ok(())
     }
 
     fn set_background_appearance(&self, background_appearance: WindowBackgroundAppearance) {

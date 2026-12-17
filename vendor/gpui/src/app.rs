@@ -976,7 +976,7 @@ impl App {
                     let clear = window.draw(cx);
                     clear.clear();
 
-                    #[cfg(target_os = "linux")]
+                    #[cfg(unix)]
                     if window.defers_mapping_until_present()
                         && let Err(error) = window.present_and_map_on_open()
                     {

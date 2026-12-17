@@ -1749,6 +1749,11 @@ impl Window {
         }
     }
 
+    /// Set whether this window should initially appear above other windows.
+    pub fn set_window_always_on_top(&mut self, on: bool) -> Result<()> {
+        self.platform_window.set_window_always_on_top(on)
+    }
+
     /// Native dimensions before content zoom.
     pub fn platform_size(&self) -> Size<Pixels> {
         self.platform_window.content_size()
@@ -2096,13 +2101,15 @@ impl Window {
         Ok(())
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     pub(crate) fn defers_mapping_until_present(&self) -> bool {
         self.platform_window.defer_mapping_until_present()
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     pub(crate) fn present_and_map_on_open(&mut self) -> Result<()> {
-        self.platform_window.draw(&self.rendered_frame.scene);
+        self.platform_window
+            .draw_and_wait_on_open(&self.rendered_frame.scene)?;
+        self.needs_present.set(false);
         self.platform_window.map_window()?;
         Ok(())
     }
