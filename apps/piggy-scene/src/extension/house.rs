@@ -590,9 +590,11 @@ pub fn draw_room_details(model: &mut Model, scene: SceneId) {
         }
         SceneId::Upstairs => draw_room_shell(model, scene, 0xf3eadd, 0xb08b67, 0xe0bf91),
         SceneId::Basement if model.aero => {
-            draw_room_shell(model, scene, 0x748092, 0xa49a85, 0x9b8063)
+            // A warm red-brown masonry palette reads as a traditional finished
+            // basement even in the bright Aero theme; walnut trim frames it.
+            draw_room_shell(model, scene, 0x78483d, 0x422e29, 0x806347)
         }
-        SceneId::Basement => draw_room_shell(model, scene, 0x655d56, 0x9b7755, 0x9a7958),
+        SceneId::Basement => draw_room_shell(model, scene, 0x68443a, 0x3d2b27, 0x8a6947),
         SceneId::Porch => {
             model.block(vec3(0., -0.075, 0.), vec3(8., 0.15, 7.), 0.045, 0xd4c2a5);
             for row in 0..9 {

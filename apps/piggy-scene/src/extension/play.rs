@@ -837,11 +837,11 @@ pub fn controls(
 fn portal_hint_text(destination: SceneId) -> &'static str {
     match destination {
         SceneId::Loft => "🏡 回主厅",
-        SceneId::ParlorOne => "🚪 去小客厅一",
-        SceneId::ParlorTwo => "🚪 去小客厅二",
-        SceneId::ParlorThree => "🚪 去小客厅三",
-        SceneId::Upstairs => "🪜 上楼",
-        SceneId::Basement => "🪜 下楼",
+        SceneId::ParlorOne => "🛁 去卫生间",
+        SceneId::ParlorTwo => "🍳 去厨房",
+        SceneId::ParlorThree => "📚 去书房",
+        SceneId::Upstairs => "🛏 去卧室",
+        SceneId::Basement => "🎱 去美式地下室",
         SceneId::Porch => "🚪 去门廊",
         SceneId::Garden => "🌳 去公园",
         SceneId::Riverside => "🎣 去钓鱼台",
@@ -1643,6 +1643,94 @@ mod tests {
         assert!(saw_foyer);
         assert!(saw_stairs);
         assert_eq!(game.scene, SceneId::Upstairs);
+    }
+
+    #[test]
+    fn every_named_room_can_be_walked_into_and_back_to_a_safe_loft_landing() {
+        let destinations = [
+            SceneId::ParlorOne,
+            SceneId::ParlorTwo,
+            SceneId::ParlorThree,
+            SceneId::Upstairs,
+            SceneId::Basement,
+        ];
+
+        for style in [
+            super::super::layout::Style::Aero,
+            super::super::layout::Style::Warm,
+        ] {
+            for destination in destinations {
+                let (mut game, _) = room();
+                game.style = style;
+                game.switch(SceneId::Loft);
+                let outgoing = super::super::portals::portal_specs(SceneId::Loft)
+                    .into_iter()
+                    .find(|portal| portal.destination == destination)
+                    .unwrap_or_else(|| panic!("missing Loft route to {destination:?}"));
+                assert!(
+                    game.begin_portal(outgoing, false),
+                    "could not walk into {destination:?}"
+                );
+
+                for _ in 0..600 {
+                    game.advance_transit(1. / 60., 0.28);
+                    if game.scene == destination && game.transit.is_none() {
+                        break;
+                    }
+                }
+                assert_eq!(game.scene, destination, "failed to enter {destination:?}");
+                let actor = &game.actors[0];
+                assert!(
+                    game.grid.nearest(tile(actor.pos)).is_some(),
+                    "invalid {destination:?} arrival"
+                );
+
+                let returning = super::super::portals::portal_specs(destination)
+                    .into_iter()
+                    .find(|portal| portal.destination == SceneId::Loft)
+                    .unwrap_or_else(|| panic!("missing return route from {destination:?}"));
+                // The arrival guard prevents bounce-back. Walk away from the entry
+                // before clearing it, just as a player must do in the real room.
+                let safe_step = returning.threshold - returning.forward * 2.0;
+                game.actors[0].pos = safe_step;
+                game.actors[0].feet = safe_step;
+                game.refresh_portal_guard(2.0);
+                assert!(
+                    game.portal_guard.is_none(),
+                    "entry guard stuck in {destination:?}"
+                );
+                assert!(
+                    game.doorway_clear(returning),
+                    "return doorway blocked in {style:?} {destination:?}"
+                );
+                assert!(
+                    game.begin_portal(returning, false),
+                    "could not walk back from {destination:?}"
+                );
+
+                for _ in 0..600 {
+                    game.advance_transit(1. / 60., 0.28);
+                    if game.scene == SceneId::Loft && game.transit.is_none() {
+                        break;
+                    }
+                }
+                assert_eq!(
+                    game.scene,
+                    SceneId::Loft,
+                    "failed to return from {destination:?}"
+                );
+                let return_grid = Grid::in_scene(SceneId::Loft, &[]);
+                let return_tile = return_grid.nearest(tile(game.actors[0].pos));
+                assert!(
+                    return_tile.is_some(),
+                    "unsafe Loft landing from {destination:?}"
+                );
+                assert!(
+                    game.portal_guard.is_some(),
+                    "return landing did not prevent bounce-back"
+                );
+            }
+        }
     }
 
     #[test]

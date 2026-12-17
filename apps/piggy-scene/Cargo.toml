@@ -13,3 +13,9 @@ serde = { version = "1", features = ["derive"] }
 
 [profile.release]
 strip = "symbols"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
