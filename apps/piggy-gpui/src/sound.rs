@@ -93,10 +93,34 @@ fn effect_samples(effect: Effect, volume: u8) -> Box<dyn Iterator<Item = f32>> {
     }))
 }
 
-/// Soft voiced pig grunts, synthesized as a glottal pulse train filtered by
-/// broad nasal formants. `count` is 0/1/2 for one/two/three grunts.
+const OINKS: [&[u8]; 6] = [
+    include_bytes!("../../../assets/audio/oink_1.wav"),
+    include_bytes!("../../../assets/audio/oink_2.wav"),
+    include_bytes!("../../../assets/audio/oink_3.wav"),
+    include_bytes!("../../../assets/audio/oink_4.wav"),
+    include_bytes!("../../../assets/audio/oink_5.wav"),
+    include_bytes!("../../../assets/audio/oink_6.wav"),
+];
+const OINK_DOUBLE: &[u8] = include_bytes!("../../../assets/audio/oink_double.wav");
+const OINK_TRIPLE: &[u8] = include_bytes!("../../../assets/audio/oink_triple.wav");
+
+/// Decode an embedded mono PCM16 WAV. Assets are normalized offline and
+/// remain independent of runtime filesystem paths.
+fn decode_oink(wav: &[u8], volume: u8) -> Vec<f32> {
+    let samples = wav.get(44..).unwrap_or_default().chunks_exact(2);
+    let gain = 0.18 * (f32::from(volume.min(100)) / 100.).powi(2);
+    samples.map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768. * gain).collect()
+}
+
+/// Real sampled pig grunts: 0/1 = varied single, 2 = double, 3+ = triple.
 fn oink_samples(count: u8, volume: u8) -> impl Iterator<Item = f32> {
-    piggy_core::animalese::oink_samples(count, RATE, volume)
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let wav = match count {
+        2 => OINK_DOUBLE,
+        3.. => OINK_TRIPLE,
+        _ => OINKS[NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % OINKS.len()],
+    };
+    decode_oink(wav, volume).into_iter()
 }
 
 pub(crate) fn play_oink(count: u8) {
