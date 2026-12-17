@@ -278,6 +278,7 @@ pub struct X11WindowState {
     pub handle: AnyWindowHandle,
     last_insets: [u32; 4],
     mapped: bool,
+    focus_on_click: bool,
 }
 
 impl X11WindowState {
@@ -429,6 +430,7 @@ impl X11WindowState {
         };
 
         let win_aux = xproto::CreateWindowAux::new()
+            .override_redirect(u32::from(params.kind == WindowKind::PopUp))
             // https://stackoverflow.com/questions/43218127/x11-xlib-xcb-creating-a-window-requires-border-pixel-if-specifying-colormap-wh
             .border_pixel(visual_set.black_pixel)
             .colormap(colormap)
@@ -700,6 +702,7 @@ impl X11WindowState {
                 decorations: WindowDecorations::Server,
                 last_insets: [0, 0, 0, 0],
                 mapped: false,
+                focus_on_click: params.kind == WindowKind::PopUp,
                 edge_constraints: None,
                 counter_id: sync_request_counter,
                 last_sync_counter: None,
@@ -896,6 +899,23 @@ impl X11Window {
 }
 
 impl X11WindowStatePtr {
+    pub fn focus_on_user_click(&self) {
+        let state = self.state.borrow();
+        if !state.focus_on_click {
+            return;
+        }
+        check_reply(
+            || "X11 set input focus after popup click failed.",
+            self.xcb.set_input_focus(
+                xproto::InputFocus::POINTER_ROOT,
+                self.x_window,
+                x11rb::CURRENT_TIME,
+            ),
+        )
+        .log_err();
+        xcb_flush(&self.xcb);
+    }
+
     pub fn should_close(&self) -> bool {
         let mut cb = self.callbacks.borrow_mut();
         if let Some(mut should_close) = cb.should_close.take() {
