@@ -12,6 +12,29 @@ struct Benchmark {
 }
 
 pub(super) fn configure(app: &mut App, args: &[std::ffi::OsString]) -> io::Result<()> {
+    if let Some(i) = args.iter().position(|s| s == "--bench-room-cycles") {
+        let cycles = args
+            .get(i + 1)
+            .and_then(|s| s.to_str()?.parse::<u32>().ok())
+            .filter(|s| (1..=100).contains(s))
+            .ok_or_else(|| io::Error::other("expected --bench-room-cycles 1..100"))?;
+        if args
+            .iter()
+            .any(|s| s == "--extension" || s == "--screenshot-dir")
+        {
+            return Err(io::Error::other(
+                "room-cycle benchmark requires standalone mode without screenshots",
+            ));
+        }
+        app.insert_resource(RoomCycle {
+            remaining: cycles,
+            room: 0,
+            frames: 0,
+            samples: 0,
+        })
+        .add_systems(Last, cycle_rooms);
+        return Ok(());
+    }
     let seconds = if let Some(i) = args.iter().position(|s| s == "--bench-seconds") {
         args.get(i + 1)
             .and_then(|s| s.to_str()?.parse::<u32>().ok())
@@ -38,6 +61,71 @@ pub(super) fn configure(app: &mut App, args: &[std::ffi::OsString]) -> io::Resul
     })
     .add_systems(Last, measure);
     Ok(())
+}
+
+/// Opt-in leak check: hold each of the five home rooms for 30 rendered frames,
+/// then report live ECS entities and process RSS before switching onward.
+#[derive(Resource)]
+struct RoomCycle {
+    remaining: u32,
+    room: usize,
+    frames: u32,
+    samples: u32,
+}
+
+fn cycle_rooms(
+    mut cycle: ResMut<RoomCycle>,
+    mut game: ResMut<Game>,
+    entities: Query<Entity>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    const ROOMS: [SceneId; 5] = [
+        SceneId::ParlorOne,
+        SceneId::ParlorTwo,
+        SceneId::ParlorThree,
+        SceneId::Upstairs,
+        SceneId::Basement,
+    ];
+    if cycle.frames == 0 {
+        game.switch(ROOMS[cycle.room]);
+        cycle.frames = 1;
+        return;
+    }
+    cycle.frames += 1;
+    if cycle.frames < 30 {
+        return;
+    }
+    cycle.frames = 0;
+    let scene = ROOMS[cycle.room];
+    let rss_kib = resident_kib().unwrap_or(0);
+    info!(
+        "room-cycle cycle={} scene={scene:?} entities={} rss_kib={rss_kib}",
+        cycle.samples / ROOMS.len() as u32 + 1,
+        entities.iter().count(),
+    );
+    cycle.samples += 1;
+    cycle.room += 1;
+    if cycle.room == ROOMS.len() {
+        cycle.room = 0;
+        cycle.remaining -= 1;
+    }
+    if cycle.remaining == 0 {
+        exit.write(AppExit::Success);
+    } else {
+        cycle.frames = 0;
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn resident_kib() -> Option<u64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let line = status.lines().find(|line| line.starts_with("VmRSS:"))?;
+    line.split_whitespace().nth(1)?.parse().ok()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn resident_kib() -> Option<u64> {
+    None
 }
 
 fn measure(

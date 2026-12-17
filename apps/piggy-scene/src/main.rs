@@ -280,6 +280,7 @@ fn main() {
                 | "--standalone"
                 | "--bench"
                 | "--bench-seconds"
+                | "--bench-room-cycles"
                 | "--screenshot-dir"
                 | "--demo-visitors"
         )
