@@ -110,6 +110,23 @@ pub(crate) struct PetAttachment {
     pub anchor: Bounds<gpui::Pixels>,
     pub speech_anchor: Bounds<gpui::Pixels>,
     pub screen: Option<ScreenAnchor>,
+    pub sprite_screen: Option<ScreenAnchor>,
+}
+
+fn panel_screen_anchor(
+    panel_visible: bool,
+    previous: Option<(Option<ScreenAnchor>, Option<ScreenAnchor>)>,
+    screen: Option<ScreenAnchor>,
+    sprite_screen: Option<ScreenAnchor>,
+) -> Option<ScreenAnchor> {
+    if panel_visible
+        && let Some((previous_screen, Some(previous_sprite))) = previous
+        && sprite_screen == Some(previous_sprite)
+    {
+        previous_screen
+    } else {
+        screen
+    }
 }
 
 impl gpui::Global for Desktop {}
@@ -272,6 +289,7 @@ pub(crate) fn hide_panel(cx: &mut App) {
         !desktop.panel_only && platform::PlatformKind::detect() == platform::PlatformKind::X11;
     desktop.panel_visible = false;
     desktop.dragging_slider = false;
+    desktop.menu_grab = false;
     desktop.native_panel = None;
     desktop.last_panel_layout = None;
     desktop.panel_edge = None;
@@ -281,6 +299,9 @@ pub(crate) fn hide_panel(cx: &mut App) {
     let panel_only = desktop.panel_only;
     let _ = panel.update(cx, |model, window, _| {
         if panel_only || keep_x11_window {
+            if keep_x11_window {
+                let _ = window.set_menu_grab(false);
+            }
             model.platform.window.hide(window);
         } else {
             window.remove_window();
@@ -413,12 +434,15 @@ pub(crate) fn show_panel(cx: &mut App) {
             None
         };
     if let Some(panel) = existing_panel {
+        cx.global_mut::<Desktop>().panel_visible = true;
         if initial_scale.is_some() {
             layout_native_panel(cx);
         }
         // A busy window must not be mistaken for a closed window.
         if !cx.windows().contains(&panel.into()) {
-            cx.global_mut::<Desktop>().open_pending = true;
+            let desktop = cx.global_mut::<Desktop>();
+            desktop.panel_visible = false;
+            desktop.open_pending = true;
             return;
         }
         let _ = panel.update(cx, |model, window, cx| {
@@ -431,6 +455,11 @@ pub(crate) fn show_panel(cx: &mut App) {
                 window.activate_window();
             }
         });
+        if platform::PlatformKind::detect() == platform::PlatformKind::X11 {
+            // Restore the panel's shaped bounding/input regions after showing
+            // a shape-hidden client window.
+            layout_native_panel(cx);
+        }
         cx.global_mut::<Desktop>().panel_visible = true;
         return;
     }
@@ -631,11 +660,22 @@ fn refresh_x11_attachment(
     (attachment, None)
 }
 
-pub(crate) fn update_attachment(pet: PetAttachment, cx: &mut App) {
+pub(crate) fn update_attachment(mut pet: PetAttachment, cx: &mut App) {
     let desktop = cx.global_mut::<Desktop>();
     if desktop.trace_attachment {
         eprintln!("PIGGY_ATTACHMENT {:?}", pet.anchor);
     }
+    // Speech bubbles change the full interaction bounds, but must not move a
+    // visible X11 panel when they appear or expire. Actual sprite motion or
+    // scale changes still take the fresh avoidance bounds.
+    pet.screen = panel_screen_anchor(
+        desktop.panel_visible,
+        desktop
+            .attachment
+            .map(|previous| (previous.screen, previous.sprite_screen)),
+        pet.screen,
+        pet.sprite_screen,
+    );
     let previous = desktop.attachment.replace(pet);
     if previous.and_then(|pet| pet.screen) != pet.screen {
         desktop.last_panel_layout = None;
@@ -662,7 +702,7 @@ pub(crate) fn update_attachment(pet: PetAttachment, cx: &mut App) {
         return;
     }
     let Some(panel) = desktop.panel else { return };
-    if desktop.panel_only {
+    if desktop.panel_only || !desktop.panel_visible {
         return;
     }
     if pet.screen.is_some() {
@@ -674,6 +714,9 @@ pub(crate) fn update_attachment(pet: PetAttachment, cx: &mut App) {
 
 fn layout_native_panel(cx: &mut App) {
     let desktop = cx.global::<Desktop>();
+    if !desktop.panel_visible {
+        return;
+    }
     if let (Some(panel), Some(anchor)) =
         (desktop.panel, desktop.attachment.and_then(|pet| pet.screen))
     {
@@ -747,6 +790,9 @@ pub(crate) fn slider_drag(active: bool, cx: &mut App) {
 
 pub(crate) fn sync_menu_grab(window: &Window, state: &PiggyPanel, cx: &mut App) {
     let desktop = cx.global_mut::<Desktop>();
+    if !desktop.panel_visible {
+        return;
+    }
     if !desktop.panel_only
         && platform::PlatformKind::detect() == platform::PlatformKind::X11
         && desktop.menu_grab != state.dismiss_on_outside()
@@ -871,6 +917,78 @@ pub(crate) fn shape_panel_input(window: &Window, cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn visible_panel_keeps_its_anchor_when_only_speech_bounds_change() {
+        let area = Rect {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+        };
+        let sprite = ScreenAnchor {
+            pet: Rect {
+                x: 500,
+                y: 400,
+                width: 144,
+                height: 144,
+            },
+            work_area: area,
+            gap: 20,
+        };
+        let with_bubble = ScreenAnchor {
+            pet: Rect {
+                y: 250,
+                height: 294,
+                ..sprite.pet
+            },
+            ..sprite
+        };
+        let without_bubble = ScreenAnchor {
+            pet: Rect {
+                y: 370,
+                height: 174,
+                ..sprite.pet
+            },
+            ..sprite
+        };
+
+        assert_eq!(
+            panel_screen_anchor(
+                true,
+                Some((Some(with_bubble), Some(sprite))),
+                Some(without_bubble),
+                Some(sprite)
+            ),
+            Some(with_bubble)
+        );
+        assert_eq!(
+            panel_screen_anchor(
+                false,
+                Some((Some(with_bubble), Some(sprite))),
+                Some(without_bubble),
+                Some(sprite)
+            ),
+            Some(without_bubble)
+        );
+
+        let moved = ScreenAnchor {
+            pet: Rect {
+                x: 620,
+                ..sprite.pet
+            },
+            ..sprite
+        };
+        assert_eq!(
+            panel_screen_anchor(
+                true,
+                Some((Some(with_bubble), Some(sprite))),
+                Some(without_bubble),
+                Some(moved)
+            ),
+            Some(without_bubble)
+        );
+    }
 
     #[test]
     fn launch_modes_select_the_expected_windows() {

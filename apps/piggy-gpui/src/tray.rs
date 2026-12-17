@@ -21,7 +21,7 @@ mod linux {
 
     static HANDLE: Mutex<Option<Handle<PiggyTray>>> = Mutex::new(None);
     static TOOLTIP: Mutex<String> = Mutex::new(String::new());
-    static HIDDEN_GEOMETRY: Mutex<Option<(i16, i16, u16, u16)>> = Mutex::new(None);
+    static HIDDEN_GEOMETRY: Mutex<Option<(u32, i16, i16, u16, u16)>> = Mutex::new(None);
     static ACTIONS: Mutex<Vec<TrayAction>> = Mutex::new(Vec::new());
 
     #[derive(Debug)]
@@ -161,29 +161,76 @@ mod linux {
 
     fn set_window_visible(visible: bool) -> Result<(), String> {
         use x11rb::connection::Connection;
-        use x11rb::protocol::xproto::{ConfigureWindowAux, ConnectionExt, InputFocus, StackMode};
+        use x11rb::protocol::shape::{self, SK, SO};
+        use x11rb::protocol::xproto::{
+            ClipOrdering, ConfigureWindowAux, ConnectionExt, InputFocus, StackMode,
+        };
 
         let (connection, screen) = x11rb::connect(None).map_err(|error| error.to_string())?;
         let root = connection.setup().roots[screen].root;
-        let window = find_window(&connection, root).ok_or_else(|| "未找到面板窗口".to_string())?;
+        let hidden = HIDDEN_GEOMETRY.lock().ok().and_then(|mut slot| slot.take());
+        let cached = hidden
+            .as_ref()
+            .map(|(window, ..)| *window)
+            .filter(|window| {
+                connection
+                    .get_geometry(*window)
+                    .is_ok_and(|cookie| cookie.reply().is_ok())
+            });
+        let window = if visible {
+            cached.or_else(|| find_window(&connection, root))
+        } else {
+            find_window(&connection, root)
+        }
+        .ok_or_else(|| "未找到面板窗口".to_string())?;
         log(&format!("target window 0x{window:x} visible={visible}"));
         if visible {
-            // Desktop panels are repositioned while unmapped. Restore the
-            // fallback 1x1 hide geometry only when no newer placement exists.
+            // Desktop panels may have been repositioned while hidden. Restore
+            // saved geometry only for a legacy 1x1 hide; a fresh placement wins.
             let geometry = connection
                 .get_geometry(window)
                 .map_err(|error| error.to_string())?
                 .reply()
                 .map_err(|error| error.to_string())?;
-            let saved = HIDDEN_GEOMETRY.lock().ok().and_then(|mut slot| slot.take());
-            if geometry.width <= 1 || geometry.height <= 1 {
-                if let Some((x, y, width, height)) = saved {
+            if let Some((_, x, y, width, height)) = hidden.filter(|(id, ..)| *id == window) {
+                if geometry.width <= 1 || geometry.height <= 1 {
                     wm_move_resize(&connection, root, window, x, y, width, height)?;
                 }
             }
-            connection
-                .map_window(window)
-                .map_err(|error| error.to_string())?;
+            let full = [x11rb::protocol::xproto::Rectangle {
+                x: 0,
+                y: 0,
+                width: geometry.width,
+                height: geometry.height,
+            }];
+            shape::rectangles(
+                &connection,
+                SO::SET,
+                SK::BOUNDING,
+                ClipOrdering::UNSORTED,
+                window,
+                0,
+                0,
+                &full,
+            )
+            .map_err(|error| error.to_string())?
+            .check()
+            .map_err(|error| error.to_string())?;
+            shape::rectangles(
+                &connection,
+                SO::SET,
+                SK::INPUT,
+                ClipOrdering::UNSORTED,
+                window,
+                0,
+                0,
+                &full,
+            )
+            .map_err(|error| error.to_string())?
+            .check()
+            .map_err(|error| error.to_string())?;
+            // The live client is already mapped. Restoring its X11 Shape is
+            // handled by layout_native_panel before this call.
             connection
                 .configure_window(
                     window,
@@ -197,12 +244,47 @@ mod linux {
                 .map_err(|error| error.to_string())?
                 .reply()
                 .map_err(|error| error.to_string())?;
-            if let Ok(mut slot) = HIDDEN_GEOMETRY.lock()
-                && slot.is_none()
-            {
-                *slot = Some((geometry.x, geometry.y, geometry.width, geometry.height));
+            let position = connection
+                .translate_coordinates(window, root, 0, 0)
+                .map_err(|error| error.to_string())?
+                .reply()
+                .map_err(|error| error.to_string())?;
+            if let Ok(mut slot) = HIDDEN_GEOMETRY.lock() {
+                *slot = Some((
+                    window,
+                    position.dst_x,
+                    position.dst_y,
+                    geometry.width,
+                    geometry.height,
+                ));
             }
-            wm_move_resize(&connection, root, window, geometry.x, geometry.y, 1, 1)?;
+            shape::rectangles(
+                &connection,
+                SO::SET,
+                SK::BOUNDING,
+                ClipOrdering::UNSORTED,
+                window,
+                0,
+                0,
+                &[],
+            )
+            .map_err(|error| error.to_string())?
+            .check()
+            .map_err(|error| error.to_string())?;
+            shape::rectangles(
+                &connection,
+                SO::SET,
+                SK::INPUT,
+                ClipOrdering::UNSORTED,
+                window,
+                0,
+                0,
+                &[],
+            )
+            .map_err(|error| error.to_string())?
+            .check()
+            .map_err(|error| error.to_string())?;
+            connection.flush().map_err(|error| error.to_string())?;
         }
         let _ = connection.flush();
         Ok(())

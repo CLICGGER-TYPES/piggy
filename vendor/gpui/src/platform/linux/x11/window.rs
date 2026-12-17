@@ -431,6 +431,9 @@ impl X11WindowState {
 
         let win_aux = xproto::CreateWindowAux::new()
             .override_redirect(u32::from(params.kind == WindowKind::PopUp))
+            // Keep transparent windows from exposing opaque black before the
+            // renderer submits their first frame.
+            .background_pixel(0)
             // https://stackoverflow.com/questions/43218127/x11-xlib-xcb-creating-a-window-requires-border-pixel-if-specifying-colormap-wh
             .border_pixel(visual_set.black_pixel)
             .colormap(colormap)

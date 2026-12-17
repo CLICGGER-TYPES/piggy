@@ -598,6 +598,7 @@ impl Render for DesktopPet {
                     size(px(pig.round()), px(speech_height)),
                 ),
                 screen,
+                sprite_screen,
             };
             if self.last_attachment != Some(pet) || !desktop::panel_is_attached(cx) {
                 self.last_attachment = Some(pet);

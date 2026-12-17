@@ -78,11 +78,21 @@ impl Render for PiggyPanel {
         let top = self.top_button(cx);
         let shell = panel_shell_width(theme::PANEL_WIDTH)
             .w_full()
-            .on_mouse_down_out(cx.listener(|this, _, window, cx| {
-                if this.dismiss_on_outside() && desktop::panel_is_attached(cx) {
-                    window.remove_window();
-                }
-            }))
+            .on_mouse_down_out(
+                cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
+                    let dismiss = this.dismiss_on_outside();
+                    let attached = desktop::panel_is_attached(cx);
+                    if dismiss && attached && event.button != MouseButton::Right {
+                        if crate::platform::PlatformKind::detect()
+                            == crate::platform::PlatformKind::X11
+                        {
+                            cx.defer(desktop::hide_panel);
+                        } else {
+                            window.remove_window();
+                        }
+                    }
+                }),
+            )
             .relative()
             .on_mouse_up(
                 MouseButton::Right,

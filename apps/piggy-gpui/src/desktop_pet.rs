@@ -362,11 +362,12 @@ impl DesktopPet {
         if let (Some(previous), Some(anchor), Some(native)) =
             (self.native_origin, attachment.screen, self.native.as_ref())
         {
-            attachment.screen = Some(native.rebase_anchor(
-                anchor,
-                actual_origin.0 - previous.0,
-                actual_origin.1 - previous.1,
-            ));
+            let dx = actual_origin.0 - previous.0;
+            let dy = actual_origin.1 - previous.1;
+            attachment.screen = Some(native.rebase_anchor(anchor, dx, dy));
+            attachment.sprite_screen = attachment
+                .sprite_screen
+                .map(|anchor| native.rebase_anchor(anchor, dx, dy));
         }
         self.native_origin = Some(actual_origin);
         self.last_attachment = Some(attachment);
