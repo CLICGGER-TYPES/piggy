@@ -5,6 +5,7 @@ use piggy_ui::components::{EntryMotion, TOAST_DURATION, enter};
 
 impl Render for PiggyPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let _ = window.set_window_always_on_top(self.view.always_on_top);
         if !self.startup_logged
             && let Ok(path) = std::env::var("PIGGY_STARTUP_LOG")
         {
@@ -132,7 +133,11 @@ impl Render for PiggyPanel {
                     .into_any_element(),
             ))
             .children(top);
-        piggy_ui::juice::pop("panel-open", shell)
+        if desktop::skip_first_panel_motion(cx) {
+            shell.into_any_element()
+        } else {
+            piggy_ui::juice::pop("panel-open", shell)
+        }
     }
 }
 

@@ -1,6 +1,6 @@
 use crate::desktop_pet::FloatingSpeech;
 use crate::desktop_placement::{
-    PanelEdge, Rect, ScreenAnchor, panel_layout_changed, panel_window_bounds,
+    PanelEdge, Rect, ScreenAnchor, panel_window_bounds, should_correct_panel_geometry,
 };
 use crate::*;
 use std::ffi::OsString;
@@ -477,19 +477,10 @@ pub(crate) fn show_panel(cx: &mut App) {
     let result = cx.open_window(
         WindowOptions {
             anchored_popup,
-            kind: if panel_only {
-                gpui::WindowKind::Normal
-            } else if platform == platform::PlatformKind::X11 {
+            kind: if !panel_only && (cfg!(windows) || platform == platform::PlatformKind::X11) {
                 gpui::WindowKind::PopUp
             } else {
-                #[cfg(windows)]
-                {
-                    gpui::WindowKind::PopUp
-                }
-                #[cfg(not(windows))]
-                {
-                    gpui::WindowKind::Normal
-                }
+                gpui::WindowKind::Normal
             },
             window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                 point(px(x), px(y)),
@@ -503,6 +494,7 @@ pub(crate) fn show_panel(cx: &mut App) {
             ..Default::default()
         },
         |window, cx| {
+            let _ = window.set_window_always_on_top(model.read(cx).view.always_on_top);
             window.set_content_scale(model.read(cx).panel_zoom());
             window.set_window_title("小猪面板");
             window.request_decorations(WindowDecorations::Client);
@@ -525,7 +517,8 @@ pub(crate) fn show_panel(cx: &mut App) {
             desktop.native_panel = None;
             desktop.last_panel_layout = initial_layout.map(|(layout, _)| layout);
             desktop.panel_edge = initial_layout.map(|(_, edge)| edge);
-            desktop.last_requested_size = Some(size(px(window_width), px(window_height)));
+            desktop.last_requested_size =
+                initial_layout.map(|_| size(px(window_width), px(window_height)));
             desktop.menu_grab = false;
             desktop.dragging_slider = false;
             desktop.panel_input_size = None;
@@ -543,20 +536,16 @@ pub(crate) fn show_panel(cx: &mut App) {
                         Timer::after(Duration::from_millis(80)).await;
                         let _ = cx.update(|cx| {
                             if cx.global::<Desktop>().panel == Some(panel) {
-                                let (matches, layout) = cx
-                                    .global::<Desktop>()
-                                    .native_panel
-                                    .as_ref()
-                                    .zip(cx.global::<Desktop>().last_panel_layout)
-                                    .map_or((false, None), |(native, layout)| {
-                                        (native.panel_matches(layout), Some(layout))
-                                    });
-                                if !matches && let Some(layout) = layout {
-                                    if let Some(native) =
-                                        cx.global::<Desktop>().native_panel.as_ref()
-                                    {
-                                        native.place_panel(layout);
-                                    }
+                                let desktop = cx.global::<Desktop>();
+                                if let (Some(native), Some(layout)) =
+                                    (desktop.native_panel.as_ref(), desktop.last_panel_layout)
+                                    && should_correct_panel_geometry(Some(
+                                        native.panel_matches(layout),
+                                    ))
+                                {
+                                    native.place_panel(layout);
+                                } else if desktop.native_panel.is_none() {
+                                    layout_native_panel(cx);
                                 }
                                 let _ = panel.update(cx, |state, window, cx| {
                                     sync_menu_grab(window, state, cx);
@@ -665,7 +654,7 @@ fn layout_native_panel(cx: &mut App) {
             desktop.panel_edge,
         );
         desktop.panel_edge = Some(edge);
-        let layout_changed = panel_layout_changed(desktop.last_panel_layout, layout);
+        let layout_changed = desktop.last_panel_layout != Some(layout);
         if layout_changed {
             native.place_panel(layout);
             desktop.last_panel_layout = Some(layout);
@@ -779,6 +768,13 @@ pub(crate) fn sync_panel_size(
 pub(crate) fn panel_is_attached(cx: &App) -> bool {
     cx.try_global::<Desktop>()
         .is_some_and(|desktop| desktop.attachment.is_some())
+}
+
+pub(crate) fn skip_first_panel_motion(cx: &App) -> bool {
+    platform::PlatformKind::detect() == platform::PlatformKind::X11
+        && cx
+            .try_global::<Desktop>()
+            .is_some_and(|desktop| desktop.opening)
 }
 
 pub(crate) fn close_panel_if_group_inactive(panel: gpui::AnyWindowHandle, cx: &mut App) {

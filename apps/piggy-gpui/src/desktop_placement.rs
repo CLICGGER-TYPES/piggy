@@ -170,8 +170,8 @@ pub(crate) fn panel_window_bounds(
     (rect, logical, edge)
 }
 
-pub(crate) fn panel_layout_changed(previous: Option<Rect>, next: Rect) -> bool {
-    previous != Some(next)
+pub(crate) fn should_correct_panel_geometry(matches: Option<bool>) -> bool {
+    matches == Some(false)
 }
 
 #[cfg(test)]
@@ -244,23 +244,10 @@ mod tests {
         assert_eq!(logical.0, physical.x as f32 / 2.);
     }
     #[test]
-    fn panel_layout_avoids_redundant_reposition_requests() {
-        let target = Rect {
-            x: 20,
-            y: 30,
-            width: 400,
-            height: 250,
-        };
-        assert!(panel_layout_changed(None, target));
-        assert!(!panel_layout_changed(Some(target), target));
-        assert!(panel_layout_changed(
-            Some(target),
-            Rect {
-                x: 20,
-                y: 31,
-                ..target
-            }
-        ));
+    fn settle_correction_runs_only_when_native_geometry_differs() {
+        assert!(!should_correct_panel_geometry(None));
+        assert!(!should_correct_panel_geometry(Some(true)));
+        assert!(should_correct_panel_geometry(Some(false)));
     }
 
     #[test]
