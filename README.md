@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/pig.png" width="96" alt="小猪"></p>
 <h1 align="center">piggy</h1>
 <p align="center">
-  <a href="https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.3"><img alt="v0.1.3" src="https://img.shields.io/badge/release-v0.1.3-e07882"></a>
+  <a href="https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.4"><img alt="v0.1.4" src="https://img.shields.io/badge/release-v0.1.4-e07882"></a>
   <img alt="Linux | Windows" src="https://img.shields.io/badge/Linux%20%7C%20Windows-x86__64-397b91">
   <img alt="Rust 1.97" src="https://img.shields.io/badge/Rust-1.97-b65b29">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-498561"></a>
@@ -23,19 +23,27 @@
 
 ### GitHub Releases
 
-从 [v0.1.3 GitHub Release](https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.3) 下载对应系统的 **x86_64 完整包**，解压时保留 `libexec/`。本版完整包不附带 `piggy.update.pub` 或签名 `latest.json`；自动替换主程序仍只接受有效 Ed25519 签名清单，因此安装新版时需手动解压完整包。首次使用无需安装 Rust，也无需单独启动房间服务。
+从 [v0.1.4 GitHub Release](https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.4) 下载对应系统的 **x86_64 完整包**，解压时保留 `libexec/`。本版完整包不附带 `piggy.update.pub` 或签名 `latest.json`；自动替换主程序仍只接受有效 Ed25519 签名清单，因此安装新版时需手动解压完整包。首次使用无需安装 Rust，也无需单独启动房间服务。
 
-| 系统 | v0.1.3 安装包 | 启动 |
+| 系统 | v0.1.4 安装包 | 启动 |
 | --- | --- | --- |
-| Windows | [piggy-0.1.3-windows-x86_64.zip](https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.3/piggy-0.1.3-windows-x86_64.zip) | 全部解压后双击 `piggy.exe`。点击托盘小猪打开面板，右键可隐藏面板或退出。 |
-| Linux | [piggy-0.1.3-linux-x86_64.tar.gz](https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.3/piggy-0.1.3-linux-x86_64.tar.gz) | 用 `tar -xzf piggy-0.1.3-linux-x86_64.tar.gz` 解压，进入解压目录运行 `./piggy`。 |
+| Windows | [piggy-0.1.4-windows-x86_64.zip](https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.4/piggy-0.1.4-windows-x86_64.zip) | 全部解压后双击 `piggy.exe`。点击托盘小猪打开面板，右键可隐藏面板或退出。 |
+| Linux | [piggy-0.1.4-linux-x86_64.tar.gz](https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.4/piggy-0.1.4-linux-x86_64.tar.gz) | 用 `tar -xzf piggy-0.1.4-linux-x86_64.tar.gz` 解压，进入解压目录运行 `./piggy`。 |
 
 **第一次见面**，戳开纸盒，给小猪起个名字。左键摸摸，按住拖动，右键打开面板。解压目录可写时，存档放在旁边的 `save-data/`。只读安装会使用下文的用户数据目录。手动换包前先退出小猪并备份存档。
 
 ### 国内网盘（夸克网盘）
 
-- **首次下载（国内直链）**：前往固定的[夸克网盘分享](https://pan.quark.cn/s/2c97245679ad)；也可打开不变的[夸克总目录](https://pan.quark.cn/s/0ef88e5bda2d)。下载后，按同目录或 [v0.1.3 发布页](https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.3) 的 `SHA256SUMS.txt` 核对文件。
-- **从 v0.1.0 或 v0.1.2 升级**：先退出小猪并备份存档。手动下载一次 v0.1.3 完整包并解压，保留已有的 `save-data/`；之后即可使用新版内的版本提醒与历史体验入口。
+- **首次下载（国内直链）**：前往固定的[夸克网盘分享](https://pan.quark.cn/s/2c97245679ad)；也可打开不变的[夸克总目录](https://pan.quark.cn/s/0ef88e5bda2d)。下载后，按同目录或 [v0.1.4 发布页](https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.4) 的 `SHA256SUMS.txt` 核对文件。
+- **从 v0.1.0 或 v0.1.2 升级**：先退出小猪并备份存档。手动下载一次 v0.1.4 完整包并解压，保留已有的 `save-data/`；之后即可使用新版内的版本提醒与历史体验入口。
+
+## v0.1.4 更新内容
+
+- **3D 猪屋扩建与室内美学**：家园扩展为多房间布局，可继续扩建并分别布置各个室内空间；默认「动森暖木」风格，并提供「千禧梦核 / 阈限空间」主题。
+- **门廊与四向步行**：小猪可在门廊四向行走、上下楼梯，并沿室内路径进出户外。
+- **真实小猪哼哼采样**：桌宠声音加入真实小猪哼哼采样。
+- **更流畅的 3D 家园**：提升场景帧率与交互流畅度；眨眼切换不再出现抽帧。
+- **桌面稳定性**：改善 Linux X11、双 4K 面板布局以及桌宠拖拽稳定性。
 
 ## v0.1.3 更新内容
 
@@ -71,7 +79,6 @@
 | 聊天 | T 或回车打开，回车发送，Esc 收起并保留草稿 |
 | 和好友互动 | 点击挥手，Shift + 点击摸摸，Ctrl + 点击加油，需房间服务支持 `cheer` |
 
-预览版的程序版本号暂仍显示为 `0.1.3`。存档中的布局保存在 `room_layout.json`；旧版 piggy 0.1.3 尚不认识新增家具类型。先将日用存档复制到单独的 `home-rooms-preview` 目录，再用 `--save-dir <home-rooms-preview路径>` 或 `PIGGY_SAVE_DIR=<home-rooms-preview路径>` 打开体验包。新版会在该目录保存房间布局；不要让旧版和预览版共用同一个存档目录。
 
 ### 渲染实测
 
@@ -96,7 +103,7 @@ Linux 下使用 Vulkan、Mutter 120 Hz 虚拟屏和 1152 × 756 的家园窗口�
 
 「创建房间」自动启动本机局域网服务，随机分配 TCP 端口，通过 UDP 47826 发现房间。离开房间或退出程序会关服。局域网默认明文传输，仅在可信网络中使用。设置密码后房主复制的邀请码含密码，只分享给受邀者。
 
-「加入房间」可点附近房间，或在同一个输入框粘贴邀请码、输入 `主机:端口`、`主机:端口/房间号` 或六位房间号。仅输入地址适用于独立单房间主机。仅输入房间号会先查附近房间，再查手动配置的服务器。需要自建公网服务时，在可选设置中选择「服务器」，填写地址、TLS、接入密钥和 CA 路径。详见[房间服务](https://github.com/CLICGGER-TYPES/piggy/tree/v0.1.3/services/piggy-room)。
+「加入房间」可点附近房间，或在同一个输入框粘贴邀请码、输入 `主机:端口`、`主机:端口/房间号` 或六位房间号。仅输入地址适用于独立单房间主机。仅输入房间号会先查附近房间，再查手动配置的服务器。需要自建公网服务时，在可选设置中选择「服务器」，填写地址、TLS、接入密钥和 CA 路径。详见[房间服务](https://github.com/CLICGGER-TYPES/piggy/tree/v0.1.4/services/piggy-room)。
 
 ### 版本更新
 
@@ -161,7 +168,7 @@ const event = { version: 1, source: "opencode", id: "session-42/turn-7", type: "
 
 ## 从源码构建
 
-仓库固定 Rust 1.97.1。Windows 需要 Visual Studio C++ 构建工具、Windows SDK 和 `fxc.exe`。Linux 依赖见 [CI 工作流](https://github.com/CLICGGER-TYPES/piggy/blob/v0.1.3/.github/workflows/ci.yml)。在仓库根目录构建两个工作区。Windows 构建、测试和 Clippy 都要显式指定 `--target x86_64-pc-windows-msvc`，让目标程序静态链接 CRT，宿主过程宏保持动态链接。在 PowerShell 中也可先设置 `$env:CARGO_BUILD_TARGET = "x86_64-pc-windows-msvc"`，再运行以下命令。
+仓库固定 Rust 1.97.1。Windows 需要 Visual Studio C++ 构建工具、Windows SDK 和 `fxc.exe`。Linux 依赖见 [CI 工作流](https://github.com/CLICGGER-TYPES/piggy/blob/v0.1.4/.github/workflows/ci.yml)。在仓库根目录构建两个工作区。Windows 构建、测试和 Clippy 都要显式指定 `--target x86_64-pc-windows-msvc`，让目标程序静态链接 CRT，宿主过程宏保持动态链接。在 PowerShell 中也可先设置 `$env:CARGO_BUILD_TARGET = "x86_64-pc-windows-msvc"`，再运行以下命令。
 
 ```sh
 cargo build --locked --release -p piggy-gpui --bin piggy -p piggy-room --bin piggy-room
