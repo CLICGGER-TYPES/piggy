@@ -177,6 +177,7 @@ pub(crate) fn panel_window_bounds(
     (rect, logical, edge)
 }
 
+#[cfg(any(target_os = "linux", test))]
 pub(crate) fn should_correct_panel_geometry(matches: Option<bool>) -> bool {
     matches == Some(false)
 }

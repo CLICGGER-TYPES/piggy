@@ -1,7 +1,7 @@
 use crate::desktop_pet::FloatingSpeech;
-use crate::desktop_placement::{
-    PanelEdge, Rect, ScreenAnchor, panel_window_bounds, should_correct_panel_geometry,
-};
+#[cfg(target_os = "linux")]
+use crate::desktop_placement::should_correct_panel_geometry;
+use crate::desktop_placement::{PanelEdge, Rect, ScreenAnchor, panel_window_bounds};
 use crate::*;
 use std::ffi::OsString;
 
