@@ -146,7 +146,7 @@ impl PiggyPanel {
                         )),
                 );
             if section == DexSection::Skins {
-                let current = self.view.current_skin == entry.key;
+                let current = !self.view.wardrobe.active && self.view.current_skin == entry.key;
                 let key = entry.key;
                 card = card.child(div().flex().justify_center().child(if current {
                     div()

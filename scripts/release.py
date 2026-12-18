@@ -140,6 +140,7 @@ def package(platform):
             (stage / name).parent.mkdir(exist_ok=True)
             shutil.copy2(ROOT / name, stage / name)
         shutil.copy2(ROOT / "crates/piggy-ui/assets/LICENSE-NOTO-COLOR-EMOJI", stage)
+        shutil.copytree(ROOT / "assets/wardrobe", stage / "assets/wardrobe")
         shutil.copytree(ROOT / "docs/screenshots", stage / "docs/screenshots")
         shutil.copytree(ROOT / "apps/piggy-scene/assets", stage / "libexec/assets")
         if PUBLIC:
@@ -167,6 +168,16 @@ def verify_package(platform, expected):
             if not bundle.getmember(f"{folder}/{name}").mode & 0o111:
                 raise SystemExit(f"Missing executable bit on {name}")
     with bundle:
+        wardrobe = ROOT / "assets/wardrobe"
+        manifest = json.loads((wardrobe / "manifest.json").read_text(encoding="utf-8"))
+        resources = {"manifest.json"} | {
+            part[field] for part in manifest["parts"]
+            for field in ("asset", "blink_asset") if part.get(field)
+        }
+        for asset in sorted(resources):
+            with read(f"{folder}/assets/wardrobe/{asset}") as stream:
+                if digest(stream) != sha(wardrobe / asset):
+                    raise SystemExit(f"Wardrobe asset mismatch: {asset}")
         for name in [*binaries(platform), "README.md", "LICENSE", "LICENSE-NOTO-COLOR-EMOJI",
                      "libexec/assets/NotoSansSC-subset.ttf", "piggy.update.pub"]:
             with read(f"{folder}/{name}") as stream:

@@ -157,7 +157,9 @@ impl PiggyPanel {
         }
         let mut grid = Tiles::default();
         for entry in entries {
-            let in_use = section == DexSection::Skins && self.view.current_skin == entry.key;
+            let in_use = section == DexSection::Skins
+                && !self.view.wardrobe.active
+                && self.view.current_skin == entry.key;
             let tile = collection_tile(section, &entry, in_use);
             grid = grid.child(
                 tile.id(gpui::SharedString::from(format!(

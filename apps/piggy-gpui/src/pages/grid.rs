@@ -15,7 +15,6 @@ pub(crate) enum Grid {
     Work(Option<&'static str>),
     Travel,
     Dex(Option<DexSection>),
-    Wardrobe,
     Settings,
 }
 
@@ -107,7 +106,7 @@ impl PiggyPanel {
         } else {
             self.pager.page(key, pages)
         };
-        let catalogue = matches!(key, Grid::Dex(Some(_)) | Grid::Wardrobe);
+        let catalogue = matches!(key, Grid::Dex(Some(_)));
         if tiles.0.is_empty() {
             return div();
         }

@@ -28,6 +28,9 @@ pub struct VisitorSnapshot {
 pub struct Snapshot {
     pub name: String,
     pub skin: String,
+    /// Only the owner's visible slots travel over IPC. Visitors stay independent.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub wardrobe: std::collections::BTreeMap<crate::wardrobe::WardrobeSlot, String>,
     pub happiness: u8,
     pub satiety: u8,
     #[serde(default)]
@@ -260,6 +263,11 @@ mod protocol {
             let snapshot = Message::Snapshot(Snapshot {
                 name: "团子".into(),
                 skin: "mint".into(),
+                wardrobe: [
+                    (crate::wardrobe::WardrobeSlot::Base, "peach".into()),
+                    (crate::wardrobe::WardrobeSlot::Head, "beret".into()),
+                ]
+                .into(),
                 happiness: 75,
                 satiety: 40,
                 ..Snapshot::default()

@@ -11,11 +11,14 @@ OUT_DIR="${OUT_DIR:-$ROOT/dist}"
 NAME="piggy-${VERSION}-linux-x86_64"
 STAGE="$OUT_DIR/$NAME"
 
-rm -rf "$STAGE"
+if [[ -d "$STAGE" ]]; then
+  python3 -c 'import shutil, sys; shutil.rmtree(sys.argv[1])' "$STAGE"
+fi
 mkdir -p "$STAGE/bin/assets"
 install -m 0755 "$PANEL_BIN" "$STAGE/bin/piggy-panel"
 install -m 0755 "$SCENE_BIN" "$STAGE/bin/piggy-scene"
 cp "$SCENE_ASSETS"/* "$STAGE/bin/assets/"
+cp -R "$ROOT/assets/wardrobe" "$STAGE/bin/assets/wardrobe"
 install -m 0755 "$ROOT/scripts/check-linux-deps.sh" "$STAGE/bin/check-deps.sh"
 cp "$ROOT/README.md" "$ROOT/LICENSE" "$ROOT/LICENSE-ASSETS.md" \
     "$ROOT/LICENSE-noto-emoji.txt" "$ROOT/crates/piggy-ui/assets/LICENSE-NOTO-COLOR-EMOJI" "$STAGE/"
@@ -38,7 +41,7 @@ chmod +x "$STAGE/bin/run-panel.sh" "$STAGE/bin/run-scene.sh"
 
 (
   cd "$STAGE"
-  sha256sum bin/piggy-panel bin/piggy-scene bin/assets/* > SHA256SUMS
+  find bin/piggy-panel bin/piggy-scene bin/assets -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
 )
 tar -czf "$OUT_DIR/$NAME.tar.gz" -C "$OUT_DIR" "$NAME"
 sha256sum "$OUT_DIR/$NAME.tar.gz"

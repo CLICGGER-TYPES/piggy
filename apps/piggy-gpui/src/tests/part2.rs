@@ -81,11 +81,19 @@ fn skin_selection_writes_the_native_skin() {
     let mut save =
         piggy_core::save::import_legacy(r#"{"version":15,"name":"团子","skin":"mint"}"#.as_bytes())
             .unwrap();
+    save.pig["wardrobe"] = serde_json::json!({
+        "active": true, "equipped": {"Base": "peach", "Head": "crown"},
+        "saved_outfits": [{"label": "春日"}]
+    });
     set_skin_in_save(&mut save, "chef");
+    assert_eq!(save.pig["wardrobe"]["active"], false);
+    assert_eq!(save.pig["wardrobe"]["saved_outfits"][0]["label"], "春日");
     assert_eq!(save.pig["skin"], "chef");
 
     let mut panel = PiggyPanel::new();
+    panel.view.wardrobe.active = true;
     panel.apply_change(PendingChange::Skin("default".to_string()));
+    assert!(!panel.view.wardrobe.active);
     assert_eq!(panel.view.current_skin, "default");
     assert_eq!(panel.view.skin_emoji(), "🐖");
 }

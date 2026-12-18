@@ -395,7 +395,7 @@ pub(crate) fn run() -> io::Result<()> {
                 model::shimmer,
                 effects::animate,
                 model::walls,
-                play::cast,
+                (play::cast, play::blink).chain(),
                 play::animate,
                 hud::render,
                 hud::update_chat,

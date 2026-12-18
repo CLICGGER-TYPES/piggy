@@ -1,58 +1,24 @@
 use crate::*;
 use gpui::prelude::*;
+use std::sync::OnceLock;
+
+static WARDROBE_CATALOG: OnceLock<piggy_core::wardrobe::WardrobeCatalog> = OnceLock::new();
+static WARDROBE_COMPOSER: OnceLock<piggy_core::wardrobe::WardrobeComposer> = OnceLock::new();
+
+pub(crate) fn catalog() -> &'static piggy_core::wardrobe::WardrobeCatalog {
+    WARDROBE_CATALOG.get_or_init(|| {
+        let root = crate::save_root().unwrap_or_default();
+        piggy_core::wardrobe::load_wardrobe_catalog(&root)
+    })
+}
+
+pub(crate) fn composer() -> &'static piggy_core::wardrobe::WardrobeComposer {
+    WARDROBE_COMPOSER.get_or_init(|| piggy_core::wardrobe::WardrobeComposer::new(48))
+}
 
 impl PiggyPanel {
     pub(crate) fn render_skins(&mut self, cx: &mut Context<Self>) -> PanelFrame {
-        let entries = self.collection_entries(DexSection::Skins);
-        let unlocked = entries.iter().filter(|entry| entry.unlocked).count();
-        let content = self
-            .panel_frame(cx)
-            .header(app_header(
-                "🎨",
-                "换肤",
-                Some(format!("{unlocked} / {}", entries.len()).into()),
-                cx.listener(Self::back_click),
-            ))
-            .child(self.catalogue_filters(Grid::Wardrobe, &["全部", "已解锁", "玩家皮肤"], cx));
-        let filter = self.catalogue_filter(Grid::Wardrobe);
-        let mut grid = Tiles::default();
-        for entry in entries.into_iter().filter(|entry| match filter {
-            1 => entry.unlocked,
-            2 => self
-                .view
-                .custom_skins
-                .iter()
-                .any(|skin| skin.key == entry.key),
-            _ => true,
-        }) {
-            let current = self.view.current_skin == entry.key;
-            let tile = super::dex::collection_tile(DexSection::Skins, &entry, current)
-                .id(gpui::SharedString::from(format!("skin-use-{}", entry.key)))
-                .tooltip(entry.preview(DexSection::Skins, current).tooltip())
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    if entry.unlocked {
-                        this.apply_skin_change(&entry.key, window, cx);
-                    } else {
-                        this.notice = Some(format!(
-                            "完成{}工作后解锁",
-                            entry.name.trim_end_matches('猪')
-                        ));
-                        cx.notify();
-                    }
-                }));
-            grid = grid.child(tile);
-        }
-        content
-            .when(filter == 2 && self.view.custom_skins.is_empty(), |c| {
-                c.child(empty_state("还没有导入玩家皮肤"))
-            })
-            .child(self.paged_tiles(Grid::Wardrobe, grid, cx))
-            .child(
-                div().flex().justify_center().mt(px(10.)).child(
-                    mini_button("skin-import", "📦 导入皮肤 ZIP", false)
-                        .on_click(cx.listener(|this, _, _, cx| this.pick_skin_zip(cx))),
-                ),
-            )
+        self.render_wardrobe(cx)
     }
 }
 

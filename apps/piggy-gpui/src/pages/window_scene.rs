@@ -198,7 +198,7 @@ impl PiggyPanel {
             cx.notify();
             return;
         }
-        if self.view.current_skin == key {
+        if self.view.current_skin == key && !self.view.wardrobe.active {
             self.notice = Some("已经在用这款皮肤。".to_string());
             cx.notify();
             return;

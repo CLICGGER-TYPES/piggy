@@ -57,3 +57,19 @@ class WindowsImports(unittest.TestCase):
                         release.package(platform)
                 target.unlink()
                 self.assertEqual(release.binaries(platform)[name], legacy)
+
+
+class WardrobePackaging(unittest.TestCase):
+    def test_portable_archives_contain_every_wardrobe_layer(self):
+        for platform, suffix in release.PLATFORMS.items():
+            with self.subTest(platform=platform), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                binary = root / ("fixture" + suffix)
+                binary.write_bytes(image(b"KERNEL32.dll") if suffix else b"test fixture")
+                binary.chmod(0o755)
+                files = dict.fromkeys(release.binaries(platform), binary)
+                with patch.object(release, "DIST", root / "dist"), \
+                        patch.object(release, "PUBLIC", "ac" * 32), \
+                        patch.object(release, "binaries", return_value=files):
+                    release.package(platform)
+                    release.verify_package(platform, release.sha(binary))

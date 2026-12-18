@@ -118,7 +118,10 @@ impl PiggyPanel {
                 self.view.happiness = happiness;
             }
             PendingChange::PomodoroClock => {}
-            PendingChange::Skin(key) => self.view.current_skin = key,
+            PendingChange::Skin(key) => {
+                self.view.current_skin = key;
+                self.view.wardrobe.active = false;
+            }
             PendingChange::StudyStart { coins, activity } => {
                 self.view.coins = coins;
                 self.view.study_activity = StudyActivity::from_value(&activity);

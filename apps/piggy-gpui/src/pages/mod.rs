@@ -29,5 +29,6 @@ pub(crate) mod study;
 mod switch_activity;
 pub(crate) mod travel;
 pub(crate) mod update;
+mod wardrobe_ui;
 pub(crate) mod window_scene;
 pub(crate) mod work;

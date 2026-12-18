@@ -170,6 +170,9 @@ pub(crate) fn now_ms() -> i64 {
 pub(crate) fn set_skin_in_save(save: &mut NativeSave, key: &str) {
     if let Some(pig) = save.pig.as_object_mut() {
         pig.insert("skin".to_string(), Value::String(key.to_string()));
+        if let Some(wardrobe) = pig.get_mut("wardrobe").and_then(Value::as_object_mut) {
+            wardrobe.insert("active".to_owned(), Value::Bool(false));
+        }
     }
 }
 

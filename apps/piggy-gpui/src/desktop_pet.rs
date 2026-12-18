@@ -7,6 +7,7 @@ mod render;
 mod speech;
 #[cfg(test)]
 mod tests;
+mod wardrobe;
 
 use crate::desktop_visuals::{ActivityKind, Rect, activity_progress, burst, dress_overlays};
 use crate::pages::skin_art::{self, Pose};
@@ -125,6 +126,7 @@ pub(crate) struct DesktopPet {
 enum ArtSource {
     Soul,
     Pig { skin: String, form: String },
+    Wardrobe(wardrobe::Slots),
 }
 
 struct InteractiveMove {

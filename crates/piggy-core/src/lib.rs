@@ -40,4 +40,5 @@ pub mod stats;
 pub mod travel;
 pub mod update;
 pub mod voice;
+pub mod wardrobe;
 pub mod work_events;

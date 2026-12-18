@@ -32,15 +32,24 @@ fn png(skin: &str) -> &'static [u8] {
 }
 
 pub fn card(skin: &str, images: &mut Assets<Image>, aero: bool) -> StandardMaterial {
+    from_png(skin, png(skin), images, aero).expect("embedded pig PNG")
+}
+
+pub fn from_png(
+    skin: &str,
+    bytes: &[u8],
+    images: &mut Assets<Image>,
+    aero: bool,
+) -> Option<StandardMaterial> {
     let mut image = Image::from_buffer(
-        png(skin),
+        bytes,
         ImageType::Extension("png"),
         CompressedImageFormats::NONE,
         true,
         ImageSampler::linear(),
         default(),
     )
-    .expect("embedded pig PNG");
+    .ok()?;
     if skin == "gamer" {
         // The desktop pack has no gamer costume. Paint headphones directly
         // into the piglet's transparent sprite so they flip with the card.
@@ -68,7 +77,7 @@ pub fn card(skin: &str, images: &mut Assets<Image>, aero: bool) -> StandardMater
             }
         }
     }
-    StandardMaterial {
+    Some(StandardMaterial {
         base_color: if aero {
             Color::linear_rgb(1.82, 1.46, 1.72)
         } else {
@@ -80,5 +89,5 @@ pub fn card(skin: &str, images: &mut Assets<Image>, aero: bool) -> StandardMater
         cull_mode: None,
         unlit: true,
         ..default()
-    }
+    })
 }

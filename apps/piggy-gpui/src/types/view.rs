@@ -55,6 +55,7 @@ pub(crate) struct PanelView {
     pub(crate) dex: Value,
     pub(crate) lessons: Value,
     pub(crate) current_skin: String,
+    pub(crate) wardrobe: piggy_core::wardrobe::WardrobeState,
     pub(crate) custom_skins: Vec<CustomSkin>,
     pub(crate) fishing_spot: String,
     pub(crate) owned_spots: Vec<String>,
@@ -350,11 +351,22 @@ impl PanelView {
             .to_string();
         let owned_rods = owned_rods(save);
         let owned_spots = owned_spots(save);
-        let current_skin = pig
+        let saved_skin = pig
             .get("skin")
+            .or_else(|| pig.get("active_skin"))
             .and_then(Value::as_str)
-            .unwrap_or("default")
-            .to_string();
+            .unwrap_or("default");
+        let current_skin = piggy_core::skins::compatible_skin(saved_skin).to_string();
+        let mut wardrobe = pig
+            .get("wardrobe")
+            .cloned()
+            .and_then(|value| serde_json::from_value(value).ok())
+            .unwrap_or_default();
+        let catalog = crate::pages::skins::catalog();
+        catalog.unlock_free_parts(&mut wardrobe);
+        if wardrobe.active && !catalog.can_wear(&wardrobe) {
+            wardrobe.active = false;
+        }
         let mut seen = std::collections::HashSet::new();
         let custom_skins = pig["customSkins"]
             .as_array()
@@ -484,6 +496,7 @@ impl PanelView {
             dex,
             lessons,
             current_skin,
+            wardrobe,
             custom_skins,
             fishing_spot,
             owned_spots,
@@ -658,6 +671,7 @@ impl PanelView {
             dex: Value::Object(Default::default()),
             lessons: Value::Object(Default::default()),
             current_skin: "default".to_string(),
+            wardrobe: piggy_core::wardrobe::WardrobeState::default(),
             custom_skins: Vec::new(),
             fishing_spot: "river".to_string(),
             owned_spots: vec!["river".to_string()],

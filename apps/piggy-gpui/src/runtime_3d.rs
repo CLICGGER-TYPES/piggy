@@ -146,6 +146,11 @@ impl From<&PiggyPanel> for Snapshot {
         Self {
             name: view.name.chars().take(80).collect(),
             skin: view.current_skin.chars().take(80).collect(),
+            wardrobe: if view.wardrobe.active {
+                view.wardrobe.equipped.clone()
+            } else {
+                Default::default()
+            },
             happiness: view.happiness,
             satiety: view.satiety,
             room_commands: true,
@@ -413,8 +418,31 @@ mod child {
 }
 
 #[cfg(test)]
-mod voice_tests {
+mod snapshot_tests {
     use super::*;
+
+    #[test]
+    fn snapshot_only_sends_the_current_outfit_while_active() {
+        let mut panel = PiggyPanel::new();
+        let mut save = SaveStore::first_run_save().unwrap();
+        save.pig["wardrobe"] = serde_json::json!({
+            "active": true, "equipped": {"Base": "peach", "Head": "beret"},
+            "unlocked_parts": ["peach", "beret", "crown"],
+            "saved_outfits": [{"label": "私人收藏"}]
+        });
+        panel.view = PanelView::from_native(&save);
+        let snapshot = Snapshot::from(&panel);
+        assert_eq!(snapshot.wardrobe.len(), 2);
+        assert_eq!(snapshot.wardrobe, panel.view.wardrobe.equipped);
+        let json = serde_json::to_string(&snapshot).unwrap();
+        assert!(!json.contains("私人收藏") && !json.contains("unlocked_parts"));
+        panel.view.wardrobe.active = false;
+        let classic = Snapshot::from(&panel);
+        assert!(classic.wardrobe.is_empty());
+        let legacy = serde_json::to_string(&classic).unwrap();
+        assert!(!legacy.contains("wardrobe"));
+        assert_eq!(serde_json::from_str::<Snapshot>(&legacy).unwrap(), classic);
+    }
 
     #[test]
     fn scene_voice_honors_all_desktop_sound_controls() {

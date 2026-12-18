@@ -37,6 +37,35 @@
 - **首次下载（国内直链）**：前往固定的[夸克网盘分享](https://pan.quark.cn/s/2c97245679ad)；也可打开不变的[夸克总目录](https://pan.quark.cn/s/0ef88e5bda2d)。下载后，按同目录或 [v0.1.4 发布页](https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.4) 的 `SHA256SUMS.txt` 核对文件。
 - **从 v0.1.0 或 v0.1.2 升级**：先退出小猪并备份存档。手动下载一次 v0.1.4 完整包并解压，保留已有的 `save-data/`；之后即可使用新版内的版本提醒与历史体验入口。
 
+## 穿搭与换肤（源码版）
+
+在换肤页的「自由穿搭」选择底色、头饰、服装、脸饰、背饰或小物。再点已选配饰可以卸下。底色始终保留。「套装库」提供 36 套搭配和 8 款经典外观。经典皮肤沿用原有解锁条件。「扩展与自定」可以保存、重穿和删除自己的搭配，也可以导入整套 ZIP 皮肤。切回经典或 ZIP 会停用分层显示，已收藏的穿搭会保留。
+
+桌宠和我的家园共用 46 件免费部件。更新时请保留安装目录的 `assets/wardrobe/`。邮差、园丁、雨衣、画家、消防员和音乐家旧整皮已退役，旧档穿着它们时会显示默认小猪。新版造型在套装库中。园丁职业不变。
+
+### 自制穿搭包
+
+将文件放在当前存档目录的 `wardrobe-packs/<包名>/`，重启后读取。每个目录包含 `manifest.json` 和所引用的透明 PNG。可参考 [官方清单](assets/wardrobe/manifest.json)，例如只增加一顶帽子和一套搭配时可写成
+
+```json
+{
+  "version": 1, "canvas": [256, 256],
+  "parts": [{
+    "id": "my_sun_hat", "slot": "Head", "label": "晴天帽", "theme": "户外",
+    "rarity": "Common", "source": "Free", "price": 0, "asset": "hat.png"
+  }],
+  "presets": [{
+    "id": "my_summer", "label": "夏日散步", "theme": "户外",
+    "description": "戴帽子去散步。", "slots": {"Base": "peach", "Head": "my_sun_hat"}
+  }]
+}
+```
+
+- 图层依次为 `Back → Base → Outfit → Face → Head → Prop`。每件使用 256 × 256、8 位 RGBA PNG，路径相对于包目录。底色用 `blink_asset` 指定闭眼图，其他槽位两帧共用。清单上限 1 MiB，每张图上限 2 MiB。
+- 先载入官方清单，再按目录名合并扩展。自定义 ID 请加前缀，重名不会替换内置部件。官方目录可用 `PIGGY_WARDROBE_DIR` 指向含清单的目录。缺图时角色可以回到默认外观。
+- `rarity` 支持 Common、Rare、Epic、Limited。Free 自动解锁。Shop、BlindBox、Career、Extension 预留给对应来源调用 `WardrobeState::unlock_part` 或 `unlock_parts` 后保存。当前版本不执行购买或抽盒。
+- 离线复查可在仓库根运行 `cargo run --offline -p piggy-core --example wardrobe_qa -- <帧目录>`，再运行 `python3 scripts/wardrobe_qa.py <帧目录> <拼图.png> --font <中文字体.ttc>`。拼图使用 Pillow，重新绘制图层还需 librsvg 的 `rsvg-convert`。
+
 ## v0.1.4 更新内容
 
 - **3D 猪屋扩建与室内美学**：家园扩展为多房间布局，可继续扩建并分别布置各个室内空间；默认「动森暖木」风格，并提供「千禧梦核 / 阈限空间」主题。

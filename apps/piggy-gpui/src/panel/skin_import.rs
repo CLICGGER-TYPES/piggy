@@ -151,7 +151,7 @@ pub(crate) fn register_imported_skin(
         list.push(value);
     }
     pig.insert("customSkins".into(), Value::Array(list));
-    pig.insert("skin".into(), Value::String(skin.key.clone()));
+    crate::set_skin_in_save(save, &skin.key);
     piggy_core::life::record_dex_once(save, "skins", &skin.key, now_ms);
     Ok(PanelView::from_native(save))
 }
@@ -163,6 +163,9 @@ mod tests {
     #[test]
     fn importing_the_same_custom_skin_keeps_one_entry_and_one_acquisition() {
         let mut save = NativeSave::empty();
+        save.pig["wardrobe"] = serde_json::json!({
+            "active": true, "equipped": { "Base": "mint" }, "future": 7
+        });
         save.pig["customSkins"] = serde_json::json!([{
             "key": "custom-rain",
             "label": "旧名称",
@@ -187,6 +190,10 @@ mod tests {
         let first = register_imported_skin(&mut save, &skin, 456).unwrap();
         let second = register_imported_skin(&mut save, &skin, 789).unwrap();
 
+        assert!(!first.wardrobe.active);
+        assert_eq!(save.pig["wardrobe"]["active"], false);
+        assert_eq!(save.pig["wardrobe"]["equipped"]["Base"], "mint");
+        assert_eq!(save.pig["wardrobe"]["future"], 7);
         assert_eq!(first.custom_skins.len(), 1);
         assert_eq!(second.custom_skins.len(), 1);
         assert_eq!(second.current_skin, "custom-rain");

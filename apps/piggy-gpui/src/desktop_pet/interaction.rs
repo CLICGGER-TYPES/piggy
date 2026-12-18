@@ -244,6 +244,8 @@ impl DesktopPet {
             None
         } else if view.dead {
             Some(ArtSource::Soul)
+        } else if view.wardrobe.active {
+            Some(ArtSource::Wardrobe(view.wardrobe.equipped.clone()))
         } else {
             Some(ArtSource::Pig {
                 skin: skin.into(),
@@ -266,6 +268,7 @@ impl DesktopPet {
             match &source {
                 None => {}
                 Some(ArtSource::Soul) => self.cache_art("soul".into(), extent),
+                Some(ArtSource::Wardrobe(slots)) => self.cache_costume(slots, extent),
                 Some(ArtSource::Pig { skin, form }) => {
                     self.cached_custom = custom_skin_path(skin).is_some();
                     for pose in Pose::ALL {

@@ -1,12 +1,7 @@
 pub use super::Interaction;
-use super::{
-    model::{Decal, Library, Prop},
-    surface::Pattern,
-    *,
-};
+use super::{model::Prop, *};
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit},
-    light::NotShadowCaster,
     window::PrimaryWindow,
 };
 use std::{collections::VecDeque, f32::consts::FRAC_PI_2};
@@ -1389,65 +1384,8 @@ impl Game {
         self.transit = Some(travel);
     }
 }
-type OldCards = Or<(With<Card>, With<Shadow>, With<Ripple>)>;
-#[allow(clippy::too_many_arguments)]
-pub fn cast(
-    mut c: Commands,
-    game: Res<Game>,
-    mut skins: Local<Option<(Style, Vec<String>)>>,
-    old: Query<Entity, OldCards>,
-    mut lib: ResMut<Library>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut mats: ResMut<Assets<StandardMaterial>>,
-    mut images: ResMut<Assets<Image>>,
-) {
-    if skins.as_ref().is_some_and(|(style, keys)| {
-        *style == game.style && keys.iter().eq(game.actors.iter().map(|a| &a.skin))
-    }) {
-        return;
-    }
-    for e in &old {
-        c.entity(e).despawn();
-    }
-    *skins = Some((
-        game.style,
-        game.actors.iter().map(|a| a.skin.clone()).collect(),
-    ));
-    let quad = meshes.add(Rectangle::new(1., 1.));
-    let shade = lib.material(
-        Decal(0x481d2b, Pattern::Shadow, 162),
-        &mut mats,
-        &mut images,
-    );
-    for (i, key) in skins.as_ref().unwrap().1.iter().enumerate() {
-        c.spawn((
-            Card(i),
-            Mesh3d(quad.clone()),
-            MeshMaterial3d(lib.card_material(
-                key,
-                &mut images,
-                &mut mats,
-                game.style == Style::Aero,
-            )),
-            Transform::default(),
-        ));
-        c.spawn((
-            Shadow(i),
-            NotShadowCaster,
-            Mesh3d(quad.clone()),
-            MeshMaterial3d(shade.clone()),
-            Transform::default(),
-        ));
-    }
-    let glow = lib.material(Decal(0xfff7b3, Pattern::Ring, 235), &mut mats, &mut images);
-    c.spawn((
-        Ripple,
-        NotShadowCaster,
-        Mesh3d(quad),
-        MeshMaterial3d(glow),
-        Transform::default(),
-    ));
-}
+mod cards;
+pub use cards::{blink, cast};
 type Shadows = (With<Shadow>, Without<Card>);
 type Rings = (With<Ripple>, Without<Shadow>, Without<Card>);
 pub fn animate(

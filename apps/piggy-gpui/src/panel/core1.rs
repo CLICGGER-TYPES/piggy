@@ -111,6 +111,10 @@ impl PiggyPanel {
             route,
             dev: crate::dev::DevMode::default(),
             home_page: 0,
+            wardrobe_tab: 0,
+            wardrobe_slot: piggy_core::wardrobe::WardrobeSlot::Base,
+            wardrobe_theme: "全部主题".into(),
+            wardrobe_page: 0,
             pager: Pager::default(),
             device: pages::skins::DevicePreferences::load(),
             ext_selected: None,
@@ -330,7 +334,7 @@ impl PiggyPanel {
                         }
                 }
             }
-            Route::App(AppKey::Skins) => 410.,
+            Route::App(AppKey::Skins) => 520.,
             Route::App(AppKey::Dex) if self.dex_section.is_some() => 380.,
             Route::App(AppKey::Dev) => dev::HEIGHT,
             Route::App(AppKey::Shop) => self.shop_height(),
