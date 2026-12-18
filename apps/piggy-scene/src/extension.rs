@@ -49,6 +49,7 @@ struct Connection(Peer);
 struct Session {
     captures: Option<PathBuf>,
     home_rooms: bool,
+    home_room_matrix: bool,
     demo: bool,
 }
 
@@ -295,6 +296,7 @@ pub(crate) fn run() -> io::Result<()> {
             std::fs::create_dir_all(&path)?;
             session.captures = Some(path);
             session.home_rooms = args.iter().any(|s| s == "--home-rooms");
+            session.home_room_matrix = args.iter().any(|s| s == "--home-room-matrix");
             app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
                 std::time::Duration::from_secs_f64(1. / 24.),
             ))
@@ -547,30 +549,43 @@ fn capture(
     // --screenshot-dir DIR --home-rooms uses the real room renderer and HUD
     // without loading an existing player's room_layout.json.
     if session.home_rooms {
-        const ROOMS: [(SceneId, &str); 8] = [
-            (SceneId::Loft, "room-aero-loft-game"),
-            (SceneId::ParlorOne, "room-aero-parlor-one-game"),
-            (SceneId::ParlorTwo, "room-aero-parlor-two-game"),
-            (SceneId::ParlorThree, "room-aero-parlor-three-game"),
-            (SceneId::Upstairs, "room-aero-upstairs-game"),
-            (SceneId::Basement, "room-aero-basement-game"),
-            (SceneId::Porch, "room-aero-porch-game"),
-            (SceneId::Loft, "room-warm-loft-game"),
+        const ROOMS: [(SceneId, Style, &str); 8] = [
+            (SceneId::Loft, Style::Aero, "room-aero-loft-game"),
+            (SceneId::ParlorOne, Style::Aero, "room-aero-parlor-one-game"),
+            (SceneId::ParlorTwo, Style::Aero, "room-aero-parlor-two-game"),
+            (SceneId::ParlorThree, Style::Aero, "room-aero-parlor-three-game"),
+            (SceneId::Upstairs, Style::Aero, "room-aero-upstairs-game"),
+            (SceneId::Basement, Style::Aero, "room-aero-basement-game"),
+            (SceneId::Porch, Style::Aero, "room-aero-porch-game"),
+            (SceneId::Loft, Style::Warm, "room-warm-loft-game"),
+        ];
+        const MATRIX: [(SceneId, Style, &str); 12] = [
+            (SceneId::Loft, Style::Warm, "wood_main_hall"),
+            (SceneId::ParlorTwo, Style::Warm, "wood_kitchen"),
+            (SceneId::ParlorOne, Style::Warm, "wood_bathroom"),
+            (SceneId::Upstairs, Style::Warm, "wood_bedroom"),
+            (SceneId::ParlorThree, Style::Warm, "wood_study"),
+            (SceneId::Basement, Style::Warm, "wood_basement"),
+            (SceneId::Loft, Style::Aero, "aero_main_hall"),
+            (SceneId::ParlorTwo, Style::Aero, "aero_kitchen"),
+            (SceneId::ParlorOne, Style::Aero, "aero_bathroom"),
+            (SceneId::Upstairs, Style::Aero, "aero_bedroom"),
+            (SceneId::ParlorThree, Style::Aero, "aero_study"),
+            (SceneId::Basement, Style::Aero, "aero_basement"),
         ];
         let Some(tick) = frame.checked_sub(90) else {
             return;
         };
         let index = (tick / 16) as usize;
-        let Some(&(scene, name)) = ROOMS.get(index) else {
+        let rooms: &[(SceneId, Style, &str)] = if session.home_room_matrix { &MATRIX } else { &ROOMS };
+        let Some(&(scene, style, name)) = rooms.get(index) else {
             exit.write(AppExit::Success);
             return;
         };
         match tick % 16 {
             0 => {
                 game.switch(scene);
-                if index == ROOMS.len() - 1 {
-                    game.set_style(Style::Warm);
-                }
+                game.set_style(style);
             }
             10 => {
                 let path = session
