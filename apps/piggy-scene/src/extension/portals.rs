@@ -395,7 +395,7 @@ fn draw_entry_threshold(model: &mut Model, portal: Portal) {
     // entrance while keeping the center passage usable from the isometric view.
     let door_mark = model.mark();
     let (door, inset, handle) = if model.aero {
-        (0x9fc8bc, 0xc9e1d8, 0xe5bf70)
+        (0xadb4be, 0xd7d9da, 0xb6a16a)
     } else {
         (0x81563a, 0xb88455, 0xe3bd72)
     };
@@ -424,7 +424,7 @@ fn draw_entry_threshold(model: &mut Model, portal: Portal) {
         handle,
     );
     // Casing remains tied to the wall so it retracts with the near wall.
-    let frame = if model.aero { 0xc3d9d4 } else { 0xb48455 };
+    let frame = if model.aero { 0xe9e9e7 } else { 0xb48455 };
     for side in [-1., 1.] {
         block_oriented_no_shadow(
             model,
@@ -464,7 +464,7 @@ fn draw_entry_threshold(model: &mut Model, portal: Portal) {
     // joins the centered door to both lateral stair wings without consuming
     // a single interior furnishing tile.
     let (deck, plank, side_finish, cap) = if model.aero {
-        (0xd4e4dc, 0xe6eee4, 0xcbded5, 0xe6eee4)
+        (0xc2c5cd, 0xe5e4de, 0xc7cad0, 0xe5e4de)
     } else {
         (0xcba878, 0xe4cba3, 0xd5b98e, 0xf0ddb7)
     };
@@ -496,7 +496,7 @@ fn draw_entry_threshold(model: &mut Model, portal: Portal) {
                     + forward * z
                     + Quat::from_rotation_y(angle) * vec3(side * 0.12, 0.137, 0.),
                 vec3(0.32, 0.018, 0.07),
-                if model.aero { 0x468779 } else { 0x875323 },
+                if model.aero { 0x48495c } else { 0x875323 },
                 angle + side * 0.56,
             );
         }
@@ -537,22 +537,22 @@ fn draw_doorway(model: &mut Model, portal: Portal) {
     let taper = if side_door { 0.24 } else { 0.40 };
     let end_width = opening_width - 2. * taper;
     let side_color = if model.aero {
-        0xe1eee9
+        0xe5e5e2
     } else if side_door {
         0xd8c6a9
     } else {
         0xe2d3b8
     };
-    let reveal_edge = if model.aero { 0x80bcb4 } else { 0xc8a77b };
-    let frame = if model.aero { 0xc3d9d4 } else { 0xb48455 };
-    let edge = if model.aero { 0x80c4bd } else { 0xe2c393 };
-    let floor = if model.aero { 0xd7e1d8 } else { 0xc79d6c };
+    let reveal_edge = if model.aero { 0xa1a6ad } else { 0xc8a77b };
+    let frame = if model.aero { 0xe9e9e7 } else { 0xb48455 };
+    let edge = if model.aero { 0xa5aab3 } else { 0xe2c393 };
+    let floor = if model.aero { 0xd5d5d0 } else { 0xc79d6c };
 
     // A light oak run and paired chamfered side walls draw the eye through the
     // opening. There is no transverse wall at the far end: rooms and daylight
     // remain visible through the passage from both sides.
     let (near_floor, middle_floor, far_floor) = if model.aero {
-        (0xe4eee7, 0xd4e2d9, 0xeaf2e9)
+        (0xe3e3e0, 0xd2d1cd, 0xececea)
     } else {
         (0xd9bd93, 0xcaa574, 0xe5d4b4)
     };
@@ -638,7 +638,7 @@ fn draw_doorway(model: &mut Model, portal: Portal) {
         WallSurface::Right
     };
     model.wall_since(frame_mark, WallMotion::Detail(surface));
-    let sill = if model.aero { 0xd8e6dd } else { 0xe2c89f };
+    let sill = if model.aero { 0xdbdcd7 } else { 0xe2c89f };
     block_oriented_no_shadow(
         model,
         point
@@ -678,7 +678,7 @@ fn draw_return_stair_frame(model: &mut Model, portal: Portal) {
     let width = RETURN_STAIR_WIDTH;
     let opening_height = DOOR_HEIGHT + 0.05;
     let (frame, edge) = if model.aero {
-        (0xc3d9d4, 0x80c4bd)
+        (0xe9e9e7, 0xa5aab3)
     } else {
         (0xb48455, 0xe2c393)
     };
@@ -724,13 +724,13 @@ fn draw_stairs(model: &mut Model, portal: Portal) {
     let count = 6;
     let (wood, tread, nosing, riser, stringer, rail_color, post_cap) = if model.aero {
         (
-            if up { 0xc1d9d0 } else { 0xb6d2c8 },
-            if up { 0xf0f4ea } else { 0xe6f0e7 },
-            0xfaf7e9,
-            0xd9e8e0,
-            0xd2e3dc,
-            0x9abbb0,
-            0xe2eee7,
+            if up { 0xc1c3c9 } else { 0xb3b6bf },
+            if up { 0xf2f2ef } else { 0xe2e3e6 },
+            0xfafaf7,
+            0xd8d9de,
+            0xd0d1d6,
+            0xe6e7ec,
+            0xf3f3f2,
         )
     } else {
         (
@@ -746,7 +746,7 @@ fn draw_stairs(model: &mut Model, portal: Portal) {
 
     let base = portal.landing;
     if matches!(portal.source, SceneId::Upstairs | SceneId::Basement) {
-        let landing_tone = if model.aero { 0xe8f0e8 } else { 0xead6b4 };
+        let landing_tone = if model.aero { 0xe8e8e5 } else { 0xead6b4 };
         block_oriented_no_shadow(
             model,
             portal.threshold + axis * 0.31 + Vec3::Y * 0.016,

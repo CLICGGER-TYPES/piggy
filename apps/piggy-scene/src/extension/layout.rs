@@ -20,7 +20,9 @@ pub const DEPTH: i32 = 25;
 const COUNT: usize = (WIDTH * DEPTH) as usize;
 pub const CELL: f32 = 0.5;
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, Eq, Hash, PartialEq, PartialOrd, Ord, Serialize, Deserialize,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum SceneId {
     #[default]
@@ -35,17 +37,20 @@ pub enum SceneId {
     Riverside,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 pub enum Style {
     #[default]
-    Aero,
+    #[serde(alias = "warm")]
     Warm,
+    // Keep the original spelling for existing launchers and saved preferences.
+    #[serde(alias = "aero", alias = "dream", alias = "Dream")]
+    Aero,
 }
 
 pub struct SceneDef {
     pub id: SceneId,
     pub title: &'static str,
-    pub aero_title: &'static str,
+    pub dream_title: &'static str,
     pub icon: &'static str,
     pub furniture: &'static [Item],
 }
@@ -85,7 +90,7 @@ pub const SCENES: [SceneDef; 9] = [
     SceneDef {
         id: SceneId::Loft,
         title: "阳光大客厅",
-        aero_title: "阳光玻璃大客厅",
+        dream_title: "午后三点客厅",
         icon: "🏡",
         furniture: &[
             item(CloudRug, 6, 6, 0),
@@ -103,7 +108,7 @@ pub const SCENES: [SceneDef; 9] = [
     SceneDef {
         id: SceneId::ParlorOne,
         title: "温馨卫生间",
-        aero_title: "薄荷水疗浴室",
+        dream_title: "白砖池室",
         icon: "🛁",
         furniture: &[
             item(Bathtub, 1, 0, 0),
@@ -121,7 +126,7 @@ pub const SCENES: [SceneDef; 9] = [
     SceneDef {
         id: SceneId::ParlorTwo,
         title: "奶油原木厨房",
-        aero_title: "薄荷奶油厨房",
+        dream_title: "静止老厨房",
         icon: "🍳",
         furniture: &[
             item(Fridge, 1, 0, 0),
@@ -142,7 +147,7 @@ pub const SCENES: [SceneDef; 9] = [
     SceneDef {
         id: SceneId::ParlorThree,
         title: "静谧书房",
-        aero_title: "星光阅读书房",
+        dream_title: "98号微机室",
         icon: "📚",
         furniture: &[
             item(Desk, 2, 0, 0),
@@ -162,7 +167,7 @@ pub const SCENES: [SceneDef; 9] = [
     SceneDef {
         id: SceneId::Upstairs,
         title: "舒适卧室",
-        aero_title: "云朵卧室",
+        dream_title: "失焦旧梦房",
         icon: "🛏",
         furniture: &[
             item(Bed, 12, 0, 0),
@@ -185,7 +190,7 @@ pub const SCENES: [SceneDef; 9] = [
     SceneDef {
         id: SceneId::Basement,
         title: "美式地下室",
-        aero_title: "复古美式地下室",
+        dream_title: "黄色暗房",
         icon: "🎱",
         furniture: &[
             item(Tv, 2, 0, 0),
@@ -207,7 +212,7 @@ pub const SCENES: [SceneDef; 9] = [
     SceneDef {
         id: SceneId::Porch,
         title: "门廊",
-        aero_title: "晴空门廊",
+        dream_title: "白昼门廊",
         icon: "🚪",
         furniture: &[
             item(Runner, 7, 8, 0),
@@ -223,7 +228,7 @@ pub const SCENES: [SceneDef; 9] = [
     SceneDef {
         id: SceneId::Garden,
         title: "屋后公园",
-        aero_title: "晴空公园",
+        dream_title: "无尽草坡",
         icon: "🌿",
         furniture: &[
             item(Lights, 0, 0, 0),
@@ -241,7 +246,7 @@ pub const SCENES: [SceneDef; 9] = [
     SceneDef {
         id: SceneId::Riverside,
         title: "河畔钓鱼处",
-        aero_title: "碧水钓鱼台",
+        dream_title: "梦境尽头",
         icon: "🏖",
         furniture: &[
             item(Lights, 0, 0, 0),
@@ -275,14 +280,18 @@ fn presets(style: Style) -> Layouts {
         let mut items = def.furniture.to_vec();
         if style == Style::Aero {
             match def.id {
-                SceneId::Loft
-                | SceneId::ParlorOne
+                SceneId::Loft => items.push(item(AeroGlobe, -2, 1, 0)),
+                SceneId::ParlorThree => {
+                    if let Some(frame) = items.iter_mut().find(|it| it.kind == Painting) {
+                        *frame = item_on(WallClock, 8, 3, 0, Surface::WallBack);
+                    }
+                }
+                SceneId::ParlorOne
                 | SceneId::ParlorTwo
-                | SceneId::ParlorThree
                 | SceneId::Upstairs
                 | SceneId::Basement
-                | SceneId::Porch => {}
-                SceneId::Garden => items.push(item(BubbleMachine, 12, 10, 0)),
+                | SceneId::Porch
+                | SceneId::Garden => {}
                 SceneId::Riverside => items.push(item(AeroGlobe, 12, 6, 0)),
             }
         }

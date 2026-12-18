@@ -35,7 +35,7 @@ pub(super) fn draw(model: &mut Model, kind: Kind, state: PropState) {
 
 fn armchair(m: &mut Model) {
     let fabric = if m.aero {
-        Cloth(0x58c5c6)
+        Cloth(0xb98e98)
     } else {
         Cloth(0xc87558)
     };
@@ -54,7 +54,7 @@ fn armchair(m: &mut Model) {
         vec3(0., 0.68, 0.22),
         vec3(1.16, 0.18, 0.62),
         0.11,
-        Cloth(if m.aero { 0x8ae1d9 } else { 0xe79b77 }),
+        Cloth(if m.aero { 0xdfb8bb } else { 0xe79b77 }),
     );
     m.block(vec3(0., 0.94, -0.35), vec3(1.24, 0.91, 0.23), 0.09, fabric)
         .rotate_x(-0.1);
@@ -71,13 +71,13 @@ fn armchair(m: &mut Model) {
 }
 
 fn pouf(m: &mut Model) {
-    let color = if m.aero { 0x31b9bd } else { 0xdd9368 };
+    let color = if m.aero { 0x928baa } else { 0xdd9368 };
     m.drum(Vec3::Y * 0.28, 0.78, 0.52, Cloth(color));
     m.drum(
         Vec3::Y * 0.535,
         0.79,
         0.055,
-        Cloth(if m.aero { 0x9de7dd } else { 0xf2bf88 }),
+        Cloth(if m.aero { 0xb7b6d5 } else { 0xf2bf88 }),
     );
     m.drum(Vec3::Y * 0.576, 0.59, 0.016, Cloth(CREAM));
     for a in 0..8 {
@@ -88,7 +88,7 @@ fn pouf(m: &mut Model) {
 }
 
 fn cabinet(m: &mut Model, state: PropState) {
-    let wood = if m.aero { Pearl(0xe6f7f3) } else { OAK };
+    let wood = if m.aero { Pearl(0xe0dcd1) } else { OAK };
     m.block(vec3(0., 0.72, 0.), vec3(1.36, 1.32, 0.85), 0.07, wood);
     m.block(
         vec3(0., 1.4, 0.),
@@ -124,7 +124,7 @@ fn cabinet(m: &mut Model, state: PropState) {
 }
 
 fn easel(m: &mut Model) {
-    let wood = if m.aero { Pearl(0xd8ece7) } else { OAK };
+    let wood = if m.aero { Pearl(0xe6e2d6) } else { OAK };
     m.rod(
         vec3(-0.48, 1.38, -0.25),
         vec3(-0.61, 0.04, -0.04),
@@ -205,7 +205,7 @@ fn mirror(m: &mut Model) {
 
 fn fridge(m: &mut Model, state: PropState) {
     let body = if m.aero {
-        Pearl(0xf3ffff)
+        Pearl(0xe8e3c8)
     } else {
         Pearl(0xfff3dc)
     };
@@ -216,7 +216,7 @@ fn fridge(m: &mut Model, state: PropState) {
         vec3(0.87, 0.78, 0.025),
         0.025,
         if m.aero {
-            Pearl(0xc8edf0)
+            Pearl(0xe1d9b9)
         } else {
             Pearl(0xfbe5c7)
         },
@@ -242,7 +242,7 @@ fn fridge(m: &mut Model, state: PropState) {
 
 fn range(m: &mut Model, state: PropState) {
     let enamel = if m.aero {
-        Pearl(0xeafaff)
+        Pearl(0xe9e5d1)
     } else {
         Pearl(0xfff4df)
     };
@@ -264,7 +264,7 @@ fn range(m: &mut Model, state: PropState) {
 }
 
 fn sink(m: &mut Model) {
-    let cabinet = if m.aero { Pearl(0xe6f8f4) } else { OAK };
+    let cabinet = if m.aero { Pearl(0xded8bd) } else { OAK };
     m.block(vec3(0., 0.42, 0.), vec3(1.38, 0.77, 0.91), 0.06, cabinet);
     m.block(
         vec3(0., 0.84, 0.),
@@ -302,7 +302,7 @@ fn sink(m: &mut Model) {
 }
 
 fn cupboard(m: &mut Model) {
-    let body = if m.aero { Pearl(0xf3ffff) } else { OAK };
+    let body = if m.aero { Pearl(0xe6e1c8) } else { OAK };
     m.block(vec3(0., 0.66, 0.), vec3(1.45, 1.22, 0.91), 0.065, body);
     m.block(
         vec3(0., 1.31, 0.),
@@ -316,7 +316,7 @@ fn cupboard(m: &mut Model) {
             vec3(0.43, 0.91, 0.035),
             0.025,
             if m.aero {
-                Pearl(0xe2f5f3)
+                Pearl(0xd9d4b9)
             } else {
                 Pearl(0xf3d2a2)
             },
@@ -333,7 +333,7 @@ fn cupboard(m: &mut Model) {
 }
 
 fn coffee_cart(m: &mut Model, state: PropState) {
-    let wood = if m.aero { Pearl(0xd9efec) } else { OAK };
+    let wood = if m.aero { Pearl(0xe7e3d4) } else { OAK };
     for x in [-0.56, 0.56] {
         for z in [-0.32, 0.32] {
             m.rod(vec3(x, 0.78, z), vec3(x, 0.1, z), 0.07, wood);
@@ -403,7 +403,7 @@ fn piano(m: &mut Model, state: PropState) {
         vec3(0., 0.87, 0.49),
         vec3(1.76, 0.2, 0.08),
         0.025,
-        if m.aero { Pearl(0xa3e7e2) } else { HONEY },
+        if m.aero { Pearl(0xc6c1b9) } else { HONEY },
     );
     m.block(vec3(0., 0.94, 0.21), vec3(1.6, 0.23, 0.54), 0.06, shell)
         .rotate_x(-0.12);
@@ -435,7 +435,7 @@ fn piano(m: &mut Model, state: PropState) {
         vec3(0., 1.45, 0.16),
         vec3(0.68, 0.52, 0.045),
         0.025,
-        Cloth(if m.aero { 0xc4f3ec } else { 0xe8c6a2 }),
+        Cloth(if m.aero { 0xb3afc0 } else { 0xe8c6a2 }),
     )
     .rotate_x(-0.12);
     if state.triggered.is_some() {
@@ -446,7 +446,7 @@ fn piano(m: &mut Model, state: PropState) {
 }
 
 fn tv(m: &mut Model, state: PropState) {
-    let wood = if m.aero { Pearl(0xcde9e7) } else { OAK };
+    let wood = if m.aero { Pearl(0xd5d0b8) } else { OAK };
     m.block(vec3(0., 0.45, 0.), vec3(1.82, 0.73, 0.84), 0.055, wood);
     for x in [-0.68, 0.68] {
         m.block(vec3(x, 0.08, 0.), vec3(0.12, 0.16, 0.66), 0.025, WALNUT);
@@ -463,7 +463,7 @@ fn tv(m: &mut Model, state: PropState) {
         vec3(0., 1.26, -0.12),
         vec3(1.64, 0.99, 0.12),
         0.09,
-        if m.aero { Chrome } else { Matte(DARK) },
+        if m.aero { Pearl(0xe7e1cb) } else { Matte(DARK) },
     );
     let screen = m.mark();
     m.block(
@@ -474,7 +474,9 @@ fn tv(m: &mut Model, state: PropState) {
             Matte(DARK)
         } else {
             Display(
-                if m.basement {
+                if m.aero {
+                    Pattern::Phosphor
+                } else if m.basement {
                     Pattern::Dusk
                 } else {
                     Pattern::Aurora
@@ -533,7 +535,7 @@ fn record_player(m: &mut Model, state: PropState) {
 
 fn arcade(m: &mut Model, state: PropState) {
     let cabinet = if m.aero {
-        Pearl(0x48a9b7)
+        Pearl(0xd8d1b5)
     } else {
         Lacquer(0xb74e56)
     };
@@ -549,7 +551,9 @@ fn arcade(m: &mut Model, state: PropState) {
             Matte(DARK)
         } else {
             Display(
-                if m.basement {
+                if m.aero {
+                    Pattern::Phosphor
+                } else if m.basement {
                     Pattern::Dusk
                 } else {
                     Pattern::Aurora

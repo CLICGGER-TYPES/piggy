@@ -50,6 +50,7 @@ struct Session {
     captures: Option<PathBuf>,
     home_rooms: bool,
     home_room_matrix: bool,
+    dream_rooms: bool,
     demo: bool,
 }
 
@@ -77,16 +78,18 @@ struct Game {
 
 impl Default for Game {
     fn default() -> Self {
+        let scene = SceneId::default();
+        let style = Style::default();
         Self {
             snapshot: default(),
-            scene: default(),
+            scene,
             mood: default(),
             breeze: true,
-            style: default(),
+            style,
             layouts: default(),
             editor: default(),
             mode: default(),
-            grid: Grid::in_scene(SceneId::Loft, preset(SceneId::Loft, Style::Aero)),
+            grid: Grid::in_scene(scene, preset(scene, style)),
             revision: 0,
             effects: default(),
             actors: vec![],
@@ -261,6 +264,14 @@ pub(crate) fn run() -> io::Result<()> {
     let mut app = App::new();
     bench::configure(&mut app, &args)?;
     let mut game = Game::default();
+    if let Some(i) = args.iter().position(|s| s == "--style") {
+        let value = args
+            .get(i + 1)
+            .ok_or_else(|| io::Error::other("missing style"))?;
+        game.set_style(serde_json::from_value(
+            value.to_string_lossy().as_ref().into(),
+        )?);
+    }
     let mut session = Session {
         demo: args.iter().any(|s| s == "--demo-visitors"),
         ..default()
@@ -296,8 +307,10 @@ pub(crate) fn run() -> io::Result<()> {
             std::fs::create_dir_all(&path)?;
             session.captures = Some(path);
             session.home_room_matrix = args.iter().any(|s| s == "--home-room-matrix");
-            session.home_rooms =
-                session.home_room_matrix || args.iter().any(|s| s == "--home-rooms");
+            session.dream_rooms = args.iter().any(|s| s == "--dream-rooms");
+            session.home_rooms = session.dream_rooms
+                || session.home_room_matrix
+                || args.iter().any(|s| s == "--home-rooms");
             app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
                 std::time::Duration::from_secs_f64(1. / 24.),
             ))
@@ -431,8 +444,8 @@ fn lighting(
     } else {
         Tonemapping::Linear
     };
-    camera.1.global.exposure = if aero { 0.39 } else { 0. };
-    camera.1.global.post_saturation = if aero { 1.27 } else { 1. };
+    camera.1.global.exposure = if aero { 0.18 } else { 0. };
+    camera.1.global.post_saturation = if aero { 0.94 } else { 1. };
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -578,11 +591,24 @@ fn capture(
             (SceneId::ParlorThree, Style::Aero, "aero_study"),
             (SceneId::Basement, Style::Aero, "aero_basement"),
         ];
+        const DREAM_ROOMS: [(SceneId, Style, &str); 9] = [
+            (SceneId::Loft, Style::Warm, "wood_main_hall"),
+            (SceneId::Basement, Style::Warm, "wood_basement"),
+            (SceneId::Loft, Style::Aero, "dream_main_hall"),
+            (SceneId::ParlorTwo, Style::Aero, "dream_kitchen"),
+            (SceneId::ParlorOne, Style::Aero, "dream_bathroom"),
+            (SceneId::Upstairs, Style::Aero, "dream_bedroom"),
+            (SceneId::ParlorThree, Style::Aero, "dream_study"),
+            (SceneId::Basement, Style::Aero, "dream_basement"),
+            (SceneId::Porch, Style::Aero, "dream_porch"),
+        ];
         let Some(tick) = frame.checked_sub(90) else {
             return;
         };
         let index = (tick / 16) as usize;
-        let rooms: &[(SceneId, Style, &str)] = if session.home_room_matrix {
+        let rooms: &[(SceneId, Style, &str)] = if session.dream_rooms {
+            &DREAM_ROOMS
+        } else if session.home_room_matrix {
             &MATRIX
         } else {
             &ROOMS
@@ -592,7 +618,8 @@ fn capture(
             return;
         };
         match tick % 16 {
-            0 => {
+            // The first verification shot must show the untouched startup state.
+            0 if !session.dream_rooms || index != 0 => {
                 game.switch(scene);
                 game.set_style(style);
             }
@@ -621,6 +648,7 @@ fn capture(
     }
     if phase == 0 {
         match stage {
+            0 => game.set_style(Style::Aero),
             1 => {
                 game.mood = Mood::Night;
                 game.revision += 1;
@@ -686,6 +714,40 @@ fn capture(
 mod tests {
     use super::*;
     use wgpu_types::DeviceType;
+
+    #[test]
+    fn startup_matches_the_warm_loft_including_navigation() {
+        let game = Game::default();
+        assert_eq!(Style::default(), Style::Warm);
+        assert_eq!(
+            (game.style, game.scene, game.mood),
+            (Style::Warm, SceneId::Loft, Mood::Day)
+        );
+        let items = preset(SceneId::Loft, Style::Warm);
+        assert_eq!(game.items(), items);
+        let grid = Grid::in_scene(SceneId::Loft, items);
+        for x in GRID_MIN_X..GRID_MIN_X + WIDTH {
+            for z in GRID_MIN_Z..GRID_MIN_Z + DEPTH {
+                let tile = ivec2(x, z);
+                assert_eq!(game.grid.open(tile), grid.open(tile));
+            }
+        }
+    }
+
+    #[test]
+    fn legacy_style_and_globe_names_survive_the_theme_change() {
+        for value in ["aero", "Aero", "dream"] {
+            assert_eq!(
+                serde_json::from_value::<Style>(value.into()).unwrap(),
+                Style::Aero
+            );
+        }
+        for value in ["aero_globe", "AeroGlobe"] {
+            let kind: Kind = serde_json::from_value(value.into()).unwrap();
+            assert_eq!(kind, Kind::AeroGlobe);
+            assert_eq!(serde_json::to_value(kind).unwrap(), "aero_globe");
+        }
+    }
 
     #[test]
     fn background_only_throttles_interactive_windows() {

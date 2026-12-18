@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     Aquarium,
+    #[serde(alias = "AeroGlobe")]
     AeroGlobe,
     BubbleMachine,
     Sofa,

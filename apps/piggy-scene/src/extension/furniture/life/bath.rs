@@ -8,7 +8,7 @@ pub(super) fn shower(m: &mut Model, state: PropState) {
         vec3(1.18, 2.55, 0.1),
         0.045,
         if m.aero {
-            Pearl(0xc8eff0)
+            Pearl(0xf4f2ea)
         } else {
             Glaze(0xf1dfc3)
         },
@@ -40,7 +40,7 @@ pub(super) fn shower(m: &mut Model, state: PropState) {
         vec3(1.38, 0.14, 1.14),
         0.065,
         if m.aero {
-            Pearl(0xdff8f4)
+            Pearl(0xf4f2ea)
         } else {
             Glaze(0xc9dfdc)
         },
@@ -89,7 +89,7 @@ pub(super) fn shower(m: &mut Model, state: PropState) {
 
 pub(super) fn bathtub(m: &mut Model) {
     let shell = if m.aero {
-        Pearl(0xe5ffff)
+        Pearl(0xf8f7f1)
     } else {
         Glaze(0xfff1dc)
     };
@@ -99,8 +99,15 @@ pub(super) fn bathtub(m: &mut Model) {
         vec3(0., 0.585, 0.02),
         vec3(1.35, 0.05, 0.77),
         0.18,
-        Glaze(0x92cdd3),
+        if m.aero {
+            Display(Pattern::Lagoon, 1)
+        } else {
+            Glaze(0x92cdd3)
+        },
     );
+    if m.aero {
+        m.colored_light(vec3(0., 0.84, 0.), 660., 0x6be7ff);
+    }
     for x in [-0.64, 0.64] {
         m.block(vec3(x, 0.08, 0.), vec3(0.1, 0.16, 0.82), 0.03, Brass);
     }

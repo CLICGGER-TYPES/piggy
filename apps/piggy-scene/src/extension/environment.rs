@@ -16,8 +16,7 @@ impl Model {
             let mark = self.mark();
             self.panel(Vec3::ZERO, 32., 13.6, Flat(Pattern::Horizon(mood)));
             self.animate_since(mark, Motion::Backdrop);
-        }
-        if breeze {
+        } else if breeze {
             self.bubbles(Source::Sky, Vec3::NEG_Y * 0.69, 29);
         }
         if id != SceneId::Riverside {
@@ -45,13 +44,13 @@ impl Model {
                     center + Vec3::NEG_Y * 0.417,
                     vec3(room_width + 0.258, 0.336, room_depth + 0.258),
                     0.15,
-                    Pearl(0xf0ffff),
+                    Matte(0xe9e7e4),
                 );
                 self.block(
                     center + Vec3::NEG_Y * 0.234,
                     vec3(room_width + 0.302, 0.085, room_depth + 0.302),
                     0.042,
-                    Pearl(0x94cfc4),
+                    Matte(0xb5b7be),
                 );
             }
             if !self.aero {
@@ -86,6 +85,17 @@ impl Model {
             | SceneId::Basement => {
                 super::house::draw_room_details(self, id);
                 let windows = self.mark();
+                if self.aero
+                    && matches!(
+                        id,
+                        SceneId::ParlorOne
+                            | SceneId::ParlorTwo
+                            | SceneId::ParlorThree
+                            | SceneId::Basement
+                    )
+                {
+                    self.wall_tube_light(id);
+                }
                 loft_windows::room_window(self, mood, id);
                 self.wall_since(windows, WallMotion::Detail(WallSurface::Back));
             }
@@ -97,6 +107,37 @@ impl Model {
             SceneId::Riverside => self.river(),
         }
         super::house::draw_portals(self, id);
+    }
+    fn wall_tube_light(&mut self, id: SceneId) {
+        let (left, right, back, _) = super::house::room_bounds(id).world_edges();
+        let basement = id == SceneId::Basement;
+        let count = if basement { 3 } else { 1 };
+        let width = if basement { 2.12 } else { 1.84 };
+        for n in 0..count {
+            let center = left + (right - left) * (n as f32 + 0.5) / count as f32;
+            let pos = vec3(center, 2.985, back + 0.31);
+            self.block_no_shadow(pos, vec3(width + 0.12, 0.12, 0.40), 0.024, Matte(0xa3a49e));
+            for depth in [-0.09, 0.09] {
+                let p = pos + vec3(0., 0.085, depth);
+                self.rod_no_shadow(
+                    p - Vec3::X * width * 0.5,
+                    p + Vec3::X * width * 0.5,
+                    0.092,
+                    Glow(0xedfff3, 6),
+                );
+            }
+            self.block_no_shadow(
+                pos + vec3(0., -0.02, 0.204),
+                vec3(width, 0.079, 0.05),
+                0.02,
+                Glow(0xe1fff3, 4),
+            );
+            self.colored_light(
+                pos + vec3(0., -0.48, 0.38),
+                2300.,
+                if basement { 0xe4ffd9 } else { 0xe0faff },
+            );
+        }
     }
     fn planks(&mut self, deck: bool) {
         self.block(vec3(0., -0.146, 0.), vec3(8.11, 0.147, 7.11), 0.057, WALNUT);
@@ -139,7 +180,7 @@ impl Model {
     fn porch_paths(&mut self) {
         // The porch door belongs to a short house facade, visible from the deck.
         let mark = self.mark();
-        let trim = if self.aero { 0x509b91 } else { 0x9f583d };
+        let trim = if self.aero { 0xadb4be } else { 0x9f583d };
         for side in [-1., 1.] {
             self.block(
                 vec3(side * 1.79, 1.31, -3.38),
@@ -206,6 +247,19 @@ impl Model {
                     Wood(0xf2c588)
                 },
             );
+        }
+        if self.aero {
+            // Inlays point to the two paths, with a return arrow at the house door.
+            for (x, z, direction) in [(-1.35, 2.7, 1.), (1.35, 2.7, 1.), (0., -2.66, -1.)] {
+                for side in [-1., 1.] {
+                    self.rod_no_shadow(
+                        vec3(x + side * 0.28, 0.09, z - direction * 0.14),
+                        vec3(x, 0.09, z + direction * 0.14),
+                        0.067,
+                        Matte(0x43465c),
+                    );
+                }
+            }
         }
         let post = vec3(0., 0., 2.72);
         self.block(

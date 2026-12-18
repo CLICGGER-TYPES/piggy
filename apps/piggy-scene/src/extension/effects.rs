@@ -163,7 +163,13 @@ pub fn animate(
         let mut shown = true;
         match part.channel {
             Motion::Backdrop => {
-                tr.translation = camera.translation + *camera.forward() * 55.;
+                let drift = if game.breeze {
+                    (now * 0.075).sin() * 0.58
+                } else {
+                    0.
+                };
+                tr.translation =
+                    camera.translation + *camera.forward() * 55. + *camera.right() * drift;
                 tr.rotation = camera.rotation;
             }
             Motion::Bubble(source, id) => {
@@ -218,7 +224,7 @@ pub fn animate(
                 tr.translation.y += (now * 1.5 + tr.translation.z).sin() * 0.012;
             }
             Motion::Screen => {
-                let frame = library.screen(game.scene, part.prop == desk, now);
+                let frame = library.screen(game.scene, game.style, part.prop == desk, now);
                 if &material.0 != frame {
                     material.0 = frame.clone();
                 }

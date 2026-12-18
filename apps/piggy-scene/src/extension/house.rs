@@ -5,7 +5,8 @@
 //! itself rather than a small floor tile below it.
 use super::{
     layout::*,
-    model::{Model, WallMotion, WallSurface},
+    model::{Finish, Model, WallMotion, WallSurface},
+    surface::Pattern,
 };
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -352,6 +353,14 @@ fn draw_room_wall(
         } else {
             vec3(WALL_THICKNESS, height, length)
         };
+        let finish = if model.aero && model.basement {
+            Finish::Map(
+                0xffffff,
+                Pattern::Wallpaper((length / 0.32).round().max(1.) as u8),
+            )
+        } else {
+            Finish::Matte(finish)
+        };
         model.block_no_shadow(p, size, 0.045, finish);
     };
     let Some((opening_center, opening_width, opening_height)) = opening else {
@@ -452,33 +461,40 @@ fn draw_room_shell(model: &mut Model, scene: SceneId, wall: u32, trim: u32, floo
         0.045,
         floor,
     );
-    let plank_shades = if scene == SceneId::Basement {
-        [0x463129, 0x52392f, 0x3e2c26, 0x594033]
-    } else if model.aero && scene == SceneId::Loft {
-        [0xf0e8d7, 0xf8f3e8, 0xe8dcc6, 0xf4eddf]
-    } else if model.aero {
-        [0xe9dfcc, 0xf2eadb, 0xe5d9c5, 0xf5eddd]
+    if model.aero {
+        // One shared face per floor keeps the grout flush with rugs and avoids
+        // hundreds of individual tile meshes, including slivers at the edges.
+        model.block(
+            vec3(center_x, 0.012, center_z),
+            vec3(width, 0.024, depth),
+            0.008,
+            Finish::Map(0xffffff, Pattern::RoomFloor(scene)),
+        );
     } else {
-        [0xdca66f, 0xe6b77f, 0xd49a63, 0xe3b77f]
-    };
-    for (row, (row_z, row_depth)) in floor_plank_rows(back, front).enumerate() {
-        let mut plank_x = left + 0.01;
-        let mut segment = 0;
-        while plank_x < right - 0.01 {
-            let length = (if row % 2 == 0 { 1.46_f32 } else { 1.11_f32 }).min(right - plank_x);
-            let shade = plank_shades[(row + segment) % plank_shades.len()];
-            model.block(
-                vec3(plank_x + length * 0.5, 0.012, row_z),
-                vec3(
-                    (length - 0.006).max(0.02),
-                    0.024,
-                    (row_depth - 0.006).max(0.02),
-                ),
-                0.008,
-                shade,
-            );
-            plank_x += length;
-            segment += 1;
+        let plank_shades = if scene == SceneId::Basement {
+            [0x463129, 0x52392f, 0x3e2c26, 0x594033]
+        } else {
+            [0xdca66f, 0xe6b77f, 0xd49a63, 0xe3b77f]
+        };
+        for (row, (row_z, row_depth)) in floor_plank_rows(back, front).enumerate() {
+            let mut plank_x = left + 0.01;
+            let mut segment = 0;
+            while plank_x < right - 0.01 {
+                let length = (if row % 2 == 0 { 1.46_f32 } else { 1.11_f32 }).min(right - plank_x);
+                let shade = plank_shades[(row + segment) % plank_shades.len()];
+                model.block(
+                    vec3(plank_x + length * 0.5, 0.012, row_z),
+                    vec3(
+                        (length - 0.006).max(0.02),
+                        0.024,
+                        (row_depth - 0.006).max(0.02),
+                    ),
+                    0.008,
+                    shade,
+                );
+                plank_x += length;
+                segment += 1;
+            }
         }
     }
     let opening = |surface| super::portals::wall_opening(scene, surface);
@@ -522,6 +538,66 @@ fn draw_room_shell(model: &mut Model, scene: SceneId, wall: u32, trim: u32, floo
         wall,
         WallSurface::Front,
     );
+    if model.aero && matches!(scene, SceneId::ParlorOne | SceneId::ParlorTwo) {
+        let (height, rows) = if scene == SceneId::ParlorOne {
+            (1.35, 5)
+        } else {
+            (0.93, 3)
+        };
+        for (wall, face, edge, start, end, normal) in [
+            (
+                Surface::WallBack,
+                WallSurface::Back,
+                back,
+                left,
+                right,
+                Vec3::Z,
+            ),
+            (
+                Surface::WallFront,
+                WallSurface::Front,
+                front,
+                left,
+                right,
+                Vec3::NEG_Z,
+            ),
+            (
+                Surface::WallLeft,
+                WallSurface::Left,
+                left,
+                back,
+                front,
+                Vec3::X,
+            ),
+            (
+                Surface::WallRight,
+                WallSurface::Right,
+                right,
+                back,
+                front,
+                Vec3::NEG_X,
+            ),
+        ] {
+            let mark = model.mark();
+            for (a, b) in wall_segments(start, end, opening(wall)) {
+                let along = (a + b) * 0.5;
+                let length = b - a;
+                let (pos, size) = if normal.z != 0. {
+                    (vec3(along, height * 0.5, edge), vec3(length, height, 0.032))
+                } else {
+                    (vec3(edge, height * 0.5, along), vec3(0.032, height, length))
+                };
+                let columns = (length * rows as f32 / height).round().max(1.) as u8;
+                model.block_no_shadow(
+                    pos + normal * 0.093,
+                    size,
+                    0.008,
+                    Finish::Map(0xffffff, Pattern::TileWall(columns, rows)),
+                );
+            }
+            model.wall_since(mark, WallMotion::Detail(face));
+        }
+    }
     // Keep low trim out of every door threshold so it cannot cross the
     // casing, sill or walking surface.
     let mark = model.mark();
@@ -591,9 +667,9 @@ fn floor_plank_rows(back: f32, front: f32) -> impl Iterator<Item = (f32, f32)> {
 
 pub fn draw_small_room(model: &mut Model, scene: SceneId) {
     let (wall, trim, floor) = match (scene, model.aero) {
-        (SceneId::ParlorOne, true) => (0xf2f5ed, 0x9bcbb9, 0xe5d4b8),
-        (SceneId::ParlorTwo, true) => (0xe7eee1, 0x8ca88a, 0xe0cfb4),
-        (SceneId::ParlorThree, true) => (0xe8e7f1, 0xa4a0c2, 0xe4d4bd),
+        (SceneId::ParlorOne, true) => (0xeaf6f7, 0x94bbbf, 0xeae7d9),
+        (SceneId::ParlorTwo, true) => (0xf1edda, 0x9eb9ab, 0xe5e1d1),
+        (SceneId::ParlorThree, true) => (0xe4e4de, 0x929cac, 0xc7c0d1),
         (SceneId::ParlorOne, false) => (0xf2d9bd, 0xa77454, 0xf4c98c),
         (SceneId::ParlorTwo, false) => (0xd8e3cf, 0x67866c, 0xd1ad78),
         (SceneId::ParlorThree, false) => (0xdad5f0, 0x7772a3, 0xd7b68b),
@@ -607,24 +683,27 @@ pub fn draw_room_details(model: &mut Model, scene: SceneId) {
         SceneId::ParlorOne | SceneId::ParlorTwo | SceneId::ParlorThree => {
             draw_small_room(model, scene)
         }
-        SceneId::Loft if model.aero => draw_room_shell(model, scene, 0xf4f6ef, 0x99cbbc, 0xe6d6bb),
+        SceneId::Loft if model.aero => draw_room_shell(model, scene, 0xe5e4d8, 0xb9c7be, 0xeae7d9),
         SceneId::Loft => draw_room_shell(model, scene, 0xf0e8dc, 0x8d6849, 0xa67e54),
         SceneId::Upstairs if model.aero => {
-            draw_room_shell(model, scene, 0xe6eff3, 0xa8c3cf, 0xe5d4b7)
+            draw_room_shell(model, scene, 0xdedbea, 0x929cac, 0x777b89)
         }
         SceneId::Upstairs => draw_room_shell(model, scene, 0xf3eadd, 0xb08b67, 0xe0bf91),
         SceneId::Basement if model.aero => {
-            // A warm red-brown masonry palette reads as a traditional finished
-            // basement even in the bright Aero theme; walnut trim frames it.
-            draw_room_shell(model, scene, 0x78483d, 0x422e29, 0x49352c);
-            draw_basement_brickwork(model, scene);
+            // Preserve the classic Level 0 look independently of the house palette.
+            draw_room_shell(model, scene, 0xdbd093, 0x9e9a70, 0xcfc382);
         }
         SceneId::Basement => {
             draw_room_shell(model, scene, 0x68443a, 0x3d2b27, 0x49352c);
             draw_basement_brickwork(model, scene);
         }
         SceneId::Porch => {
-            model.block(vec3(0., -0.075, 0.), vec3(8., 0.15, 7.), 0.045, 0xd4c2a5);
+            model.block(
+                vec3(0., -0.075, 0.),
+                vec3(8., 0.15, 7.),
+                0.045,
+                if model.aero { 0xbfc2c0 } else { 0xd4c2a5 },
+            );
             for row in 0..9 {
                 let z = -3.1 + row as f32 * 0.76;
                 for column in 0..8 {
@@ -634,7 +713,13 @@ pub fn draw_room_details(model: &mut Model, scene: SceneId) {
                             vec3(x, 0.012, z),
                             vec3(0.94, 0.024, 0.7),
                             0.035,
-                            if (row + column) % 2 == 0 {
+                            if model.aero {
+                                if (row + column) % 2 == 0 {
+                                    0xe4e4df
+                                } else {
+                                    0xd3d5d6
+                                }
+                            } else if (row + column) % 2 == 0 {
                                 0xe5d2b0
                             } else {
                                 0xd9c39f
@@ -645,17 +730,27 @@ pub fn draw_room_details(model: &mut Model, scene: SceneId) {
             }
             for x in [-3.68, 3.68] {
                 for z in [-2.8, 0., 2.8] {
-                    model.block(vec3(x, 0.34, z), vec3(0.12, 0.68, 0.12), 0.035, 0x92704e);
+                    model.block(
+                        vec3(x, 0.34, z),
+                        vec3(0.12, 0.68, 0.12),
+                        0.035,
+                        if model.aero { 0xf3f4f3 } else { 0x92704e },
+                    );
                 }
                 for (a, b) in [(-2.8, 0.), (0., 2.8)] {
                     model.block(
                         vec3(x, 0.54, (a + b) * 0.5),
                         vec3(0.1, 0.1, b - a - 0.12),
                         0.035,
-                        0xb08862,
+                        if model.aero { 0xf3f4f3 } else { 0xb08862 },
                     );
                 }
-                model.block(vec3(x, 0.22, 0.), vec3(0.12, 0.08, 6.0), 0.025, 0xa88965);
+                model.block(
+                    vec3(x, 0.22, 0.),
+                    vec3(0.12, 0.08, 6.0),
+                    0.025,
+                    if model.aero { 0xf3f4f3 } else { 0xa88965 },
+                );
             }
         }
         _ => {}

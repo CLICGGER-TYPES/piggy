@@ -67,7 +67,7 @@ pub(super) struct Overlay;
 pub(super) fn overlay(game: Res<Game>, mut color: Query<&mut BackgroundColor, With<Overlay>>) {
     let alpha = game.transit.map_or(0., Travel::opacity);
     let tint = match game.style {
-        Style::Aero => (0.82, 0.89, 0.91),
+        Style::Aero => (0.84, 0.87, 0.84),
         Style::Warm => (0.90, 0.82, 0.70),
     };
     for mut color in &mut color {

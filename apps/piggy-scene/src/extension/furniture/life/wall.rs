@@ -2,7 +2,25 @@
 use super::*;
 
 pub(super) fn painting(m: &mut Model) {
-    let frame = if m.aero { Chrome } else { WALNUT };
+    if m.aero {
+        m.block(
+            vec3(0., 1.82, 0.04),
+            vec3(1.6, 1.16, 0.09),
+            0.045,
+            Matte(0xece9e2),
+        );
+        m.block(
+            vec3(0., 1.82, 0.10),
+            vec3(1.45, 1., 0.02),
+            0.01,
+            Matte(0x899ebe),
+        );
+        for (x, y, w) in [(-0.3, 1.81, 0.47), (0., 1.94, 0.58), (0.32, 1.81, 0.42)] {
+            m.orb_no_shadow(vec3(x, y, 0.14), vec3(w, w * 0.8, 0.15), Matte(0xf6f4f1));
+        }
+        return;
+    }
+    let frame = WALNUT;
     m.block(vec3(0., 1.82, 0.04), vec3(1.6, 1.16, 0.09), 0.08, frame);
     m.block(
         vec3(0., 1.82, 0.10),
@@ -14,7 +32,7 @@ pub(super) fn painting(m: &mut Model) {
         vec3(0., 2.02, 0.115),
         vec3(1.39, 0.51, 0.012),
         0.01,
-        if m.aero { 0x78cbd1 } else { 0x9ac9d0 },
+        0x9ac9d0,
     );
     m.orb(vec3(0.38, 2.1, 0.13), Vec3::splat(0.15), Glaze(0xf6d478));
     m.block(

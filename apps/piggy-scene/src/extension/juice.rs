@@ -167,13 +167,20 @@ pub fn animate(
             down = hot && hud.pressed == Some(b.action);
             let fade = progress.clamp(0., 1.);
             if let Ok((mut bg, mut border, mut shadow)) = surfaces.get_mut(id) {
-                let (fill, edge, ink) = b.colors(selected, hot, down);
-                bg.set_if_neq(BackgroundColor(fill.with_alpha(fade)));
+                let (fill, edge, ink) = b.colors(game.style, selected, hot, down);
+                bg.set_if_neq(BackgroundColor(fill.with_alpha(fill.alpha() * fade)));
                 border.set_if_neq(BorderColor::all(edge.with_alpha(fade)));
                 if let Some(layer) = shadow.0.first() {
                     let alpha = if b.raised() { fade } else { fade * 0.16 };
-                    if layer.color.alpha() != alpha {
-                        shadow.0[0].color.set_alpha(alpha);
+                    let color = if game.style == Style::Aero {
+                        surface::rgb(0x55536a).with_alpha(alpha * 0.55)
+                    } else if b.raised() {
+                        surface::rgb(0x0b8e82).with_alpha(alpha)
+                    } else {
+                        surface::rgb(0x3d3428).with_alpha(alpha)
+                    };
+                    if layer.color != color {
+                        shadow.0[0].color = color;
                     }
                 }
                 if let Some(children) = children {

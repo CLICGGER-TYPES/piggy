@@ -61,10 +61,16 @@ pub fn bevel(size: Vec3, radius: f32) -> Mesh {
 pub enum Pattern {
     Horizon(Mood),
     Panorama(Mood),
+    DreamWindow(Mood),
+    RoomFloor(super::layout::SceneId),
+    Wallpaper(u8),
+    TileWall(u8, u8),
     Surf,
     Iridescence,
     Reef,
     Aurora,
+    Desktop,
+    Phosphor,
     Earth,
     Lagoon,
     Oak,
@@ -99,7 +105,8 @@ fn mix(a: u32, b: u32, f: f32) -> Vec3 {
 pub fn texture(pattern: Pattern) -> Image {
     use Pattern::*;
     let dim = match pattern {
-        River | Carpet | Runner | Checks | Tartan | Grass | Lagoon | Panorama(_) => 1024,
+        River | Carpet | Runner | Checks | Tartan | Grass | Lagoon | Panorama(_)
+        | DreamWindow(_) | Horizon(_) | RoomFloor(_) => 1024,
         Shadow | Ring => 128,
         _ => 512,
     };
@@ -114,7 +121,7 @@ pub fn texture(pattern: Pattern) -> Image {
             let weave = (((i + j / 3) % 4) as f32 - 1.5) * 5. + grain * 15.;
             let mut alpha = 1.;
             let color = match pattern {
-                Horizon(mood) | Panorama(mood) => {
+                Panorama(mood) => {
                     let (top, mid, low) = match mood {
                         Mood::Day => (0x12aafa, 0x65d9ff, 0xe0f7ff),
                         Mood::Sunset => (0x6659e2, 0x61edea, 0xff9282),
@@ -128,11 +135,11 @@ pub fn texture(pattern: Pattern) -> Image {
                     if mood != Mood::Day {
                         col += mix(0x175988, 0x11d599, x)
                             * (1. - (y - wave).abs() * 2.8).max(0.).powi(3);
-                        if matches!(pattern, Panorama(_)) && noise(i / 2, j / 2) > 0.999 {
+                        if noise(i / 2, j / 2) > 0.999 {
                             col = Vec3::splat(255.);
                         }
                     }
-                    if matches!(pattern, Panorama(_)) {
+                    {
                         let hills = if mood == Mood::Night {
                             [0x116782, 0x075678, 0x06445c]
                         } else {
@@ -148,15 +155,118 @@ pub fn texture(pattern: Pattern) -> Image {
                                 col = mix(c, 0x00492e, (y - edge) * 1.72) + Vec3::splat(grain * 9.);
                             }
                         }
-                    } else {
-                        let rim = (1. - (y - 0.55).abs() * 3.7).max(0.);
-                        col += Vec3::splat(rim.powi(3) * 22.);
-                        let arc = ((p.y - 0.534 - p.x * 0.31 + (p.x * 3.).sin() * 0.18).abs()
-                            * 19.)
-                            .min(1.);
-                        col += Vec3::splat((1. - arc) * 56.);
                     }
                     col + Vec3::splat(grain * 2.)
+                }
+                DreamWindow(mood) | Horizon(mood) => {
+                    let sky = match mood {
+                        Mood::Day => mix(0x2688e8, 0xf2fcff, y * 1.46),
+                        Mood::Sunset => mix(0x6541a1, 0xe999b0, y * 2.).lerp(
+                            mix(0xe999b0, 0xffc698, y * 5. - 2.),
+                            ((y - 0.45) * 8.).clamp(0., 1.),
+                        ),
+                        Mood::Night => mix(0x030921, 0x226477, y * 1.3),
+                    };
+                    let mut col = sky;
+                    if mood == Mood::Night && noise(i / 2, j / 2) > 0.999 {
+                        col = Vec3::splat(225.);
+                    }
+                    // Stepped shading on the cloud lobes suggests the faceted
+                    // geometry in early desktop wallpapers.
+                    let tint = match mood {
+                        Mood::Day => 0xffffff,
+                        Mood::Sunset => 0xffdccb,
+                        Mood::Night => 0x39637b,
+                    };
+                    let mut density: f32 = 0.;
+                    for (cx, cy, scale) in [
+                        (0.22, 0.34, 0.12),
+                        (0.69, 0.23, 0.105),
+                        (0.88, 0.45, 0.078),
+                        (0.04, 0.53, 0.07),
+                    ] {
+                        let q = vec2((x - cx) * 2.1, y - cy) / scale;
+                        for (dx, dy, r) in
+                            [(-0.96, 0.17, 0.63), (0., -0.12, 0.92), (0.91, 0.18, 0.67)]
+                        {
+                            let offset = q - vec2(dx, dy);
+                            if offset.length_squared() < r * r {
+                                density = density.max(if offset.y > r * 0.48 {
+                                    0.7
+                                } else if offset.x > r * 0.5 {
+                                    0.87
+                                } else {
+                                    1.
+                                });
+                            }
+                        }
+                    }
+                    col = col.lerp(mix(tint, tint, 0.), density);
+                    for (k, c) in match mood {
+                        Mood::Day => [0x91ce82, 0x6bb769, 0x489966],
+                        Mood::Sunset => [0xab937d, 0x827d83, 0x636578],
+                        Mood::Night => [0x164558, 0x103247, 0x0e273b],
+                    }
+                    .into_iter()
+                    .enumerate()
+                    {
+                        let f = k as f32;
+                        let edge = 0.58
+                            + 0.102 * f
+                            + 0.062 * (x * 8. + f * 2.).sin()
+                            + 0.021 * (x * 17. + f * 4.).sin();
+                        if y > edge {
+                            col = mix(c, 0x183f41, (y - edge) * 1.12);
+                        }
+                    }
+                    col + Vec3::splat(grain * 3.)
+                }
+                RoomFloor(scene) => {
+                    use super::layout::SceneId::*;
+                    let (a, b, nx, ny, tile) = match scene {
+                        Loft => (0xeae7d9, 0xb9c7be, 12., 12., true),
+                        ParlorOne => (0xf8fcfc, 0xe0f4f5, 28., 28., true),
+                        ParlorTwo => (0xf4edcf, 0x94b9ac, 20., 20., true),
+                        ParlorThree => (0xbcbab3, 0xc9c7c0, 14., 14., false),
+                        Upstairs => (0xb5b4ce, 0xbbbcd5, 20., 12., false),
+                        _ => (0xc6bd97, 0xcfc69f, 30., 18., false),
+                    };
+                    let u = x * nx;
+                    let v = y * ny;
+                    let seam = (u - u.round()).abs().min((v - v.round()).abs());
+                    let color = mix(a, b, (u.floor() + v.floor()) % 2.);
+                    if tile {
+                        let grout = if scene == ParlorOne {
+                            0x82b3bc
+                        } else {
+                            0x999e99
+                        };
+                        mix(grout, grout, 0.).lerp(color, ((seam - 0.01) * 65.).clamp(0., 1.))
+                            + Vec3::splat(grain * 3.)
+                    } else {
+                        color + Vec3::splat(weave * 0.64 - (1. - seam * 70.).max(0.) * 12.)
+                    }
+                }
+                Wallpaper(columns) => {
+                    let u = (x * columns as f32).fract();
+                    mix(
+                        0xdbd093,
+                        0xcfc382,
+                        if u < 0.36 {
+                            1.
+                        } else if u < 0.42 {
+                            0.4
+                        } else {
+                            0.
+                        },
+                    ) + Vec3::splat(grain * 5.)
+                }
+                TileWall(columns, rows) => {
+                    let u = x * columns as f32;
+                    let v = y * rows as f32;
+                    let seam = (u - u.round()).abs().min((v - v.round()).abs());
+                    mix(0x91b1b5, 0xf7fcfa, ((seam - 0.016) * 65.).clamp(0., 1.))
+                        + Vec3::splat(grain * 2.)
                 }
                 Surf => {
                     alpha = if d > 1. { 0. } else { 1. };
@@ -187,6 +297,34 @@ pub fn texture(pattern: Pattern) -> Image {
                         Vec3::splat(255.),
                         (glint * 5. + spot * 6. + rim * 0.37).min(1.),
                     )
+                }
+                Desktop => {
+                    // A tiny late-90s desktop. Draw the taskbar and title strip
+                    // into the phosphor texture so they stay inside the bezel.
+                    let c = if y > 0.90 {
+                        if x < 0.19 && y < 0.98 {
+                            0x83959c
+                        } else {
+                            0xbcc2bf
+                        }
+                    } else if (0.28..0.84).contains(&x) && (0.19..0.72).contains(&y) {
+                        if y < 0.29 {
+                            0x122b87
+                        } else if (0.32..0.80).contains(&x) && (0.33..0.66).contains(&y) {
+                            if y < 0.41 { 0x508ac1 } else { 0x124a97 }
+                        } else {
+                            0xb6c2c6
+                        }
+                    } else if (0.05..0.13).contains(&x) && y < 0.7 && y % 0.22 < 0.11 {
+                        0xe0deb0
+                    } else {
+                        0x007b84
+                    };
+                    mix(c, 0x082341, 0.17 * d + 0.1 * (j % 4 == 0) as u8 as f32)
+                }
+                Phosphor => {
+                    let scan = 0.12 * (y * 314.).sin() + 0.07 * (y * 33.).cos();
+                    mix(0x082448, 0x63cbc9, 0.48 + grain * 0.86 + scan - 0.13 * d)
                 }
                 Reef | Aurora => {
                     let u = y - 0.51 - 0.22 * (x * 6.01).sin() + 0.04 * (x * 13.).cos();

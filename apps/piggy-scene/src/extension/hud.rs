@@ -1,4 +1,4 @@
-//! The island HUD has one palette for both worlds. Header, dock and labels
+//! Header, dock and labels
 //! are retained independently. Only an actual content change replaces a tree.
 use super::{
     juice::{Cue, UiJuice},
@@ -412,7 +412,30 @@ impl Button {
         self.base == TEAL
     }
 
-    pub fn colors(&self, selected: bool, hot: bool, down: bool) -> (Color, Color, Color) {
+    pub fn colors(
+        &self,
+        style: Style,
+        selected: bool,
+        hot: bool,
+        down: bool,
+    ) -> (Color, Color, Color) {
+        if style == Style::Aero {
+            let active = selected || self.raised();
+            let fill = match (active, down, hot) {
+                (_, true, _) => 0xb7b5cf,
+                (true, _, true) => 0xc6c5ec,
+                (true, _, _) => 0xd4d4ed,
+                (_, _, true) => 0xebeaf8,
+                _ => 0xf7f7f9,
+            };
+            let edge = if active { 0x777699 } else { 0xbab9ce };
+            let ink = if self.base == DISABLED {
+                0x767582
+            } else {
+                0x32323f
+            };
+            return (rgb(fill).with_alpha(0.93), rgb(edge), rgb(ink));
+        }
         let base = if selected { TEAL } else { self.base };
         let fill = match (base, down, hot) {
             (TEAL, true, _) => 0x118e82,
@@ -866,7 +889,7 @@ impl Painter<'_, '_, '_> {
             CREAM,
             scene.icon,
             if game.style == Style::Aero {
-                scene.aero_title
+                scene.dream_title
             } else {
                 scene.title
             },
@@ -904,7 +927,7 @@ impl Painter<'_, '_, '_> {
         )
     }
 
-    fn menu(&mut self) {
+    fn menu(&mut self, style: Style) {
         let menu = self.drawer(Root::Menu, Some(87), None, MENU_WIDTH);
         self.c.entity(menu).insert(UiJuice::new(Cue::Menu, false));
         let mut index = 0;
@@ -913,14 +936,24 @@ impl Painter<'_, '_, '_> {
                 "场景",
                 SCENES
                     .iter()
-                    .map(|s| (Action::Scene(s.id), s.icon, s.aero_title))
+                    .map(|s| {
+                        (
+                            Action::Scene(s.id),
+                            s.icon,
+                            if style == Style::Warm {
+                                s.title
+                            } else {
+                                s.dream_title
+                            },
+                        )
+                    })
                     .collect::<Vec<_>>(),
             ),
             (
                 "风格",
                 vec![
-                    (Action::Style(Style::Aero), "💧", "Aero 玻璃"),
-                    (Action::Style(Style::Warm), "🌿", "暖木动森"),
+                    (Action::Style(Style::Warm), "🌿", "动森暖木"),
+                    (Action::Style(Style::Aero), "☁", "千禧梦核"),
                 ],
             ),
             (
@@ -935,7 +968,11 @@ impl Painter<'_, '_, '_> {
                 "",
                 vec![
                     (Action::Breeze(false), "☁", "晴朗"),
-                    (Action::Breeze(true), "🫧", "微风气泡"),
+                    if style == Style::Warm {
+                        (Action::Breeze(true), "🫧", "微风气泡")
+                    } else {
+                        (Action::Breeze(true), "☁", "浮云微风")
+                    },
                 ],
             ),
         ] {
@@ -970,7 +1007,7 @@ impl Painter<'_, '_, '_> {
         }
     }
 
-    fn catalog(&mut self, active: Category) {
+    fn catalog(&mut self, active: Category, style: Style) {
         let drawer = self.strip(Root::Catalog, AlignSelf::Center, 18.);
         let catalog = self.panel(
             drawer,
@@ -1020,6 +1057,11 @@ impl Painter<'_, '_, '_> {
         let cards = self.c.spawn((ChildOf(catalog), row())).id();
         for (i, kind) in active.items().into_iter().enumerate() {
             let (label, icon, _, _) = kind.info();
+            let (label, icon) = if style == Style::Aero && kind == Kind::AeroGlobe {
+                ("云眼灯", "☁")
+            } else {
+                (label, icon)
+            };
             let card = self.button(cards, Action::Build(Edit::New(kind)), PAPER, icon, label);
             self.c
                 .entity(card)
@@ -1480,8 +1522,9 @@ pub fn render(
         stats: (game.snapshot.happiness, game.snapshot.satiety),
     };
     let message = game.message.as_ref().map(|(s, _)| s.as_str());
+    let style_changed = cache.header.map(|h| h.0) != Some(game.style);
     let head_changed = cache.header != Some(header);
-    let category_changed = cache.category != Some(hud.category);
+    let category_changed = style_changed || cache.category != Some(hud.category);
     let portal_hint_changed = cache.portal_hint != Some(hud.portal_hint);
     let dock_changed = cache.dock.as_ref() != Some(&dock) || cache.message.as_deref() != message;
     let labels_changed = !cache
@@ -1512,7 +1555,7 @@ pub fn render(
             Root::Chat => chat_changed,
             Root::Catalog => category_changed,
             Root::PortalHint => portal_hint_changed,
-            Root::Menu => false,
+            Root::Menu => style_changed,
         } {
             c.entity(entity).despawn();
         }
@@ -1521,11 +1564,11 @@ pub fn render(
         c: &mut c,
         assets: &assets,
     };
-    if cache.header.is_none() {
-        paint.menu();
+    if style_changed {
+        paint.menu(game.style);
     }
     if category_changed {
-        paint.catalog(hud.category);
+        paint.catalog(hud.category, game.style);
         cache.category = Some(hud.category);
     }
     if portal_hint_changed {

@@ -70,9 +70,13 @@ fn bank(model: &mut Model, mood: Mood, scene: SceneId, center: Vec2, size: Vec2)
     let back = house::room_bounds(scene).world_edges().2;
     let pane_z = back + if basement { 0.14 } else { 0.082 };
     let frame_z = pane_z + 0.063;
-    let pane = if basement {
+    let pane = if basement && model.aero {
+        Flat(Pattern::Mist)
+    } else if model.aero {
+        Display(Pattern::DreamWindow(mood), 1)
+    } else if basement {
         Flat(Pattern::Dusk)
-    } else if scene != SceneId::Loft || model.aero {
+    } else if scene != SceneId::Loft {
         Display(Pattern::Panorama(mood), 1)
     } else {
         Flat(match mood {
@@ -81,17 +85,17 @@ fn bank(model: &mut Model, mood: Mood, scene: SceneId, center: Vec2, size: Vec2)
             Mood::Night => Pattern::Stars,
         })
     };
-    let frame = if basement {
+    let frame = if basement && !model.aero {
         Matte(0x523528)
     } else if model.aero {
-        Pearl(0xf4ffff)
+        Pearl(0xf8ffff)
     } else {
         OAK
     };
-    let trim = if basement {
+    let trim = if basement && !model.aero {
         Matte(0xc48949)
     } else if model.aero {
-        Pearl(0x7fe8f0)
+        Pearl(0xc5d9dc)
     } else {
         Matte(0xb97a45)
     };
@@ -138,10 +142,10 @@ fn bank(model: &mut Model, mood: Mood, scene: SceneId, center: Vec2, size: Vec2)
             trim,
         );
     }
-    let sill_color = if basement {
+    let sill_color = if basement && !model.aero {
         0x975532
     } else if model.aero {
-        0x9fe7ec
+        0xdde8e5
     } else {
         0xcf9861
     };
@@ -155,7 +159,7 @@ fn bank(model: &mut Model, mood: Mood, scene: SceneId, center: Vec2, size: Vec2)
         0.045,
         sill_color,
     );
-    if basement || !model.aero {
+    if !model.aero {
         model.block(
             vec3(
                 center_x,

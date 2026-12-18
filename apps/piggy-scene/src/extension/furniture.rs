@@ -123,7 +123,9 @@ impl Model {
         );
     }
     fn sofa(&mut self) {
-        let upholstery = if self.basement {
+        let upholstery = if self.aero {
+            [0x625b57, 0x9a9287, 0x77716b, 0x81786f, 0x8e877d, 0x6e675f]
+        } else if self.basement {
             [0x602d21, 0xe7b777, 0x90442a, 0xc27849, 0xb3673e, 0x743020]
         } else {
             [0x277267, 0x76bd95, 0x48a28a, 0x79c3a0, 0x58ae93, 0x347965]
@@ -171,11 +173,16 @@ impl Model {
                 }
             }
         }
-        self.pillow(vec3(-0.64, 0.793, 0.09), 0.485, 0xffbb54, 0.22);
+        self.pillow(
+            vec3(-0.64, 0.793, 0.09),
+            0.485,
+            if self.aero { 0xb5a8bb } else { 0xffbb54 },
+            0.22,
+        );
         self.pillow(
             vec3(0.6, 0.813, 0.045),
             0.515,
-            if self.aero { 0x00c6fb } else { 0xffd9af },
+            if self.aero { 0x9eb4c7 } else { 0xffd9af },
             -0.26,
         );
         if !self.aero {
@@ -190,7 +197,7 @@ impl Model {
             vec3(0., 0.97, -1.025),
             vec3(1.73, 0.61, 0.123),
             0.057,
-            Cloth(0xe59960),
+            Cloth(if self.aero { 0xd6d1c2 } else { 0xe59960 }),
         );
         for i in -2..=2 {
             self.orb(
@@ -210,7 +217,7 @@ impl Model {
                 vec3(x, 0.803, -0.66),
                 vec3(0.827, 0.256, 0.563),
                 0.126,
-                Cloth(0xfff6e3),
+                Cloth(if self.aero { 0xb6b9d0 } else { 0xfff6e3 }),
             )
             .rotate_x(0.105);
         }
@@ -759,8 +766,17 @@ const ACRYLIC: Finish = Glass(0x3bdcff, 162);
 
 impl Model {
     fn computer(&mut self) {
-        self.drum(vec3(-0.018, 0.903, -0.197), 0.561, 0.119, Chrome);
-        self.orb(vec3(0., 1.316, -0.251), vec3(1.018, 0.875, 0.733), ACRYLIC);
+        self.drum(
+            vec3(-0.018, 0.903, -0.197),
+            0.561,
+            0.119,
+            if self.aero { Pearl(0xe4dfca) } else { Chrome },
+        );
+        self.orb(
+            vec3(0., 1.316, -0.251),
+            vec3(1.018, 0.875, if self.aero { 0.89 } else { 0.733 }),
+            if self.aero { Pearl(0xe7e2ce) } else { ACRYLIC },
+        );
         self.block(
             vec3(0., 1.325, -0.077),
             vec3(1.047, 0.853, 0.407),
@@ -772,7 +788,11 @@ impl Model {
             vec3(0., 1.379, 0.116),
             vec3(0.944, 0.623, 0.072),
             0.034,
-            Pearl(0x064464),
+            if self.aero {
+                Pearl(0xddd8c5)
+            } else {
+                Pearl(0x064464)
+            },
         )
         .rotate_x(-0.1);
         let screen = self.mark();
@@ -780,7 +800,7 @@ impl Model {
             vec3(0., 1.38, 0.154),
             vec3(0.892, 0.563, 0.029),
             0.014,
-            Display(Pattern::Aurora, 2),
+            Display(Pattern::Desktop, 2),
         )
         .rotate_x(-0.1);
         self.animate_since(screen, Motion::Screen);
@@ -819,18 +839,52 @@ impl Model {
             vec3(0.128, 0.102, 0.17),
             Pearl(0x11ceee),
         );
-        self.colored_light(vec3(0., 1.333, 0.3), 1950., 0x41faff);
+        self.colored_light(
+            vec3(0., 1.333, 0.3),
+            if self.aero { 760. } else { 1950. },
+            if self.aero { 0xffd29a } else { 0x41faff },
+        );
     }
 
     fn aquarium(&mut self) {
         for (y, w, h, d, c) in [
             (0.08, 2.32, 0.154, 0.91, Chrome),
-            (0.419, 2.22, 0.668, 0.816, WHITE),
+            (
+                0.419,
+                2.22,
+                0.668,
+                0.816,
+                if self.aero { Matte(0xd5c9c2) } else { WHITE },
+            ),
             (0.708, 2.381, 0.108, 0.962, Chrome),
-            (0.769, 2.348, 0.049, 0.95, Glow(0x52faff, 2)),
-            (0.828, 2.32, 0.092, 0.91, Matte(0xffd795)),
-            (1.396, 2.38, 1.233, 0.95, Glass(0xa3f6ff, 68)),
-            (1.379, 2.307, 1.054, 0.9, Liquid(0x1ce4f4, 88)),
+            (
+                0.769,
+                2.348,
+                0.049,
+                0.95,
+                Glow(if self.aero { 0x80c6cf } else { 0x52faff }, 1),
+            ),
+            (
+                0.828,
+                2.32,
+                0.092,
+                0.91,
+                Matte(if self.aero { 0xd8d2c0 } else { 0xffd795 }),
+            ),
+            (
+                1.396,
+                2.38,
+                1.233,
+                0.95,
+                Glass(if self.aero { 0x9bc3c8 } else { 0xa3f6ff }, 68),
+            ),
+            (
+                1.379,
+                2.307,
+                1.054,
+                0.9,
+                Liquid(if self.aero { 0x75bfc5 } else { 0x1ce4f4 }, 88),
+            ),
             (2.018, 2.386, 0.05, 0.95, Glass(0x99faff, 92)),
         ] {
             self.block(vec3(0., y, 0.), vec3(w, h, d), 0.072, c);
@@ -951,6 +1005,38 @@ impl Model {
     }
 
     fn globe(&mut self, color: u32) {
+        if self.aero {
+            let base = vec3(0., 1.52, 0.);
+            for (dx, dy, w) in [(-0.37, 0., 0.54), (0., 0.14, 0.79), (0.38, 0., 0.55)] {
+                self.orb(
+                    base + vec3(dx, dy, 0.),
+                    vec3(w, w * 0.85, w * 0.87),
+                    Glow(0xeaf2f8, 1),
+                );
+            }
+            // One glass iris sits on the side facing the player.
+            let iris = base + vec3(0.045, 0.14, 0.34);
+            self.orb(iris, vec3(0.33, 0.33, 0.10), Matte(0x293448));
+            self.orb(
+                iris + Vec3::Z * 0.036,
+                vec3(0.26, 0.26, 0.07),
+                Glow(color, 1),
+            );
+            self.orb(
+                iris + Vec3::Z * 0.068,
+                vec3(0.15, 0.18, 0.05),
+                Matte(0x151828),
+            );
+            self.orb(
+                iris + vec3(0.04, 0.061, 0.095),
+                Vec3::splat(0.055),
+                Glow(0xffffff, 2),
+            );
+            self.drum(Vec3::Y * 0.12, 0.81, 0.20, Matte(0xd4d2cd));
+            self.drum(Vec3::Y * 0.23, 0.6, 0.032, Glow(color, 1));
+            self.colored_light(vec3(0., 1.25, 0.2), 850., color);
+            return;
+        }
         self.drum(Vec3::Y * 0.086, 1.013, 0.157, Chrome);
         self.taper(Vec3::Y * 0.217, 0.922, 0.415, 0.188, WHITE);
         self.drum(Vec3::Y * 0.319, 0.465, 0.062, Glow(color, 3));
