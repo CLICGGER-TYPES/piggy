@@ -403,3 +403,57 @@ fn windows_emoji_pixels_and_box_silhouette() {
         cx.quit();
     });
 }
+
+#[test]
+fn blink_frames_keep_the_same_canvas_and_sprite_center() {
+    fn measurements(key: &str) -> ((u32, u32), (u32, u32, u32, u32), (f64, f64)) {
+        let image = SkinMask::load(key).to_rgba8();
+        let (width, height) = image.dimensions();
+        let mut bounds = (width, height, 0, 0);
+        let (mut mass, mut x_mass, mut y_mass) = (0_f64, 0_f64, 0_f64);
+        for (x, y, pixel) in image.enumerate_pixels() {
+            let alpha = f64::from(pixel[3]);
+            if alpha == 0. {
+                continue;
+            }
+            bounds.0 = bounds.0.min(x);
+            bounds.1 = bounds.1.min(y);
+            bounds.2 = bounds.2.max(x + 1);
+            bounds.3 = bounds.3.max(y + 1);
+            mass += alpha;
+            x_mass += f64::from(x) * alpha;
+            y_mass += f64::from(y) * alpha;
+        }
+        assert!(mass > 0., "{key} must not be a transparent frame");
+        ((width, height), bounds, (x_mass / mass, y_mass / mass))
+    }
+
+    let idle = measurements("piglet/idle");
+    let blink = measurements("piglet/blink");
+    assert_eq!(
+        idle.0, blink.0,
+        "pose changes must preserve canvas dimensions"
+    );
+    assert!(idle.1.2 > idle.1.0 && idle.1.3 > idle.1.1);
+    assert!(blink.1.2 > blink.1.0 && blink.1.3 > blink.1.1);
+    assert_eq!(
+        idle.1, blink.1,
+        "blink must preserve the full body silhouette"
+    );
+    assert!((idle.2.0 - blink.2.0).abs() <= 1.);
+    assert!((idle.2.1 - blink.2.1).abs() <= 1.);
+
+    let idle_pixels = SkinMask::load("piglet/idle").to_rgba8();
+    let blink_pixels = SkinMask::load("piglet/blink").to_rgba8();
+    let mut changed_bounds = (256, 256, 0, 0);
+    for (x, y, idle) in idle_pixels.enumerate_pixels() {
+        if *idle != *blink_pixels.get_pixel(x, y) {
+            changed_bounds.0 = changed_bounds.0.min(x);
+            changed_bounds.1 = changed_bounds.1.min(y);
+            changed_bounds.2 = changed_bounds.2.max(x + 1);
+            changed_bounds.3 = changed_bounds.3.max(y + 1);
+        }
+    }
+    assert!(changed_bounds.0 >= 35 && changed_bounds.2 <= 168);
+    assert!(changed_bounds.1 >= 90 && changed_bounds.3 <= 132);
+}
