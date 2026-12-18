@@ -2,6 +2,19 @@ use super::*;
 mod daily;
 mod hand;
 
+// Source-over blending two partially transparent copies dims even opaque
+// body pixels. The paired expressions share a silhouette and must replace
+// one another at full opacity, in both directions and for either facing.
+pub(super) fn blink_swap(
+    previous: &Arc<gpui::RenderImage>,
+    current: &Arc<gpui::RenderImage>,
+    idle: &SkinMask,
+    blink: &SkinMask,
+) -> bool {
+    (Arc::ptr_eq(previous, &idle.image) && Arc::ptr_eq(current, &blink.image))
+        || (Arc::ptr_eq(previous, &blink.image) && Arc::ptr_eq(current, &idle.image))
+}
+
 impl Render for DesktopPet {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (mut visitors, resized) = self.prepare_surface(window, cx);
@@ -382,7 +395,15 @@ impl Render for DesktopPet {
         } else if let Some(previous) = previous
             && !Arc::ptr_eq(&art, &previous)
         {
-            self.previous_sprite = Some((previous, Instant::now()));
+            let facing = usize::from(mirrored);
+            let eyes_only = self
+                .art_cache
+                .get(&self.art_keys[Pose::Idle as usize])
+                .zip(self.art_cache.get(&self.art_keys[Pose::Blink as usize]))
+                .is_some_and(|(idle, blink)| {
+                    blink_swap(&previous, &art, &idle[facing], &blink[facing])
+                });
+            self.previous_sprite = (!eyes_only).then(|| (previous, Instant::now()));
         }
         let mut blend = 1.;
         let mut outgoing = None;

@@ -457,3 +457,27 @@ fn blink_frames_keep_the_same_canvas_and_sprite_center() {
     assert!(changed_bounds.0 >= 35 && changed_bounds.2 <= 168);
     assert!(changed_bounds.1 >= 90 && changed_bounds.3 <= 132);
 }
+
+#[test]
+fn opening_and_closing_the_eyes_skip_full_body_crossfade_in_both_facings() {
+    let pair = |key| {
+        let source = SkinMask::load(key);
+        let mirrored = source.fliph();
+        [
+            SkinMask::from_image(source, 128),
+            SkinMask::from_image(mirrored, 128),
+        ]
+    };
+    let idle = pair("piglet/idle");
+    let blink = pair("piglet/blink");
+    for side in 0..2 {
+        let (a, b) = (&idle[side], &blink[side]);
+        assert!(render::blink_swap(&a.image, &b.image, a, b));
+        assert!(render::blink_swap(&b.image, &a.image, a, b));
+        assert!(!render::blink_swap(&idle[1 - side].image, &b.image, a, b));
+        assert_eq!(
+            (a.left, a.top, a.right, a.bottom),
+            (b.left, b.top, b.right, b.bottom)
+        );
+    }
+}
