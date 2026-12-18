@@ -150,6 +150,7 @@ pub struct Xdnd {
 
 #[derive(Debug)]
 struct PointerDeviceState {
+    last_smooth_scroll: Option<(xproto::Window, xproto::Timestamp)>,
     horizontal: ScrollAxisState,
     vertical: ScrollAxisState,
 }
@@ -1130,13 +1131,21 @@ impl X11Client {
                         }));
                     }
                     Some(ButtonOrScroll::Scroll(direction)) => {
-                        drop(state);
-                        // Emulated scroll button presses are sent simultaneously with smooth scrolling XinputMotion events.
-                        // Since handling those events does the scrolling, they are skipped here.
-                        if !event
+                        // XI2 sends a legacy wheel button alongside smooth motion.
+                        // The first motion after entering a window only establishes
+                        // an axis baseline. Keep its button unless we actually
+                        // dispatched a delta for the same device, window and time.
+                        let duplicate = event
                             .flags
                             .contains(xinput::PointerEventFlags::POINTER_EMULATED)
-                        {
+                            && state
+                                .pointer_device_states
+                                .get(&event.sourceid)
+                                .is_some_and(|p| {
+                                    p.last_smooth_scroll == Some((event.event, event.time))
+                                });
+                        drop(state);
+                        if !duplicate {
                             let scroll_delta = match direction {
                                 ScrollDirection::Up => Point::new(0.0, SCROLL_LINES),
                                 ScrollDirection::Down => Point::new(0.0, -SCROLL_LINES),
@@ -1200,7 +1209,11 @@ impl X11Client {
 
                 state = self.0.borrow_mut();
                 if let Some(mut pointer) = state.pointer_device_states.get_mut(&event.sourceid) {
-                    let scroll_delta = get_scroll_delta_and_update_state(pointer, &event);
+                    let scroll_delta = get_scroll_delta_and_update_state(pointer, &event)
+                        .filter(|delta| delta.x != 0. || delta.y != 0.);
+                    if scroll_delta.is_some() {
+                        pointer.last_smooth_scroll = Some((event.event, event.time));
+                    }
                     drop(state);
                     if let Some(scroll_delta) = scroll_delta {
                         window.handle_input(PlatformInput::ScrollWheel(make_scroll_wheel_event(
@@ -2129,6 +2142,7 @@ fn current_pointer_device_states(
                     Some((
                         info.deviceid,
                         PointerDeviceState {
+                            last_smooth_scroll: None,
                             horizontal: horizontal.unwrap_or_else(Default::default),
                             vertical: vertical.unwrap_or_else(Default::default),
                         },
@@ -2167,6 +2181,7 @@ fn reset_all_pointer_device_scroll_positions(
 }
 
 fn reset_pointer_device_scroll_positions(pointer: &mut PointerDeviceState) {
+    pointer.last_smooth_scroll = None;
     pointer.horizontal.scroll_value = None;
     pointer.vertical.scroll_value = None;
 }

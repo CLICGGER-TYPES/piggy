@@ -32,6 +32,9 @@ pub(crate) struct PetX11 {
     width: i32,
     height: i32,
     scale_factor: f32,
+    // The saved and drag positions use a fixed sprite baseline. When the
+    // canvas meets an edge, move the sprite inside it by this many pixels.
+    sprite_shift: std::cell::Cell<i32>,
     needs_bounding_shape: bool,
     last_shape: Vec<Rectangle>,
     last_input: Vec<Rectangle>,
@@ -39,7 +42,6 @@ pub(crate) struct PetX11 {
     monitors: Vec<Rect>,
     panel_shape_size: Option<(i32, i32)>,
     above: Option<bool>,
-    backdrop: Option<Window>,
 }
 
 impl PetX11 {
@@ -113,13 +115,13 @@ impl PetX11 {
             width,
             height,
             scale_factor,
+            sprite_shift: std::cell::Cell::new(0),
             needs_bounding_shape: !has_compositor || software_vulkan,
             last_shape: Vec::new(),
             last_input: Vec::new(),
             work_area,
             panel_shape_size: None,
             above: None,
-            backdrop: None,
         };
         Some(window)
     }
@@ -152,14 +154,6 @@ impl PetX11 {
                         width: self.width,
                         height: self.height,
                     });
-                if let Some(id) = self.backdrop {
-                    let _ = self.connection.configure_window(
-                        id,
-                        &ConfigureWindowAux::new()
-                            .width(self.width as u32)
-                            .height(self.height as u32),
-                    );
-                }
             }
         }
         if self.above.replace(on) != Some(on) || (on && restored) {
@@ -195,7 +189,7 @@ impl PetX11 {
     ) -> ScreenAnchor {
         let pet = Rect {
             x: root_x + self.pixels(x),
-            y: root_y + self.pixels(y),
+            y: root_y - self.sprite_shift() + self.pixels(y),
             width: self.pixels(width),
             height: self.pixels(height),
         };
@@ -220,21 +214,20 @@ impl PetX11 {
     }
 
     pub(crate) fn pointer(&self) -> Option<(i32, i32)> {
+        self.drag_pointer().map(|(point, _)| point)
+    }
+
+    pub(crate) fn drag_pointer(&self) -> Option<((i32, i32), bool)> {
         let reply = self
             .connection
             .query_pointer(self.root)
             .ok()?
             .reply()
             .ok()?;
-        Some((i32::from(reply.root_x), i32::from(reply.root_y)))
-    }
-
-    pub(crate) fn drag_released(&self) -> bool {
-        self.connection
-            .query_pointer(self.root)
-            .ok()
-            .and_then(|reply| reply.reply().ok())
-            .is_some_and(|reply| !reply.mask.contains(KeyButMask::BUTTON1))
+        Some((
+            (reply.root_x.into(), reply.root_y.into()),
+            reply.mask.contains(KeyButMask::BUTTON1),
+        ))
     }
 
     pub(crate) fn origin(&self) -> Option<(i32, i32)> {
@@ -265,7 +258,17 @@ impl PetX11 {
         (x, y)
     }
 
-    pub(crate) fn move_pet_to(&self, x: i32, y: i32, visible: (f32, f32, f32, f32)) -> (i32, i32) {
+    pub(crate) fn sprite_shift(&self) -> i32 {
+        self.sprite_shift.get()
+    }
+
+    pub(crate) fn move_pet_to(
+        &self,
+        x: i32,
+        y: i32,
+        visible: (f32, f32, f32, f32),
+        surface_height: f32,
+    ) -> (i32, i32) {
         let visible = Rect {
             x: self.pixels(visible.0),
             y: self.pixels(visible.1),
@@ -289,9 +292,11 @@ impl PetX11 {
         };
         let area = screen.on_monitor(&self.monitors, on_screen);
         let origin = area.clamp_surface_origin((x, y), visible);
+        let top = area.managed_top(origin.1, self.pixels(surface_height));
+        self.sprite_shift.set(origin.1 - top);
         let _ = self
             .connection
-            .configure_window(self.id, &ConfigureWindowAux::new().x(origin.0).y(origin.1));
+            .configure_window(self.id, &ConfigureWindowAux::new().x(origin.0).y(top));
         let _ = self.connection.flush();
         origin
     }
@@ -329,119 +334,6 @@ impl PetX11 {
                 == (layout.width, layout.height)
                 && (origin.dst_x.into(), origin.dst_y.into()) == (layout.x, layout.y),
         )
-    }
-
-    /// Rootless Xwayland only receives events over mapped X surfaces, even
-    /// during an XI2 grab. Supply a transparent surface for the duration of
-    /// the menu, cutting out both the actual panel and its parent. The grab
-    /// routes those outside clicks to GPUI. Closing the connection also
-    /// destroys the backdrop, including on an unexpected popup close.
-    pub(crate) fn menu_backdrop(&mut self, enabled: bool, panel: Rect, pet: Rect) {
-        let c = &self.connection;
-        if !enabled {
-            if let Some(id) = self.backdrop.take() {
-                let _ = c.destroy_window(id);
-                let _ = c.flush();
-            }
-            return;
-        }
-        let id = match self.backdrop {
-            Some(id) => id,
-            None => {
-                let Some(id) = self.create_backdrop() else {
-                    return;
-                };
-                self.backdrop = Some(id);
-                id
-            }
-        };
-        let full = Rectangle {
-            x: 0,
-            y: 0,
-            width: self.width as u16,
-            height: self.height as u16,
-        };
-        let _ = shape::rectangles(
-            c,
-            shape::SO::SET,
-            shape::SK::INPUT,
-            ClipOrdering::UNSORTED,
-            id,
-            0,
-            0,
-            &[full],
-        );
-        let _ = shape::combine(
-            c,
-            shape::SO::SUBTRACT,
-            shape::SK::INPUT,
-            shape::SK::INPUT,
-            id,
-            panel.x as i16,
-            panel.y as i16,
-            self.id,
-        );
-        let gap = self.pixels(GAP);
-        let hole = Rectangle {
-            x: (pet.x - gap) as i16,
-            y: pet.y as i16,
-            width: (pet.width + 2 * gap) as u16,
-            height: pet.height as u16,
-        };
-        let _ = shape::rectangles(
-            c,
-            shape::SO::SUBTRACT,
-            shape::SK::INPUT,
-            ClipOrdering::UNSORTED,
-            id,
-            0,
-            0,
-            &[hole],
-        );
-        let _ = c.map_window(id);
-        let _ = c.flush();
-    }
-
-    fn create_backdrop(&self) -> Option<Window> {
-        let c = &self.connection;
-        if !c.query_extension(b"XWAYLAND").ok()?.reply().ok()?.present {
-            return None;
-        }
-        let screen = c.setup().roots.iter().find(|s| s.root == self.root)?;
-        let visual = screen
-            .allowed_depths
-            .iter()
-            .find(|d| d.depth == 32)?
-            .visuals
-            .first()?
-            .visual_id;
-        let map = c.generate_id().ok()?;
-        c.create_colormap(ColormapAlloc::NONE, map, self.root, visual)
-            .ok()?;
-        let id = c.generate_id().ok()?;
-        let attrs = CreateWindowAux::new()
-            .background_pixel(0)
-            .border_pixel(0)
-            .override_redirect(1)
-            .colormap(map);
-        c.create_window(
-            32,
-            id,
-            self.root,
-            0,
-            0,
-            self.width as u16,
-            self.height as u16,
-            0,
-            WindowClass::INPUT_OUTPUT,
-            visual,
-            &attrs,
-        )
-        .ok()?
-        .check()
-        .ok()?;
-        let _ = c.free_colormap(map);
-        Some(id)
     }
 
     pub(crate) fn shape_panel(&mut self, width: i32, height: i32, radius: i32) {

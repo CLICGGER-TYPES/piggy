@@ -553,6 +553,9 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn map_window(&mut self) -> anyhow::Result<()> {
         Ok(())
     }
+    fn unmap_window(&mut self) -> anyhow::Result<()> {
+        Ok(())
+    }
     /// Set the initial above state before the window is first mapped.
     fn set_window_always_on_top(&mut self, _on: bool) -> anyhow::Result<()> {
         Ok(())
@@ -1308,6 +1311,8 @@ pub enum WindowKind {
 
     /// A floating window that appears on top of its parent window
     Floating,
+    /// A managed, undecorated utility window that is omitted from task and pager lists.
+    Utility,
 }
 
 /// The appearance of the window, as defined by the operating system.

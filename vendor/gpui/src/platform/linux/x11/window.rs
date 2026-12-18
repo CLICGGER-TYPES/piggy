@@ -518,18 +518,22 @@ impl X11WindowState {
                 || "X11 change of WM_NORMAL_HINTS failed.",
                 size_hints.set_normal_hints(xcb, x_window),
             )?;
-            if params.kind == WindowKind::PopUp {
+            if matches!(params.kind, WindowKind::PopUp | WindowKind::Utility) {
+                let mut states = vec![
+                    atoms._NET_WM_STATE_SKIP_TASKBAR,
+                    atoms._NET_WM_STATE_SKIP_PAGER,
+                ];
+                if params.kind == WindowKind::Utility {
+                    states.push(atoms._NET_WM_STATE_ABOVE);
+                }
                 check_reply(
-                    || "X11 setting popup window states failed.",
+                    || "X11 setting utility window states failed.",
                     xcb.change_property32(
                         xproto::PropMode::REPLACE,
                         x_window,
                         atoms._NET_WM_STATE,
                         xproto::AtomEnum::ATOM,
-                        &[
-                            atoms._NET_WM_STATE_SKIP_TASKBAR,
-                            atoms._NET_WM_STATE_SKIP_PAGER,
-                        ],
+                        &states,
                     ),
                 )?;
             }
@@ -548,7 +552,7 @@ impl X11WindowState {
                 )?;
             }
 
-            if params.kind == WindowKind::PopUp {
+            if matches!(params.kind, WindowKind::PopUp | WindowKind::Utility) {
                 check_reply(
                     || "X11 ChangeProperty32 setting window type for pop-up failed.",
                     xcb.change_property32(
@@ -561,7 +565,7 @@ impl X11WindowState {
                 )?;
             }
 
-            if params.kind == WindowKind::Floating {
+            if matches!(params.kind, WindowKind::Floating | WindowKind::Utility) {
                 if let Some(parent_window) = parent_window {
                     // WM_TRANSIENT_FOR hint indicating the main application window. For floating windows, we set
                     // a parent window (WM_TRANSIENT_FOR) such that the window manager knows where to
@@ -578,7 +582,9 @@ impl X11WindowState {
                         ),
                     )?;
                 }
+            }
 
+            if params.kind == WindowKind::Floating {
                 // _NET_WM_WINDOW_TYPE_DIALOG indicates that this is a dialog (floating) window
                 // https://specifications.freedesktop.org/wm-spec/1.4/ar01s05.html
                 check_reply(
@@ -1448,6 +1454,19 @@ impl PlatformWindow for X11Window {
             self.0.xcb.map_window(self.0.x_window),
         )?;
         self.0.state.borrow_mut().mapped = true;
+        xcb_flush(&self.0.xcb);
+        Ok(())
+    }
+
+    fn unmap_window(&mut self) -> anyhow::Result<()> {
+        if !self.0.state.borrow().mapped {
+            return Ok(());
+        }
+        check_reply(
+            || "X11 UnmapWindow failed.",
+            self.0.xcb.unmap_window(self.0.x_window),
+        )?;
+        self.0.state.borrow_mut().mapped = false;
         xcb_flush(&self.0.xcb);
         Ok(())
     }

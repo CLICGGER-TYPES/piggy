@@ -3,7 +3,7 @@
 //! The two Linux backends share most of their code; the split makes the
 //! compositor-specific parts explicit and testable. Wayland window hiding uses
 //! GPUI resize (1x1) because xdg-toplevel has no unmap/minimize round trip;
-//! X11 keeps the wmctrl shrink path.
+//! X11 unmaps the standalone panel until the next tray request.
 
 use std::sync::Arc;
 #[cfg(target_os = "linux")]
@@ -86,7 +86,7 @@ impl Platform {
         let window = Arc::new(WindowsWindowOps);
         #[cfg(target_os = "linux")]
         let window: Arc<dyn WindowOps> = match PlatformKind::detect() {
-            PlatformKind::X11 => Arc::new(X11WindowOps::default()),
+            PlatformKind::X11 => Arc::new(X11WindowOps),
             PlatformKind::Wayland => Arc::new(WaylandWindowOps::default()),
         };
         Self {
@@ -108,53 +108,19 @@ pub(crate) fn request_tray(action: TrayAction) {
 
 #[cfg(target_os = "linux")]
 #[derive(Default)]
-struct X11WindowOps {
-    hidden_size: Mutex<Option<(f32, f32)>>,
-}
-
-#[cfg(target_os = "linux")]
-impl X11WindowOps {
-    fn remember(&self, window: &Window) {
-        let bounds = window.bounds();
-        if let Ok(mut slot) = self.hidden_size.lock()
-            && slot.is_none()
-        {
-            *slot = Some((f32::from(bounds.size.width), f32::from(bounds.size.height)));
-        }
-    }
-
-    fn fallback_hide(&self, window: &mut Window) {
-        self.remember(window);
-        window.resize(size(px(1.), px(1.)));
-    }
-
-    fn fallback_show(&self, window: &mut Window) {
-        let saved = self
-            .hidden_size
-            .lock()
-            .ok()
-            .and_then(|mut slot| slot.take());
-        if let Some((width, height)) = saved {
-            window.resize(size(px(width), px(height)));
-        }
-        window.activate_window();
-    }
-}
+struct X11WindowOps;
 
 #[cfg(target_os = "linux")]
 impl WindowOps for X11WindowOps {
     fn hide(&self, window: &mut Window) {
-        self.remember(window);
-        if let Err(error) = crate::tray::x11_set_visible(false) {
-            eprintln!("piggy: X11 hide failed ({error}); falling back to 1x1 resize");
-            self.fallback_hide(window);
+        if let Err(error) = window.hide_window() {
+            eprintln!("piggy: X11 unmap failed ({error})");
         }
     }
 
     fn show(&self, window: &mut Window) {
-        if let Err(error) = crate::tray::x11_set_visible(true) {
-            eprintln!("piggy: X11 show failed ({error}); falling back to resize restore");
-            self.fallback_show(window);
+        if let Err(error) = window.show_window() {
+            eprintln!("piggy: X11 map failed ({error})");
         }
     }
 
@@ -282,7 +248,7 @@ mod tests {
     fn both_backends_expose_the_same_tray_queue() {
         let _ = crate::tray::take_actions();
         let x11 = Platform {
-            window: Arc::new(X11WindowOps::default()),
+            window: Arc::new(X11WindowOps),
             notify: Arc::new(SystemNotify),
             autostart: Arc::new(SystemAutostart),
             tray: Arc::new(SystemTray),

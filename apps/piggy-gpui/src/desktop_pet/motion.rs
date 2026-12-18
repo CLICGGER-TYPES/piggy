@@ -36,6 +36,7 @@ impl DesktopPet {
                     x + native.pixels(old_x - new_x),
                     y + native.pixels(old_y - new_y),
                     visible,
+                    layout.height,
                 ));
             }
             self.layout = layout;

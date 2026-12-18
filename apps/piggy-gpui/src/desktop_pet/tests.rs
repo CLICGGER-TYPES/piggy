@@ -218,6 +218,7 @@ fn a_stroke_accumulates_without_starting_a_drag_then_drag_uses_net_distance() {
     let mut press = Press {
         local: start,
         pointer: None,
+        last_pointer: None,
         origin: None,
         moved: false,
         last: start,

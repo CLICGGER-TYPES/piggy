@@ -27,6 +27,13 @@ impl Rect {
         )
     }
 
+    /// Keep the managed canvas on the same output as the sprite. Any
+    /// difference from its virtual top is applied inside the canvas.
+    #[cfg(any(target_os = "linux", test))]
+    pub(crate) fn managed_top(self, y: i32, height: i32) -> i32 {
+        y.clamp(self.y, self.y + (self.height - height).max(0))
+    }
+
     /// _NET_WORKAREA spans the X screen. Keep an attached panel on the
     /// monitor containing its pet even when the outputs have different sizes.
     #[cfg(any(target_os = "linux", test))]
@@ -191,6 +198,52 @@ mod tests {
         assert_eq!(small.pet_origin(174, 363, 227, 1.), (40, 33));
         assert_eq!(small.pet_origin(250, 430, 227, 1.), (40, 20));
     }
+    #[test]
+    fn managed_canvas_keeps_the_sprite_at_both_edges_on_each_4k_output() {
+        let desktop = Rect {
+            x: 0,
+            y: 0,
+            width: 7680,
+            height: 2160,
+        };
+        let monitors = [
+            Rect {
+                width: 3840,
+                ..desktop
+            },
+            Rect {
+                x: 3840,
+                width: 3840,
+                ..desktop
+            },
+        ];
+        for scale in [1, 2] {
+            let sprite = Rect {
+                x: 51 * scale,
+                y: 162 * scale,
+                width: 72 * scale,
+                height: 72 * scale,
+            };
+            let height = 370 * scale;
+            for x in [800, 5200] {
+                let area = desktop.on_monitor(&monitors, Rect { x, ..sprite });
+                assert_eq!(area.x, if x < 3840 { 0 } else { 3840 });
+                for (requested, target) in [
+                    (-900, 0),
+                    (500, 500 + sprite.y),
+                    (3000, 2160 - sprite.height),
+                ] {
+                    let (_, y) = area.clamp_surface_origin((x, requested), sprite);
+                    let top = area.managed_top(y, height);
+                    let inside = sprite.y + (y - top);
+                    assert!(top >= 0 && top + height <= 2160);
+                    assert!(inside >= 0 && inside + sprite.height <= height);
+                    assert_eq!(top + inside, target);
+                }
+            }
+        }
+    }
+
     #[test]
     fn panel_bounds_scale_from_root_pixels_to_window_logical_pixels_once() {
         let anchor = ScreenAnchor {

@@ -183,7 +183,13 @@ impl NativeWindow {
         (x, y)
     }
 
-    pub(crate) fn move_pet_to(&self, x: i32, y: i32, visible: (f32, f32, f32, f32)) -> (i32, i32) {
+    pub(crate) fn move_pet_to(
+        &self,
+        x: i32,
+        y: i32,
+        visible: (f32, f32, f32, f32),
+        _surface_height: f32,
+    ) -> (i32, i32) {
         let visible = Rect {
             x: self.pixels(visible.0),
             y: self.pixels(visible.1),

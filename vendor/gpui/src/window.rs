@@ -1753,6 +1753,14 @@ impl Window {
     pub fn set_window_always_on_top(&mut self, on: bool) -> Result<()> {
         self.platform_window.set_window_always_on_top(on)
     }
+    /// Unmap this window while keeping its GPUI state alive.
+    pub fn hide_window(&mut self) -> Result<()> {
+        self.platform_window.unmap_window()
+    }
+    /// Map a previously hidden window.
+    pub fn show_window(&mut self) -> Result<()> {
+        self.platform_window.map_window()
+    }
 
     /// Native dimensions before content zoom.
     pub fn platform_size(&self) -> Size<Pixels> {

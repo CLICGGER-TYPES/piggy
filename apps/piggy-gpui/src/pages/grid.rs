@@ -134,24 +134,43 @@ impl PiggyPanel {
             return grid;
         }
         let step = move |delta: isize| active.saturating_add_signed(delta).min(pages - 1);
+        let wheel =
+            cx.listener(move |this, event: &gpui::ScrollWheelEvent, window, cx| {
+                let delta = event.delta.pixel_delta(px(20.));
+                let next = step(wheel_step(delta.x.into(), delta.y.into()));
+                if next == active {
+                    return;
+                }
+                cx.stop_propagation();
+                if this.pager.wheel.is_some_and(|(last, at)| {
+                    last == key && at.elapsed() < Duration::from_millis(450)
+                }) {
+                    return;
+                }
+                this.pager.wheel = Some((key, Instant::now()));
+                this.set_grid_page(key, next, window, cx);
+            });
+        // The home panel is a single pager. Its empty slots, footer and
+        // hover tips should scroll just like the tiles. Other grids share
+        // their window with independently scrollable controls.
+        let grid = if key == Grid::Home {
+            grid.child(
+                gpui::canvas(
+                    |_, _, _| (),
+                    move |_, _, window, _| {
+                        window.on_mouse_event(move |event, phase, window, cx| {
+                            if phase == gpui::DispatchPhase::Capture {
+                                wheel(event, window, cx);
+                            }
+                        });
+                    },
+                )
+                .absolute(),
+            )
+        } else {
+            grid.on_scroll_wheel(wheel)
+        };
         let grid = grid
-            .on_scroll_wheel(cx.listener(
-                move |this, event: &gpui::ScrollWheelEvent, window, cx| {
-                    let delta = event.delta.pixel_delta(px(20.));
-                    let next = step(wheel_step(delta.x.into(), delta.y.into()));
-                    if next == active {
-                        return;
-                    }
-                    cx.stop_propagation();
-                    if this.pager.wheel.is_some_and(|(last, at)| {
-                        last == key && at.elapsed() < Duration::from_millis(450)
-                    }) {
-                        return;
-                    }
-                    this.pager.wheel = Some((key, Instant::now()));
-                    this.set_grid_page(key, next, window, cx);
-                },
-            ))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, event: &gpui::MouseDownEvent, _, _| {

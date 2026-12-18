@@ -98,7 +98,6 @@ struct Desktop {
     last_panel_layout: Option<Rect>,
     panel_edge: Option<PanelEdge>,
     last_requested_size: Option<gpui::Size<gpui::Pixels>>,
-    menu_grab: bool,
     dragging_slider: bool,
     panel_input_size: Option<gpui::Size<gpui::Pixels>>,
     trace_attachment: bool,
@@ -148,7 +147,6 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
         last_panel_layout: None,
         panel_edge: None,
         last_requested_size: None,
-        menu_grab: false,
         dragging_slider: false,
         panel_input_size: None,
         trace_attachment: std::env::var_os("PIGGY_TRACE_ATTACHMENT").is_some(),
@@ -285,11 +283,8 @@ pub(crate) fn refresh_dismissal(cx: &mut App) {
 pub(crate) fn hide_panel(cx: &mut App) {
     let desktop = cx.global_mut::<Desktop>();
     desktop.open_pending = false;
-    let keep_x11_window =
-        !desktop.panel_only && platform::PlatformKind::detect() == platform::PlatformKind::X11;
     desktop.panel_visible = false;
     desktop.dragging_slider = false;
-    desktop.menu_grab = false;
     desktop.native_panel = None;
     desktop.last_panel_layout = None;
     desktop.panel_edge = None;
@@ -298,12 +293,10 @@ pub(crate) fn hide_panel(cx: &mut App) {
     let Some(panel) = desktop.panel else { return };
     let panel_only = desktop.panel_only;
     let _ = panel.update(cx, |model, window, _| {
-        if panel_only || keep_x11_window {
-            if keep_x11_window {
-                let _ = window.set_menu_grab(false);
-            }
+        if panel_only {
             model.platform.window.hide(window);
         } else {
+            // on_window_closed releases the handle and refreshes pet speech.
             window.remove_window();
         }
     });
@@ -449,17 +442,10 @@ pub(crate) fn show_panel(cx: &mut App) {
             model.resize_panel(window, cx);
             if panel_only {
                 model.platform.window.show(window);
-            } else if platform::PlatformKind::detect() == platform::PlatformKind::X11 {
-                model.platform.window.show(window);
             } else if platform::PlatformKind::detect() != platform::PlatformKind::Wayland {
                 window.activate_window();
             }
         });
-        if platform::PlatformKind::detect() == platform::PlatformKind::X11 {
-            // Restore the panel's shaped bounding/input regions after showing
-            // a shape-hidden client window.
-            layout_native_panel(cx);
-        }
         cx.global_mut::<Desktop>().panel_visible = true;
         return;
     }
@@ -517,7 +503,9 @@ pub(crate) fn show_panel(cx: &mut App) {
     let result = cx.open_window(
         WindowOptions {
             anchored_popup,
-            kind: if !panel_only && (cfg!(windows) || platform == platform::PlatformKind::X11) {
+            kind: if !panel_only && platform == platform::PlatformKind::X11 {
+                gpui::WindowKind::Utility
+            } else if !panel_only && cfg!(windows) {
                 gpui::WindowKind::PopUp
             } else {
                 gpui::WindowKind::Normal
@@ -560,7 +548,6 @@ pub(crate) fn show_panel(cx: &mut App) {
             desktop.panel_edge = initial_layout.map(|(_, edge)| edge);
             desktop.last_requested_size =
                 initial_layout.map(|_| size(px(window_width), px(window_height)));
-            desktop.menu_grab = false;
             desktop.dragging_slider = false;
             desktop.panel_input_size = None;
             if !panel_only {
@@ -586,9 +573,6 @@ pub(crate) fn show_panel(cx: &mut App) {
                                 } else if desktop.native_panel.is_none() {
                                     layout_native_panel(cx);
                                 }
-                                let _ = panel.update(cx, |state, window, cx| {
-                                    sync_menu_grab(window, state, cx);
-                                });
                             }
                         });
                     })
@@ -755,9 +739,6 @@ fn layout_native_panel(cx: &mut App) {
         #[cfg(target_os = "linux")]
         {
             native.shape_panel(layout.width, layout.height, native.pixels(_radius));
-            if desktop.menu_grab && (layout_changed || needs_window) {
-                native.menu_backdrop(true, layout, anchor.pet);
-            }
         }
     }
 }
@@ -786,28 +767,6 @@ impl PiggyPanel {
 pub(crate) fn slider_drag(active: bool, cx: &mut App) {
     let desktop = cx.global_mut::<Desktop>();
     desktop.dragging_slider = active && desktop.attachment.is_some_and(|p| p.screen.is_none());
-}
-
-pub(crate) fn sync_menu_grab(window: &Window, state: &PiggyPanel, cx: &mut App) {
-    let desktop = cx.global_mut::<Desktop>();
-    if !desktop.panel_visible {
-        return;
-    }
-    if !desktop.panel_only
-        && platform::PlatformKind::detect() == platform::PlatformKind::X11
-        && desktop.menu_grab != state.dismiss_on_outside()
-        && window.set_menu_grab(state.dismiss_on_outside())
-    {
-        desktop.menu_grab = state.dismiss_on_outside();
-        #[cfg(target_os = "linux")]
-        if let (Some(native), Some(layout), Some(anchor)) = (
-            desktop.native_panel.as_mut(),
-            desktop.last_panel_layout,
-            desktop.attachment.and_then(|pet| pet.screen),
-        ) {
-            native.menu_backdrop(desktop.menu_grab, layout, anchor.pet);
-        }
-    }
 }
 
 pub(crate) fn sync_panel_level(above: bool, window: &Window, cx: &mut App) {
@@ -871,7 +830,21 @@ pub(crate) fn skip_x11_panel_open_motion(cx: &App) -> bool {
         && cx.try_global::<Desktop>().is_some()
 }
 
-pub(crate) fn close_panel_if_group_inactive(panel: gpui::AnyWindowHandle, cx: &mut App) {
+// Mutter can leave keyboard focus on the pet after the panel is mapped.
+// Observe both members of the pair and let focus transfers settle before
+// dismissing. An old focus event must not close a newly opened panel.
+pub(crate) fn check_panel_focus_later(cx: &mut App) {
+    let Some(panel) = cx.global::<Desktop>().panel else {
+        return;
+    };
+    cx.spawn(async move |cx| {
+        Timer::after(Duration::from_millis(80)).await;
+        let _ = cx.update(|cx| close_panel_if_group_inactive(panel.into(), cx));
+    })
+    .detach();
+}
+
+fn close_panel_if_group_inactive(panel: gpui::AnyWindowHandle, cx: &mut App) {
     let desktop = cx.global::<Desktop>();
     if desktop.panel.map(Into::into) != Some(panel) || !desktop.model.read(cx).dismiss_on_outside()
     {

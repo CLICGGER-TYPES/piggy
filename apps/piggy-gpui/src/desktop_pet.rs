@@ -160,6 +160,7 @@ fn land_if_released(
 struct Press {
     local: Point<Pixels>,
     pointer: Option<(i32, i32)>,
+    last_pointer: Option<(i32, i32)>,
     origin: Option<(i32, i32)>,
     moved: bool,
     last: Point<Pixels>,
@@ -305,12 +306,9 @@ pub(crate) fn open(model: &Entity<PiggyPanel>, cx: &mut App) -> gpui::Result<()>
             focus: false,
             #[cfg(windows)]
             kind: gpui::WindowKind::PopUp,
-            // Mutter constrains managed windows by their entire transparent
-            // canvas. Let the X11 pet place its own surface so the visible
-            // sprite, not the space reserved for bubbles, meets the monitor.
             #[cfg(target_os = "linux")]
             kind: if crate::platform::PlatformKind::detect() == crate::platform::PlatformKind::X11 {
-                gpui::WindowKind::PopUp
+                gpui::WindowKind::Utility
             } else {
                 gpui::WindowKind::Normal
             },
@@ -339,6 +337,10 @@ pub(crate) fn open(model: &Entity<PiggyPanel>, cx: &mut App) -> gpui::Result<()>
                     if window.is_window_active() && window.is_window_hovered() {
                         pet.pointer_returned(cx);
                     }
+                    #[cfg(target_os = "linux")]
+                    if !pet.wayland && !window.is_window_active() {
+                        desktop::check_panel_focus_later(cx);
+                    }
                 })
                 .detach();
                 let mut pet =
@@ -359,6 +361,10 @@ impl DesktopPet {
         mut attachment: desktop::PetAttachment,
         actual_origin: (i32, i32),
     ) -> desktop::PetAttachment {
+        let actual_origin = (
+            actual_origin.0,
+            actual_origin.1 + self.native.as_ref().map_or(0, |n| n.sprite_shift()),
+        );
         if let (Some(previous), Some(anchor), Some(native)) =
             (self.native_origin, attachment.screen, self.native.as_ref())
         {
@@ -454,11 +460,12 @@ impl DesktopPet {
                     x.saturating_sub(native.pixels(dx)),
                     y.saturating_sub(native.pixels(dy)),
                     visible,
+                    self.layout.height,
                 ))
             } else {
                 native
                     .origin()
-                    .map(|(x, y)| native.move_pet_to(x, y, visible))
+                    .map(|(x, y)| native.move_pet_to(x, y, visible, self.layout.height))
             };
             self.native = Some(native);
             let model = self.model.clone();
@@ -472,7 +479,7 @@ impl DesktopPet {
             let visible = placement::visible_bounds(self.layout, &self.model.read(cx).view);
             self.native_origin = native
                 .origin()
-                .map(|(x, y)| native.move_pet_to(x, y, visible));
+                .map(|(x, y)| native.move_pet_to(x, y, visible, self.layout.height));
             self.visitor_art.clear();
             let state = self.model.read(cx);
             self.prepare_art(&state.view, state.dev.art);
@@ -480,7 +487,19 @@ impl DesktopPet {
         if let Some(native) = &mut self.native {
             native.sync_level(self.model.read(cx).view.always_on_top);
         }
-        // The X11 input shape can move out from beneath an in-flight drag.
+        // A fast pointer can leave the sprite between two client motion
+        // events. Use the root position from the existing button-state
+        // check while held, even when that first motion missed the window.
+        #[cfg(target_os = "linux")]
+        if self.press.is_some()
+            && let Some((current, down)) = self.native.as_ref().and_then(|n| n.drag_pointer())
+        {
+            self.follow_pointer(current, cx);
+            if !down && self.press.as_ref().is_some_and(|press| press.moved) {
+                self.finish_drag(cx);
+            }
+        }
+        #[cfg(windows)]
         if self.press.as_ref().is_some_and(|press| press.moved)
             && self
                 .native
@@ -645,8 +664,14 @@ impl DesktopPet {
         });
         self.press = Some(Press {
             local: position,
+            last_pointer: None,
             pointer: self.native.as_ref().and_then(|native| native.pointer()),
-            origin: self.native.as_ref().and_then(|native| native.origin()),
+            origin: self.native.as_ref().and_then(|native| {
+                let (x, y) = native.origin()?;
+                #[cfg(target_os = "linux")]
+                let y = y + native.sprite_shift();
+                Some((x, y))
+            }),
             moved: false,
             last: position,
             stroke_started: Instant::now(),
@@ -689,13 +714,8 @@ impl DesktopPet {
             return;
         }
         self.snap.cancel();
-        if let Some(native) = &self.native
-            && let (Some(pointer), Some((x, y)), Some(current)) =
-                (press.pointer, press.origin, native.pointer())
-        {
-            let (dx, dy) = (current.0 - pointer.0, current.1 - pointer.1);
-            let visible = placement::visible_bounds(self.layout, &self.model.read(cx).view);
-            self.native_origin = Some(native.move_pet_to(x + dx, y + dy, visible));
+        if let Some(current) = self.native.as_ref().and_then(|n| n.pointer()) {
+            self.follow_pointer(current, cx);
         } else if !was_moved {
             self.moved_on_wayland = self.wayland;
             window.start_window_move();
@@ -709,6 +729,28 @@ impl DesktopPet {
             self.press = None;
         }
         cx.notify();
+    }
+
+    fn follow_pointer(&mut self, current: (i32, i32), cx: &Context<Self>) {
+        let (Some(press), Some(native)) = (&mut self.press, &self.native) else {
+            return;
+        };
+        let (Some(pointer), Some((x, y))) = (press.pointer, press.origin) else {
+            return;
+        };
+        let (dx, dy) = (current.0 - pointer.0, current.1 - pointer.1);
+        if !press.moved {
+            if (dx as f32).hypot(dy as f32) < native.pixels(4.) as f32 {
+                return;
+            }
+            press.moved = true;
+            self.snap.cancel();
+        }
+        if press.last_pointer.replace(current) == Some(current) {
+            return;
+        }
+        let visible = placement::visible_bounds(self.layout, &self.model.read(cx).view);
+        self.native_origin = Some(native.move_pet_to(x + dx, y + dy, visible, self.layout.height));
     }
 
     fn finish_drag(&mut self, cx: &mut Context<Self>) -> Option<&'static str> {
@@ -797,7 +839,8 @@ impl DesktopPet {
                 let desired = home_x + step;
                 if origin.0 != desired {
                     let visible = placement::visible_bounds(self.layout, view);
-                    self.native_origin = Some(native.move_pet_to(desired, home_y, visible));
+                    self.native_origin =
+                        Some(native.move_pet_to(desired, home_y, visible, self.layout.height));
                 }
             } else {
                 self.walk_offset = offset;
@@ -811,7 +854,8 @@ impl DesktopPet {
             && origin != home
         {
             let visible = placement::visible_bounds(self.layout, view);
-            self.native_origin = Some(native.move_pet_to(home.0, home.1, visible));
+            self.native_origin =
+                Some(native.move_pet_to(home.0, home.1, visible, self.layout.height));
         }
         self.walked = false;
         self.walk_home = None;

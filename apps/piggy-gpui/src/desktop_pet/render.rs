@@ -5,8 +5,7 @@ mod hand;
 impl Render for DesktopPet {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (mut visitors, resized) = self.prepare_surface(window, cx);
-        let layout = self.layout;
-        let width = layout.width;
+        let width = self.layout.width;
         let now = self.started.elapsed();
         let model = self.model.read(cx);
         let view = &model.view;
@@ -37,6 +36,19 @@ impl Render for DesktopPet {
             stable_y,
             transform,
         } = self.advance_motion(window, cx, now, feedback, progress, sick);
+        let layout = self.layout;
+        #[cfg(target_os = "linux")]
+        let (layout, stable_y) = {
+            let shift = self.native.as_ref().map_or(0, |n| n.sprite_shift()) as f32
+                / window.platform_scale_factor();
+            (
+                PetLayout {
+                    baseline: layout.baseline + shift,
+                    ..layout
+                },
+                stable_y + shift,
+            )
+        };
         let eat = self
             .eat
             .as_ref()

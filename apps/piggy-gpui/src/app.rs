@@ -27,13 +27,7 @@ impl Render for PiggyPanel {
                 Some(cx.observe_window_activation(window, |this, window, cx| {
                     if this.dismiss_on_outside() && !window.is_window_active() {
                         if desktop::panel_is_attached(cx) {
-                            let panel = window.window_handle();
-                            cx.spawn(async move |_, cx| {
-                                Timer::after(Duration::from_millis(80)).await;
-                                let _ = cx
-                                    .update(|cx| desktop::close_panel_if_group_inactive(panel, cx));
-                            })
-                            .detach();
+                            desktop::check_panel_focus_later(cx);
                         } else if this.route != Route::Home {
                             this.route = Route::Home;
                             this.notice = None;
@@ -49,7 +43,6 @@ impl Render for PiggyPanel {
         self.maintain_toast(window, cx);
         self.update_panel_transition();
         desktop::sync_panel_level(self.view.always_on_top, window, cx);
-        desktop::sync_menu_grab(window, self, cx);
         desktop::shape_panel_input(window, cx);
         self.maintain_care(cx);
         desktop::sync_panel_size(window, self, cx);
