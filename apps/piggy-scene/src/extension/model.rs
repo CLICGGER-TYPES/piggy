@@ -845,7 +845,11 @@ pub fn rebuild(
         if game.editor.selection.is_some_and(|(id, _)| id == Some(i)) {
             continue;
         }
-        let mut model = Model::new(game.style);
+        let mut model = Model::new(if game.scene == SceneId::Basement {
+            Style::Warm
+        } else {
+            game.style
+        });
         let (w, d) = t.kind.info_size();
         if t.surface == super::house::Surface::Floor && !t.kind.is_rug() {
             model.shade(Vec3::Y * 0.043, w * 1.54, d * 1.61, 117);
@@ -912,7 +916,11 @@ pub fn preview(
         art.commands.entity(entity).despawn();
     }
     if let Some((t, valid, _)) = next {
-        let mut model = Model::new(game.style);
+        let mut model = Model::new(if game.scene == SceneId::Basement {
+            Style::Warm
+        } else {
+            game.style
+        });
         model.furniture(t.kind, PropState::default(), game.mood);
         let (w, d) = t.kind.info_size();
         if t.surface == super::house::Surface::Floor {

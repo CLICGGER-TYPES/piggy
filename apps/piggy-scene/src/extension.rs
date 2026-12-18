@@ -553,7 +553,11 @@ fn capture(
             (SceneId::Loft, Style::Aero, "room-aero-loft-game"),
             (SceneId::ParlorOne, Style::Aero, "room-aero-parlor-one-game"),
             (SceneId::ParlorTwo, Style::Aero, "room-aero-parlor-two-game"),
-            (SceneId::ParlorThree, Style::Aero, "room-aero-parlor-three-game"),
+            (
+                SceneId::ParlorThree,
+                Style::Aero,
+                "room-aero-parlor-three-game",
+            ),
             (SceneId::Upstairs, Style::Aero, "room-aero-upstairs-game"),
             (SceneId::Basement, Style::Aero, "room-aero-basement-game"),
             (SceneId::Porch, Style::Aero, "room-aero-porch-game"),
@@ -577,7 +581,11 @@ fn capture(
             return;
         };
         let index = (tick / 16) as usize;
-        let rooms: &[(SceneId, Style, &str)] = if session.home_room_matrix { &MATRIX } else { &ROOMS };
+        let rooms: &[(SceneId, Style, &str)] = if session.home_room_matrix {
+            &MATRIX
+        } else {
+            &ROOMS
+        };
         let Some(&(scene, style, name)) = rooms.get(index) else {
             exit.write(AppExit::Success);
             return;
