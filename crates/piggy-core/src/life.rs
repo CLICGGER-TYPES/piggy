@@ -396,12 +396,12 @@ pub fn bump_stat(save: &mut NativeSave, key: &str, amount: i64) {
             stats.insert(key.to_string(), json!(next));
         }
     }
-    if matches!(key, "jobs" | "plays") {
-        if let Some(owner) = save.owner.as_object_mut() {
-            let stats = owner.entry("stats").or_insert_with(|| json!({}));
-            if let Some(stats) = stats.as_object_mut() {
-                stats.insert(key.to_string(), json!(next));
-            }
+    if matches!(key, "jobs" | "plays")
+        && let Some(owner) = save.owner.as_object_mut()
+    {
+        let stats = owner.entry("stats").or_insert_with(|| json!({}));
+        if let Some(stats) = stats.as_object_mut() {
+            stats.insert(key.to_string(), json!(next));
         }
     }
 }

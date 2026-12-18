@@ -995,7 +995,7 @@ mod tests {
                 "{style:?} defaults did not survive reopening"
             );
             let reopened_loft = &reopened[&SceneId::Loft];
-            assert!(reopened_loft.iter().any(|item| *item == stair_pouf));
+            assert!(reopened_loft.contains(&stair_pouf));
             assert!(!Grid::in_scene(SceneId::Loft, reopened_loft).open(ivec2(2, 12)));
         }
         fs::remove_dir_all(root).unwrap();

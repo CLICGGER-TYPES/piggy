@@ -1,0 +1,54 @@
+use super::*;
+
+pub(super) fn load_fonts(cx: &mut App) {
+    if !cx.global::<Desktop>().fonts_loaded {
+        cx.global_mut::<Desktop>().fonts_loaded = true;
+        // Windows renders the PNG strikes directly. Registering this bitmap-only
+        // font with DirectWrite can also break its fallback for ordinary text.
+        #[cfg(not(windows))]
+        if std::env::var_os("PIGGY_NO_EMOJI_FONT").is_none()
+            && let Err(error) = cx.text_system().add_fonts(vec![std::borrow::Cow::Borrowed(
+                piggy_ui::components::EMOJI_FONT_DATA,
+            )])
+        {
+            eprintln!("failed to load bundled emoji font: {error}");
+        }
+        let names = cx.text_system().all_font_names();
+        #[cfg(windows)]
+        let families = [
+            "Microsoft YaHei UI",
+            "微软雅黑 UI",
+            "Microsoft YaHei",
+            "微软雅黑",
+            "Noto Sans CJK SC",
+            "Source Han Sans SC",
+            "Segoe UI",
+        ];
+        #[cfg(not(windows))]
+        let families = [
+            "Noto Sans CJK SC",
+            "PingFang SC",
+            "Source Han Sans SC",
+            "WenQuanYi Micro Hei",
+        ];
+        cx.global_mut::<Desktop>().panel_font = families
+            .into_iter()
+            .find(|family| names.iter().any(|name| name == family));
+    }
+}
+
+pub(super) fn close_panel_if_group_inactive(panel: gpui::AnyWindowHandle, cx: &mut App) {
+    let desktop = cx.global::<Desktop>();
+    if desktop.panel.map(Into::into) != Some(panel) || !desktop.model.read(cx).dismiss_on_outside()
+    {
+        return;
+    }
+    let active = cx.active_window();
+    if active.is_some()
+        && (active == desktop.attachment.map(|pet| pet.parent)
+            || active == desktop.panel.map(Into::into))
+    {
+        return;
+    }
+    hide_panel(cx);
+}

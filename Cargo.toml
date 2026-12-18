@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-exclude = ["vendor/gpui", "spikes/bevy-spike", "apps/piggy-scene"]
+exclude = ["vendor/proc-macro-error2", "vendor/gpui", "spikes/bevy-spike", "apps/piggy-scene"]
 members = [
   "apps/piggy-gpui",
   "crates/piggy-core",
@@ -18,6 +18,7 @@ rust-version = "1.97"
 
 [patch.crates-io]
 xattr = { path = "vendor/xattr" }
+proc-macro-error2 = { path = "vendor/proc-macro-error2" }
 gpui = { path = "vendor/gpui" }
 
 [profile.release]

@@ -3,6 +3,13 @@
 use super::*;
 use std::time::Duration;
 
+#[derive(bevy::ecs::system::SystemParam)]
+struct BenchAssets<'w> {
+    meshes: Res<'w, Assets<Mesh>>,
+    materials: Res<'w, Assets<StandardMaterial>>,
+    images: Res<'w, Assets<Image>>,
+}
+
 #[derive(Resource)]
 struct Benchmark {
     duration: Duration,
@@ -77,13 +84,16 @@ fn cycle_rooms(
     mut cycle: ResMut<RoomCycle>,
     mut game: ResMut<Game>,
     entities: Query<Entity>,
-    meshes: Res<Assets<Mesh>>,
-    materials: Res<Assets<StandardMaterial>>,
-    images: Res<Assets<Image>>,
+    assets: BenchAssets<'_>,
     fonts: Res<bevy::text::FontAtlasSet>,
     library: Res<super::model::Library>,
     mut exit: MessageWriter<AppExit>,
 ) {
+    let BenchAssets {
+        meshes,
+        materials,
+        images,
+    } = assets;
     const ROOMS: [SceneId; 5] = [
         SceneId::ParlorOne,
         SceneId::ParlorTwo,

@@ -406,7 +406,9 @@ fn windows_emoji_pixels_and_box_silhouette() {
 
 #[test]
 fn blink_frames_keep_the_same_canvas_and_sprite_center() {
-    fn measurements(key: &str) -> ((u32, u32), (u32, u32, u32, u32), (f64, f64)) {
+    type ImageMetrics = ((u32, u32), (u32, u32, u32, u32), (f64, f64));
+
+    fn measurements(key: &str) -> ImageMetrics {
         let image = SkinMask::load(key).to_rgba8();
         let (width, height) = image.dimensions();
         let mut bounds = (width, height, 0, 0);
@@ -472,9 +474,14 @@ fn opening_and_closing_the_eyes_skip_full_body_crossfade_in_both_facings() {
     let blink = pair("piglet/blink");
     for side in 0..2 {
         let (a, b) = (&idle[side], &blink[side]);
-        assert!(render::blink_swap(&a.image, &b.image, a, b));
-        assert!(render::blink_swap(&b.image, &a.image, a, b));
-        assert!(!render::blink_swap(&idle[1 - side].image, &b.image, a, b));
+        assert!(render::blink::blink_swap(&a.image, &b.image, a, b));
+        assert!(render::blink::blink_swap(&b.image, &a.image, a, b));
+        assert!(!render::blink::blink_swap(
+            &idle[1 - side].image,
+            &b.image,
+            a,
+            b
+        ));
         assert_eq!(
             (a.left, a.top, a.right, a.bottom),
             (b.left, b.top, b.right, b.bottom)

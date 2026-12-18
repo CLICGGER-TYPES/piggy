@@ -539,17 +539,16 @@ impl Game {
                 if host.descending.is_none() {
                     host.feet = host.pos;
                 }
-                if movement != Vec3::ZERO {
-                    if let Some(portal) = manual_portal(self.scene, before, host.pos)
-                        && !self.begin_portal(portal, true)
-                    {
-                        // Never strand a held key beyond a locked crossing.
-                        // After release the next step can cross it normally.
-                        let host = &mut self.actors[0];
-                        host.pos = before;
-                        host.feet = before;
-                        host.walking = false;
-                    }
+                if movement != Vec3::ZERO
+                    && let Some(portal) = manual_portal(self.scene, before, host.pos)
+                    && !self.begin_portal(portal, true)
+                {
+                    // Never strand a held key beyond a locked crossing.
+                    // After release the next step can cross it normally.
+                    let host = &mut self.actors[0];
+                    host.pos = before;
+                    host.feet = before;
+                    host.walking = false;
                 }
             }
             ControlMode::Pig => {}
@@ -643,8 +642,7 @@ fn manual_portal(scene: SceneId, before: Vec3, after: Vec3) -> Option<super::por
                     && after_side.abs() <= half_width;
                 let crossed_side = (before_side.abs() > half_width
                     && after_side.abs() <= half_width)
-                    && after_depth >= -0.85
-                    && after_depth <= 0.35;
+                    && (-0.85..=0.35).contains(&after_depth);
                 crossed_normal || crossed_side
             };
             forward_step && reached_door
@@ -1591,10 +1589,15 @@ mod tests {
             (1., SceneId::Basement),
             (0., SceneId::Porch),
         ] {
+            let loft_turn_radians = 628.0 / 100.0;
             assert_eq!(
-                manual_portal(SceneId::Loft, vec3(x, 0., 6.15), vec3(x, 0., 6.28))
-                    .unwrap()
-                    .destination,
+                manual_portal(
+                    SceneId::Loft,
+                    vec3(x, 0., 6.15),
+                    vec3(x, 0., loft_turn_radians)
+                )
+                .unwrap()
+                .destination,
                 dest
             );
         }

@@ -840,9 +840,7 @@ impl Painter<'_, '_, '_> {
         self.text(
             e,
             label,
-            if category {
-                12.
-            } else if catalog {
+            if category || catalog {
                 12.
             } else if small {
                 16.
