@@ -300,3 +300,33 @@ fn symlinks_are_rejected_and_our_cleanup_respects_new_owners() {
     drop(server);
     assert!(marker.exists() && !dir.join("endpoint.json").exists());
 }
+
+#[test]
+fn work_points_reach_the_resident_once_and_keep_passive_growth() {
+    let root = tempfile::tempdir().unwrap();
+    let server = Server::start(root.path(), None).unwrap();
+    server.post(
+        "POST /events",
+        json!({"version":1,"type":"turn","source":"dsh","id":"boxed","at":crate::now_ms()}),
+        200,
+    );
+    assert_eq!(server.earned_xp.load(Ordering::Acquire), 0);
+    server.growing.store(true, Ordering::Release);
+    let mut turn = event("turn");
+    turn["type"] = json!("turn");
+    let mut tool = event("tool");
+    tool["type"] = json!("tool");
+    let batch = json!({"version":1,"events":[turn,tool,tool]});
+    server.post("POST /events/batch", batch.clone(), 200);
+    server.post("POST /events/batch", batch, 200);
+    let earned = server.earned_xp.load(Ordering::Acquire);
+    assert_eq!(earned, 4);
+    let mut save = crate::NativeSave::empty();
+    save.pig = json!({"hatched":true,"xp":111,"xpRemainder":1200,"workEventLevels":20});
+    let saved = apply_work_growth(&save, earned).unwrap();
+    assert_eq!(saved.pig["xp"], 115);
+    assert_eq!(saved.pig["xpRemainder"], 1200);
+    drop(server);
+    let resumed = Server::start(root.path(), None).unwrap();
+    assert!(apply_work_growth(&saved, resumed.earned_xp.load(Ordering::Acquire)).is_none());
+}

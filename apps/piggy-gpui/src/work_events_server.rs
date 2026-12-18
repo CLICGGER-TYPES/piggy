@@ -23,7 +23,7 @@ use std::{
     path::Path,
     sync::{
         Arc, Mutex, Weak,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     thread,
     time::{Duration, Instant},
@@ -61,6 +61,8 @@ struct Endpoint {
     pair_bearer: Option<String>,
     ledger: Mutex<Ledger>,
     total: Arc<AtomicU64>,
+    earned_xp: Arc<AtomicU64>,
+    growing: Arc<AtomicBool>,
 }
 
 fn json_type(value: &str) -> bool {
@@ -154,9 +156,15 @@ impl Endpoint {
         };
         let unavailable = WorkError(503, "game commit unavailable");
         let mut ledger = self.ledger.lock().map_err(|_| unavailable)?;
+        let now = crate::now_ms();
+        let day = self
+            .growing
+            .load(Ordering::Acquire)
+            .then(|| crate::local_day_key(now));
         let outcomes = ledger
-            .ingest(events, crate::now_ms())
+            .ingest_for_day(events, now, day.as_deref())
             .map_err(|_| unavailable)?;
+        self.earned_xp.store(ledger.earned_xp(), Ordering::Release);
         self.total.store(ledger.total(), Ordering::Release);
         if let Err(err) = outcomes[0]
             && (!batch || (err.0 == 429 && outcomes.iter().all(|r| *r == Err(err))))
@@ -244,6 +252,8 @@ struct Server {
     stop: Option<oneshot::Sender<()>>,
     worker: Option<thread::JoinHandle<()>>,
     total: Arc<AtomicU64>,
+    earned_xp: Arc<AtomicU64>,
+    growing: Arc<AtomicBool>,
     discovery: Arc<Discovery>,
     port: u16,
 }
@@ -255,6 +265,8 @@ impl Server {
         let directory = directory.canonicalize()?;
         let ledger = Ledger::open(directory.join("receipts.json"))?;
         let total = Arc::new(AtomicU64::new(ledger.total()));
+        let earned_xp = Arc::new(AtomicU64::new(ledger.earned_xp()));
+        let growing = Arc::new(AtomicBool::new(false));
         let listener = TcpListener::bind(("127.0.0.1", 0))?;
         listener.set_nonblocking(true)?;
         let port = listener.local_addr()?.port();
@@ -272,6 +284,8 @@ impl Server {
             pair_bearer: discovery.pair_token.as_ref().map(|s| format!("Bearer {s}")),
             ledger: Mutex::new(ledger),
             total: total.clone(),
+            earned_xp: earned_xp.clone(),
+            growing: growing.clone(),
         });
         let (stop, rx) = oneshot::channel();
         let worker = thread::Builder::new()
@@ -281,6 +295,8 @@ impl Server {
             stop: Some(stop),
             worker: Some(worker),
             total,
+            earned_xp,
+            growing,
             discovery,
             port,
         })
@@ -347,6 +363,11 @@ impl crate::PiggyPanel {
         {
             self.work_events
                 .sync(self.view.work_events_on && self.save.is_some(), root);
+            if let Some(server) = &self.work_events.server {
+                server
+                    .growing
+                    .store(self.view.hatched && !self.view.dead, Ordering::Release);
+            }
         }
     }
 
@@ -356,6 +377,7 @@ impl crate::PiggyPanel {
             return;
         };
         let count = server.total.load(Ordering::Acquire);
+        let earned = server.earned_xp.load(Ordering::Acquire);
         let changed = count != self.work_events.last_count;
         self.work_events.last_count = count;
         if changed {
@@ -378,17 +400,24 @@ impl crate::PiggyPanel {
         }
         // Project durable progress into the normal single-writer save. The
         // watermark and XP are written together, so restart retries are safe.
-        let earned = count / 20;
-        if let Some(save) = &self.save {
-            let applied = save.pig["workEventLevels"].as_u64().unwrap_or(0);
-            if earned > applied {
-                let mut candidate = save.clone();
-                candidate.pig["workEventLevels"] = json!(earned);
-                candidate.pig["xp"] = json!(self.view.xp.saturating_add((earned - applied) as i64));
-                let view = crate::PanelView::from_native(&candidate);
-                let _ = self.save_change(candidate, crate::PendingChange::View(view));
-                cx.notify();
-            }
+        if let Some(save) = &self.save
+            && let Some(candidate) = apply_work_growth(save, earned)
+        {
+            let view = crate::PanelView::from_native(&candidate);
+            let _ = self.save_change(candidate, crate::PendingChange::View(view));
+            cx.notify();
         }
     }
+}
+
+fn apply_work_growth(save: &crate::NativeSave, earned: u64) -> Option<crate::NativeSave> {
+    let applied = save.owner["workEventXp"].as_u64().unwrap_or(0);
+    let points = earned.saturating_sub(applied);
+    if points == 0 || !piggy_core::life::hatched(save) || piggy_core::life::dead(save) {
+        return None;
+    }
+    let mut candidate = save.clone();
+    candidate.owner["workEventXp"] = json!(earned);
+    piggy_core::growth::add_xp(&mut candidate, i64::try_from(points).unwrap_or(i64::MAX));
+    Some(candidate)
 }

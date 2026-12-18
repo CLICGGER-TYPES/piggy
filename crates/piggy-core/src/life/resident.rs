@@ -75,6 +75,10 @@ pub fn revive(save: &mut NativeSave, now_ms: i64) -> Result<(), LifeError> {
         return Err(LifeError::NotDead);
     }
     let pig = pig_mut(save)?;
+    pig.insert("settledUpTo".into(), json!(now_ms));
+    pig.insert("lastSeenAt".into(), json!(now_ms));
+    pig.insert("decayRemainder".into(), json!([0, 0, 0]));
+    pig.remove("xpRemainder");
     pig.insert("dead".into(), json!(false));
     pig.insert("diedAt".into(), Value::Null);
     pig.insert("health".into(), json!(5));
@@ -127,11 +131,16 @@ pub fn hatch(save: &mut NativeSave, now_ms: i64) -> Result<(), LifeError> {
     pig.entry("sex")
         .or_insert_with(|| json!(sex_at_birth(now_ms)));
     pig.insert("onboardingDone".into(), json!(false));
+    pig.insert("settledUpTo".into(), json!(now_ms));
+    pig.insert("lastSeenAt".into(), json!(now_ms));
+    pig.insert("decayRemainder".into(), json!([0, 0, 0]));
+    pig.remove("xpRemainder");
     pig.insert("dead".into(), json!(false));
     pig.insert("diedAt".into(), Value::Null);
     pig.insert("stage".into(), json!("piglet"));
     pig.insert("xp".into(), json!(0));
     pig.insert("bornAt".into(), json!(now_ms));
+    pig.insert("ageMs".into(), json!(0));
     pig.insert("health".into(), json!(5));
     if pig.get("personality").and_then(Value::as_str).is_none() {
         let pick = crate::profile::PERSONALITIES[0];

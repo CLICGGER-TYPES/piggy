@@ -3,6 +3,31 @@
 //! Values are frozen from the old JS `data/growth.js` and `core/clock.js`:
 //! reaching level L costs `122 × L²` growth, capped at level 60.
 
+use crate::save::NativeSave;
+use serde_json::{Value, json};
+
+pub fn add_xp(save: &mut NativeSave, amount: i64) {
+    if amount <= 0 || !crate::life::hatched(save) || crate::life::dead(save) {
+        return;
+    }
+    if let Some(pig) = save.pig.as_object_mut() {
+        let xp = pig.get("xp").and_then(Value::as_f64).unwrap_or(0.).max(0.) as i64;
+        pig.insert("xp".to_string(), Value::from(xp.saturating_add(amount)));
+        update_stage(save, xp);
+    }
+}
+
+pub(crate) fn update_stage(save: &mut NativeSave, before: i64) {
+    let level = level_for(save.pig["xp"].as_i64().unwrap_or(0));
+    if level > level_for(before) {
+        if level >= 40 {
+            save.pig["stage"] = json!("middle");
+        } else if level >= 10 && matches!(save.pig["stage"].as_str(), Some("piglet") | None) {
+            save.pig["stage"] = json!("young");
+        }
+    }
+}
+
 pub const MAX_LEVEL: u32 = 60;
 pub const GROWTH_CURVE_K: i64 = 122;
 

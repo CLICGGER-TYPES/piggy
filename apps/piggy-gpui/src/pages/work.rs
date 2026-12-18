@@ -369,7 +369,7 @@ impl PiggyPanel {
             cx.notify();
             return;
         };
-        let report = settle_due_activity(&mut candidate, now_ms());
+        let report = settle_online(&mut candidate, now_ms());
         let Some(work) = report.work.clone() else {
             self.notice = Some("没有到期的班次。".to_string());
             cx.notify();

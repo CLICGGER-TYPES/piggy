@@ -84,6 +84,15 @@ pub(crate) fn offline_decay_text(report: &OfflineReport) -> Option<String> {
     } else {
         text.push_str(" · 未触发衰减");
     }
+    if report.cleanliness_lost > 0 {
+        text.push_str(&format!(" · 清洁 -{}", report.cleanliness_lost));
+    }
+    if report.xp_gained > 0 {
+        text.push_str(&format!(" · 经验 +{}", report.xp_gained));
+    }
+    if !report.care_summary.is_empty() {
+        text.push_str(&format!(" · {}", report.care_summary));
+    }
     Some(text)
 }
 
@@ -128,6 +137,15 @@ pub(crate) fn offline_notice(report: &OfflineReport) -> String {
     }
     if report.happiness_lost > 0 {
         parts.push(format!("心情 -{}", report.happiness_lost));
+    }
+    if report.cleanliness_lost > 0 {
+        parts.push(format!("清洁 -{}", report.cleanliness_lost));
+    }
+    if report.xp_gained > 0 {
+        parts.push(format!("经验 +{}", report.xp_gained));
+    }
+    if !report.care_summary.is_empty() {
+        parts.push(report.care_summary.clone());
     }
     let lead = if report.elapsed_ms >= 60_000 {
         format!("离开 {} 分钟", report.elapsed_ms / 60_000)

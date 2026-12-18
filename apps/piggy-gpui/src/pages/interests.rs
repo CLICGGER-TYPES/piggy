@@ -205,7 +205,7 @@ impl PiggyPanel {
             cx.notify();
             return;
         };
-        let report = settle_due_activity(&mut candidate, now_ms());
+        let report = settle_online(&mut candidate, now_ms());
         let Some(interest) = report.interest.clone() else {
             self.notice = Some("没有到期的兴趣课。".to_string());
             cx.notify();

@@ -31,7 +31,12 @@ impl PiggyPanel {
             match &change {
                 PendingChange::StudyStart { .. } => self.react_to_care("studyStart", None),
                 PendingChange::WorkStart { .. } => self.react_to_care("workStart", None),
-                PendingChange::Offline { activity: None, .. } if !self.view.quiet => {
+                PendingChange::Offline(view)
+                    if !self.view.quiet
+                        && view.activity.is_none()
+                        && view.study_activity.is_none()
+                        && view.work_activity.is_none() =>
+                {
                     if self.view.work_activity.is_some() {
                         self.react_to_care("workDone", None);
                     } else if self.view.study_activity.is_some() {
@@ -56,7 +61,7 @@ impl PiggyPanel {
             PendingChange::BubbleScale(scale) => self.view.bubble_scale = scale,
             PendingChange::SceneScale(scale) => self.view.scene_scale = scale,
             PendingChange::FishBagCap(cap) => self.view.fish_bag_cap = cap,
-            PendingChange::View(view) => self.view = view,
+            PendingChange::View(view) | PendingChange::Offline(view) => self.view = view,
             PendingChange::Extension { key, on, view } => {
                 self.view = view;
                 self.sync_disabled_extension(key, on);
@@ -227,57 +232,6 @@ impl PiggyPanel {
                     .as_array()
                     .map(|entries| entries.len() as i64)
                     .unwrap_or(0);
-            }
-            PendingChange::Offline {
-                coins,
-                happiness,
-                satiety,
-                cleanliness,
-                lessons,
-                pig_interests,
-                auto_fish,
-                auto_fish_at,
-                auto_fish_every,
-                fish_list,
-                intel,
-                charm,
-                strong,
-                souvenirs,
-                dex,
-                activity,
-            } => {
-                self.view.coins = coins;
-                self.view.happiness = happiness;
-                self.view.satiety = satiety;
-                self.view.cleanliness = cleanliness;
-                self.view.lessons = lessons;
-                self.view.pig_interests = pig_interests;
-                self.view.auto_fish = auto_fish;
-                self.view.auto_fish_at = auto_fish_at;
-                self.view.auto_fish_every = auto_fish_every;
-                self.view.fish_list = fish_list;
-                self.view.fish_bag = self
-                    .view
-                    .fish_list
-                    .as_array()
-                    .map(|bag| bag.len() as i64)
-                    .unwrap_or(0);
-                self.view.intel = intel;
-                self.view.charm = charm;
-                self.view.strong = strong;
-                self.view.souvenir_list = souvenirs;
-                self.view.souvenirs = self
-                    .view
-                    .souvenir_list
-                    .as_array()
-                    .map(|entries| entries.len() as i64)
-                    .unwrap_or(0);
-                self.view.dex = dex;
-                self.view.activity = activity.as_ref().and_then(TripActivity::from_value);
-                self.view.study_activity = activity.as_ref().and_then(StudyActivity::from_value);
-                self.view.work_activity = activity.as_ref().and_then(WorkActivity::from_value);
-                self.view.interest_activity =
-                    activity.as_ref().and_then(InterestActivity::from_value);
             }
         }
     }
@@ -622,9 +576,9 @@ impl PiggyPanel {
         match result {
             Ok(backed_up) => {
                 self.notice = Some(if backed_up {
-                    "离线喂食设置已保存（旧档已备份）".to_string()
+                    "离线自动照顾设置已保存（旧档已备份）".to_string()
                 } else {
-                    "离线喂食已改（没有找到可写入的存档）".to_string()
+                    "离线自动照顾已改（没有找到可写入的存档）".to_string()
                 });
             }
             Err(error) => self.notice = Some(format!("保存失败：{error}")),

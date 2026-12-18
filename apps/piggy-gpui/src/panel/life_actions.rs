@@ -284,7 +284,9 @@ impl PiggyPanel {
     pub(crate) fn start_online_clock(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             loop {
-                Timer::after(Duration::from_secs(30)).await;
+                // Keep the wall-clock gap below record_online's strict 30s
+                // reward window even when the executor wakes a little late.
+                Timer::after(Duration::from_secs(15)).await;
                 let keep = this
                     .update(cx, |state, cx| {
                         state.tick_online(cx);
@@ -300,6 +302,11 @@ impl PiggyPanel {
     }
 
     fn tick_online(&mut self, cx: &mut Context<Self>) {
+        // A failed user save owns the retry slot. Do not let a background
+        // checkpoint replace that pending candidate.
+        if self.retry_save.is_some() {
+            return;
+        }
         let now = now_ms();
         let last = self.last_online_poll;
         self.last_online_poll = now;
@@ -310,11 +317,37 @@ impl PiggyPanel {
         let Some(mut candidate) = self.save.clone() else {
             return;
         };
-        if !piggy_core::life::record_online(&mut candidate, last, now, &day) {
+        // Passive life settlement belongs to the shared panel entity, not a
+        // panel window. Persist its cursor and result on every clock step so
+        // a restart cannot replay care or lose elapsed online progress.
+        let report = advance_online_candidate(&mut candidate, last, now, &day);
+        if self.save.as_ref() == Some(&candidate) && !report.changed {
             return;
         }
-        let view = PanelView::from_native(&candidate);
-        let _ = self.save_change(candidate, PendingChange::View(view));
+        let Some(store) = self.store.as_ref() else {
+            return;
+        };
+        if let Err(error) = store.write_native(&candidate) {
+            eprintln!("在线结算存档失败，将在后续操作重试：{error}");
+            // Keep the advanced in-memory cursor and accumulated onlineMs so
+            // the next checkpoint retries the full snapshot instead of
+            // dropping this interval. A later user save can also persist it.
+        }
+        self.view = PanelView::from_native(&candidate);
+        self.save = Some(candidate);
         cx.notify();
     }
+}
+
+/// Shared production transition for the window independent clock. Keeping it
+/// pure makes restart and persistence behavior testable without a GPUI window.
+pub(crate) fn advance_online_candidate(
+    candidate: &mut NativeSave,
+    last_poll: i64,
+    now: i64,
+    day: &str,
+) -> OfflineReport {
+    let report = piggy_core::offline::settle_online(candidate, now);
+    piggy_core::life::record_online(candidate, last_poll, now, day);
+    report
 }

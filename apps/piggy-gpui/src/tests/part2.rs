@@ -58,24 +58,19 @@ fn offline_change_clears_study_activity_and_applies_gains() {
     let activity = StudyActivity::start(&SUBJECTS[0], stage_for_next_lesson(20), 1_000, 4);
     let mut panel = PiggyPanel::new();
     panel.view.study_activity = Some(activity);
-    panel.apply_change(PendingChange::Offline {
-        coins: 90,
-        happiness: 49,
-        satiety: 45,
-        cleanliness: 70,
-        lessons: serde_json::json!({"chinese": 21}),
-        pig_interests: serde_json::json!({}),
-        auto_fish: false,
-        auto_fish_at: 0,
-        auto_fish_every: 0,
-        fish_list: serde_json::json!([]),
-        intel: 6,
-        charm: 3,
-        strong: 1,
-        souvenirs: serde_json::json!([]),
-        dex: serde_json::json!({}),
-        activity: None,
+    let mut settled = NativeSave::empty();
+    settled.pig = serde_json::json!({
+        "satiety": 45, "happiness": 49, "cleanliness": 70,
+        "xp": 321, "ageMs": 86400000, "lessons": {"chinese": 21}, "interests": {},
+        "traits": {"intel": 6,"charm": 3, "strong": 1}, "activity": null
     });
+    settled.owner = serde_json::json!({
+        "coins": 90, "inventory": {"apple":2}, "souvenirs": [], "dex": {}
+    });
+    panel.apply_change(panel.offline_change_from_candidate(&settled));
+    assert_eq!(panel.view.xp, 321);
+    assert_eq!(panel.view.age_days, 1);
+    assert_eq!(panel.view.inventory, vec![("apple".to_owned(), 2)]);
     assert!(panel.view.study_activity.is_none());
     assert_eq!(panel.view.lessons["chinese"], 21);
     assert_eq!(panel.view.intel, 6);

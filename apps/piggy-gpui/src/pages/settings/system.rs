@@ -286,7 +286,7 @@ impl PiggyPanel {
             .child(setting_body_block("时间倍率", "小猪时间流速", time_control).py(px(7.)))
             .child(setting_switch_block(
                 "离线自动照顾",
-                "关闭后不自动喂食/洗澡",
+                "关闭后不自动喂食、洗澡或陪玩",
                 offline,
             ))
             .child(setting_switch_block(

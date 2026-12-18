@@ -1,5 +1,10 @@
-//! Offline settlement: a trip that ended while the panel was closed, plus the
-//! slow decay of satiety and happiness while the app was away.
+//! Settle the shared resident clock, inventory care and completed activities.
+mod care;
+mod clock;
+#[cfg(test)]
+mod clock_tests;
+
+pub use clock::settle_online;
 
 use serde_json::{Value, json};
 
@@ -10,8 +15,12 @@ use crate::save::NativeSave;
 use crate::school::{stage_by_key, stage_for_next_lesson, subject_by_key, trait_label};
 use crate::travel::{pick_souvenir, trip_by_key};
 
-const SATIETY_DECAY_PER_MINUTE: f64 = 0.08;
-const HAPPINESS_DECAY_PER_MINUTE: f64 = 0.04;
+#[cfg(test)]
+mod activity_tests;
+
+const STUDY_XP: i64 = 40;
+const GRADUATION_XP: i64 = 500;
+const WORK_XP_PER_HOUR: f64 = 25.0;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OfflineTrip {
@@ -53,6 +62,9 @@ pub struct OfflineReport {
     pub time_scale: i64,
     pub satiety_lost: i64,
     pub happiness_lost: i64,
+    pub cleanliness_lost: i64,
+    pub xp_gained: i64,
+    pub care_summary: String,
     pub trip: Option<OfflineTrip>,
     pub study: Option<OfflineStudy>,
     pub interest: Option<OfflineInterest>,
@@ -141,6 +153,7 @@ struct RawActivity {
     ends_at: i64,
     legacy_coins: Option<i64>,
     share: Option<f64>,
+    minutes: Option<u32>,
 }
 
 fn parse_activity(value: &Value) -> Option<RawActivity> {
@@ -157,6 +170,10 @@ fn parse_activity(value: &Value) -> Option<RawActivity> {
             .get("share")
             .and_then(Value::as_f64)
             .filter(|share| *share > 0.0 && *share <= 1.0),
+        minutes: value
+            .get("minutes")
+            .and_then(Value::as_u64)
+            .and_then(|minutes| u32::try_from(minutes).ok()),
     })
 }
 
@@ -196,6 +213,10 @@ fn settle_study(save: &mut NativeSave, raw: &RawActivity) -> Option<OfflineStudy
         "happiness".to_string(),
         Value::from((happiness + stage.happiness).clamp(0, 100)),
     );
+    crate::growth::add_xp(save, STUDY_XP);
+    if stage.up_to == Some(taken + 1) {
+        crate::growth::add_xp(save, GRADUATION_XP);
+    }
     crate::life::bump_trait(save, subject.primary_trait, stage.gain);
     if let Some(secondary) = subject.secondary_trait
         && stage.secondary_gain > 0
@@ -247,6 +268,7 @@ fn settle_interest(save: &mut NativeSave, raw: &RawActivity) -> Option<OfflineIn
         "happiness".to_string(),
         Value::from((happiness + 3).clamp(0, 100)),
     );
+    crate::growth::add_xp(save, STUDY_XP);
     crate::life::bump_trait(save, interest.trait_key, interest.gain);
 
     if let Some(owner) = save.owner.as_object_mut() {
@@ -282,6 +304,11 @@ fn settle_work(save: &mut NativeSave, raw: &RawActivity) -> Option<OfflineWork> 
     let cleanliness = job
         .map(|job| ((job.cleanliness as f64) * share).round() as i64)
         .unwrap_or(0);
+    let minutes = job
+        .map(|job| job.minutes as f64 * share)
+        .or_else(|| raw.minutes.map(f64::from))
+        .unwrap_or(0.0);
+    crate::growth::add_xp(save, (minutes / 60.0 * WORK_XP_PER_HOUR).round() as i64);
 
     if let Some(pig) = save.pig.as_object_mut() {
         let current = pig.get("satiety").and_then(Value::as_i64).unwrap_or(0);
@@ -331,11 +358,8 @@ fn settle_work(save: &mut NativeSave, raw: &RawActivity) -> Option<OfflineWork> 
     })
 }
 
-/// Settle everything that happened while the panel was closed.
-///
-/// Trips are settled only once their `endsAt` has passed. Stat decay follows
-/// `pig.lastSeenAt` (falling back to `lastActiveAt` for old saves), is scaled
-/// by `pig.timeScale`, and is skipped when `pig.isOfflineFeedEnabled` is off.
+/// Complete a due activity once. The resident clock handles elapsed time
+/// and calls this at the boundary between the outing and the return home.
 pub fn settle_due_activity(save: &mut NativeSave, now_ms: i64) -> OfflineReport {
     let mut report = OfflineReport::default();
     if let Some(raw) = save.pig.get("activity").and_then(parse_activity)
@@ -347,6 +371,10 @@ pub fn settle_due_activity(save: &mut NativeSave, now_ms: i64) -> OfflineReport 
                 if let Some(trip) = trip_by_key(&raw.key) {
                     report.trip = Some(award_souvenir(save, trip.label, &raw.key, now_ms));
                     crate::life::bump_stat(save, "trips", 1);
+                    crate::growth::add_xp(
+                        save,
+                        (trip.minutes as f64 / 60.0 * WORK_XP_PER_HOUR).round() as i64,
+                    );
                 }
                 handled = true;
             }
@@ -367,6 +395,14 @@ pub fn settle_due_activity(save: &mut NativeSave, now_ms: i64) -> OfflineReport 
             _ => {}
         }
         if handled {
+            if report.study.is_some()
+                || report.interest.is_some()
+                || (report.work.is_some() && raw.share.unwrap_or(1.) >= 1.)
+            {
+                let streak = pig_i64(save, "outingStreak").unwrap_or(0).saturating_add(1);
+                save.pig["outingStreak"] = json!(streak);
+                save.pig["restMinutes"] = json!(0);
+            }
             if let Some(pig) = save.pig.as_object_mut() {
                 pig.insert("activity".to_string(), Value::Null);
             }
@@ -386,74 +422,10 @@ pub fn settle_offline_with_fishing(
     now_ms: i64,
     fishing: bool,
 ) -> OfflineReport {
-    let mut report = settle_due_activity(save, now_ms);
-    if fishing {
+    let mut report = clock::advance(save, now_ms, true);
+    if fishing && crate::life::hatched(save) && !crate::life::dead(save) {
         report.fish = catch_auto_fish(save, now_ms, 8);
-    }
-
-    let last_seen = save
-        .pig
-        .get("lastSeenAt")
-        .and_then(Value::as_i64)
-        .or_else(|| save.pig.get("lastActiveAt").and_then(Value::as_i64));
-    if let Some(last_seen) = last_seen.filter(|last_seen| *last_seen > 0)
-        && now_ms > last_seen
-    {
-        report.elapsed_ms = now_ms - last_seen;
-    }
-
-    let scale = pig_i64(save, "timeScale")
-        .filter(|scale| *scale > 0)
-        .unwrap_or(1);
-    report.time_scale = scale;
-    let feed_enabled = save
-        .pig
-        .get("isOfflineFeedEnabled")
-        .and_then(Value::as_bool)
-        .unwrap_or(true);
-
-    if report.elapsed_ms > 0 && save.pig.get("illness").is_some() {
-        let roll =
-            ((now_ms as u64).wrapping_mul(6364136223846793005) >> 33) as f64 / (1u64 << 31) as f64;
-        crate::life::advance_illness(
-            save,
-            report.elapsed_ms,
-            save.pig
-                .get("activity")
-                .is_some_and(|value| !value.is_null()),
-            roll,
-            now_ms,
-        );
-        report.changed = true;
-    }
-
-    if feed_enabled && report.elapsed_ms > 0 {
-        let minutes = report.elapsed_ms as f64 / 60_000.0 * scale as f64;
-        let satiety_lost = (minutes * SATIETY_DECAY_PER_MINUTE).round() as i64;
-        let happiness_lost = (minutes * HAPPINESS_DECAY_PER_MINUTE).round() as i64;
-        if satiety_lost > 0 || happiness_lost > 0 {
-            if let Some(pig) = save.pig.as_object_mut() {
-                let satiety = pig.get("satiety").and_then(Value::as_i64).unwrap_or(0);
-                let happiness = pig.get("happiness").and_then(Value::as_i64).unwrap_or(0);
-                pig.insert(
-                    "satiety".to_string(),
-                    Value::from((satiety - satiety_lost).clamp(0, 100)),
-                );
-                pig.insert(
-                    "happiness".to_string(),
-                    Value::from((happiness - happiness_lost).clamp(0, 100)),
-                );
-            }
-            report.satiety_lost = satiety_lost;
-            report.happiness_lost = happiness_lost;
-        }
-    }
-
-    report.changed = report.changed || report.satiety_lost > 0 || report.happiness_lost > 0;
-    if report.changed
-        && let Some(pig) = save.pig.as_object_mut()
-    {
-        pig.insert("lastSeenAt".to_string(), Value::from(now_ms));
+        report.changed |= report.fish.is_some();
     }
     report
 }
@@ -518,15 +490,18 @@ mod tests {
     }
 
     #[test]
-    fn offline_feed_switch_off_skips_decay() {
+    fn offline_feed_switch_off_still_decays_without_using_inventory() {
         let now = 10_000_000;
-        let mut save = save_with(Value::Null, Some(now - 3_600_000), false, 1, 50, 50);
+        let mut save = save_with(Value::Null, Some(now - 3_600_000), false, 1, 25, 50);
+        save.owner["inventory"] = json!({"apple":3});
         let report = settle_offline(&mut save, now);
-        assert_eq!(report.satiety_lost, 0);
-        assert_eq!(report.happiness_lost, 0);
-        assert!(!report.changed);
-        assert_eq!(save.pig["satiety"], 50);
-        assert_eq!(save.pig["happiness"], 50);
+        assert_eq!(report.satiety_lost, 5);
+        assert_eq!(report.happiness_lost, 2);
+        assert!(report.changed);
+        assert_eq!(save.pig["satiety"], 20);
+        assert_eq!(save.pig["happiness"], 48);
+        assert_eq!(save.owner["inventory"]["apple"], 3);
+        assert!(report.care_summary.is_empty());
     }
 
     #[test]
@@ -560,14 +535,16 @@ mod tests {
     }
 
     #[test]
-    fn offline_decay_uses_the_time_scale() {
+    fn offline_scale_accelerates_growth_but_not_decay() {
         let now = 10_000_000;
         let mut save = save_with(Value::Null, Some(now - 600_000), true, 10, 100, 100);
         let report = settle_offline(&mut save, now);
-        assert_eq!(report.satiety_lost, 8);
-        assert_eq!(report.happiness_lost, 4);
-        assert_eq!(save.pig["satiety"], 92);
-        assert_eq!(save.pig["happiness"], 96);
+        assert_eq!(report.satiety_lost, 1);
+        assert_eq!(report.happiness_lost, 0);
+        assert_eq!(save.pig["satiety"], 99);
+        assert_eq!(save.pig["happiness"], 100);
+        assert_eq!(save.pig["ageMs"], 6_000_000);
+        assert_eq!(save.pig["xp"], 166);
         assert_eq!(save.pig["lastSeenAt"], now);
     }
 

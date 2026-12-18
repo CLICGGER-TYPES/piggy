@@ -118,10 +118,43 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
 type Index = HashMap<(String, String), (i64, String)>;
 type Row<S> = (S, S, i64, S);
 
+/// Persist points in the same transaction as the idempotency receipts. Old
+/// ledgers start at zero so an upgrade never re-scores historical events.
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct WorkGrowth {
+    day: String,
+    today: u16,
+    earned: u64,
+}
+
+impl WorkGrowth {
+    fn credit(&mut self, day: &str, accepted: &Index) {
+        if day < self.day.as_str() || day.is_empty() {
+            return;
+        }
+        if day != self.day {
+            self.day = day.into();
+            self.today = 0;
+        }
+        for (_, kind) in accepted.values() {
+            let points = match kind.as_str() {
+                "turn" => 3,
+                "tool" => 1,
+                _ => continue,
+            };
+            let granted = points.min(300u16.saturating_sub(self.today));
+            self.today += granted;
+            self.earned = self.earned.saturating_add(u64::from(granted));
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 struct FileData<S> {
     version: u8,
     total: u64,
+    #[serde(default)]
+    growth: WorkGrowth,
     receipts: Vec<Row<S>>,
 }
 
@@ -129,6 +162,7 @@ pub struct Ledger {
     path: PathBuf,
     index: Index,
     total: u64,
+    growth: WorkGrowth,
     earliest: i64,
 }
 
@@ -144,6 +178,7 @@ impl Ledger {
             path,
             index: Index::new(),
             total: 0,
+            growth: WorkGrowth::default(),
             earliest: i64::MAX,
         };
         let metadata = match ledger.path.symlink_metadata() {
@@ -156,7 +191,9 @@ impl Ledger {
             return Err(invalid.into());
         }
         let data: FileData<String> = serde_json::from_slice(&fs::read(&ledger.path)?)?;
-        if data.version != WORK_EVENT_VERSION
+        if data.growth.today > 300
+            || data.growth.earned > data.total.saturating_mul(3)
+            || data.version != WORK_EVENT_VERSION
             || data.receipts.len() > WORK_RECEIPT_LIMIT
             || data.total < data.receipts.len() as u64
         {
@@ -173,6 +210,7 @@ impl Ledger {
             ledger.earliest = ledger.earliest.min(at);
         }
         ledger.total = data.total;
+        ledger.growth = data.growth;
         Ok(ledger)
     }
 
@@ -186,6 +224,20 @@ impl Ledger {
         &mut self,
         events: &[Value],
         now: i64,
+    ) -> io::Result<Vec<Result<Outcome, WorkError>>> {
+        self.ingest_for_day(events, now, None)
+    }
+
+    pub fn earned_xp(&self) -> u64 {
+        self.growth.earned
+    }
+
+    /// Pass the local game day only for a hatched, living resident.
+    pub fn ingest_for_day(
+        &mut self,
+        events: &[Value],
+        now: i64,
+        day: Option<&str>,
     ) -> io::Result<Vec<Result<Outcome, WorkError>>> {
         let cutoff = now.saturating_sub(WORK_EVENT_WINDOW_MS);
         let pruned = self.earliest < cutoff;
@@ -221,7 +273,12 @@ impl Ledger {
             .chain(&staged)
             .map(|((s, id), (at, kind))| (s, id, *at, kind))
             .collect();
+        let mut growth = self.growth.clone();
+        if let Some(day) = day {
+            growth.credit(day, &staged);
+        }
         let bytes = serde_json::to_vec(&FileData {
+            growth: growth.clone(),
             version: WORK_EVENT_VERSION,
             total,
             receipts,
@@ -243,6 +300,7 @@ impl Ledger {
             self.earliest = self.earliest.min(receipt.0);
             self.index.insert(key, receipt);
         }
+        self.growth = growth;
         self.total = total;
         Ok(results)
     }
@@ -295,6 +353,53 @@ mod tests {
             raw["at"] = json!(at);
             assert_eq!(WorkEvent::parse(&raw, now).unwrap_err().0, 422);
         }
+    }
+
+    #[test]
+    fn work_growth_is_weighted_daily_and_atomic_with_receipts() {
+        let dir = std::env::temp_dir().join(format!("piggy-work-xp-{}", std::process::id()));
+        let path = dir.join("receipts.json");
+        let event = |id: usize, kind: &str| json!({"version":1,"type":kind,"source":"dsh","id":id.to_string(),"at":1});
+        let mut ledger = Ledger::open(path.clone()).unwrap();
+        let first = [
+            event(1, "turn"),
+            event(2, "tool"),
+            event(3, "message"),
+            event(4, "agentError"),
+            event(5, "toolError"),
+        ];
+        assert!(
+            ledger
+                .ingest_for_day(&first, 1, Some("2026-12-17"))
+                .is_err()
+        );
+        assert_eq!(ledger.earned_xp(), 0);
+        fs::create_dir(&dir).unwrap();
+        ledger
+            .ingest_for_day(&first, 1, Some("2026-12-17"))
+            .unwrap();
+        let mut ledger = Ledger::open(path.clone()).unwrap();
+        ledger
+            .ingest_for_day(&first, 1, Some("2026-12-17"))
+            .unwrap();
+        assert_eq!(ledger.earned_xp(), 4);
+        let batch: Vec<_> = (6..110).map(|i| event(i, "turn")).collect();
+        ledger
+            .ingest_for_day(&batch, 1, Some("2026-12-17"))
+            .unwrap();
+        assert_eq!(ledger.earned_xp(), 300);
+        ledger
+            .ingest_for_day(&[event(110, "turn")], 1, None)
+            .unwrap();
+        ledger
+            .ingest_for_day(&[event(111, "turn")], 1, Some("2026-12-18"))
+            .unwrap();
+        ledger
+            .ingest_for_day(&[event(112, "turn")], 1, Some("2026-12-17"))
+            .unwrap();
+        assert_eq!(Ledger::open(path.clone()).unwrap().earned_xp(), 303);
+        fs::remove_file(path).unwrap();
+        fs::remove_dir(dir).unwrap();
     }
 
     #[test]

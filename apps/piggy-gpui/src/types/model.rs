@@ -236,24 +236,7 @@ pub(crate) enum PendingChange {
         coins: i64,
         souvenirs: Value,
     },
-    Offline {
-        coins: i64,
-        happiness: u8,
-        satiety: u8,
-        cleanliness: u8,
-        lessons: Value,
-        pig_interests: Value,
-        auto_fish: bool,
-        auto_fish_at: i64,
-        auto_fish_every: i64,
-        fish_list: Value,
-        intel: i32,
-        charm: i32,
-        strong: i32,
-        souvenirs: Value,
-        dex: Value,
-        activity: Option<Value>,
-    },
+    Offline(PanelView),
 }
 
 pub(crate) struct PendingSave {

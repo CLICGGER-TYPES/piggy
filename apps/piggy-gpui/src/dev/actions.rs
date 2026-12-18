@@ -75,22 +75,11 @@ fn advance(save: &mut NativeSave, now: i64, elapsed: i64) -> OfflineReport {
     // ordinary save, restart and timers can still use wall timestamps.
     let start = now.saturating_sub(elapsed);
     save.pig["lastSeenAt"] = json!(start);
-    let scale = save.pig["timeScale"].as_i64().unwrap_or(1).clamp(1, 365);
-    if life::hatched(save) && !life::dead(save) {
-        let born = save.pig["bornAt"]
-            .as_i64()
-            .filter(|at| *at > 0)
-            .unwrap_or(now);
-        let age = save.pig["ageMs"]
-            .as_i64()
-            .unwrap_or_else(|| now.saturating_sub(born));
-        let next_age = age.saturating_add(elapsed.saturating_mul(scale));
-        if save.pig["ageForced"].as_bool() == Some(true) {
-            save.pig["ageMs"] = json!(next_age);
-        } else {
-            save.pig["bornAt"] = json!(now.saturating_sub(next_age));
-            object(&mut save.pig).remove("ageMs");
-        }
+    save.pig["settledUpTo"] = json!(start);
+    // Move the birth boundary along with the simulated interval. The
+    // resident clock will add scaled age exactly once.
+    if let Some(born) = save.pig["bornAt"].as_i64() {
+        save.pig["bornAt"] = json!(born.saturating_sub(elapsed));
     }
     for key in ["startedAt", "endsAt"] {
         if let Some(at) = save.pig["activity"][key].as_i64() {

@@ -52,13 +52,13 @@ use piggy_core::growth::level_progress;
 use piggy_core::interests::{CERTIFICATE_AFTER, INTERESTS, Interest, InterestActivity};
 use piggy_core::items::{ITEMS, ItemKind, item_by_key};
 use piggy_core::jobs::{JOBS, Job, WorkActivity};
-use piggy_core::offline::{OfflineReport, settle_due_activity, settle_offline_with_fishing};
+use piggy_core::offline::{OfflineReport, settle_offline_with_fishing, settle_online};
 use piggy_core::profile::{
     Personality, Zodiac, personality_by_key, stage_label, valid_birthday, zodiac_for,
 };
 use piggy_core::save::{self, NativeSave, ProgressBarStyle, SaveStore};
 use piggy_core::school::{SUBJECTS, StudyActivity, Subject, stage_for_next_lesson};
-use piggy_core::travel::{TRIPS, Trip, TripActivity, pick_souvenir, souvenir_by_key, trip_by_key};
+use piggy_core::travel::{TRIPS, Trip, TripActivity, souvenir_by_key, trip_by_key};
 use piggy_ui::components::text_field::{
     Backspace, Copy, Cut, Delete, End, Home, Left, Paste, Right, SelectAll, SelectLeft, SelectRight,
 };

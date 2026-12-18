@@ -290,94 +290,26 @@ impl PiggyPanel {
             cx.notify();
             return;
         };
-        let Some(trip) = trip_by_key(&activity.key) else {
+        if trip_by_key(&activity.key).is_none() {
             self.notice = Some("旅行目的地不在目录中。".to_string());
             cx.notify();
             return;
-        };
-        let now = now_ms();
-        let pick = pick_souvenir(trip, now as u64);
-        let mut souvenirs = self
-            .view
-            .souvenir_list
-            .as_array()
-            .cloned()
-            .unwrap_or_default();
-        souvenirs.push(serde_json::json!({
-            "key": pick.key,
-            "emoji": pick.emoji,
-            "label": pick.label,
-            "rarity": pick.rarity,
-            "story": pick.story,
-            "from": trip.key,
-            "fromLabel": trip.label,
-            "gotAt": now,
-            "price": pick.price,
-        }));
-        let souvenir_list = Value::Array(souvenirs);
-        let mut dex = self.view.dex.clone();
-        if !dex.is_object() {
-            dex = Value::Object(Default::default());
         }
-        if let Some(root) = dex.as_object_mut() {
-            let mut sections = root
-                .get("souvenirs")
-                .and_then(Value::as_object)
-                .cloned()
-                .unwrap_or_default();
-            let mut record = sections
-                .get(pick.key)
-                .and_then(Value::as_object)
-                .cloned()
-                .unwrap_or_default();
-            let count = record.get("count").and_then(Value::as_i64).unwrap_or(0) + 1;
-            record.insert("count".to_string(), Value::from(count));
-            record
-                .entry("firstAt".to_string())
-                .or_insert(Value::from(now));
-            sections.insert(pick.key.to_string(), Value::Object(record));
-            root.insert("souvenirs".to_string(), Value::Object(sections));
-        }
-
-        let change = PendingChange::Travel {
-            coins: self.view.coins,
-            happiness: self.view.happiness,
-            satiety: self.view.satiety,
-            souvenirs: souvenir_list.clone(),
-            dex: dex.clone(),
-            activity: None,
+        let Some(mut candidate) = self.save.clone() else {
+            self.notice = Some("没有可写入的存档。".to_string());
+            cx.notify();
+            return;
         };
-        let mut candidate = self.save.clone();
-        if let Some(save) = candidate.as_mut() {
-            if let Some(owner) = save.owner.as_object_mut() {
-                owner.insert("souvenirs".to_string(), souvenir_list);
-                owner.insert("dex".to_string(), dex);
-            }
-            if let Some(pig) = save.pig.as_object_mut() {
-                pig.insert("activity".to_string(), Value::Null);
-            }
+        let report = settle_online(&mut candidate, now_ms());
+        if report.trip.is_none() {
+            self.notice = Some("旅行还没有结束。".to_string());
+            cx.notify();
+            return;
         }
-        let has_save = candidate.is_some();
-        let result = match candidate {
-            Some(candidate) => self.save_change(candidate, change),
-            None => {
-                self.apply_change(change);
-                Ok(false)
-            }
-        };
-        self.notice = Some(match result {
-            Ok(_) if has_save => format!(
-                "从{}回来：带回「{}」{}（已保存）",
-                trip.label,
-                pick.label,
-                rarity_label(pick.rarity)
-            ),
-            Ok(_) => format!(
-                "从{}回来：带回「{}」{}（未找到可写入的存档）",
-                trip.label,
-                pick.label,
-                rarity_label(pick.rarity)
-            ),
+        let message = offline_notice(&report);
+        let change = self.offline_change_from_candidate(&candidate);
+        self.notice = Some(match self.save_change(candidate, change) {
+            Ok(_) => format!("{message}（已保存）"),
             Err(error) => format!("旅行结算保存失败，可点重试：{error}"),
         });
         cx.notify();

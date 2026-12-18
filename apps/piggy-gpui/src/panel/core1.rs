@@ -135,7 +135,9 @@ impl PiggyPanel {
             personality_picker: false,
             avatar_edit: false,
             birthday_edit: None,
-            last_online_poll: 0,
+            // The shared entity starts its online clock before any panel
+            // window is opened. Count the first interval from this point.
+            last_online_poll: now_ms(),
             save,
             store,
             importing: false,
