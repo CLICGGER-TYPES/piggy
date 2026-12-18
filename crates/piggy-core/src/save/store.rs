@@ -349,6 +349,36 @@ mod tests {
     }
 
     #[test]
+    fn retired_skin_falls_back_on_read_without_changing_career_or_inventory() {
+        let root = temp_root("retired-skin");
+        let store = SaveStore::new(&root);
+        for key in [
+            "raincoat",
+            "postman",
+            "gardener",
+            "painter",
+            "firefighter",
+            "musician",
+            "custom-rain",
+            "wizard",
+        ] {
+            let mut save = NativeSave::empty();
+            save.owner = serde_json::json!({"coins": 517});
+            save.pig = serde_json::json!({
+                "skin": key, "active_skin": key, "job": "gardener", "name": "桃子",
+                "unlockedSkins": ["raincoat", "mint"], "extensionField": {"keep": true}
+            });
+            store.write_native(&save).unwrap();
+            if !matches!(key, "custom-rain" | "wizard") {
+                save.pig["skin"] = "default".into();
+                save.pig["active_skin"] = "default".into();
+            }
+            assert_eq!(store.read_native().unwrap().unwrap(), save, "{key}");
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn native_read_normalizes_mature_legacy_alias_and_remains_crownable() {
         let root = temp_root("compat-read");
         let _ = fs::remove_dir_all(&root);

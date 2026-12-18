@@ -7,6 +7,14 @@ use std::io::{Cursor, Read};
 
 use serde_json::Value;
 
+/// Only retired built-ins are aliases. Preserve player pack IDs and career keys.
+pub fn compatible_skin(key: &str) -> &str {
+    match key {
+        "postman" | "gardener" | "raincoat" | "painter" | "firefighter" | "musician" => "default",
+        _ => key,
+    }
+}
+
 pub const REQUIRED_SCENES: &[&str] = &["idle", "eat", "bathe", "play", "pet"];
 pub const OPTIONAL_SCENES: &[&str] = &["relaxed", "work", "study", "trip", "fish", "sleep"];
 pub const MAX_ZIP_BYTES: usize = 2 * 1024 * 1024;

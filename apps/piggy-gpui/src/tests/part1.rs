@@ -106,7 +106,7 @@ fn dex_sections_count_unlocked_entries() {
     assert_eq!(panel.dex_got(DexSection::Items), 1);
     assert_eq!(panel.dex_got(DexSection::Souvenirs), 1);
     assert_eq!(panel.dex_entries_len(DexSection::Forms), 2);
-    assert_eq!(panel.dex_entries_len(DexSection::Skins), 13);
+    assert_eq!(panel.dex_entries_len(DexSection::Skins), 7);
     assert_eq!(panel.dex_entries_len(DexSection::Fish), 100);
     assert_eq!(panel.dex_entries_len(DexSection::Items), 96);
 }

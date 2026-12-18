@@ -156,6 +156,13 @@ impl NativeSave {
         if !self.pig.is_object() || !self.owner.is_object() {
             return;
         }
+        for field in ["skin", "active_skin"] {
+            if let Some(key) = self.pig[field].as_str()
+                && crate::skins::compatible_skin(key) != key
+            {
+                self.pig[field] = Value::from("default");
+            }
+        }
         if self.pig.get("form").and_then(Value::as_str) == Some("crown") {
             self.pig["form"] = Value::from("king");
         }

@@ -10,14 +10,6 @@ pub(crate) fn bytes(key: &str) -> Option<&'static [u8]> {
         "angel" => include_bytes!("../../assets/pigs/skins/skin-angel/idle.png"),
         "pirate" => include_bytes!("../../assets/pigs/skins/skin-pirate/idle.png"),
         "wizard" => include_bytes!("../../assets/pigs/skins/skin-wizard/idle.png"),
-        "postman" => include_bytes!("../../assets/pigs/skins/skin-postman/idle.png"),
-        "gardener" => include_bytes!("../../assets/pigs/skins/skin-gardener/idle.png"),
-        "raincoat" => include_bytes!("../../assets/pigs/skins/skin-raincoat/idle.png"),
-        "painter" => include_bytes!("../../assets/pigs/skins/skin-painter/idle.png"),
-        "firefighter" => {
-            include_bytes!("../../assets/pigs/skins/skin-firefighter/idle.png")
-        }
-        "musician" => include_bytes!("../../assets/pigs/skins/skin-musician/idle.png"),
         _ => return None,
     })
 }
