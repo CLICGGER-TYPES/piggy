@@ -519,9 +519,17 @@ impl Grid {
         )
     }
     pub fn open(&self, c: IVec2) -> bool {
+        // Walkable timber deck outside the hall. Keep the furnishing bounds
+        // unchanged, and connect only through the two-metre door opening.
+        let deck = self.1 == super::house::room_bounds(SceneId::Loft)
+            && match c.y {
+                17 => (6..10).contains(&c.x),
+                18 | 19 => (5..11).contains(&c.x),
+                _ => false,
+            };
         (GRID_MIN_X..GRID_MIN_X + WIDTH).contains(&c.x)
             && (GRID_MIN_Z..GRID_MIN_Z + DEPTH).contains(&c.y)
-            && self.1.contains(c.x, c.y, 1, 1)
+            && (deck || self.1.contains(c.x, c.y, 1, 1))
             && self.0[index(c)]
     }
     // The pig needs a little clearance on both sides of a half-metre tile.
