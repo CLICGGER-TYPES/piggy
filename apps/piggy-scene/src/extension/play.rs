@@ -208,7 +208,13 @@ impl Game {
         };
         let start = host.pos;
         if manual {
-            self.transit = Some(super::transit::Travel::enter(portal, start));
+            let mut travel = super::transit::Travel::enter(portal, start);
+            // On foot we have already crossed the front door. Continue to the
+            // selected flight/edge without animating back to the threshold.
+            if self.scene == SceneId::Loft && start.z >= 5. {
+                travel.phase = super::transit::Phase::Foyer;
+            }
+            self.transit = Some(travel);
         } else if host.walk_to(&self.grid, portal.approach) {
             self.transit = Some(super::transit::Travel::approach(portal));
         } else {
@@ -261,9 +267,11 @@ impl Game {
                 let spawn = if i == 0 && !self.layouts.contains_key(&self.scene) {
                     match self.scene {
                         SceneId::Loft => ivec2(9, 12),
-                        SceneId::ParlorOne | SceneId::ParlorTwo => ivec2(7, 12),
-                        SceneId::ParlorThree => ivec2(4, 6),
-                        SceneId::Upstairs => ivec2(12, 10),
+                        SceneId::ParlorOne => ivec2(7, 8),
+                        SceneId::ParlorTwo => ivec2(8, 5),
+                        SceneId::ParlorThree => ivec2(9, 7),
+                        SceneId::Upstairs => ivec2(8, 9),
+                        SceneId::Basement => ivec2(10, 6),
                         SceneId::Porch => ivec2(4, 7),
                         _ => ivec2(8, 8),
                     }
@@ -323,7 +331,7 @@ impl Game {
                 self.grid.approach(start, self.items()[i])
             }
             Some(i) => {
-                let target = super::house::walk_target(self.scene, self.items()[i]);
+                let target = super::house::walk_target(self.scene, self.items()[i], &self.grid);
                 self.grid.path(start, target)
             }
             None => self.grid.path(start, cell),
@@ -476,23 +484,10 @@ impl Game {
         if let Some(host) = self.actors.first_mut() {
             host.walking = false;
         }
-        // A short indoor landing can finish inside the 1.6-unit entry guard.
-        // Once movement has been released, the next crossing is deliberate.
-        // Keep held keys blocked through the handoff and preserve outdoor guards.
-        if input == Vec2::ZERO
-            && matches!(self.portal_guard, Some((SceneId::Loft, _)))
-            && matches!(
-                self.scene,
-                SceneId::ParlorOne
-                    | SceneId::ParlorTwo
-                    | SceneId::ParlorThree
-                    | SceneId::Upstairs
-                    | SceneId::Basement
-            )
-        {
-            self.portal_guard = None;
-        }
+        // A reverse crossing after a key release is intentional, even when
+        // the landing is too short to leave the distance guard (notably Porch).
         if input == Vec2::ZERO {
+            self.portal_guard = None;
             return;
         }
         if self.mode == ControlMode::Pig
@@ -502,7 +497,7 @@ impl Game {
             self.stop_shower(0, now);
         }
         let rotation = Quat::from_rotation_y(rig.current.yaw);
-        let direction = rotation * vec3(input.x, 0., input.y);
+        let mut direction = rotation * vec3(input.x, 0., input.y);
         match self.mode {
             ControlMode::Camera => rig.goal.focus += direction * dt * 2.78,
             ControlMode::Pig if !self.editor.active && self.ready => {
@@ -512,6 +507,28 @@ impl Game {
                 host.target = None;
                 host.stand();
                 let before = host.pos;
+                // The default isometric view skews straight input by 16°.
+                // Align with the deck planks near the door so holding Down
+                // doesn't drift into the basement. Respect rotated cameras.
+                if self.scene == SceneId::Loft
+                    && before.z >= 2.5
+                    && before.x.abs() < 1.5
+                    && rig.current.yaw.abs() <= 0.30
+                {
+                    direction = vec3(input.x, 0., input.y);
+                    // A turn just past the sill follows the neck to the
+                    // stair junction instead of walking into the doorpost.
+                    if input.y == 0. && (5.0..5.72).contains(&before.z) {
+                        direction.z = 1.;
+                        direction = direction.normalize();
+                    }
+                    // Guide a straight approach through the opening from
+                    // either shoulder, without taking lateral control away.
+                    if input.x == 0. && before.x.abs() > 0.72 && (5. - before.z) * input.y > 0. {
+                        direction.x = -before.x.signum();
+                        direction = direction.normalize();
+                    }
+                }
                 host.pos = self.grid.slide(before, direction * dt * 2.12);
                 let movement = host.pos - before;
                 host.walking = movement != Vec3::ZERO;
@@ -523,9 +540,15 @@ impl Game {
                     host.feet = host.pos;
                 }
                 if movement != Vec3::ZERO {
-                    let portal = manual_portal(self.scene, before, host.pos);
-                    if let Some(portal) = portal {
-                        self.begin_portal(portal, true);
+                    if let Some(portal) = manual_portal(self.scene, before, host.pos)
+                        && !self.begin_portal(portal, true)
+                    {
+                        // Never strand a held key beyond a locked crossing.
+                        // After release the next step can cross it normally.
+                        let host = &mut self.actors[0];
+                        host.pos = before;
+                        host.feet = before;
+                        host.walking = false;
                     }
                 }
             }
@@ -557,6 +580,32 @@ fn manual_portal(scene: SceneId, before: Vec3, after: Vec3) -> Option<super::por
     if movement == Vec3::ZERO {
         return None;
     }
+    // The shared front threshold is an ordinary walkable opening. Only
+    // outward crossings on the deck select a destination. The right lane
+    // accepts both a right turn and a forward step toward the lower flight.
+    if scene == SceneId::Loft && after.z >= 4. {
+        let destination =
+            if after.z >= 5.7 && after.x.abs() >= 1.1 && (before.x.abs() < 1.1 || before.z < 5.7) {
+                if after.x < 0. {
+                    SceneId::Upstairs
+                } else {
+                    SceneId::Basement
+                }
+            } else if before.z < 6.25 && after.z >= 6.25 && movement.x.abs() < movement.z * 0.65 {
+                if after.x > 0.85 {
+                    SceneId::Basement
+                } else if after.x < -0.85 {
+                    SceneId::Upstairs
+                } else {
+                    SceneId::Porch
+                }
+            } else {
+                return None;
+            };
+        return super::portals::portal_specs(scene)
+            .into_iter()
+            .find(|portal| portal.destination == destination);
+    }
     super::portals::portal_specs(scene)
         .into_iter()
         .filter(|portal| portal.source == scene)
@@ -576,16 +625,7 @@ fn manual_portal(scene: SceneId, before: Vec3, after: Vec3) -> Option<super::por
                 let after_depth = after_offset.dot(direction);
                 let side = after_offset - direction * after_depth;
                 let crossed_approach = before_depth <= 0. && after_depth > 0.;
-                if scene == SceneId::Loft {
-                    // Loft stairs branch from the shared porch door; use
-                    // the accumulated side of the hallway to select a wing.
-                    let stair_side = after_offset.dot(portal.stair_axis.xz().normalize_or_zero());
-                    crossed_approach && side.length() < 0.9 && stair_side > 0.35
-                } else {
-                    // Return stairs run along their doorway normal, so
-                    // their axis has no lateral component to test.
-                    crossed_approach && side.length() < 0.9
-                }
+                crossed_approach && side.length() < 0.9
             } else {
                 let before_depth = before_offset.dot(direction);
                 let after_depth = after_offset.dot(direction);
@@ -636,7 +676,7 @@ fn fitted_view(scene: SceneId) -> View {
     View {
         yaw,
         pitch,
-        scale: ((view_width / 12.).max(view_height / 9.6) * 1.035).clamp(0.56, 1.37),
+        scale: ((view_width / 12.).max(view_height / 9.6) * 1.035).clamp(0.90, 1.37),
         focus: vec3(
             (left + right) * 0.5,
             1.2,
@@ -958,7 +998,7 @@ pub fn picking(
         if game.begin_portal(portal, false) {
             return;
         }
-        if game.transit.is_none() {
+        if game.transit.is_none() && !game.doorway_clear(portal) {
             game.hint("门口被挡住了，先挪开家具再试试");
         }
         return;
@@ -1283,11 +1323,15 @@ impl Game {
                     let portal = travel.portal;
                     self.switch(portal.destination);
                     self.portal_guard = Some((portal.source, 0.));
-                    let safe_exit = self
-                        .grid
-                        .nearest(tile(portal.exit))
-                        .map(point)
-                        .unwrap_or(portal.exit);
+                    let deck_arrival = portal.destination == SceneId::Loft && portal.exit.z > 5.;
+                    let safe_exit = if deck_arrival {
+                        portal.exit
+                    } else {
+                        self.grid
+                            .nearest(tile(portal.exit))
+                            .map(point)
+                            .unwrap_or(portal.exit)
+                    };
                     if let Some(actor) = self.actors.first_mut() {
                         actor.pos = safe_exit;
                         actor.feet = safe_exit;
@@ -1297,10 +1341,13 @@ impl Game {
                             super::house::room_bounds(self.scene).world_edges();
                         let center = vec3((left + right) * 0.5, 0., (back + front) * 0.5);
                         let inward = (center - safe_exit).xz().normalize_or_zero();
-                        actor.walk_to(
-                            &self.grid,
-                            safe_exit + vec3(inward.x, 0., inward.y) * super::transit::walk_out(),
-                        );
+                        if !deck_arrival {
+                            actor.walk_to(
+                                &self.grid,
+                                safe_exit
+                                    + vec3(inward.x, 0., inward.y) * super::transit::walk_out(),
+                            );
+                        }
                         actor.pos = safe_exit;
                         actor.feet = safe_exit;
                         actor.walking = true;
@@ -1530,20 +1577,155 @@ mod tests {
     }
 
     #[test]
-    fn walking_straight_through_the_main_door_does_not_choose_a_stair() {
-        let portal = manual_portal(SceneId::Loft, vec3(0., 0., 4.4), vec3(0., 0., 4.65)).unwrap();
-        assert_eq!(portal.destination, SceneId::Porch);
-        assert_eq!(portal.kind, super::super::portals::PortalKind::Outdoor);
+    fn walking_straight_through_the_main_door_stops_on_the_deck() {
+        for x in [-0.6, 0., 0.6] {
+            for z in [4., 4.6, 5., 5.6, 6.] {
+                assert!(
+                    manual_portal(SceneId::Loft, vec3(x, 0., z - 0.1), vec3(x, 0., z + 0.1))
+                        .is_none()
+                );
+            }
+        }
+        for (x, dest) in [
+            (-1., SceneId::Upstairs),
+            (1., SceneId::Basement),
+            (0., SceneId::Porch),
+        ] {
+            assert_eq!(
+                manual_portal(SceneId::Loft, vec3(x, 0., 6.15), vec3(x, 0., 6.28))
+                    .unwrap()
+                    .destination,
+                dest
+            );
+        }
     }
 
     #[test]
-    fn walking_across_the_front_hall_into_each_stair_selects_that_flight() {
-        let up = manual_portal(SceneId::Loft, vec3(-0.35, 0., 3.9), vec3(-0.36, 0., 4.1))
-            .expect("left stair should activate from its side of the shared doorway");
-        let down = manual_portal(SceneId::Loft, vec3(0.35, 0., 3.9), vec3(0.36, 0., 4.1))
-            .expect("right stair should activate from its side of the shared doorway");
-        assert_eq!(up.destination, SceneId::Upstairs);
-        assert_eq!(down.destination, SceneId::Basement);
+    fn walk_deck_routes_and_back_without_clicks_or_rebound() {
+        use KeyCode::*;
+        const DT: f32 = 1. / 60.;
+        fn walk(game: &mut Game, rig: &mut Rig, keys: &[KeyCode], frames: usize) {
+            let mut input = ButtonInput::default();
+            for &k in keys {
+                input.press(k);
+            }
+            for _ in 0..frames {
+                game.steer(&input, rig, DT, 0.);
+                game.advance(DT, 0., rig.current.yaw, false);
+                if game.transit.is_some() {
+                    break;
+                }
+            }
+        }
+        fn finish(game: &mut Game, rig: &mut Rig, dest: SceneId, key: KeyCode) {
+            assert_eq!(game.transit.expect("no crossing").portal.destination, dest);
+            let mut input = ButtonInput::default();
+            input.press(key);
+            for _ in 0..600 {
+                game.steer(&input, rig, DT, 0.);
+                game.advance(DT, 0., rig.current.yaw, false);
+                if game.transit.is_none() {
+                    break;
+                }
+            }
+            assert_eq!(game.scene, dest);
+            assert!(game.transit.is_none());
+            let pos = game.actors[0].pos;
+            assert!(game.grid.open(tile(pos)), "{dest:?} unsafe {pos:?}");
+            walk(game, rig, &[key], 3);
+            assert!(game.transit.is_none());
+            walk(game, rig, &[], 1);
+            assert!(game.portal_guard.is_none());
+            assert!(
+                game.message
+                    .as_ref()
+                    .is_none_or(|(s, _)| !s.contains("挡住"))
+            );
+        }
+        for style in [Style::Warm, Style::Aero] {
+            for yaw in [0., 0.28] {
+                for (keys, dest) in [
+                    (&[KeyA][..], SceneId::Upstairs),
+                    (&[KeyD, KeyS][..], SceneId::Basement),
+                    (&[KeyD][..], SceneId::Basement),
+                    (&[KeyS][..], SceneId::Porch),
+                ] {
+                    let (mut game, mut rig) = room();
+                    game.mode = ControlMode::Pig;
+                    game.style = style;
+                    game.switch(SceneId::Loft);
+                    rig.current.yaw = yaw;
+                    // Walk from the real preset spawn, not a test teleport.
+                    let steps = if keys == [KeyA] || keys == [KeyD] {
+                        70
+                    } else {
+                        87
+                    };
+                    walk(&mut game, &mut rig, &[KeyS], steps);
+                    assert!(game.transit.is_none());
+                    assert!(game.actors[0].pos.z > 5.1);
+                    walk(&mut game, &mut rig, &[], 12);
+                    walk(&mut game, &mut rig, keys, 80);
+                    finish(&mut game, &mut rig, dest, keys[0]);
+                    walk(&mut game, &mut rig, &[KeyW], 90);
+                    finish(&mut game, &mut rig, SceneId::Loft, KeyW);
+                    let landing = game.actors[0].pos;
+                    assert!((5.5..6.25).contains(&landing.z));
+                    match dest {
+                        SceneId::Upstairs => assert!(landing.x < -0.5),
+                        SceneId::Basement => assert!(landing.x > 0.5),
+                        _ => assert!(landing.x.abs() < 0.5),
+                    }
+                    walk(&mut game, &mut rig, &[KeyW], 56);
+                    assert!(game.transit.is_none());
+                    assert!(
+                        game.actors[0].pos.z < 4.5,
+                        "{dest:?} {landing:?} stuck {:?}",
+                        game.actors[0].pos
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn outdoor_return_rearms_on_release_inside_the_short_landing() {
+        let (mut game, mut rig) = room();
+        game.switch(SceneId::Porch);
+        let door = super::super::portals::portal_specs(SceneId::Porch)
+            .into_iter()
+            .find(|p| p.destination == SceneId::Loft)
+            .unwrap();
+        game.actors[0].pos = vec3(0., 0., -2.78);
+        game.portal_guard = Some((SceneId::Loft, 0.));
+        game.mode = ControlMode::Pig;
+        let mut keys = ButtonInput::default();
+        keys.press(KeyCode::ArrowUp);
+        game.steer(&keys, &mut rig, 0.06, 0.);
+        assert!(game.transit.is_none());
+        assert!(game.doorway_clear(door));
+        game.steer(&ButtonInput::default(), &mut rig, 0.06, 0.);
+        game.steer(&keys, &mut rig, 0.06, 0.);
+        assert_eq!(game.transit.unwrap().portal.destination, SceneId::Loft);
+    }
+
+    #[test]
+    fn the_front_door_ignores_textiles_but_checks_solid_furniture() {
+        let (mut game, _) = room();
+        let front = super::super::portals::portal_specs(SceneId::Loft)
+            .into_iter()
+            .find(|p| p.destination == SceneId::Porch)
+            .unwrap();
+        for kind in [
+            Kind::Rug,
+            Kind::CloudRug,
+            Kind::CheckRug,
+            Kind::Runner,
+            Kind::Sofa,
+        ] {
+            game.grid = Grid::in_scene(SceneId::Loft, &[item(kind, 7, 14, 0)]);
+            assert_eq!(game.doorway_clear(front), kind != Kind::Sofa, "{kind:?}");
+        }
     }
 
     #[test]
@@ -1581,8 +1763,13 @@ mod tests {
                 if !matches!(portal.kind, PortalKind::Door | PortalKind::Outdoor) {
                     continue;
                 }
-                let before = portal.threshold - portal.forward * 0.55;
-                let after = portal.threshold - portal.forward * 0.3;
+                let edge = if scene == SceneId::Loft && portal.destination == SceneId::Porch {
+                    portal.landing
+                } else {
+                    portal.threshold
+                };
+                let before = edge - portal.forward * 0.55;
+                let after = edge - portal.forward * 0.3;
                 let activated = manual_portal(scene, before, after)
                     .unwrap_or_else(|| panic!("{scene:?} passage did not activate"));
                 assert_eq!(activated.destination, portal.destination);

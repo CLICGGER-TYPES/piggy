@@ -79,10 +79,16 @@ impl Model {
                 loft_windows::draw(self, mood);
                 self.wall_since(windows, WallMotion::Detail(WallSurface::Back));
             }
-            SceneId::ParlorOne | SceneId::ParlorTwo | SceneId::ParlorThree => {
-                super::house::draw_room_details(self, id)
+            SceneId::ParlorOne
+            | SceneId::ParlorTwo
+            | SceneId::ParlorThree
+            | SceneId::Upstairs
+            | SceneId::Basement => {
+                super::house::draw_room_details(self, id);
+                let windows = self.mark();
+                loft_windows::room_window(self, mood, id);
+                self.wall_since(windows, WallMotion::Detail(WallSurface::Back));
             }
-            SceneId::Upstairs | SceneId::Basement => super::house::draw_room_details(self, id),
             SceneId::Porch => {
                 super::house::draw_room_details(self, id);
                 self.porch_paths();

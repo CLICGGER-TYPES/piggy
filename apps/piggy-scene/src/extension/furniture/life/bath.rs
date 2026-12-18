@@ -96,10 +96,10 @@ pub(super) fn bathtub(m: &mut Model) {
     m.block(vec3(0., 0.28, 0.), vec3(1.75, 0.48, 1.18), 0.17, shell);
     m.block(vec3(0., 0.52, 0.), vec3(1.62, 0.12, 1.06), 0.13, shell);
     m.block(
-        vec3(0., 0.54, 0.02),
+        vec3(0., 0.585, 0.02),
         vec3(1.35, 0.05, 0.77),
         0.18,
-        Glass(0xa7e6ec, 180),
+        Glaze(0x92cdd3),
     );
     for x in [-0.64, 0.64] {
         m.block(vec3(x, 0.08, 0.), vec3(0.1, 0.16, 0.82), 0.03, Brass);
@@ -117,7 +117,14 @@ pub(super) fn bathtub(m: &mut Model) {
         Chrome,
     );
     m.block(vec3(0.48, 0.63, -0.48), vec3(0.34, 0.04, 0.12), 0.02, Brass);
-    m.orb(vec3(0., 0.57, 0.02), Vec3::splat(0.06), Chrome);
+    for (x, z, size) in [
+        (-0.51, -0.14, 0.18),
+        (-0.39, -0.18, 0.13),
+        (0.46, 0.21, 0.16),
+        (0.35, 0.24, 0.1),
+    ] {
+        m.orb(vec3(x, 0.615, z), Vec3::splat(size), Pearl(0xf9ffff));
+    }
 }
 
 pub(super) fn toilet(m: &mut Model) {
@@ -182,17 +189,17 @@ pub(super) fn vanity(m: &mut Model) {
 pub(super) fn towel_rail(m: &mut Model) {
     let trim = if m.aero { Chrome } else { Brass };
     for x in [-0.58, 0.58] {
-        m.block(vec3(x, 1.61, -0.35), vec3(0.12, 0.17, 0.1), 0.035, trim);
+        m.block(vec3(x, 1.61, -0.13), vec3(0.12, 0.17, 0.1), 0.035, trim);
     }
     m.rod(
-        vec3(-0.61, 1.63, -0.29),
-        vec3(0.61, 1.63, -0.29),
+        vec3(-0.61, 1.63, -0.065),
+        vec3(0.61, 1.63, -0.065),
         0.055,
         trim,
     );
     for x in [-0.36, 0., 0.36] {
         m.block(
-            vec3(x, 1.12, -0.23),
+            vec3(x, 1.12, 0.),
             vec3(0.38, 0.93, 0.055),
             0.07,
             Cloth(if (x * 10.) as i32 == 0 {
@@ -202,7 +209,7 @@ pub(super) fn towel_rail(m: &mut Model) {
             }),
         );
         m.block(
-            vec3(x, 0.72, -0.19),
+            vec3(x, 0.72, 0.04),
             vec3(0.37, 0.07, 0.06),
             0.03,
             Cloth(0x80b9bb),

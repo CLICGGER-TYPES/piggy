@@ -233,6 +233,7 @@ fn wall_model_bounds_y(kind: Kind) -> (f32, f32) {
         Kind::WindChime => (1.325, 2.5),
         Kind::WallShelf => (1.02, 2.38),
         Kind::AirConditioner => (1.78, 2.435),
+        Kind::NeonSign => (0.54, 1.26),
         _ => (0., 0.),
     }
 }
@@ -283,21 +284,42 @@ pub fn item_pose(scene: SceneId, item: Item) -> Transform {
             -std::f32::consts::FRAC_PI_2,
         ),
     };
-    Transform::from_translation(position)
-        .with_rotation(Quat::from_rotation_y(wall_yaw + item.angle()))
+    let mut pose = Transform::from_translation(position)
+        .with_rotation(Quat::from_rotation_y(wall_yaw + item.angle()));
+    if scene == SceneId::ParlorTwo {
+        // The freestanding cupboard and sink have different native heights.
+        // Align their worktops with the range at 1.025 m.
+        pose.scale.y = match item.kind {
+            Kind::Cupboard => 1.025 / 1.375,
+            Kind::Sink => 1.025 / 0.905,
+            _ => 1.,
+        };
+    }
+    // The larger suites have space for an area rug under the whole group.
+    match (scene, item.kind) {
+        (SceneId::Upstairs, Kind::CloudRug) => pose.scale = vec3(1.6, 1., 1.5),
+        (SceneId::Basement, Kind::CheckRug) => pose.scale = vec3(1.54, 1., 1.64),
+        _ => {}
+    }
+    pose
 }
 
-pub fn walk_target(scene: SceneId, item: Item) -> IVec2 {
+pub fn walk_target(scene: SceneId, item: Item, grid: &Grid) -> IVec2 {
     let bounds = room_bounds(scene);
     let (width, depth) = item.size();
-    match item.surface {
-        Surface::Floor => ivec2(item.x + width / 2, item.z + depth / 2),
-        Surface::Ceiling => ivec2(item.x + width / 2, item.z + depth / 2),
-        Surface::WallBack => ivec2(item.x + width / 2, bounds.min_z + 1),
-        Surface::WallFront => ivec2(item.x + width / 2, bounds.max_z - 2),
-        Surface::WallLeft => ivec2(bounds.min_x + 1, item.x + width / 2),
-        Surface::WallRight => ivec2(bounds.max_x - 2, item.x + width / 2),
-    }
+    let (target, inward) = match item.surface {
+        Surface::Floor | Surface::Ceiling => return ivec2(item.x + width / 2, item.z + depth / 2),
+        Surface::WallBack => (ivec2(item.x + width / 2, bounds.min_z + 1), IVec2::Y),
+        Surface::WallFront => (ivec2(item.x + width / 2, bounds.max_z - 2), IVec2::NEG_Y),
+        Surface::WallLeft => (ivec2(bounds.min_x + 1, item.x + width / 2), IVec2::X),
+        Surface::WallRight => (ivec2(bounds.max_x - 2, item.x + width / 2), IVec2::NEG_X),
+    };
+    // A wall fixture can hang over a desk, bath or headboard. Stand just
+    // in front of the furniture, never inside its footprint.
+    (0..=4)
+        .map(|n| target + inward * n)
+        .find(|&c| grid.open(c))
+        .unwrap_or(target)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -751,6 +773,7 @@ mod tests {
             (Kind::WindChime, 2, 3),
             (Kind::WallShelf, 3, 3),
             (Kind::AirConditioner, 3, 2),
+            (Kind::NeonSign, 3, 2),
         ];
         assert_eq!(surface_bounds(SceneId::Loft, Surface::WallBack).max_z, 6);
         for (kind, width, height) in fixtures {

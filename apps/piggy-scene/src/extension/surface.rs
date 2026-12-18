@@ -75,6 +75,7 @@ pub enum Pattern {
     Carpet,
     Runner,
     Checks,
+    Tartan,
     Shadow,
     Sky,
     Dusk,
@@ -98,7 +99,7 @@ fn mix(a: u32, b: u32, f: f32) -> Vec3 {
 pub fn texture(pattern: Pattern) -> Image {
     use Pattern::*;
     let dim = match pattern {
-        River | Carpet | Runner | Checks | Grass | Lagoon | Panorama(_) => 1024,
+        River | Carpet | Runner | Checks | Tartan | Grass | Lagoon | Panorama(_) => 1024,
         Shadow | Ring => 128,
         _ => 512,
     };
@@ -316,13 +317,14 @@ pub fn texture(pattern: Pattern) -> Image {
                     };
                     mix(col, col, 0.) + Vec3::splat(weave * 0.7 + grain * 4.)
                 }
-                Checks => {
+                Checks | Tartan => {
                     let cx = (x * 8.).floor() as u32;
                     let cy = (y * 6.).floor() as u32;
-                    let check = if (cx + cy).is_multiple_of(2) {
-                        0xe7a975
-                    } else {
-                        0x628e89
+                    let check = match (pattern, (cx + cy).is_multiple_of(2)) {
+                        (Tartan, true) => 0xc47c4f,
+                        (Tartan, false) => 0x823a28,
+                        (_, true) => 0xefcfaa,
+                        (_, false) => 0x93a99a,
                     };
                     let line = (x * 8.).fract() < 0.035 || (y * 6.).fract() < 0.035;
                     let col = if line { 0xffe1b5 } else { check };

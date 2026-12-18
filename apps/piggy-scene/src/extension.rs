@@ -295,8 +295,9 @@ pub(crate) fn run() -> io::Result<()> {
             );
             std::fs::create_dir_all(&path)?;
             session.captures = Some(path);
-            session.home_rooms = args.iter().any(|s| s == "--home-rooms");
             session.home_room_matrix = args.iter().any(|s| s == "--home-room-matrix");
+            session.home_rooms =
+                session.home_room_matrix || args.iter().any(|s| s == "--home-rooms");
             app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
                 std::time::Duration::from_secs_f64(1. / 24.),
             ))

@@ -224,7 +224,7 @@ pub(super) fn portal_specs(scene: SceneId) -> Vec<Portal> {
                 vec3(0., 0., -2.72),
                 outdoor,
             )
-            .with_route(vec3(0., 0., 4.), vec3(0., 0., 5.85), vec3(0., 0., 5.85)),
+            .with_route(vec3(0., 0., 4.), vec3(0., 0., 6.6), vec3(0., 0., 6.6)),
         ],
         SceneId::ParlorOne => vec![Portal::new(
             scene,
@@ -261,7 +261,7 @@ pub(super) fn portal_specs(scene: SceneId) -> Vec<Portal> {
                 stair_end: vec3(-2.5, -0.98, -5.65),
                 stair_axis: Vec3::NEG_Z,
             },
-            vec3(0., 0., 4.),
+            vec3(-0.75, 0., 5.9),
             down,
         )],
         SceneId::Basement => vec![Portal::stair(
@@ -275,7 +275,7 @@ pub(super) fn portal_specs(scene: SceneId) -> Vec<Portal> {
                 stair_end: vec3(2.5, 1.22, -5.65),
                 stair_axis: Vec3::NEG_Z,
             },
-            vec3(0., 0., 4.),
+            vec3(0.75, 0., 5.9),
             up,
         )],
         SceneId::Porch => vec![
@@ -300,7 +300,7 @@ pub(super) fn portal_specs(scene: SceneId) -> Vec<Portal> {
                 SceneId::Loft,
                 vec3(0., 0., -3.22),
                 Vec3::NEG_Z,
-                vec3(0., 0., 4.08),
+                vec3(0., 0., 5.98),
                 door,
             ),
         ],
@@ -484,6 +484,22 @@ fn draw_entry_threshold(model: &mut Model, portal: Portal) {
             plank,
             yaw,
         );
+    }
+    // Inlaid brass chevrons line up with the three walk-off edges.
+    for (x, z, turn) in [(-1.18, 1.04, -1.), (1.18, 1.04, 1.), (0., 1.39, 0.)] {
+        let angle = yaw + turn * std::f32::consts::FRAC_PI_2;
+        for side in [-1., 1.] {
+            block_oriented_no_shadow(
+                model,
+                point
+                    + tangent * x
+                    + forward * z
+                    + Quat::from_rotation_y(angle) * vec3(side * 0.12, 0.137, 0.),
+                vec3(0.32, 0.018, 0.07),
+                if model.aero { 0x468779 } else { 0x875323 },
+                angle + side * 0.56,
+            );
+        }
     }
     for side in [-1., 1.] {
         block_oriented_no_shadow(

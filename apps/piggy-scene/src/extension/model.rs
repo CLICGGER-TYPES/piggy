@@ -60,7 +60,7 @@ pub struct Library {
     materials: HashMap<Finish, Handle<StandardMaterial>>,
     images: HashMap<Pattern, Handle<Image>>,
     cards: HashMap<(bool, String), Handle<StandardMaterial>>,
-    screens: [Vec<Handle<StandardMaterial>>; 2],
+    screens: [Vec<Handle<StandardMaterial>>; 3],
 }
 impl Library {
     pub fn cached_asset_counts(&self) -> (usize, usize, usize, usize) {
@@ -98,8 +98,15 @@ impl Library {
         if !self.screens[0].is_empty() {
             return;
         }
-        for (index, strength) in [2, 5].into_iter().enumerate() {
-            let base = self.material(Display(Pattern::Aurora, strength), materials, images);
+        for (index, (pattern, strength)) in [
+            (Pattern::Aurora, 2),
+            (Pattern::Aurora, 5),
+            (Pattern::Dusk, 2),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let base = self.material(Display(pattern, strength), materials, images);
             let mut frame = materials.get(&base).unwrap().clone();
             for step in 0..=16 {
                 frame.uv_transform = bevy::math::Affine2::from_scale_angle_translation(
@@ -111,9 +118,14 @@ impl Library {
             }
         }
     }
-    pub fn screen(&self, active: bool, time: f32) -> &Handle<StandardMaterial> {
+    pub fn screen(&self, scene: SceneId, active: bool, time: f32) -> &Handle<StandardMaterial> {
         let index = (8. + 8. * (time * 0.94).sin()).round() as usize;
-        &self.screens[active as usize][index]
+        let bank = if scene == SceneId::Basement {
+            2
+        } else {
+            active as usize
+        };
+        &self.screens[bank][index]
     }
     fn mesh(&mut self, shape: Shape, meshes: &mut Assets<Mesh>) -> Handle<Mesh> {
         self.meshes
@@ -356,12 +368,20 @@ pub struct Model {
     parts: Vec<Part>,
     lights: Vec<(Vec3, f32, u32)>,
     pub aero: bool,
+    pub basement: bool,
 }
 impl Model {
     fn new(style: Style) -> Self {
         Self {
             aero: style == Style::Aero,
             ..default()
+        }
+    }
+    fn for_furniture(scene: SceneId, style: Style) -> Self {
+        let basement = scene == SceneId::Basement;
+        Self {
+            basement,
+            ..Self::new(if basement { Style::Warm } else { style })
         }
     }
     pub fn mark(&self) -> usize {
@@ -774,6 +794,7 @@ pub fn rebuild(
     }
     let mood = game.mood;
     let (sun, angle, strength, sky, ambient) = match mood {
+        _ if game.scene == SceneId::Basement => (0xffd39b, vec3(4., 6., 2.), 3850., 0xffdfc0, 370.),
         Mood::Day if game.style == Style::Aero => {
             (0xfff7ee, vec3(4., 7., 2.), 6800., 0xc8edff, 630.)
         }
@@ -845,11 +866,7 @@ pub fn rebuild(
         if game.editor.selection.is_some_and(|(id, _)| id == Some(i)) {
             continue;
         }
-        let mut model = Model::new(if game.scene == SceneId::Basement {
-            Style::Warm
-        } else {
-            game.style
-        });
+        let mut model = Model::for_furniture(game.scene, game.style);
         let (w, d) = t.kind.info_size();
         if t.surface == super::house::Surface::Floor && !t.kind.is_rug() {
             model.shade(Vec3::Y * 0.043, w * 1.54, d * 1.61, 117);
@@ -916,11 +933,7 @@ pub fn preview(
         art.commands.entity(entity).despawn();
     }
     if let Some((t, valid, _)) = next {
-        let mut model = Model::new(if game.scene == SceneId::Basement {
-            Style::Warm
-        } else {
-            game.style
-        });
+        let mut model = Model::for_furniture(game.scene, game.style);
         model.furniture(t.kind, PropState::default(), game.mood);
         let (w, d) = t.kind.info_size();
         if t.surface == super::house::Surface::Floor {

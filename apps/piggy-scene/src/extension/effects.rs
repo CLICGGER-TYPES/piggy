@@ -218,7 +218,7 @@ pub fn animate(
                 tr.translation.y += (now * 1.5 + tr.translation.z).sin() * 0.012;
             }
             Motion::Screen => {
-                let frame = library.screen(part.prop == desk, now);
+                let frame = library.screen(game.scene, part.prop == desk, now);
                 if &material.0 != frame {
                     material.0 = frame.clone();
                 }

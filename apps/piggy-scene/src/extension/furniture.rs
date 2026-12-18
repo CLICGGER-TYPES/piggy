@@ -123,37 +123,42 @@ impl Model {
         );
     }
     fn sofa(&mut self) {
+        let upholstery = if self.basement {
+            [0x602d21, 0xe7b777, 0x90442a, 0xc27849, 0xb3673e, 0x743020]
+        } else {
+            [0x277267, 0x76bd95, 0x48a28a, 0x79c3a0, 0x58ae93, 0x347965]
+        };
         self.legs(0.98, 0.3, 0.25, 0.11);
         self.block(
             vec3(0., 0.245, 0.),
             vec3(2.42, 0.31, 0.99),
             0.105,
-            Cloth(0x277267),
+            Cloth(upholstery[0]),
         );
         self.block(
             vec3(0., 0.282, 0.),
             vec3(2.44, 0.048, 1.),
             0.023,
-            Cloth(0x76bd95),
+            Cloth(upholstery[1]),
         );
         for x in [-1., 1.] {
             self.block(
                 vec3(x * 1.074, 0.52, 0.),
                 vec3(0.36, 0.6, 1.02),
                 0.17,
-                Cloth(0x48a28a),
+                Cloth(upholstery[2]),
             );
             self.block(
                 vec3(x * 0.46, 0.462, 0.1),
                 vec3(0.925, 0.25, 0.815),
                 0.118,
-                Cloth(0x79c3a0),
+                Cloth(upholstery[3]),
             );
             self.block(
                 vec3(x * 0.47, 0.76, -0.33),
                 vec3(0.952, 0.86, 0.372),
                 0.18,
-                Cloth(0x58ae93),
+                Cloth(upholstery[4]),
             )
             .rotate_x(-0.12);
             for y in [0.79, 0.995] {
@@ -161,7 +166,7 @@ impl Model {
                     self.orb(
                         vec3(x * 0.47 + dx, y, -0.145 - (y - 0.76) * 0.12),
                         Vec3::splat(0.053),
-                        Cloth(0x347965),
+                        Cloth(upholstery[5]),
                     );
                 }
             }

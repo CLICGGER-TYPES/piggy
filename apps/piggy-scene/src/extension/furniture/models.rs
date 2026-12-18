@@ -247,7 +247,7 @@ fn range(m: &mut Model, state: PropState) {
         Pearl(0xfff4df)
     };
     m.block(vec3(0., 0.48, 0.), vec3(1.4, 0.88, 0.96), 0.075, enamel);
-    m.block(vec3(0., 0.98, 0.), vec3(1.45, 0.09, 1.02), 0.035, Chrome);
+    m.block(vec3(0., 0.98, 0.), vec3(1.5, 0.09, 1.02), 0.035, Chrome);
     m.block(vec3(0., 0.48, 0.492), vec3(1.28, 0.46, 0.035), 0.025, DARK);
     for x in [-0.4, -0.13, 0.13, 0.4] {
         let color = if state.off { Brass } else { Glow(0xffa95d, 1) };
@@ -268,7 +268,7 @@ fn sink(m: &mut Model) {
     m.block(vec3(0., 0.42, 0.), vec3(1.38, 0.77, 0.91), 0.06, cabinet);
     m.block(
         vec3(0., 0.84, 0.),
-        vec3(1.48, 0.13, 1.03),
+        vec3(1.5, 0.13, 1.03),
         0.045,
         if m.aero { Chrome } else { Pearl(0xfff8ea) },
     );
@@ -306,7 +306,7 @@ fn cupboard(m: &mut Model) {
     m.block(vec3(0., 0.66, 0.), vec3(1.45, 1.22, 0.91), 0.065, body);
     m.block(
         vec3(0., 1.31, 0.),
-        vec3(1.57, 0.13, 1.02),
+        vec3(1.50, 0.13, 1.02),
         0.05,
         if m.aero { Chrome } else { HONEY },
     );
@@ -473,7 +473,14 @@ fn tv(m: &mut Model, state: PropState) {
         if state.off {
             Matte(DARK)
         } else {
-            Display(Pattern::Aurora, 2)
+            Display(
+                if m.basement {
+                    Pattern::Dusk
+                } else {
+                    Pattern::Aurora
+                },
+                2,
+            )
         },
     );
     if !state.off {
@@ -541,7 +548,14 @@ fn arcade(m: &mut Model, state: PropState) {
         if state.off {
             Matte(DARK)
         } else {
-            Display(Pattern::Aurora, 5)
+            Display(
+                if m.basement {
+                    Pattern::Dusk
+                } else {
+                    Pattern::Aurora
+                },
+                5,
+            )
         },
     )
     .rotate_x(-0.18);
@@ -713,7 +727,14 @@ fn check_rug(m: &mut Model) {
         vec3(0., 0.047, 0.),
         vec3(2.16, 0.012, 1.66),
         0.18,
-        Map(0xffffff, Pattern::Checks),
+        Map(
+            0xffffff,
+            if m.basement {
+                Pattern::Tartan
+            } else {
+                Pattern::Checks
+            },
+        ),
     );
     for x in [-0.91, 0.91] {
         m.block(

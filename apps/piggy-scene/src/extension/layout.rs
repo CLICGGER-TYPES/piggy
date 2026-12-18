@@ -106,12 +106,16 @@ pub const SCENES: [SceneDef; 9] = [
         aero_title: "薄荷水疗浴室",
         icon: "🛁",
         furniture: &[
-            item(Bathtub, 1, 3, 0),
-            item(Shower, 11, 3, 0),
-            item(Toilet, 12, 10, 0),
-            item(Vanity, 1, 12, 0),
-            item(PlantStand, 2, 7, 0),
-            item(Rug, 6, 8, 0),
+            item(Bathtub, 1, 0, 0),
+            item(Shower, 12, 0, 0),
+            item(Toilet, 13, 6, 3),
+            item(Washer, 13, 11, 3),
+            item(Vanity, 0, 9, 1),
+            item(Hamper, 0, 12, 0),
+            item(CloudRug, 2, 4, 0),
+            item(TowelRail, 0, 5, 1),
+            item_on(WallClock, 10, 4, 0, Surface::WallBack),
+            item_on(HangingPlanter, 1, 2, 0, Surface::WallLeft),
         ],
     },
     SceneDef {
@@ -120,15 +124,19 @@ pub const SCENES: [SceneDef; 9] = [
         aero_title: "薄荷奶油厨房",
         icon: "🍳",
         furniture: &[
-            item(Fridge, 2, 2, 0),
-            item(Cupboard, 5, 2, 0),
-            item(Sink, 8, 2, 0),
-            item(Range, 11, 2, 0),
-            item(MicrowaveRack, 12, 6, 0),
-            item(KitchenIsland, 5, 7, 0),
-            item(Chair, 4, 10, 1),
-            item(Chair, 7, 10, 3),
-            item(Toaster, 10, 5, 0),
+            item(Fridge, 1, 0, 0),
+            item(Cupboard, 3, 0, 0),
+            item(Sink, 6, 0, 0),
+            item(Range, 9, 0, 0),
+            item(CheckRug, 5, 8, 0),
+            item(Bistro, 6, 9, 0),
+            item(Chair, 4, 9, 1),
+            item(Chair, 8, 9, 3),
+            item(CoffeeCart, 12, 7, 0),
+            item(PlantStand, 12, 11, 0),
+            item_on(WallShelf, 2, 3, 0, Surface::WallBack),
+            item_on(HangingPlanter, 1, 2, 0, Surface::WallLeft),
+            item_on(WallClock, 11, 3, 0, Surface::WallBack),
         ],
     },
     SceneDef {
@@ -137,16 +145,18 @@ pub const SCENES: [SceneDef; 9] = [
         aero_title: "星光阅读书房",
         icon: "📚",
         furniture: &[
-            item(Desk, 1, 1, 0),
-            item(Shelf, 10, 1, 0),
-            item(DrawingTable, 1, 8, 0),
-            item(GamingDesk, 6, 1, 0),
-            item(Beanbag, 5, 8, 0),
-            item(Tea, 8, 9, 0),
-            item(BookStack, 13, 4, 0),
-            item(Lamp, 8, 3, 0),
-            item(Rug, 4, 6, 0),
-            item(Monstera, 13, 11, 0),
+            item(Desk, 2, 0, 0),
+            item(Shelf, 11, 0, 0),
+            item(BookStack, 9, 2, 0),
+            item(Monstera, 13, 2, 0),
+            item(Armchair, 3, 9, 1),
+            item(Tea, 6, 9, 0),
+            item(Lamp, 2, 8, 0),
+            item(CheckRug, 3, 9, 0),
+            item(Piano, 0, 4, 1),
+            item(Guitar, 0, 9, 1),
+            item_on(Painting, 7, 3, 0, Surface::WallBack),
+            item_on(WallShelf, 1, 3, 0, Surface::WallLeft),
         ],
     },
     SceneDef {
@@ -155,15 +165,21 @@ pub const SCENES: [SceneDef; 9] = [
         aero_title: "云朵卧室",
         icon: "🛏",
         furniture: &[
-            item(CanopyBed, 12, 3, 0),
-            item(Wardrobe, 17, 2, 0),
-            item(Nightstand, 10, 3, 0),
-            item(PigBed, 6, 10, 0),
-            item(MoonLamp, 10, 7, 0),
-            item(CloudRug, 10, 6, 0),
-            item(PlantStand, 2, 10, 0),
-            item(FloorMirror, 17, 10, 0),
-            item(Pouf, 10, 12, 0),
+            item(Bed, 12, 0, 0),
+            item(Wardrobe, 17, 0, 0),
+            item(CloudRug, 12, 6, 0),
+            item(Cabinet, 9, 0, 0),
+            item(MoonLamp, 7, 0, 0),
+            item(FloorMirror, -4, 4, 1),
+            item(Monstera, -4, 1, 0),
+            item(CheckRug, 0, 9, 0),
+            item(Armchair, -1, 8, 1),
+            item(Pouf, 3, 10, 0),
+            item(Lamp, 1, 7, 0),
+            item(PlushPig, 1, 12, 0),
+            item_on(Painting, 11, 3, 0, Surface::WallBack),
+            item_on(WallClock, -3, 3, 0, Surface::WallBack),
+            item_on(WallShelf, 10, 3, 0, Surface::WallLeft),
         ],
     },
     SceneDef {
@@ -172,16 +188,20 @@ pub const SCENES: [SceneDef; 9] = [
         aero_title: "复古美式地下室",
         icon: "🎱",
         furniture: &[
-            item(Tv, 8, 2, 0),
-            item(Foosball, 12, 7, 0),
-            item(NeonSign, 17, 2, 0),
-            item(Fireplace, -4, 8, 1),
-            item(CornerSofa, 7, 10, 0),
-            item(Lamp, 5, 10, 0),
-            item(RecordPlayer, 16, 9, 0),
-            item(Arcade, 17, 6, 0),
-            item(CheckRug, 7, 7, 0),
-            item_on(Painting, 4, 2, 0, Surface::WallBack),
+            item(Tv, 2, 0, 0),
+            item(Fireplace, -4, 5, 1),
+            item(CheckRug, 1, 6, 0),
+            item(Sofa, 1, 10, 2),
+            item(Armchair, 6, 6, 3),
+            item(Tea, 2, 6, 1),
+            item(Lamp, -1, 11, 0),
+            item(Arcade, 17, 0, 0),
+            item(RecordPlayer, 18, 5, 3),
+            item(Speaker, 18, 9, 3),
+            item(Foosball, 12, 8, 0),
+            item_on(NeonSign, 16, 4, 0, Surface::WallBack),
+            item_on(Painting, 1, 3, 0, Surface::WallBack),
+            item_on(WallShelf, 6, 3, 0, Surface::WallBack),
         ],
     },
     SceneDef {
@@ -828,7 +848,7 @@ mod tests {
                     let reachable = if t.surface == Surface::Floor {
                         grid.approach(start, t).is_some()
                     } else {
-                        grid.path(start, super::super::house::walk_target(def.id, t))
+                        grid.path(start, super::super::house::walk_target(def.id, t, &grid))
                             .is_some()
                     };
                     assert!(
@@ -836,6 +856,69 @@ mod tests {
                         "{style:?} {} unreachable {t:?}",
                         def.id.definition().title
                     );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn furnished_suites_have_clear_portals_and_inward_facing_work_areas() {
+        for style in [Style::Warm, Style::Aero] {
+            for scene in [
+                SceneId::ParlorOne,
+                SceneId::ParlorTwo,
+                SceneId::ParlorThree,
+                SceneId::Upstairs,
+                SceneId::Basement,
+            ] {
+                let items = preset(scene, style);
+                let find = |kind| items.iter().find(|it| it.kind == kind).unwrap();
+                for (i, t) in items.iter().enumerate() {
+                    assert!(t.fits_in(scene, items, Some(i)), "{scene:?} {t:?}");
+                    assert!(!matches!(t.kind, Rug | Toaster));
+                }
+                assert!(items.iter().any(|it| it.surface == Surface::WallBack));
+                match scene {
+                    SceneId::ParlorOne => {
+                        let vanity = find(Vanity);
+                        assert_eq!((vanity.x, vanity.rotation), (0, 1));
+                        let tub = find(Bathtub);
+                        let grid = Grid::in_scene(scene, items);
+                        for x in tub.x..tub.x + tub.size().0 {
+                            assert!(grid.open(ivec2(x, tub.z + tub.size().1)));
+                        }
+                    }
+                    SceneId::ParlorTwo => {
+                        let mut x = find(Fridge).x;
+                        for kind in [Fridge, Cupboard, Sink, Range] {
+                            let unit = find(kind);
+                            assert_eq!((unit.x, unit.z, unit.rotation), (x, 0, 0));
+                            x += unit.size().0;
+                        }
+                        let seats: Vec<_> = items.iter().filter(|it| it.kind == Chair).collect();
+                        assert_eq!(seats.len(), 2);
+                        for chair in seats {
+                            let forward = Quat::from_rotation_y(chair.angle()) * Vec3::Z;
+                            assert!(forward.dot(find(Bistro).center() - chair.center()) > 0.);
+                        }
+                    }
+                    SceneId::ParlorThree => {
+                        assert_eq!(items.iter().filter(|it| it.kind == Desk).count(), 1);
+                        assert_eq!(find(Desk).z, 0);
+                        assert_eq!(find(Shelf).z, 0);
+                    }
+                    SceneId::Upstairs => {
+                        assert_eq!(find(Bed).z, 0);
+                        assert_eq!((find(FloorMirror).x, find(FloorMirror).rotation), (-4, 1));
+                    }
+                    SceneId::Basement => {
+                        assert!(find(Sofa).center().z > find(Tea).center().z);
+                        assert!(find(Tea).center().z > find(Tv).center().z);
+                        assert_eq!(find(Sofa).rotation, 2);
+                        assert_eq!(find(Fireplace).rotation, 1);
+                        assert!(find(Foosball).x > find(Armchair).x);
+                    }
+                    _ => unreachable!(),
                 }
             }
         }
@@ -856,10 +939,9 @@ mod tests {
             for scene in featured {
                 let items = preset(scene, style);
                 let (min, max) = match scene {
-                    SceneId::ParlorOne
-                    | SceneId::ParlorTwo
-                    | SceneId::ParlorThree
-                    | SceneId::Porch => (6, 10),
+                    SceneId::ParlorOne | SceneId::ParlorTwo | SceneId::ParlorThree => (10, 13),
+                    SceneId::Porch => (6, 10),
+                    SceneId::Upstairs | SceneId::Basement => (14, 16),
                     _ => (9, 13),
                 };
                 assert!(
