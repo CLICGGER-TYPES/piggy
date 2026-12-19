@@ -7,7 +7,9 @@ use std::{
     sync::{Arc, Mutex, OnceLock},
 };
 static WARDROBE_IMAGES: OnceLock<Mutex<BTreeMap<String, Arc<gpui::Image>>>> = OnceLock::new();
-fn composed_image(slots: &BTreeMap<WardrobeSlot, String>) -> Option<Arc<gpui::Image>> {
+pub(crate) fn wardrobe_thumbnail(
+    slots: &BTreeMap<WardrobeSlot, String>,
+) -> Option<Arc<gpui::Image>> {
     let key = format!("{slots:?}");
     let cache = WARDROBE_IMAGES.get_or_init(|| Mutex::new(BTreeMap::new()));
     if let Some(image) = cache.lock().ok()?.get(&key).cloned() {
@@ -74,7 +76,7 @@ impl PiggyPanel {
         cx.notify();
     }
 
-    fn apply_wardrobe_slots(
+    pub(crate) fn apply_wardrobe_slots(
         &mut self,
         slots: &BTreeMap<WardrobeSlot, String>,
         cx: &mut Context<Self>,
@@ -118,7 +120,17 @@ impl PiggyPanel {
         let mut grid = div().grid().grid_cols(3).gap(px(6.));
         for part in catalog().parts.values().filter(|part| part.slot == slot) {
             let id = part.id.clone();
-            let label = part.label.clone();
+            let label = if self.view.wardrobe.unlocked_parts.contains(&id)
+                || part.source == piggy_core::wardrobe::WardrobeSource::Free
+            {
+                part.label.clone()
+            } else if part.source == piggy_core::wardrobe::WardrobeSource::BlindBox {
+                format!("{} · 🎲盲盒限定", part.label)
+            } else if part.source == piggy_core::wardrobe::WardrobeSource::Shop {
+                format!("{} · 🪙{}", part.label, part.price)
+            } else {
+                format!("{} · 暂不可用", part.label)
+            };
             let selected =
                 self.view.wardrobe.active && self.view.wardrobe.equipped.get(&slot) == Some(&id);
             let unlocked = self.view.wardrobe.unlocked_parts.contains(&id)
@@ -134,9 +146,32 @@ impl PiggyPanel {
                     selected,
                     unlocked,
                 )
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .on_click(cx.listener(move |this, _, window, cx| {
                     if !unlocked {
-                        this.notice = Some("该部件暂不可用".into());
+                        let source = catalog().parts.get(&id).map(|part| part.source);
+                        if matches!(
+                            source,
+                            Some(
+                                piggy_core::wardrobe::WardrobeSource::Shop
+                                    | piggy_core::wardrobe::WardrobeSource::BlindBox
+                            )
+                        ) {
+                            let part = &catalog().parts[&id];
+                            this.wardrobe_shop_open = true;
+                            this.wardrobe_shop_return = true;
+                            this.wardrobe_shop_filter = match part.slot {
+                                WardrobeSlot::Base => 1,
+                                WardrobeSlot::Outfit => 2,
+                                WardrobeSlot::Head => 3,
+                                WardrobeSlot::Face => 4,
+                                WardrobeSlot::Prop => 5,
+                                WardrobeSlot::Back => 6,
+                            };
+                            this.route = Route::App(AppKey::Shop);
+                            this.resize_panel(window, cx);
+                        } else {
+                            this.notice = Some("该部件由成就或扩展解锁。".into());
+                        }
                         cx.notify();
                         return;
                     }
@@ -192,7 +227,7 @@ impl PiggyPanel {
     fn wardrobe_preview(&self, cx: &mut Context<Self>) -> Div {
         let active = self.view.wardrobe.active;
         let art = if active {
-            composed_image(&self.view.wardrobe.equipped).map(gpui::ImageSource::from)
+            wardrobe_thumbnail(&self.view.wardrobe.equipped).map(gpui::ImageSource::from)
         } else {
             let key = &self.view.current_skin;
             Self::custom_skin_art_path(key)
@@ -308,18 +343,93 @@ impl PiggyPanel {
                 .slots
                 .values()
                 .all(|id| self.view.wardrobe.unlocked_parts.contains(id));
-            row = row.child(
-                look_tile(
-                    format!("wardrobe-preset-{}", preset.id),
-                    &preset.slots,
-                    &preset.label,
-                    selected,
-                    unlocked,
-                )
-                .on_click(
-                    cx.listener(move |this, _, _, cx| this.apply_wardrobe_slots(&preset.slots, cx)),
-                ),
-            );
+            let missing = preset
+                .slots
+                .values()
+                .filter(|id| !self.view.wardrobe.unlocked_parts.contains(*id))
+                .cloned()
+                .collect::<Vec<_>>();
+            let missing_labels = missing
+                .iter()
+                .filter_map(|id| catalog().parts.get(id))
+                .map(|part| part.label.as_str())
+                .collect::<Vec<_>>()
+                .join("、");
+            let missing_filter = missing
+                .iter()
+                .find_map(|id| catalog().parts.get(id))
+                .map_or(0, |part| match part.slot {
+                    WardrobeSlot::Base => 1,
+                    WardrobeSlot::Outfit => 2,
+                    WardrobeSlot::Head => 3,
+                    WardrobeSlot::Face => 4,
+                    WardrobeSlot::Prop => 5,
+                    WardrobeSlot::Back => 6,
+                });
+            let preset_slots = preset.slots.clone();
+            let tile = look_tile(
+                format!("wardrobe-preset-{}", preset.id),
+                &preset.slots,
+                &preset.label,
+                selected,
+                unlocked,
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if unlocked {
+                    this.apply_wardrobe_slots(&preset_slots, cx);
+                } else {
+                    this.notice = Some("套装有未拥有部件，请使用下方操作。".into());
+                    cx.notify();
+                }
+            }));
+            let mut card = div().flex().flex_col().gap(px(3.)).child(tile);
+            if !unlocked {
+                let owned_slots = preset
+                    .slots
+                    .iter()
+                    .filter(|(_, id)| self.view.wardrobe.unlocked_parts.contains(*id))
+                    .map(|(slot, id)| (*slot, id.clone()))
+                    .collect::<BTreeMap<_, _>>();
+                let slots_for_wear = owned_slots.clone();
+                card = card.child(
+                    div()
+                        .text_size(px(9.))
+                        .text_color(rgb(theme::TEXT_MUTED))
+                        .child(format!("缺少：{missing_labels}")),
+                );
+                card = card.child(
+                    div()
+                        .flex()
+                        .gap(px(3.))
+                        .child(
+                            mini_button("preset-buy-missing", "去商城解锁", false).on_click(
+                                cx.listener(move |this, _, window, cx| {
+                                    this.wardrobe_shop_open = true;
+                                    this.wardrobe_shop_return = true;
+                                    this.route = Route::App(AppKey::Shop);
+                                    this.wardrobe_shop_page = 0;
+                                    this.wardrobe_shop_filter = missing_filter;
+                                    this.resize_panel(window, cx);
+                                    cx.notify();
+                                }),
+                            ),
+                        )
+                        .child(
+                            mini_button("preset-wear-owned", "穿上已拥有部分", false).on_click(
+                                cx.listener(move |this, _, _, cx| {
+                                    if !slots_for_wear.is_empty() {
+                                        this.apply_wardrobe_slots(&slots_for_wear, cx);
+                                    } else {
+                                        this.notice = Some("这套暂时没有可穿的已拥有部件。".into());
+                                        cx.notify();
+                                    }
+                                }),
+                            ),
+                        ),
+                );
+                let _ = owned_slots;
+            }
+            row = row.child(card);
         }
         content = content.child(filters).child(row);
         if pages > 1 {
@@ -483,6 +593,17 @@ impl PiggyPanel {
                 cx.listener(Self::back_click),
             ))
             .child(self.wardrobe_preview(cx))
+            .child(
+                mini_button("wardrobe-shop-open", "👗 打开服饰商城", false).on_click(cx.listener(
+                    |this, _, window, cx| {
+                        this.wardrobe_shop_open = true;
+                        this.wardrobe_shop_return = true;
+                        this.route = Route::App(AppKey::Shop);
+                        this.resize_panel(window, cx);
+                        cx.notify();
+                    },
+                )),
+            )
             .child(self.wardrobe_tabs(cx));
         let body = match self.wardrobe_tab {
             1 => self.wardrobe_presets_tab(cx),
@@ -500,7 +621,7 @@ fn look_tile(
     selected: bool,
     unlocked: bool,
 ) -> gpui::Stateful<Div> {
-    let image = composed_image(slots);
+    let image = wardrobe_thumbnail(slots);
     let text = if !unlocked {
         format!("🔒 {label}")
     } else if selected {
@@ -549,13 +670,24 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = SaveStore::new(dir.path());
         let mut panel = PiggyPanel::new();
-        let save = store.create_first_run(0).unwrap();
+        let mut save = store.create_first_run(0).unwrap();
+        save.owner["coins"] = serde_json::json!(500);
         panel.store = Some(store.clone());
         panel.view = PanelView::from_native(&save);
+        panel.view.coins = 500;
         panel.save = Some(save);
         let mut state = panel.view.wardrobe.clone();
         assert!(!state.active);
-        assert!(state.unlocked_parts.contains("palette"));
+        assert!(!state.unlocked_parts.contains("palette"));
+        let mut coins = panel.view.coins;
+        let purchase = catalog()
+            .buy_wardrobe_part(&mut state, &mut coins, "palette")
+            .unwrap();
+        assert_eq!(purchase.cost, 65);
+        panel.save_wardrobe_trade(state.clone(), coins).unwrap();
+        assert_eq!(panel.view.coins, 435);
+        assert!(panel.view.wardrobe.unlocked_parts.contains("palette"));
+        state = panel.view.wardrobe.clone();
         state.active = true;
         state.equipped.insert(WardrobeSlot::Head, "beret".into());
         state.saved_outfits.push(SavedWardrobeOutfit {
@@ -567,7 +699,7 @@ mod tests {
         let read = || PanelView::from_native(&store.read_native().unwrap().unwrap()).wardrobe;
         assert_eq!(read(), state);
         let mut bad = state.clone();
-        bad.equipped.insert(WardrobeSlot::Head, "palette".into());
+        bad.equipped.insert(WardrobeSlot::Head, "bow".into());
         assert!(panel.commit_wardrobe(bad).is_err());
         assert_eq!(read(), state);
         panel.commit_skin_selection("default").unwrap();
@@ -578,5 +710,35 @@ mod tests {
         panel.commit_wardrobe(saved.clone()).unwrap();
         assert_eq!(read(), saved);
         assert!(read().saved_outfits.is_empty());
+    }
+
+    #[test]
+    fn legacy_worn_shop_part_is_migrated_and_persisted_on_skin_switch() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SaveStore::new(dir.path());
+        let mut save = store.create_first_run(0).unwrap();
+        save.pig["wardrobe"] = serde_json::json!({
+            "active": true,
+            "equipped": {"Base": "peach", "Prop": "palette"},
+            "unlocked_parts": ["peach"],
+            "saved_outfits": []
+        });
+        let mut panel = PiggyPanel::new();
+        panel.store = Some(store.clone());
+        panel.view = PanelView::from_native(&save);
+        panel.save = Some(save);
+
+        assert!(panel.view.wardrobe.ownership_migrated);
+        assert!(panel.view.wardrobe.active);
+        assert!(panel.view.wardrobe.unlocked_parts.contains("palette"));
+        panel.commit_skin_selection("default").unwrap();
+
+        let saved = PanelView::from_native(&store.read_native().unwrap().unwrap()).wardrobe;
+        assert!(saved.ownership_migrated);
+        assert!(saved.unlocked_parts.contains("palette"));
+        assert_eq!(
+            saved.equipped.get(&WardrobeSlot::Prop).map(String::as_str),
+            Some("palette")
+        );
     }
 }

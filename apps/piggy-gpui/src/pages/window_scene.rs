@@ -234,6 +234,10 @@ impl PiggyPanel {
             return Ok(None);
         };
         set_skin_in_save(&mut candidate, key);
+        let mut wardrobe = self.view.wardrobe.clone();
+        wardrobe.active = false;
+        candidate.pig["wardrobe"] = serde_json::to_value(&wardrobe)
+            .map_err(|error| format!("穿搭迁移保存失败：{error}"))?;
         self.save_change(candidate, change).map(Some)
     }
 }

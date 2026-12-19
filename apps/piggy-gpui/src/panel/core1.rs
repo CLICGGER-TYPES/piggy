@@ -152,6 +152,11 @@ impl PiggyPanel {
             shop_shelf: None,
             shop_ext: None,
             shop_pick: None,
+            wardrobe_shop_open: false,
+            wardrobe_shop_return: false,
+            wardrobe_shop_filter: 0,
+            wardrobe_shop_page: 0,
+            wardrobe_shop_results: Vec::new(),
             dex_section: None,
             dex_detail: None,
             dex_browser: Default::default(),
@@ -252,6 +257,9 @@ impl PiggyPanel {
     }
 
     pub(crate) fn shop_height(&self) -> f32 {
+        if self.wardrobe_shop_open {
+            return 410.;
+        }
         let (count, extra) = if let Some(ext) = self.shop_ext.as_deref() {
             (
                 self.view
@@ -268,7 +276,7 @@ impl PiggyPanel {
             )
         } else {
             (
-                ShopShelf::ALL.len() + self.view.ext_shelves.len(),
+                ShopShelf::ALL.len() + self.view.ext_shelves.len() + 2,
                 if self.view.ext_shelves.is_empty() {
                     0.
                 } else {

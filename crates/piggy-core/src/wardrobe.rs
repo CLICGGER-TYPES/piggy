@@ -1,5 +1,7 @@
 //! Shared wardrobe data and compatibility helpers.
 use serde::{Deserialize, Serialize};
+mod shop;
+pub use shop::{WardrobeBlindBoxResult, WardrobeBundleOffer, WardrobePurchase, WardrobeShopError};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     fs,
@@ -89,6 +91,12 @@ pub struct WardrobeState {
     pub equipped: BTreeMap<WardrobeSlot, String>,
     pub unlocked_parts: BTreeSet<String>,
     pub saved_outfits: Vec<SavedWardrobeOutfit>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub purchase_history: Vec<WardrobePurchase>,
+    #[serde(default)]
+    pub blindbox_draws: u32,
+    #[serde(default)]
+    pub ownership_migrated: bool,
 }
 impl Default for WardrobeState {
     fn default() -> Self {
@@ -97,6 +105,9 @@ impl Default for WardrobeState {
             equipped: BTreeMap::from([(WardrobeSlot::Base, "peach".into())]),
             unlocked_parts: BTreeSet::from(["peach".into()]),
             saved_outfits: Vec::new(),
+            purchase_history: Vec::new(),
+            blindbox_draws: 0,
+            ownership_migrated: true,
         }
     }
 }
@@ -107,6 +118,10 @@ impl WardrobeState {
             .or_insert_with(|| "peach".into());
         if self.unlocked_parts.is_empty() {
             self.unlocked_parts.insert("peach".into());
+        }
+        if !self.ownership_migrated {
+            self.unlocked_parts.extend(self.equipped.values().cloned());
+            self.ownership_migrated = true;
         }
     }
     pub fn unlock_part(&mut self, part: &WardrobePartMeta) -> bool {

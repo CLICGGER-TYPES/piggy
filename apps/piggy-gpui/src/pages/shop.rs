@@ -35,6 +35,9 @@ impl PiggyPanel {
     }
 
     pub(crate) fn render_shop(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        if self.wardrobe_shop_open {
+            return self.render_wardrobe_shop(cx);
+        }
         let on_back = cx.listener(Self::back_click);
         let content = self.panel_frame(cx);
         if let Some(ext) = self.shop_ext.as_deref() {
@@ -124,6 +127,51 @@ impl PiggyPanel {
         let coins = Some(format!("🪙 {}", self.view.coins).into());
         let mut grid = Tiles::default();
         let Some(shelf) = self.shop_shelf else {
+            grid = grid.child(
+                app_tile(
+                    "wardrobe-shop",
+                    "👗",
+                    "服饰商城",
+                    TileColor::Orange,
+                    TileStyle {
+                        note: Some("新品与盲盒".into()),
+                        ..Default::default()
+                    },
+                )
+                .id("wardrobe-shop-entry")
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.wardrobe_shop_open = true;
+                    this.wardrobe_shop_page = 0;
+                    this.wardrobe_shop_return = false;
+                    this.shop_shelf = None;
+                    this.shop_ext = None;
+                    this.resize_panel(window, cx);
+                    cx.notify();
+                })),
+            );
+            grid = grid.child(
+                app_tile(
+                    "wardrobe-blindbox",
+                    "🎲",
+                    "服饰盲盒",
+                    TileColor::Blue,
+                    TileStyle {
+                        note: Some("抽取限定服饰".into()),
+                        ..Default::default()
+                    },
+                )
+                .id("wardrobe-blindbox-entry")
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.wardrobe_shop_open = true;
+                    this.wardrobe_shop_page = 2;
+                    this.wardrobe_shop_return = false;
+                    this.wardrobe_shop_results.clear();
+                    this.shop_shelf = None;
+                    this.shop_ext = None;
+                    this.resize_panel(window, cx);
+                    cx.notify();
+                })),
+            );
             for candidate in ShopShelf::ALL
                 .into_iter()
                 .filter(|shelf| *shelf != ShopShelf::Bait || self.view.extension_enabled("fishing"))

@@ -122,6 +122,7 @@ impl PiggyPanel {
             self.online.name_input = None;
         }
         self.view = view;
+        self.wardrobe_shop_results.clear();
         self.retry_save = None;
         self.fish_sale_undo.clear();
         self.fish_selected.clear();
