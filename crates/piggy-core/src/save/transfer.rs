@@ -18,6 +18,7 @@ mod dsh;
 pub const PACK_FORMAT: &str = "piggy-save-pack";
 pub const MANIFEST: &str = "piggy-save-manifest.json";
 pub const SAVE: &str = "piggy.save.json";
+const ROOM_LAYOUT: &str = "room_layout.json";
 pub const MAX_PACK_BYTES: usize = 40 * 1024 * 1024;
 pub const MAX_FILE_BYTES: usize = 20 * 1024 * 1024;
 const MAX_DSH_ARCHIVE_BYTES: usize = 64 * 1024 * 1024;
@@ -174,7 +175,11 @@ fn collect_files(root: &Path) -> Result<Vec<(String, Vec<u8>)>, TransferError> {
         for entry in entries.flatten() {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().to_string();
-            if path.is_file() && (name.starts_with("avatar-") || name == "piggy.scene-event.json") {
+            if path.is_file()
+                && (name.starts_with("avatar-")
+                    || name == "piggy.scene-event.json"
+                    || name == ROOM_LAYOUT)
+            {
                 add(&path)?;
             }
         }
@@ -433,6 +438,11 @@ pub fn validate_pack(bytes: &[u8]) -> Result<ImportedPack, TransferError> {
     let save = files.get(SAVE).ok_or(TransferError::BadSave)?;
     let parsed: NativeSave = serde_json::from_slice(save).map_err(|_| TransferError::BadSave)?;
     parsed.validate().map_err(|_| TransferError::BadSave)?;
+    if let Some(layout) = files.get(ROOM_LAYOUT) {
+        // Validate UTF-8 and JSON before the import can touch any live file.
+        let text = std::str::from_utf8(layout).map_err(|_| TransferError::BadManifest)?;
+        serde_json::from_str::<serde_json::Value>(text).map_err(|_| TransferError::BadManifest)?;
+    }
     validate_legacy_archive_sidecars(&files)?;
     Ok(ImportedPack { manifest, files })
 }
@@ -440,6 +450,7 @@ pub fn validate_pack(bytes: &[u8]) -> Result<ImportedPack, TransferError> {
 fn installable(path: &str) -> bool {
     safe_path(path)
         && (path == SAVE
+            || path == ROOM_LAYOUT
             || path == "piggy.scene-event.json"
             || path.starts_with("skins/")
             || path.starts_with("backups/")
@@ -498,6 +509,10 @@ pub fn apply_pack(root: &Path, pack: &ImportedPack, now_ms: i64) -> Result<PathB
         return Err(TransferError::BadSave);
     }
     validate_legacy_archive_sidecars(&pack.files)?;
+    if let Some(layout) = pack.files.get(ROOM_LAYOUT) {
+        let text = std::str::from_utf8(layout).map_err(|_| TransferError::BadManifest)?;
+        serde_json::from_str::<serde_json::Value>(text).map_err(|_| TransferError::BadManifest)?;
+    }
     for path in pack.files.keys() {
         if !installable(path) {
             return Err(TransferError::UnsafePath);
@@ -562,6 +577,15 @@ pub fn apply_pack(root: &Path, pack: &ImportedPack, now_ms: i64) -> Result<PathB
             };
             fs::rename(source, &target).map_err(io)?;
             installed.push((target, old));
+        }
+        if !pack.files.contains_key(ROOM_LAYOUT) {
+            let target = root.join(ROOM_LAYOUT);
+            if target.try_exists().map_err(io)? {
+                let old = staging.join("old-layout");
+                fs::copy(&target, &old).map_err(io)?;
+                fs::remove_file(&target).map_err(io)?;
+                installed.push((target, Some(old)));
+            }
         }
         fs::rename(commit.ok_or(TransferError::BadSave)?, native).map_err(io)?;
         Ok(backup)

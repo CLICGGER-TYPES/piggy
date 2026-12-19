@@ -51,6 +51,30 @@ fn root(name: &str) -> PathBuf {
     path
 }
 
+fn unchecked_layout_pack(save_bytes: &[u8], layout_bytes: &[u8]) -> ImportedPack {
+    let files = BTreeMap::from([
+        (SAVE.to_string(), save_bytes.to_vec()),
+        ("room_layout.json".to_string(), layout_bytes.to_vec()),
+    ]);
+    ImportedPack {
+        manifest: PackManifest {
+            format: PACK_FORMAT.to_string(),
+            version: crate::VERSION.to_string(),
+            schema: save().schema_version.min(u16::MAX as u32) as u16,
+            created_at_ms: 0,
+            files: files
+                .iter()
+                .map(|(path, bytes)| PackFile {
+                    path: path.clone(),
+                    size: bytes.len() as u64,
+                    sha256: super::hash(bytes),
+                })
+                .collect(),
+        },
+        files,
+    }
+}
+
 fn save() -> NativeSave {
     let mut save = NativeSave::empty();
     save.owner = serde_json::json!({"coins": 42, "inventory": {"apple": 2}});
@@ -192,6 +216,128 @@ fn export_import_round_trips_and_restores_files() {
     assert_eq!(
         std::fs::read(target.join("skins/blue/idle.png")).unwrap(),
         b"png"
+    );
+}
+
+#[test]
+fn room_layout_round_trips_byte_for_byte_and_old_pack_clears_it() {
+    let source = root("layout-source");
+    std::fs::write(
+        source.join(SAVE),
+        serde_json::to_vec_pretty(&save()).unwrap(),
+    )
+    .unwrap();
+    let layout = b"{\n  \"loft\": []\n}\n";
+    std::fs::write(source.join("room_layout.json"), layout).unwrap();
+    let pack = export_pack(&source, 1).unwrap();
+    let imported = validate_pack(&pack).unwrap();
+    assert_eq!(imported.files["room_layout.json"], layout);
+
+    let target = root("layout-target");
+    apply_pack(&target, &imported, 2).unwrap();
+    assert_eq!(
+        std::fs::read(target.join("room_layout.json")).unwrap(),
+        layout
+    );
+
+    let old_pack = export_pack(&source, 3).unwrap();
+    let mut legacy = validate_pack(&old_pack).unwrap();
+    legacy.files.remove("room_layout.json");
+    legacy
+        .manifest
+        .files
+        .retain(|f| f.path != "room_layout.json");
+    apply_pack(&target, &legacy, 4).unwrap();
+    assert!(!target.join("room_layout.json").exists());
+}
+
+#[test]
+fn malformed_room_layout_with_valid_hash_never_replaces_live_save() {
+    let source = root("layout-invalid-source");
+    std::fs::write(
+        source.join(SAVE),
+        serde_json::to_vec_pretty(&save()).unwrap(),
+    )
+    .unwrap();
+    std::fs::write(source.join("room_layout.json"), b"{ invalid json").unwrap();
+    // Export records a valid checksum for these malformed bytes.
+    let pack = export_pack(&source, 1).unwrap();
+    let target = root("layout-invalid-live");
+    let original = serde_json::to_vec_pretty(&save()).unwrap();
+    let original_layout = b"{\"live\": [1, 2]}";
+    std::fs::write(target.join(SAVE), &original).unwrap();
+    std::fs::write(target.join("room_layout.json"), original_layout).unwrap();
+    let archive = target.join("bad-layout.zip");
+    std::fs::write(&archive, &pack).unwrap();
+    assert!(read_import(&archive).is_err());
+    assert_eq!(std::fs::read(target.join(SAVE)).unwrap(), original);
+    assert_eq!(
+        std::fs::read(target.join("room_layout.json")).unwrap(),
+        original_layout
+    );
+    let direct = unchecked_layout_pack(&original, b"{ invalid json");
+    assert!(apply_pack(&target, &direct, 2).is_err());
+    assert_eq!(std::fs::read(target.join(SAVE)).unwrap(), original);
+    assert_eq!(
+        std::fs::read(target.join("room_layout.json")).unwrap(),
+        original_layout
+    );
+}
+
+#[test]
+fn non_utf8_room_layout_with_valid_hash_never_replaces_live_save() {
+    let source = root("layout-non-utf8-source");
+    std::fs::write(
+        source.join(SAVE),
+        serde_json::to_vec_pretty(&save()).unwrap(),
+    )
+    .unwrap();
+    std::fs::write(source.join("room_layout.json"), [0xff, 0xfe]).unwrap();
+    // Export records a valid checksum for these non-UTF-8 bytes.
+    let pack = export_pack(&source, 1).unwrap();
+    let target = root("layout-non-utf8-live");
+    let original = serde_json::to_vec_pretty(&save()).unwrap();
+    let original_layout = b"{\"live\": [3, 4]}";
+    std::fs::write(target.join(SAVE), &original).unwrap();
+    std::fs::write(target.join("room_layout.json"), original_layout).unwrap();
+    let archive = target.join("bad-layout-utf8.zip");
+    std::fs::write(&archive, &pack).unwrap();
+    assert!(read_import(&archive).is_err());
+    assert_eq!(std::fs::read(target.join(SAVE)).unwrap(), original);
+    assert_eq!(
+        std::fs::read(target.join("room_layout.json")).unwrap(),
+        original_layout
+    );
+    let direct = unchecked_layout_pack(&original, &[0xff, 0xfe]);
+    assert!(apply_pack(&target, &direct, 2).is_err());
+    assert_eq!(std::fs::read(target.join(SAVE)).unwrap(), original);
+    assert_eq!(
+        std::fs::read(target.join("room_layout.json")).unwrap(),
+        original_layout
+    );
+}
+
+#[test]
+fn failed_later_install_rolls_room_layout_back() {
+    let source = root("layout-rollback-source");
+    std::fs::write(
+        source.join(SAVE),
+        serde_json::to_vec_pretty(&save()).unwrap(),
+    )
+    .unwrap();
+    let replacement = b"{\"new\": []}";
+    std::fs::write(source.join("room_layout.json"), replacement).unwrap();
+    std::fs::create_dir_all(source.join("skins")).unwrap();
+    std::fs::write(source.join("skins/z"), b"new skin").unwrap();
+    let imported = validate_pack(&export_pack(&source, 1).unwrap()).unwrap();
+    let target = root("layout-rollback-target");
+    let original_layout = b"{\"old\": []}";
+    std::fs::write(target.join("room_layout.json"), original_layout).unwrap();
+    std::fs::create_dir_all(target.join("skins/z")).unwrap();
+    assert!(apply_pack(&target, &imported, 2).is_err());
+    assert_eq!(
+        std::fs::read(target.join("room_layout.json")).unwrap(),
+        original_layout
     );
 }
 
