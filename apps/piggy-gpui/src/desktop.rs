@@ -3,7 +3,7 @@ use crate::desktop_pet::FloatingSpeech;
 use crate::desktop_placement::should_correct_panel_geometry;
 use crate::desktop_placement::{PanelEdge, Rect, ScreenAnchor, panel_window_bounds};
 mod extension_game;
-pub(crate) use extension_game::open_extension_game;
+pub(crate) use extension_game::{extension_game_open, open_extension_game};
 
 use crate::*;
 use std::ffi::OsString;

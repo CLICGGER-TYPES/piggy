@@ -46,7 +46,8 @@ pub(super) fn close_panel_if_group_inactive(panel: gpui::AnyWindowHandle, cx: &m
     let active = cx.active_window();
     if active.is_some()
         && (active == desktop.attachment.map(|pet| pet.parent)
-            || active == desktop.panel.map(Into::into))
+            || active == desktop.panel.map(Into::into)
+            || active == desktop.extension_game.map(Into::into))
     {
         return;
     }

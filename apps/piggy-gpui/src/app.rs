@@ -28,7 +28,7 @@ impl Render for PiggyPanel {
                     if this.dismiss_on_outside() && !window.is_window_active() {
                         if desktop::panel_is_attached(cx) {
                             desktop::check_panel_focus_later(cx);
-                        } else if this.route != Route::Home {
+                        } else if this.route != Route::Home && !desktop::extension_game_open(cx) {
                             this.route = Route::Home;
                             this.notice = None;
                             this.resize_panel(window, cx);

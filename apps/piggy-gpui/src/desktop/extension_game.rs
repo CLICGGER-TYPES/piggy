@@ -1,5 +1,10 @@
 use super::*;
 
+pub(crate) fn extension_game_open(cx: &App) -> bool {
+    cx.try_global::<Desktop>()
+        .is_some_and(|desktop| desktop.extension_game.is_some())
+}
+
 pub(crate) fn open_extension_game(game: crate::types::AppKey, cx: &mut App) {
     let panel = cx.global::<Desktop>().model.clone();
     if let Some(handle) = cx.global::<Desktop>().extension_game {

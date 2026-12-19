@@ -375,7 +375,7 @@ impl PiggyPanel {
     // Derive countdowns from the clock on render. No writes or background
     // simulation are needed between actions, including while the app is closed.
     pub(crate) fn refresh_games(&mut self, cx: &mut Context<Self>) {
-        if self.game_tick_pending || !self.shows_games() {
+        if self.game_tick_pending || !self.shows_games(cx) {
             return;
         }
         self.game_tick_pending = true;
@@ -383,7 +383,7 @@ impl PiggyPanel {
             Timer::after(Duration::from_secs(1)).await;
             let _ = panel.update(cx, |panel, cx| {
                 panel.game_tick_pending = false;
-                if panel.shows_games() {
+                if panel.shows_games(cx) {
                     cx.notify();
                 }
             });
@@ -391,11 +391,12 @@ impl PiggyPanel {
         .detach();
     }
 
-    fn shows_games(&self) -> bool {
-        matches!(
-            self.route,
-            Route::App(AppKey::Farm | AppKey::Mine | AppKey::Extensions)
-        )
+    fn shows_games(&self, cx: &App) -> bool {
+        desktop::extension_game_open(cx)
+            || matches!(
+                self.route,
+                Route::App(AppKey::Farm | AppKey::Mine | AppKey::Extensions)
+            )
     }
 
     pub(crate) fn play_action(
