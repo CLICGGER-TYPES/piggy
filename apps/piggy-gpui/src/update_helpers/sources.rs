@@ -1,6 +1,9 @@
 //! Source selection is independent of the signed artifact pipeline.
 use super::*;
-use piggy_core::update::{GithubRelease, RELEASE_API, RELEASES, UpdateManifest, check_manifest};
+use piggy_core::update::{
+    GithubRelease, RELEASE_API, RELEASES, UpdateManifest, check_manifest,
+    check_manifest_with_prerelease,
+};
 use url::Url;
 
 pub(crate) const DEFAULT_PAN_URL: &str = "https://pan.quark.cn/s/2c97245679ad";
@@ -304,7 +307,12 @@ impl Sources {
     }
 
     pub(super) fn downloads(&self, manifest: &UpdateManifest) -> Result<Vec<String>, String> {
-        let url = manifest.url.as_deref().ok_or("清单未提供下载地址")?;
+        let url = manifest
+            .package
+            .as_ref()
+            .map(|p| p.url.as_str())
+            .or(manifest.url.as_deref())
+            .ok_or("清单未提供下载地址")?;
         Ok(self.candidates(url, Some(manifest)))
     }
 
@@ -322,10 +330,10 @@ impl Sources {
         Ok(builder.build().into())
     }
 
-    pub fn check(&self) -> Result<(String, Option<UpdateManifest>), String> {
+    pub fn check(&self, include_rc: bool) -> Result<(String, Option<UpdateManifest>), String> {
         let primary = update_source();
         let agent = self.agent(10)?;
-        self.check_with(&primary, |url| {
+        self.check_with(&primary, include_rc, |url| {
             if !web_link(url) {
                 return std::fs::read(url).map_err(|_| "无法读取本地更新清单".into());
             }
@@ -345,18 +353,42 @@ impl Sources {
     fn check_with(
         &self,
         primary: &str,
+        include_rc: bool,
         mut read: impl FnMut(&str) -> Result<Vec<u8>, String>,
     ) -> Result<(String, Option<UpdateManifest>), String> {
         let mut error = String::new();
+        let target = if include_rc && primary == RELEASE_API {
+            let list = parse_release_list(&read(RELEASE_LIST_API)?, true)?;
+            let Some(latest) = list.first() else {
+                return Ok(("GitHub".into(), None));
+            };
+            if !piggy_core::update::is_newer(&latest.version, piggy_core::VERSION) {
+                return Ok(("GitHub".into(), None));
+            }
+            Some((
+                format!("{RELEASES}/download/{}/latest.json", latest.tag),
+                latest.tag.clone(),
+            ))
+        } else {
+            None
+        };
+        let primary = target.as_ref().map_or(primary, |(url, _)| url.as_str());
         for (i, source) in self.candidates(primary, None).iter().enumerate() {
             let label = if i > 0 {
                 format!("镜像 {i}")
-            } else if source == RELEASE_API {
+            } else if source == RELEASE_API || target.is_some() {
                 "GitHub".into()
             } else {
                 "自定义源".into()
             };
-            match read_manifest(source, &mut read) {
+            match read_manifest(source, include_rc, &mut read) {
+                Ok(Some(ref m))
+                    if target
+                        .as_ref()
+                        .is_some_and(|(_, tag)| m.tag.as_ref() != Some(tag)) =>
+                {
+                    error = format!("{label} · 清单与所选版本不符");
+                }
                 Ok(manifest) => return Ok((label, manifest)),
                 Err(reason) => error = format!("{label} · {reason}"),
             }
@@ -364,7 +396,7 @@ impl Sources {
         Err(error)
     }
 
-    pub(crate) fn discover_releases(&self) -> Result<Vec<StableRelease>, String> {
+    pub(crate) fn discover_releases(&self, include_rc: bool) -> Result<Vec<StableRelease>, String> {
         let agent = self.agent(12)?;
         let mut response = agent
             .get(RELEASE_LIST_API)
@@ -376,20 +408,30 @@ impl Sources {
             .limit(2 * 1024 * 1024)
             .read_to_vec()
             .map_err(|_| "版本列表暂不可用")?;
-        parse_release_list(&bytes)
+        parse_release_list(&bytes, include_rc)
     }
 }
 
-fn parse_release_list(bytes: &[u8]) -> Result<Vec<StableRelease>, String> {
+fn parse_release_list(bytes: &[u8], include_rc: bool) -> Result<Vec<StableRelease>, String> {
     let releases: Vec<GithubReleaseInfo> =
         serde_json::from_slice(bytes).map_err(|_| "版本列表暂不可用")?;
     let mut stable = releases
         .into_iter()
         .filter_map(|release| {
-            if release.draft || release.prerelease {
+            if release.draft || (release.prerelease && !include_rc) {
                 return None;
             }
-            let version = stable_version(&release.tag_name)?;
+            let version = if release.prerelease {
+                let (base, suffix) = release.tag_name.split_once('-')?;
+                if suffix.split('.').any(|part| {
+                    part.is_empty() || !part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                }) {
+                    return None;
+                }
+                format!("{}-{suffix}", stable_version(base)?)
+            } else {
+                stable_version(&release.tag_name)?
+            };
             Some(StableRelease {
                 version,
                 tag: release.tag_name.clone(),
@@ -418,6 +460,7 @@ fn parse_release_list(bytes: &[u8]) -> Result<Vec<StableRelease>, String> {
 
 fn read_manifest(
     source: &str,
+    include_rc: bool,
     read: &mut impl FnMut(&str) -> Result<Vec<u8>, String>,
 ) -> Result<Option<UpdateManifest>, String> {
     let mut bytes = read(source)?;
@@ -432,7 +475,12 @@ fn read_manifest(
         remote = true;
         release_tag = Some(index.tag_name);
     }
-    let manifest = check_manifest(&bytes, piggy_core::VERSION).map_err(|_| "更新清单格式错误")?;
+    let manifest = if include_rc {
+        check_manifest_with_prerelease(&bytes, piggy_core::VERSION, true)
+    } else {
+        check_manifest(&bytes, piggy_core::VERSION)
+    }
+    .map_err(|_| "更新清单格式错误")?;
     if let Some(m) = &manifest {
         if release_tag
             .as_ref()
@@ -440,23 +488,33 @@ fn read_manifest(
         {
             return Err("发布版本与清单标签不符，已停止更新".into());
         }
-        if remote && m.url.as_deref().is_some_and(|url| !web_link(url)) {
+        if remote
+            && (m.url.as_deref().is_some_and(|url| !web_link(url))
+                || m.package.as_ref().is_some_and(|p| !web_link(&p.url)))
+        {
             return Err("发布清单中的下载链接无效".into());
         }
-        verify_stable(m)?;
+        verify_release(m, include_rc)?;
     }
     Ok(manifest)
 }
 
-pub(super) fn verify_stable(manifest: &UpdateManifest) -> Result<(), String> {
-    if manifest.channel.as_deref() != Some("stable") {
-        return Err("清单不属于稳定通道，已停止更新".into());
+pub(super) fn verify_release(manifest: &UpdateManifest, include_rc: bool) -> Result<(), String> {
+    let prerelease = manifest.version.contains('-');
+    let channel = if prerelease { "prerelease" } else { "stable" };
+    if (prerelease && !include_rc) || manifest.channel.as_deref() != Some(channel) {
+        return Err("清单不属于已启用的通道，已停止更新".into());
     }
     let expected_tag = format!("v{}", version_key(&manifest.version));
     if manifest.tag.as_deref() != Some(expected_tag.as_str()) {
         return Err("清单标签与版本不符，已停止更新".into());
     }
-    piggy_core::update::verify_manifest_signature(manifest, &update_public_key()?)
+    let key = update_public_key()?;
+    if manifest.package.is_some() {
+        piggy_core::update::verify_package_signature(manifest, &key, include_rc)
+    } else {
+        piggy_core::update::verify_manifest_signature(manifest, &key)
+    }
 }
 
 #[cfg(test)]
@@ -471,7 +529,7 @@ mod tests {
                 {"tag_name":"v0.1.11-rc.1","html_url":"https://github.com/releases/tag/v0.1.11-rc.1","body":"pre","draft":false,"prerelease":true,"assets":[]},
                 {"tag_name":"v0.1.2","html_url":"https://github.com/releases/tag/v0.1.2","body":"","draft":false,"prerelease":false,"assets":[]},
                 {"tag_name":"not-a-version","html_url":"https://github.com/releases/tag/no","body":"","draft":false,"prerelease":false,"assets":[]}
-            ]"###,
+            ]"###, false,
         )
         .unwrap();
         assert_eq!(
@@ -558,7 +616,7 @@ mod tests {
             {"name":"latest.json","browser_download_url":"https://example.org/latest.json"}
         ]}"#;
         let (source, manifest) = config
-            .check_with(RELEASE_API, |url| {
+            .check_with(RELEASE_API, false, |url| {
                 calls.push(url.to_owned());
                 match calls.len() {
                     1 => Ok(index.to_vec()),
@@ -619,10 +677,43 @@ mod tests {
         ] {
             assert!(!web_link(link));
         }
-        let error = read_manifest(RELEASE_API, &mut |_| {
+        let error = read_manifest(RELEASE_API, false, &mut |_| {
             Ok(br#"{"version":"9.0","url":"/tmp/local"}"#.to_vec())
         })
         .unwrap_err();
         assert!(error.contains("链接无效"));
+    }
+
+    #[test]
+    fn opt_in_selects_newest_rc_tag_and_stable_outranks_same_version_rc() {
+        let list = br#"[
+          {"tag_name":"v90.1.2-rc.2","draft":false,"prerelease":true,"assets":[]},
+          {"tag_name":"v90.1.2-rc.10","draft":false,"prerelease":true,"assets":[]},
+          {"tag_name":"v90.1.1-rc.4","draft":false,"prerelease":true,"assets":[]},
+          {"tag_name":"v90.1.1","draft":false,"prerelease":false,"assets":[]},
+          {"tag_name":"v91.0.0","draft":true,"prerelease":false,"assets":[]}
+        ]"#;
+        let versions = parse_release_list(list, true).unwrap();
+        assert_eq!(
+            versions
+                .iter()
+                .map(|r| r.version.as_str())
+                .collect::<Vec<_>>(),
+            ["90.1.2-rc.10", "90.1.2-rc.2", "90.1.1", "90.1.1-rc.4"]
+        );
+        assert_eq!(parse_release_list(list, false).unwrap().len(), 1);
+        let mut urls = Vec::new();
+        let _ = Sources::default().check_with(RELEASE_API, true, |url| {
+            urls.push(url.to_string());
+            if url == RELEASE_LIST_API {
+                Ok(list.to_vec())
+            } else {
+                Err("offline".into())
+            }
+        });
+        assert_eq!(
+            urls[1],
+            format!("{RELEASES}/download/v90.1.2-rc.10/latest.json")
+        );
     }
 }

@@ -132,6 +132,7 @@ pub(crate) struct PiggyPanel {
     pub(crate) source_editor: Option<(Entity<TextField>, Entity<TextField>)>,
     pub(crate) update_status: Option<String>,
     pub(crate) update_manifest: Option<piggy_core::update::UpdateManifest>,
+    pub(crate) staged_archive: Option<String>,
     pub(crate) update_installed: Option<piggy_core::update::InstalledUpdate>,
     pub(crate) update_error: Option<String>,
     pub(crate) update_failures: u32,

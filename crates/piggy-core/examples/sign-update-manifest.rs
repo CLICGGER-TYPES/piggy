@@ -1,9 +1,9 @@
-//! Print a hex Ed25519 signature for a stable update manifest.
+//! Print a hex Ed25519 signature for a release executable or archive.
 //!
 //! Usage:
 //!   PIGGY_RELEASE_KEY_HEX=<64 hex chars> \
 //!     cargo run -q -p piggy-core --example sign-update-manifest -- \
-//!     <version> <size> <sha256> <channel> <tag>
+//!     <version> <size> <sha256> <channel> <tag> [archive <url>]
 
 use ed25519_dalek::{Signer, SigningKey};
 
@@ -22,13 +22,39 @@ fn main() {
         );
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.len() != 5 {
-        eprintln!("usage: sign-update-manifest <version> <size> <sha256> <channel> <tag>");
+    if args.len() != 5 && args.len() != 7 {
+        eprintln!(
+            "usage: sign-update-manifest <version> <size> <sha256> <channel> <tag> [archive <url>]"
+        );
         std::process::exit(2);
     }
     let size: u64 = args[1].parse().expect("size must be an integer");
-    let payload =
-        piggy_core::update::stable_manifest_payload(&args[0], size, &args[2], &args[3], &args[4]);
+    let payload = if args.len() == 7 {
+        let package = piggy_core::update::PackageManifest {
+            kind: args[5].clone(),
+            url: args[6].clone(),
+            size,
+            sha256: args[2].clone(),
+            signature: String::new(),
+        };
+        let manifest = piggy_core::update::UpdateManifest {
+            version: args[0].clone(),
+            channel: Some(args[3].clone()),
+            tag: Some(args[4].clone()),
+            notes: None,
+            url: None,
+            sha256: None,
+            size: None,
+            signature: None,
+            mirrors: vec![],
+            pan_url: None,
+            pan_label: None,
+            package: Some(package),
+        };
+        piggy_core::update::package_payload(&manifest, manifest.package.as_ref().unwrap())
+    } else {
+        piggy_core::update::stable_manifest_payload(&args[0], size, &args[2], &args[3], &args[4])
+    };
     let signature = key.sign(&payload).to_bytes();
     println!("{}", to_hex(&signature));
 }

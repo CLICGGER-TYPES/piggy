@@ -1,4 +1,4 @@
-"""Build portable archives and the signed v2 executable index used by Piggy."""
+"""Build portable archives and the signed portable and legacy executable index used by Piggy."""
 import hashlib
 import json
 import mmap
@@ -24,8 +24,10 @@ PUBLIC = os.environ.get("PIGGY_RELEASE_PUBKEY_HEX", "").strip().lower()
 
 
 def validate():
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", VERSION):
-        raise SystemExit(f"Stable releases require a numeric VERSION, got {VERSION}")
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?", VERSION):
+        raise SystemExit(f"Invalid release VERSION: {VERSION}")
+    if TAG != f"v{VERSION}":
+        raise SystemExit("Release tag and VERSION do not match")
     if os.getenv("GITHUB_REF_TYPE") == "tag" and os.getenv("GITHUB_REF_NAME") != TAG:
         raise SystemExit(f"Release tag must match {TAG}")
     if not re.fullmatch("[0-9a-f]{64}", PUBLIC):
@@ -217,18 +219,31 @@ def index():
     pan = os.getenv("PIGGY_FALLBACK_DOWNLOAD_URL", "").strip()
     platforms = {}
     assets = []
+    signer = ROOT / "target/debug/examples/sign-update-manifest"
+    if os.name == "nt":
+        signer = signer.with_suffix(".exe")
+    channel = "prerelease" if "-" in VERSION else "stable"
     for platform in PLATFORMS:
         _, archive, payload = paths(platform)
         size = payload.stat().st_size
         checksum = sha(payload)
         verify_package(platform, checksum)
+        archive_size = archive.stat().st_size
+        archive_sha = sha(archive)
+        archive_url = f"{base}/{archive.name}"
         signature = subprocess.check_output([
-            ROOT / "target/debug/examples/sign-update-manifest",
-            VERSION, str(size), checksum, "stable", TAG,
+            signer,
+            VERSION, str(size), checksum, channel, TAG,
         ], text=True).strip()
-        manifest = dict(version=VERSION, channel="stable", tag=TAG,
+        package_signature = subprocess.check_output([
+            signer,
+            VERSION, str(archive_size), archive_sha, channel, TAG, "archive", archive_url,
+        ], text=True).strip()
+        manifest = dict(version=VERSION, channel=channel, tag=TAG,
                         url=f"{base}/{payload.name}", size=size,
-                        sha256=checksum, signature=signature)
+                        sha256=checksum, signature=signature,
+                        package=dict(kind="archive", url=archive_url, size=archive_size,
+                                     sha256=archive_sha, signature=package_signature))
         if pan:
             manifest.update(pan_url=pan, pan_label="夸克网盘备用下载")
         platforms[platform] = manifest

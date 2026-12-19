@@ -3,6 +3,41 @@ use crate::*;
 use gpui::prelude::*;
 
 impl PiggyPanel {
+    pub(crate) fn include_rc(&self) -> bool {
+        self.save
+            .as_ref()
+            .is_some_and(|save| save.include_prerelease_updates)
+    }
+
+    pub(crate) fn toggle_rc(&mut self, cx: &mut Context<Self>) {
+        if self.update_progress.is_some()
+            || self.staged_archive.is_some()
+            || self.update_installed.is_some()
+        {
+            self.notice = Some("请先取消下载或完成更新".into());
+        } else if let Some(mut save) = self.save.clone() {
+            save.include_prerelease_updates = !save.include_prerelease_updates;
+            match self.write_candidate(&save) {
+                Ok(_) => {
+                    if let Some(pending) = &mut self.retry_save {
+                        pending.candidate.include_prerelease_updates =
+                            save.include_prerelease_updates;
+                    }
+                    self.save = Some(save);
+                    self.stable_releases = offline_history_releases();
+                    self.release_discovery_available = false;
+                    self.release_discovery_refreshing = false;
+                    self.start_update_check(cx);
+                    self.refresh_release_list(cx);
+                }
+                Err(error) => self.notice = Some(format!("偏好保存失败：{error}")),
+            }
+        } else {
+            self.notice = Some("请先创建存档".into());
+        }
+        cx.notify();
+    }
+
     pub(crate) fn start_release_discovery(&mut self, cx: &mut Context<Self>) {
         if self.release_discovery_started {
             return;
@@ -22,10 +57,11 @@ impl PiggyPanel {
             return;
         }
         self.release_discovery_refreshing = true;
+        let include_rc = self.include_rc();
         let sources = self.update_sources();
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let _ = tx.send(sources.discover_releases());
+            let _ = tx.send(sources.discover_releases(include_rc));
         });
         cx.spawn(async move |this, cx| {
             loop {
@@ -44,9 +80,22 @@ impl PiggyPanel {
                             update_helpers::compare_versions(&right.version, &left.version)
                         });
                         let _ = this.update(cx, |state, cx| {
+                            if state.include_rc() != include_rc {
+                                return;
+                            }
                             state.stable_releases = releases;
+                            if state.include_rc() != include_rc {
+                                return;
+                            }
                             state.release_discovery_refreshing = false;
                             state.release_discovery_available = true;
+                            if state.update_manifest.is_some()
+                                || state.update_progress.is_some()
+                                || state.staged_archive.is_some()
+                            {
+                                cx.notify();
+                                return;
+                            }
                             state.update_status = Some(update_helpers::release_status(
                                 &state.stable_releases,
                                 piggy_core::VERSION,
@@ -57,8 +106,18 @@ impl PiggyPanel {
                     }
                     Ok(Err(_)) | Err(TryRecvError::Disconnected) => {
                         let _ = this.update(cx, |state, cx| {
+                            if state.include_rc() != include_rc {
+                                return;
+                            }
                             state.release_discovery_refreshing = false;
                             state.release_discovery_available = false;
+                            if state.update_manifest.is_some()
+                                || state.update_progress.is_some()
+                                || state.staged_archive.is_some()
+                            {
+                                cx.notify();
+                                return;
+                            }
                             state.update_status =
                                 Some("网络暂不可用；可查看内置历史版本和官方入口".into());
                             cx.notify();
@@ -172,6 +231,7 @@ impl PiggyPanel {
         }
         self.update_check_id = self.update_check_id.wrapping_add(1);
         let check_id = self.update_check_id;
+        let include_rc = self.include_rc();
         let official_source = update_source() == piggy_core::update::RELEASE_API;
         let sources = self.update_sources();
         self.update_status = Some(
@@ -189,7 +249,7 @@ impl PiggyPanel {
         self.update_error = None;
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let _ = tx.send(sources.check());
+            let _ = tx.send(sources.check(include_rc));
         });
         cx.spawn(async move |this, cx| {
             loop {
@@ -255,6 +315,9 @@ impl PiggyPanel {
                     Err(TryRecvError::Empty) => continue,
                     Err(TryRecvError::Disconnected) => {
                         let _ = this.update(cx, |state, cx| {
+                            if state.update_check_id != check_id {
+                                return;
+                            }
                             state.update_status = Some("更新检查线程异常退出".to_string());
                             cx.notify();
                         });
@@ -276,7 +339,14 @@ impl PiggyPanel {
         }
         self.update_status = Some(format!("准备下载 v{}…", manifest.version));
         self.update_error = None;
-        let total = manifest.size.unwrap_or(0);
+        let archive = manifest.package.is_some();
+        let include_rc = self.include_rc();
+        let total = manifest
+            .package
+            .as_ref()
+            .map(|p| p.size)
+            .or(manifest.size)
+            .unwrap_or(0);
         self.update_progress = Some((0, total));
         self.update_fallback = None;
         let cancel = Arc::new(AtomicBool::new(false));
@@ -286,8 +356,28 @@ impl PiggyPanel {
         let sources = self.update_sources();
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let result =
-                download_update_with_progress(&sources, &manifest, Some(cancel), Some(tx.clone()));
+            let result = download_update_with_progress(
+                &sources,
+                &manifest,
+                include_rc,
+                Some(cancel.clone()),
+                Some(tx.clone()),
+            )
+            .and_then(|path| {
+                if !archive {
+                    return Ok(path);
+                }
+                let staged = stage_verified_archive(
+                    &path,
+                    &installation_dir()?,
+                    &version_key(&manifest.version),
+                );
+                let _ = std::fs::remove_file(&path);
+                if cancel.load(Ordering::SeqCst) {
+                    return Err(DOWNLOAD_CANCELLED.into());
+                }
+                staged
+            });
             let event = match result {
                 Ok(path) => DownloadEvent::Finished(path),
                 Err(error) if error == DOWNLOAD_CANCELLED => DownloadEvent::Cancelled,
@@ -322,6 +412,14 @@ impl PiggyPanel {
                             state.update_progress = None;
                             state.update_cancel = None;
                             state.update_fallback = None;
+                            if archive {
+                                state.staged_archive = Some(version_key(&version));
+                                state.update_status =
+                                    Some(format!("v{version} 已验证，重启后生效"));
+                                state.update_error = None;
+                                cx.notify();
+                                return;
+                            }
                             match save_root() {
                                 Some(root) => match piggy_core::update::install_panel_binary(
                                     &root,
@@ -560,6 +658,22 @@ impl PiggyPanel {
     }
 
     pub(crate) fn restart_for_update(&mut self, cx: &mut Context<Self>) {
+        if self.staged_archive.is_some() || self.update_installed.is_some() {
+            self.online.disconnect();
+            self.stop_runtime_for_update();
+        }
+        if let Some(version) = self.staged_archive.clone() {
+            match installation_dir().and_then(|root| apply_staged(&root, &version)) {
+                Ok(()) => cx.quit(),
+                Err(error) => {
+                    self.staged_archive = None;
+                    self.update_status = Some(format!("更新未完成：{error}"));
+                    self.update_error = Some(error);
+                    cx.notify();
+                }
+            }
+            return;
+        }
         let Some(installed) = self.update_installed.clone() else {
             self.notice = Some("没有已安装的更新。".to_string());
             cx.notify();

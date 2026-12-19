@@ -57,7 +57,7 @@ pub struct UpdateManifest {
     /// Hex Ed25519 signature over the canonical manifest payload.
     #[serde(default)]
     pub signature: Option<String>,
-    /// Release channel. Official updates must be `stable`.
+    /// Official releases carry `stable` or the opt-in `prerelease` channel.
     #[serde(default)]
     pub channel: Option<String>,
     /// Release tag, e.g. `v0.1.1`; must match `version`.
@@ -71,6 +71,18 @@ pub struct UpdateManifest {
     pub pan_url: Option<String>,
     #[serde(default)]
     pub pan_label: Option<String>,
+    /// Optional complete portable archive; older manifests omit this field.
+    #[serde(default)]
+    pub package: Option<PackageManifest>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct PackageManifest {
+    pub kind: String,
+    pub url: String,
+    pub size: u64,
+    pub sha256: String,
+    pub signature: String,
 }
 
 /// Canonical bytes signed by a release manifest.
@@ -99,6 +111,79 @@ pub fn stable_manifest_payload(
         tag.trim()
     )
     .into_bytes()
+}
+
+/// Canonical package signature bytes, bound to the release identity and archive digest.
+pub fn package_payload(manifest: &UpdateManifest, package: &PackageManifest) -> Vec<u8> {
+    format!(
+        "piggy-package-v1|{}|{}|{}|{}|{}|{}|{}",
+        manifest.version.trim().trim_start_matches('v'),
+        manifest.channel.as_deref().unwrap_or(""),
+        manifest.tag.as_deref().unwrap_or(""),
+        package.kind.trim(),
+        package.size,
+        package.sha256.trim().to_ascii_lowercase(),
+        package.url.trim()
+    )
+    .into_bytes()
+}
+
+/// Verify downloaded archive bytes and their Ed25519 signature.
+pub fn verify_package(
+    manifest: &UpdateManifest,
+    bytes: &[u8],
+    public_key_hex: &str,
+    include_prerelease: bool,
+) -> Result<(), String> {
+    let package = manifest
+        .package
+        .as_ref()
+        .ok_or_else(|| "更新清单缺少完整安装包".to_string())?;
+    verify_artifact(bytes, package.size, &package.sha256)?;
+    verify_package_signature(manifest, public_key_hex, include_prerelease)
+}
+
+/// Verify package metadata and its Ed25519 signature before downloading bytes.
+pub fn verify_package_signature(
+    manifest: &UpdateManifest,
+    public_key_hex: &str,
+    include_prerelease: bool,
+) -> Result<(), String> {
+    let package = manifest
+        .package
+        .as_ref()
+        .ok_or_else(|| "更新清单缺少完整安装包".to_string())?;
+    if package.kind != "archive" {
+        return Err("更新包类型无效".to_string());
+    }
+    if !matches!(manifest.channel.as_deref(), Some("stable" | "prerelease")) {
+        return Err("更新清单 channel 无效".to_string());
+    }
+    let Some((_, prerelease)) = split_version(&manifest.version) else {
+        return Err("更新版本无效".to_string());
+    };
+    if prerelease.is_some() && !include_prerelease {
+        return Err("未启用预发布版更新".into());
+    }
+    if (manifest.channel.as_deref() == Some("prerelease")) != prerelease.is_some() {
+        return Err("更新清单 channel/version 不匹配".to_string());
+    }
+    let expected = format!("v{}", manifest.version.trim_start_matches('v'));
+    if manifest.tag.as_deref() != Some(expected.as_str()) {
+        return Err("更新清单 tag/version 不匹配".to_string());
+    }
+    let public =
+        from_hex(public_key_hex.trim()).ok_or_else(|| "更新公钥不是合法 hex".to_string())?;
+    let public: [u8; 32] = public
+        .try_into()
+        .map_err(|_| "更新公钥长度不是 32 字节".to_string())?;
+    let verifying = VerifyingKey::from_bytes(&public).map_err(|_| "更新公钥无效".to_string())?;
+    let sig =
+        from_hex(package.signature.trim()).ok_or_else(|| "更新包签名不是合法 hex".to_string())?;
+    let sig = Signature::from_slice(&sig).map_err(|_| "更新包签名长度不是 64 字节".to_string())?;
+    verifying
+        .verify_strict(&package_payload(manifest, package), &sig)
+        .map_err(|_| "更新包签名校验失败".to_string())
 }
 
 /// Verify the manifest signature with a trusted Ed25519 public key (hex).
@@ -170,7 +255,7 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 fn from_hex(text: &str) -> Option<Vec<u8>> {
-    if !text.len().is_multiple_of(2) {
+    if !text.is_ascii() || !text.len().is_multiple_of(2) {
         return None;
     }
     let mut bytes = Vec::with_capacity(text.len() / 2);
@@ -188,17 +273,26 @@ pub fn check_manifest(
     bytes: &[u8],
     current: &str,
 ) -> Result<Option<UpdateManifest>, serde_json::Error> {
-    let platform = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
-    check_manifest_for(bytes, current, &platform)
+    check_manifest_with_prerelease(bytes, current, false)
 }
 
-// A single latest.json serves both platforms. Older Linux clients still
-// consume the top-level signed manifest. Never fall back to the wrong OS
-// when a multi-platform release omits the requested architecture.
-fn check_manifest_for(
+/// Check for a newer release, admitting prereleases only on explicit opt-in.
+pub fn check_manifest_with_prerelease(
+    bytes: &[u8],
+    current: &str,
+    include_prerelease: bool,
+) -> Result<Option<UpdateManifest>, serde_json::Error> {
+    let platform = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
+    select_manifest(bytes, current, &platform, include_prerelease)
+}
+
+// One signed index serves both platforms. Never fall back to a different
+// OS when a multi-platform release omits the requested architecture.
+fn select_manifest(
     bytes: &[u8],
     current: &str,
     platform: &str,
+    include_prerelease: bool,
 ) -> Result<Option<UpdateManifest>, serde_json::Error> {
     let mut document: serde_json::Value = serde_json::from_slice(bytes)?;
     let selected = if let Some(platforms) = document.get_mut("platforms") {
@@ -212,10 +306,37 @@ fn check_manifest_for(
         document
     };
     let manifest: UpdateManifest = serde_json::from_value(selected)?;
-    if split_version(&manifest.version).is_none() {
+    let Some((_, prerelease)) = split_version(&manifest.version) else {
         return Err(serde::de::Error::custom("invalid update version"));
+    };
+    let inferred = if prerelease.is_some() {
+        "prerelease"
+    } else {
+        "stable"
+    };
+    if let Some(channel) = manifest.channel.as_deref()
+        && channel != inferred
+    {
+        return Err(serde::de::Error::custom("channel/version mismatch"));
+    }
+    if let Some(tag) = manifest.tag.as_deref()
+        && tag.trim_start_matches('v') != manifest.version.trim_start_matches('v')
+    {
+        return Err(serde::de::Error::custom("tag/version mismatch"));
+    }
+    if prerelease.is_some() && !include_prerelease {
+        return Ok(None);
     }
     Ok(is_newer(&manifest.version, current).then_some(manifest))
+}
+
+#[cfg(test)]
+fn check_manifest_for(
+    bytes: &[u8],
+    current: &str,
+    platform: &str,
+) -> Result<Option<UpdateManifest>, serde_json::Error> {
+    select_manifest(bytes, current, platform, false)
 }
 
 /// Compare dotted versions, with an optional `-prerelease` suffix.

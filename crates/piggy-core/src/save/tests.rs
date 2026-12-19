@@ -1,4 +1,21 @@
 use super::*;
+
+#[test]
+fn prerelease_update_preference_defaults_off_and_round_trips() {
+    let mut save = NativeSave::empty();
+    assert!(!save.include_prerelease_updates);
+    let old_json = serde_json::to_value(&save).unwrap();
+    let mut old_json = old_json;
+    old_json
+        .as_object_mut()
+        .unwrap()
+        .remove("include_prerelease_updates");
+    let old: NativeSave = serde_json::from_value(old_json).unwrap();
+    assert!(!old.include_prerelease_updates);
+    save.include_prerelease_updates = true;
+    let restored: NativeSave = serde_json::from_slice(&serde_json::to_vec(&save).unwrap()).unwrap();
+    assert!(restored.include_prerelease_updates);
+}
 use serde_json::json;
 
 #[test]

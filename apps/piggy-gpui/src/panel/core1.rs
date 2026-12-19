@@ -209,6 +209,7 @@ impl PiggyPanel {
             source_editor: None,
             update_status: None,
             update_manifest: None,
+            staged_archive: None,
             update_installed: None,
             update_error: None,
             update_failures,

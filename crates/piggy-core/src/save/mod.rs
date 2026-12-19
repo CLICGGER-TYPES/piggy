@@ -114,6 +114,8 @@ pub struct NativeSave {
     #[serde(default = "default_enabled")]
     pub work_events_on: bool,
     #[serde(default)]
+    pub include_prerelease_updates: bool,
+    #[serde(default)]
     pub legacy_opaque: Value,
 }
 
@@ -135,6 +137,7 @@ impl NativeSave {
             voice_on: true,
             progress_bar_style: ProgressBarStyle::Both,
             work_events_on: true,
+            include_prerelease_updates: false,
             extensions: Value::Object(Default::default()),
             farm: Default::default(),
             mine: Default::default(),

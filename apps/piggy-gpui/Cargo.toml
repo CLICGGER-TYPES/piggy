@@ -25,6 +25,7 @@ subtle = "2"
 tempfile = "3"
 tokio = { version = "1", features = ["rt", "time", "macros", "net", "sync"] }
 url = "2"
+zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -38,7 +39,6 @@ ksni = { version = "0.3", features = ["blocking"] }
 [target.'cfg(target_os = "windows")'.dependencies]
 log = "0.4"
 raw-window-handle = "0.6"
-zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 windows-registry = "0.5"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Media_Audio",

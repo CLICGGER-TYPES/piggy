@@ -1,5 +1,7 @@
 """Release gate tests, runnable with python -m unittest discover -s scripts."""
 from pathlib import Path
+import json
+import os
 import struct
 import tarfile
 import tempfile
@@ -45,6 +47,56 @@ class WindowsImports(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "Cannot inspect piggy.exe"):
                 release.check_windows_imports(exe)
 
+
+class ReleaseChannels(unittest.TestCase):
+    def test_validate_accepts_stable_and_rc_tags_only_when_matching(self):
+        with patch.object(release, "PUBLIC", "ab" * 32), patch.dict(os.environ, {}, clear=True):
+            for version in ("0.1.5", "0.1.5-rc.2", "0.1.5-beta.1"):
+                with self.subTest(version=version), patch.object(release, "VERSION", version), patch.object(release, "TAG", f"v{version}"):
+                    release.validate()
+            for version, tag in (("0.1.5", "v0.1.5-rc.2"), ("0.1.5-rc.2", "v0.1.5")):
+                with self.subTest(version=version, tag=tag), patch.object(release, "VERSION", version), patch.object(release, "TAG", tag):
+                    with self.assertRaises(SystemExit):
+                        release.validate()
+
+    def test_index_emits_signed_archive_package_for_each_platform(self):
+        for version, channel in (("0.1.5", "stable"), ("0.1.5-rc.2", "prerelease")):
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as temp, (
+                patch.object(release, "DIST", Path(temp))
+            ), patch.object(release, "VERSION", version), patch.object(
+                release, "TAG", f"v{version}"
+            ), patch.object(release, "verify_package"), patch(
+                "release.subprocess.check_output", return_value="sig\n"
+            ) as sign:
+                dist = Path(temp)
+                for platform in release.PLATFORMS:
+                    _, archive, payload = release.paths(platform)
+                    archive.write_bytes((platform + " archive").encode())
+                    payload.write_bytes((platform + " binary").encode())
+                release.index()
+                latest = json.loads((dist / "latest.json").read_text(encoding="utf-8"))
+                sums = (dist / "SHA256SUMS.txt").read_text().splitlines()
+                self.assertEqual(len(sums), 5)
+                self.assertEqual(sign.call_count, 4)
+                for platform in release.PLATFORMS:
+                    _, archive, payload = release.paths(platform)
+                    entry = latest["platforms"][platform]
+                    self.assertEqual(entry["channel"], channel)
+                    self.assertEqual(entry["sha256"], release.sha(payload))
+                    package = entry["package"]
+                    self.assertEqual(package["kind"], "archive")
+                    self.assertTrue(package["url"].endswith("/" + archive.name))
+                    self.assertEqual(package["signature"], "sig")
+                    self.assertEqual(package["size"], archive.stat().st_size)
+                    self.assertEqual(package["sha256"], release.sha(archive))
+                    self.assertIn(
+                        [version, str(package["size"]), package["sha256"], channel,
+                         f"v{version}", "archive", package["url"]],
+                        [call.args[0][1:] for call in sign.call_args_list],
+                    )
+                    for path in (archive, payload, dist / "latest.json"):
+                        self.assertIn(f"{release.sha(path)}  {path.name}", sums)
+
     def test_package_checks_each_staged_binary_and_prefers_explicit_target(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(release, "ROOT", Path(temp)):
             platform = "windows-x86_64"
@@ -84,11 +136,11 @@ class WardrobePackaging(unittest.TestCase):
                             for path in expected:
                                 member = Path("assets/extensions") / path
                                 self.assertIn(member, members)
-                                self.assertEqual(bundle.read(f"{folder}/{member}"), (source_root / path).read_bytes())
+                                self.assertEqual(bundle.read(f"{folder}/{member.as_posix()}"), (source_root / path).read_bytes())
                     else:
                         with tarfile.open(archive) as bundle:
                             members = {Path(item.name).relative_to(folder) for item in bundle.getmembers()}
                             for path in expected:
                                 member = Path("assets/extensions") / path
                                 self.assertIn(member, members)
-                                self.assertEqual(bundle.extractfile(f"{folder}/{member}").read(), (source_root / path).read_bytes())
+                                self.assertEqual(bundle.extractfile(f"{folder}/{member.as_posix()}").read(), (source_root / path).read_bytes())

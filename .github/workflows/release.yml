@@ -38,6 +38,7 @@ jobs:
           scripts/check-version.sh
           scripts/check-structure.sh
           python scripts/release.py validate
+          python -m unittest discover -s scripts -p "test_*.py" -v
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: "1.97.1"
@@ -64,7 +65,7 @@ jobs:
         env:
           GPUI_FORCE_WARP: "1"
         run: cargo test ${{ matrix.target_args }} --locked --release -p piggy-gpui --bin piggy desktop_pet::tests::windows_emoji_pixels_and_box_silhouette -- --exact
-      - name: Package desktop, scene, room and update executable
+      - name: Package portable build and check Windows CRT imports
         run: python scripts/release.py ${{ matrix.platform }}
       - uses: actions/upload-artifact@v4
         with:
@@ -102,7 +103,7 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           cargo build --locked -p piggy-core --example sign-update-manifest
-      - name: Verify archives and sign stable update payloads
+      - name: Verify archives and sign archive and executable payloads
         env:
           PIGGY_RELEASE_KEY_HEX: ${{ secrets.PIGGY_RELEASE_KEY_HEX }}
           PIGGY_FALLBACK_DOWNLOAD_URL: ${{ vars.PIGGY_FALLBACK_DOWNLOAD_URL }}
@@ -113,6 +114,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release.outputs.tag }}
+          prerelease: ${{ contains(steps.release.outputs.tag, '-') }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           body: ${{ vars.PIGGY_FALLBACK_DOWNLOAD_URL && format('[国内网盘（夸克网盘）]({0})', vars.PIGGY_FALLBACK_DOWNLOAD_URL) || '' }}

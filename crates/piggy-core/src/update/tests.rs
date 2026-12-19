@@ -90,6 +90,7 @@ fn signed_manifest() -> (UpdateManifest, String) {
         mirrors: Vec::new(),
         pan_url: None,
         pan_label: None,
+        package: None,
         version: "0.1.1".to_string(),
         notes: None,
         url: Some("https://example.test/piggy".to_string()),
@@ -153,6 +154,7 @@ fn stable_manifest_signature_binds_channel_and_tag() {
         signature: Some(hex(&signature)),
         channel: Some("stable".to_string()),
         tag: Some("v0.1.1".to_string()),
+        package: None,
     };
     let public = hex(&key.verifying_key().to_bytes());
     assert!(verify_manifest_signature(&manifest, &public).is_ok());
@@ -189,6 +191,53 @@ fn artifact_size_and_sha_are_enforced() {
         digest,
         "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
     );
+}
+
+#[test]
+fn prerelease_is_opt_in_and_channel_and_tag_must_match_version() {
+    let rc = br#"{"version":"0.1.5-rc.2","channel":"prerelease","tag":"v0.1.5-rc.2"}"#;
+    assert!(check_manifest(rc, "0.1.4").unwrap().is_none());
+    assert_eq!(
+        check_manifest_with_prerelease(rc, "0.1.4", true)
+            .unwrap()
+            .unwrap()
+            .version,
+        "0.1.5-rc.2"
+    );
+    let mismatch = br#"{"version":"0.1.5-rc.2","channel":"stable","tag":"v0.1.5-rc.2"}"#;
+    assert!(check_manifest_with_prerelease(mismatch, "0.1.4", true).is_err());
+    let bad_tag = br#"{"version":"0.1.5-rc.2","channel":"prerelease","tag":"v0.1.5-rc.1"}"#;
+    assert!(check_manifest_with_prerelease(bad_tag, "0.1.4", true).is_err());
+}
+
+#[test]
+fn package_signature_binds_release_metadata_and_bytes() {
+    use ed25519_dalek::Signer;
+    let key = ed25519_dalek::SigningKey::from_bytes(&[11u8; 32]);
+    let mut manifest = signed_manifest().0;
+    manifest.channel = Some("prerelease".into());
+    manifest.tag = Some("v0.1.1-rc.2".into());
+    manifest.version = "0.1.1-rc.2".into();
+    let package = PackageManifest {
+        kind: "archive".into(),
+        url: "https://example.test/a.zip".into(),
+        size: 5,
+        sha256: sha256_hex(b"hello"),
+        signature: String::new(),
+    };
+    let mut package = package;
+    package.signature = hex(&key.sign(&package_payload(&manifest, &package)).to_bytes());
+    manifest.package = Some(package);
+    let public = hex(key.verifying_key().as_bytes());
+    assert!(verify_package(&manifest, b"hello", &public, false).is_err());
+    assert!(verify_package(&manifest, b"hello", &public, true).is_ok());
+    assert!(verify_package(&manifest, b"wrong", &public, true).is_err());
+    let mut altered = manifest.clone();
+    altered.package.as_mut().unwrap().url.push_str(".exe");
+    assert!(verify_package_signature(&altered, &public, true).is_err());
+    assert!(verify_package(&manifest, b"tampered", &public, true).is_err());
+    manifest.tag = Some("v0.1.1-rc.1".into());
+    assert!(verify_package(&manifest, b"hello", &public, true).is_err());
 }
 
 #[test]

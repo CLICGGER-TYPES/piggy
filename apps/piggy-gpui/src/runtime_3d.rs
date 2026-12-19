@@ -60,6 +60,21 @@ impl Runtime3d {
 }
 
 impl PiggyPanel {
+    // Reuse the IPC Shutdown handshake and its bounded kill/wait fallback.
+    // Only this panel's own child handle can be stopped.
+    pub(crate) fn stop_runtime_for_update(&mut self) {
+        if let Some(process) = self.runtime_3d.process.as_mut() {
+            process.stop();
+            while self.runtime_3d.process.is_some() {
+                let snapshot = Snapshot::from(&*self);
+                self.runtime_3d.tick(snapshot);
+                if self.runtime_3d.process.is_some() {
+                    std::thread::sleep(std::time::Duration::from_millis(25));
+                }
+            }
+        }
+    }
+
     pub(crate) fn toggle_3d(&mut self, cx: &mut Context<Self>) {
         if let Some(process) = self.runtime_3d.process.as_mut() {
             if self.runtime_3d.stage != Stage::Stopping {
