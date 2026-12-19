@@ -127,6 +127,8 @@ impl PiggyPanel {
         self.fish_selected.clear();
         self.fish_sell_confirm = None;
         self.selected_fish = None;
+        self.farm_ui = Default::default();
+        self.mine_ui = Default::default();
         self.fishing_gear = None;
         self.fishing_basket_back = None;
         self.reset_dev_resident_views();

@@ -41,6 +41,7 @@ impl Render for PiggyPanel {
             self.switch_ask = None;
         }
         self.maintain_toast(window, cx);
+        self.refresh_games(cx);
         self.update_panel_transition();
         desktop::sync_panel_level(self.view.always_on_top, window, cx);
         desktop::shape_panel_input(window, cx);
@@ -62,6 +63,8 @@ impl Render for PiggyPanel {
             Route::App(AppKey::Travel) => self.render_travel(cx).into_any_element(),
             Route::App(AppKey::Skins) => self.render_skins(cx).into_any_element(),
             Route::App(AppKey::Fishing) => self.render_fishing(cx).into_any_element(),
+            Route::App(AppKey::Farm) => self.render_farm(cx).into_any_element(),
+            Route::App(AppKey::Mine) => self.render_mine(cx).into_any_element(),
             Route::App(AppKey::Extensions) => self.render_extensions(cx).into_any_element(),
             Route::App(AppKey::Stats) => self.render_stats(cx).into_any_element(),
             Route::App(AppKey::Online) => self.render_online(cx).into_any_element(),
@@ -315,6 +318,8 @@ impl PiggyPanel {
         let page = match route {
             Route::Home => self.home_page,
             Route::App(AppKey::Settings) => self.settings_section.map_or(0, |s| s as usize + 1),
+            Route::App(AppKey::Farm) => self.farm_ui.tab_index(),
+            Route::App(AppKey::Mine) => self.mine_ui.tab_index(),
             Route::App(AppKey::Dev) => self.dev.page_index(),
             Route::App(AppKey::Online) => self.online.state() as usize,
             Route::App(AppKey::Bag) => self.bag_shelf as usize,
@@ -454,6 +459,7 @@ impl PiggyPanel {
                 self.route = Route::Home;
             }
             Route::App(AppKey::Pomodoro) if self.pomodoro_custom.take().is_some() => {}
+            Route::App(AppKey::Farm | AppKey::Mine) => self.route = Route::App(AppKey::Extensions),
             Route::App(AppKey::Extensions) if self.ext_remove.take().is_some() => {}
             Route::App(AppKey::Extensions)
                 if std::mem::take(&mut self.extensions_from_settings) =>

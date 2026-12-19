@@ -114,7 +114,16 @@ impl PiggyPanel {
         // padding. Sparse pages fill the same slots as a full page.
         let filter = self.catalogue_filter(key);
         let scope = gpui::SharedString::from(format!("grid-{key:?}-{filter}-{active}"));
-        let grid = tile_grid().min_h(px(NINE_GRID_HEIGHT - 65.)).children(
+        let layout = if key == Grid::Extensions {
+            // The playable extensions have their own rows above this grid.
+            let rows = tiles.0.len().min(HOME_PAGE_SIZE).div_ceil(3) as u16;
+            tile_grid()
+                .grid_rows(rows)
+                .min_h(px(77. * f32::from(rows) - 4.))
+        } else {
+            tile_grid().min_h(px(NINE_GRID_HEIGHT - 65.))
+        };
+        let grid = layout.children(
             tiles
                 .0
                 .into_iter()

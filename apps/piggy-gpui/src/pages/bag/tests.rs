@@ -80,9 +80,10 @@ fn prescribed_medication_has_a_tag_only_when_owned_in_bag() {
 #[test]
 fn old_extension_data_survives_without_exposing_unreleased_shortcuts() {
     let mut save = NativeSave::empty();
-    for key in ["piggybank", "farm"] {
-        piggy_core::extensions::install(&mut save, key).unwrap();
-    }
+    piggy_core::extensions::install(&mut save, "piggybank").unwrap();
+    // An older release could install the farm placeholder.
+    save.owner["extVersions"]["farm"] = json!("1.0.0");
+    save.owner["extData"]["farm"] = json!({"legacy": true});
     save.pig["fishing"] = json!({"bag":[{"key":"tuna"}],"rod":"basic"});
     save.pig["autoFish"] = json!(true);
     save.pig["autoFishAt"] = json!(1);
@@ -101,7 +102,7 @@ fn old_extension_data_survives_without_exposing_unreleased_shortcuts() {
             .iter()
             .map(|e| e.key)
             .collect::<Vec<_>>(),
-        ["pomodoro"]
+        ["pomodoro", "farm", "mine"]
     );
     assert!(panel.home_apps().any(|app| app == AppKey::Pomodoro));
     assert!(!panel.home_apps().any(|app| app == AppKey::Fishing));

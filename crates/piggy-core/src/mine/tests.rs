@@ -1,0 +1,240 @@
+use super::*;
+#[test]
+fn floors_are_deterministic_and_bounded() {
+    let a = Mine::default();
+    let b = Mine::default();
+    assert_eq!(a.cells, b.cells);
+    assert_eq!(a.cells.len(), GRID_CELLS);
+    assert!(a.cells[0].revealed);
+}
+#[test]
+fn stamina_regenerates_offline_and_caps() {
+    let mut m = Mine {
+        stamina: 90,
+        stamina_at_ms: 1_000,
+        ..Mine::default()
+    };
+    assert_eq!(m.stamina_at(601_000), 100);
+    m.settle_stamina(601_000);
+    assert_eq!(m.stamina, 100);
+    assert_eq!(m.stamina_at_ms, 0);
+}
+#[test]
+fn ore_sales_support_single_and_all() {
+    let mut m = Mine {
+        ores: vec![
+            OreStack {
+                key: "coal".into(),
+                amount: 2,
+                price: 8,
+            },
+            OreStack {
+                key: "iron".into(),
+                amount: 1,
+                price: 20,
+            },
+        ],
+        ..Mine::default()
+    };
+    assert_eq!(m.sell(Some("coal")), 16);
+    assert_eq!(m.bag_value(), 20);
+    assert_eq!(m.sell(None), 20);
+    assert_eq!(m.ores.len(), 0);
+}
+#[test]
+fn upgrades_charge_wallet_and_cap() {
+    let mut m = Mine::default();
+    let mut wallet = 1500;
+    assert!(m.upgrade("pickaxe", &mut wallet).is_ok());
+    assert_eq!(m.pickaxe, 2);
+    assert_eq!(wallet, 0);
+}
+#[test]
+fn revealed_cells_cannot_be_mined_for_repeat_rewards() {
+    let mut m = Mine::default();
+    m.cells[1] = MineCell {
+        kind: CellKind::Ore,
+        key: "coal".into(),
+        hp: 1,
+        revealed: false,
+    };
+    let before = m.ores.clone();
+    assert!(m.dig(1, 1, &mut 0).is_ok());
+    let after = m.ores.clone();
+    assert_eq!(after[0].amount, 1);
+    assert!(m.dig(1, 2, &mut 0).is_err());
+    assert_eq!(m.ores, after);
+    assert_ne!(before, after);
+}
+#[test]
+fn right_edge_neighbor_check_never_underflows() {
+    let mut m = Mine::default();
+    m.cells[7].revealed = true;
+    assert!(m.can_dig(6));
+    assert!(m.dig(6, 1, &mut 0).is_ok());
+}
+#[test]
+fn depth_gates_and_checkpoint_starts_are_enforced() {
+    let mut m = Mine {
+        depth: 5,
+        ..Mine::default()
+    };
+    m.cells
+        .iter_mut()
+        .find(|cell| cell.kind == CellKind::Ladder)
+        .unwrap()
+        .revealed = true;
+    assert!(m.descend().is_err());
+    m.pickaxe = 2;
+    m.deepest = 6;
+    assert!(m.new_run(6).is_ok());
+    assert_eq!(m.depth, 6);
+    assert!(m.new_run(11).is_err());
+}
+#[test]
+fn ore_distribution_varies_per_cell_and_respects_unlocks() {
+    let seen: std::collections::HashSet<_> = (0..100)
+        .map(|i| generation::helper_ore(1, 1, i).0)
+        .collect();
+    assert!(seen.len() > 1);
+    assert!(seen.iter().all(|key| matches!(*key, "coal" | "copper")));
+    assert_eq!(ore_by_key("star"), Some(("star", 1200)));
+}
+#[test]
+fn helper_offline_production_is_capped_and_collectible() {
+    let mut m = Mine::default();
+    m.helper.hired = true;
+    m.helper.last_at_ms = 1;
+    m.settle_helper(7 * 60 * 60 * 1000);
+    let stored: u32 = m.helper.stock.iter().map(|o| o.amount).sum();
+    assert!(stored > 0);
+    assert_eq!(m.helper.used_ms, 21_600_000);
+    let collected = m.collect_helper();
+    assert_eq!(stored, collected);
+    assert_eq!(m.helper.stock.len(), 0);
+    assert_eq!(m.ores.iter().map(|o| o.amount).sum::<u32>(), stored);
+}
+#[test]
+fn pickaxe_thresholds_and_exact_progression_costs_match() {
+    let mut m = Mine::default();
+    m.cells[1] = MineCell {
+        kind: CellKind::Hard,
+        key: String::new(),
+        hp: 4,
+        revealed: false,
+    };
+    assert_eq!(m.hits_needed(1), 4);
+    m.pickaxe = 3;
+    assert_eq!(m.hits_needed(1), 3);
+    m.pickaxe = 4;
+    assert_eq!(m.hits_needed(1), 2);
+    m.pickaxe = 5;
+    assert_eq!(m.hits_needed(1), 1);
+    m.pickaxe = 1;
+    assert_eq!(m.upgrade_cost("pickaxe"), Some(1500));
+    let mut wallet = 1500;
+    assert!(m.upgrade("pickaxe", &mut wallet).is_ok());
+    assert_eq!(wallet, 0);
+    assert_eq!(m.upgrade_cost("pickaxe"), Some(4000));
+    assert_eq!(m.upgrade_cost("helper-hire"), Some(3000));
+}
+#[test]
+fn helper_upgrades_change_rate_and_lamp_access() {
+    let mut m = Mine {
+        helper: MineHelper {
+            hired: true,
+            last_at_ms: 1,
+            ..MineHelper::default()
+        },
+        deepest: 6,
+        pickaxe: 2,
+        ..Mine::default()
+    };
+    assert_eq!(m.helper_stops(), vec![1]);
+    let mut coins = 1000;
+    assert!(m.upgrade("helper-cart", &mut coins).is_ok());
+    assert_eq!(coins, 0);
+    let mut coins = 1500;
+    assert!(m.upgrade("helper-lamp", &mut coins).is_ok());
+    assert_eq!(m.helper_stops(), vec![1, 6]);
+    assert!(m.set_helper_floor(6).is_ok());
+    assert!(m.set_helper_floor(11).is_err());
+}
+#[test]
+fn malformed_worker_state_is_bounded() {
+    let mut m = Mine::default();
+    m.helper.used_ms = i64::MAX;
+    m.helper.remainder_ms = i64::MAX;
+    m.helper.last_at_ms = i64::MIN;
+    m.helper.sequence = u64::MAX;
+    m.normalize();
+    assert_eq!(m.helper.used_ms, 21_600_000);
+    assert_eq!(m.helper.remainder_ms, 3_600_000);
+    assert_eq!(m.helper.last_at_ms, 0);
+    assert_eq!(m.helper.sequence, 1_000_000_000);
+}
+
+#[test]
+fn every_floor_has_a_reachable_ladder_and_progress_survives_tool_changes() {
+    let mut mine = Mine::default();
+    let mut coins = 50_000;
+    for _ in 1..5 {
+        mine.upgrade("pickaxe", &mut coins).unwrap();
+    }
+    for depth in 1..=MAX_DEPTH {
+        assert_eq!(mine.depth, depth);
+        assert!(mine.cells[..6].iter().all(|cell| cell.revealed));
+        let ladder = mine
+            .cells
+            .iter()
+            .position(|cell| cell.kind == CellKind::Ladder)
+            .unwrap();
+        assert!((36..48).contains(&ladder));
+        let mut budget = 0;
+        mine.stamina = MAX_STAMINA;
+        for index in (6 + ladder % 6..=ladder).step_by(6) {
+            mine.dig(index, 10_000, &mut budget).unwrap();
+        }
+        if depth < MAX_DEPTH {
+            mine.descend().unwrap();
+        } else {
+            assert!(mine.descend().is_err());
+        }
+    }
+    assert_eq!(mine.checkpoints(), CHECKPOINTS);
+}
+
+#[test]
+fn consecutive_ores_only_credit_combo_in_six_second_window() {
+    let mut mine = Mine::default();
+    let mut coins = 0;
+    for (i, time) in [(6, 1_000), (7, 7_000), (8, 13_001)] {
+        mine.cells[i] = MineCell {
+            kind: CellKind::Ore,
+            key: "gold".into(),
+            hp: 1,
+            revealed: false,
+        };
+        mine.dig(i, time, &mut coins).unwrap();
+    }
+    assert_eq!(coins, 8);
+    assert_eq!(mine.sell(Some("gold")), 240);
+    assert_eq!(mine.sell(None), 0);
+}
+
+#[test]
+fn blast_near_left_edge_never_wraps_or_spends_twice() {
+    let mut mine = Mine {
+        bombs: 1,
+        ..Default::default()
+    };
+    let mut coins = 0;
+    mine.blast(6, 1000, &mut coins).unwrap();
+    for i in [6, 7, 12, 13] {
+        assert!(mine.cells[i].revealed);
+    }
+    assert!(!mine.cells[11].revealed);
+    assert!(!mine.cells[17].revealed);
+    assert!(mine.blast(6, 1000, &mut coins).is_err());
+    assert_eq!(mine.stamina, MAX_STAMINA - 1);
+}

@@ -141,6 +141,9 @@ impl PiggyPanel {
             birthday_edit: None,
             // The shared entity starts its online clock before any panel
             // window is opened. Count the first interval from this point.
+            farm_ui: Default::default(),
+            mine_ui: Default::default(),
+            game_tick_pending: false,
             last_online_poll: now_ms(),
             save,
             store,
@@ -310,6 +313,7 @@ impl PiggyPanel {
             Route::App(AppKey::Status) => STATUS_HEIGHT,
             Route::App(AppKey::Settings) if self.settings_section.is_some() => theme::PANEL_HEIGHT,
             Route::App(AppKey::Card) => CARD_HEIGHT + self.crown_extra_height(),
+            Route::App(AppKey::Farm | AppKey::Mine) => theme::PANEL_HEIGHT,
             Route::App(AppKey::Extensions) => {
                 NINE_GRID_HEIGHT + 32. + if self.ext_selected.is_some() { 52. } else { 0. }
             }

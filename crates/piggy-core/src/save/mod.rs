@@ -99,6 +99,10 @@ pub struct NativeSave {
     pub owner: Value,
     pub pig: Value,
     pub extensions: Value,
+    #[serde(default)]
+    pub farm: crate::farm::Farm,
+    #[serde(default)]
+    pub mine: crate::mine::Mine,
     #[serde(default = "default_enabled")]
     pub always_on_top: bool,
     #[serde(default = "default_enabled")]
@@ -132,6 +136,8 @@ impl NativeSave {
             progress_bar_style: ProgressBarStyle::Both,
             work_events_on: true,
             extensions: Value::Object(Default::default()),
+            farm: Default::default(),
+            mine: Default::default(),
             legacy_opaque: Value::Object(Default::default()),
         }
     }
@@ -153,6 +159,8 @@ impl NativeSave {
     /// This is safe to run repeatedly: legacy pig inventory is removed once,
     /// and mirrored counters use max rather than addition.
     pub fn normalize_compat(&mut self) {
+        self.farm.normalize();
+        self.mine.normalize();
         if !self.pig.is_object() || !self.owner.is_object() {
             return;
         }

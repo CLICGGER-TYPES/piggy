@@ -14,7 +14,7 @@ pub(crate) fn released_catalog(save: &NativeSave) -> Vec<ExtStatus> {
 }
 
 pub(crate) fn released(key: &str) -> bool {
-    matches!(key, HOUSE | "pomodoro")
+    matches!(key, HOUSE | "pomodoro" | "farm" | "mine")
 }
 
 impl PanelView {
@@ -112,12 +112,19 @@ impl PiggyPanel {
             ))
             .child(self.catalogue_filters(Grid::Extensions, &["全部", "已安装", "可安装"], cx));
         let mut grid = Tiles::default();
+        let now = now_ms();
         let mut selection = None;
         for entry in catalog.filter(|entry| filter == 0 || entry.installed == (filter == 1)) {
             let key = entry.key;
             let selected = self.ext_selected == Some(key);
             if selected {
                 selection = Some(entry);
+            }
+            if entry.installed
+                && let Some(game) = game_for(key)
+            {
+                content = content.child(self.game_row(entry, game, now, cx));
+                continue;
             }
             let color = if key == HOUSE {
                 TileColor::Green
@@ -252,7 +259,7 @@ impl PiggyPanel {
                     .on_click(cx.listener(move |this, _, _, cx| this.apply_ext_upgrade(key, cx))),
             );
         }
-        if enabled {
+        if enabled && key == "pomodoro" {
             row = row.child(mini_button("ext-open", "打开", true).on_click(cx.listener(
                 |this, _, window, cx| {
                     this.clear_extension_selection();
@@ -270,5 +277,284 @@ impl PiggyPanel {
                 },
             )),
         )
+    }
+}
+
+fn game_for(key: &str) -> Option<AppKey> {
+    match key {
+        "farm" => Some(AppKey::Farm),
+        "mine" => Some(AppKey::Mine),
+        _ => None,
+    }
+}
+
+impl PiggyPanel {
+    fn game_row(&self, entry: &ExtStatus, game: AppKey, now: i64, cx: &mut Context<Self>) -> Div {
+        let key = entry.key;
+        let selected = self.ext_selected == Some(key);
+        let summary = match (&self.save, game) {
+            _ if !entry.enabled => "已停用".to_owned(),
+            (Some(save), AppKey::Farm) => {
+                let mut farm = save.farm.clone();
+                farm.settle_helper(now);
+                farm.summary(now)
+            }
+            (Some(save), AppKey::Mine) => save.mine.summary(now),
+            _ => "暂无存档".to_owned(),
+        };
+        let manage = cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
+            this.ext_remove = None;
+            this.ext_selected = (!selected).then_some(key);
+            this.notice = None;
+            cx.notify();
+        });
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .px(px(9.))
+            .py(px(8.))
+            .mt(px(6.))
+            .rounded(px(14.))
+            .border_1()
+            .border_color(rgb(theme::BORDER_LIGHT))
+            .bg(rgb(theme::BG_CONTENT))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(theme::TEXT))
+                            .child(icon_label(entry.emoji, entry.label, 15.)),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::TEXT_MUTED))
+                            .child(summary),
+                    ),
+            )
+            .child(
+                mini_button(
+                    gpui::SharedString::from(format!("manage-{key}")),
+                    if selected { "收起" } else { "管理" },
+                    false,
+                )
+                .tooltip(extension_preview(entry, self.runtime_3d.stage()).tooltip())
+                .on_click(manage),
+            )
+            .when(entry.enabled, |row| {
+                row.child(
+                    mini_button(
+                        gpui::SharedString::from(format!("play-{key}")),
+                        "进入游玩",
+                        true,
+                    )
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if this.view.extension_enabled(key) {
+                            this.clear_extension_selection();
+                            this.farm_ui = Default::default();
+                            this.mine_ui = Default::default();
+                            this.route = Route::App(game);
+                            this.notice = None;
+                            this.resize_panel(window, cx);
+                            cx.notify();
+                        }
+                    })),
+                )
+            })
+    }
+
+    // Derive countdowns from the clock on render. No writes or background
+    // simulation are needed between actions, including while the app is closed.
+    pub(crate) fn refresh_games(&mut self, cx: &mut Context<Self>) {
+        if self.game_tick_pending || !self.shows_games() {
+            return;
+        }
+        self.game_tick_pending = true;
+        cx.spawn(async move |panel, cx| {
+            Timer::after(Duration::from_secs(1)).await;
+            let _ = panel.update(cx, |panel, cx| {
+                panel.game_tick_pending = false;
+                if panel.shows_games() {
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn shows_games(&self) -> bool {
+        matches!(
+            self.route,
+            Route::App(AppKey::Farm | AppKey::Mine | AppKey::Extensions)
+        )
+    }
+
+    pub(crate) fn play_action(
+        &mut self,
+        cx: &mut Context<Self>,
+        action: impl FnOnce(&mut NativeSave, i64) -> Result<String, String>,
+    ) {
+        self.play_with_wallet(cx, |save, now, _| action(save, now));
+    }
+
+    pub(crate) fn play_with_wallet(
+        &mut self,
+        cx: &mut Context<Self>,
+        action: impl FnOnce(&mut NativeSave, i64, &mut i64) -> Result<String, String>,
+    ) {
+        self.notice = Some(self.commit_game(action).unwrap_or_else(|error| error));
+        cx.notify();
+    }
+
+    fn commit_game(
+        &mut self,
+        action: impl FnOnce(&mut NativeSave, i64, &mut i64) -> Result<String, String>,
+    ) -> Result<String, String> {
+        if self.retry_save.is_some() {
+            return Err("上次操作未保存，请先重试".into());
+        }
+        let Route::App(game @ (AppKey::Farm | AppKey::Mine)) = self.route else {
+            return Err("请先进入游戏".into());
+        };
+        let mut save = self.save.clone().ok_or("没有可写入的存档")?;
+        if !piggy_core::extensions::enabled(&save, game.key()) {
+            return Err("请先启用扩展".into());
+        }
+        let mut coins = save.owner["coins"].as_i64().unwrap_or(self.view.coins);
+        let now = now_ms();
+        if game == AppKey::Farm {
+            save.farm.settle_helper(now);
+        }
+        let message = action(&mut save, now, &mut coins)?;
+        if coins < 0 {
+            return Err("金币不足".into());
+        }
+        save.owner["coins"] = Value::from(coins);
+        self.save_change(save, PendingChange::GameWallet(coins))
+            .map_err(|err| format!("保存失败，请重试：{err}"))?;
+        Ok(message)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn game_panel() -> PiggyPanel {
+        let mut panel = PiggyPanel::new();
+        let mut save = SaveStore::first_run_save().unwrap();
+        save.pig["soundOn"] = Value::Bool(false);
+        panel.view = PanelView::from_native(&save);
+        panel.save = Some(save);
+        panel.store = None;
+        panel.route = Route::App(AppKey::Farm);
+        panel
+    }
+
+    #[test]
+    fn play_returns_to_extensions_then_to_the_origin() {
+        let mut panel = game_panel();
+        for game in [AppKey::Farm, AppKey::Mine] {
+            assert!(panel.view.extension_enabled(game.key()));
+            assert_eq!(game_for(game.key()), Some(game));
+            for settings in [false, true] {
+                panel.extensions_from_settings = settings;
+                panel.route = Route::App(game);
+                assert!(panel.back_one_level());
+                assert_eq!(panel.route, Route::App(AppKey::Extensions));
+                assert!(panel.back_one_level());
+                assert_eq!(
+                    panel.route,
+                    if settings {
+                        Route::App(AppKey::Settings)
+                    } else {
+                        Route::Home
+                    }
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn game_actions_commit_wallet_and_progress_together() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut panel = game_panel();
+        panel.store = Some(SaveStore::new(temp.path()));
+        let start = panel.view.coins;
+        panel
+            .commit_game(|save, now, coins| {
+                save.farm.buy_seed("radish", 1, coins)?;
+                save.farm.plant(0, "radish", now)?;
+                Ok("已种植".into())
+            })
+            .unwrap();
+        let balance = panel.view.coins;
+        assert!(balance < start);
+        panel.route = Route::App(AppKey::Mine);
+        panel
+            .commit_game(|save, now, coins| save.mine.dig(6, now, coins))
+            .unwrap();
+        let saved = panel
+            .store
+            .as_ref()
+            .unwrap()
+            .read_native()
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.owner["coins"], balance);
+        assert!(saved.farm.plots[0].is_some());
+        assert!(saved.mine.stamina < piggy_core::mine::MAX_STAMINA);
+        assert_eq!(panel.save.as_ref().unwrap().farm, saved.farm);
+        assert_eq!(panel.save.as_ref().unwrap().mine, saved.mine);
+        let pack = save::transfer::export_pack(temp.path(), now_ms()).unwrap();
+        let path = temp.path().join("test.zip");
+        std::fs::write(&path, pack).unwrap();
+        let (_, restored) = save::transfer::read_import(&path).unwrap();
+        assert_eq!(restored.farm, saved.farm);
+        assert_eq!(restored.mine, saved.mine);
+        assert_eq!(restored.owner["coins"], balance);
+    }
+
+    #[test]
+    fn failed_action_and_failed_write_leave_live_wallet_and_game_untouched() {
+        let mut panel = game_panel();
+        let before = panel.save.clone();
+        let coins = panel.view.coins;
+        assert!(
+            panel
+                .commit_game(|save, _, wallet| {
+                    save.farm.exp += 1;
+                    *wallet -= 1;
+                    Err("操作取消".into())
+                })
+                .is_err()
+        );
+        assert!(panel.retry_save.is_none());
+        assert!(
+            panel
+                .commit_game(|save, _, wallet| {
+                    save.farm.exp += 1;
+                    *wallet -= 1;
+                    Ok("完成".into())
+                })
+                .is_err()
+        );
+        assert!(panel.retry_save.is_some());
+        assert!(
+            panel
+                .commit_game(|_, _, _| panic!("pending save must not be replaced"))
+                .is_err()
+        );
+        assert_eq!(panel.save, before);
+        assert_eq!(panel.view.coins, coins);
     }
 }

@@ -92,9 +92,18 @@ pub const EXTENSIONS: &[ExtensionInfo] = &[
         key: "farm",
         label: "小农场",
         emoji: "🌾",
-        description: "本地示例扩展：与存钱罐并存，用来验证多扩展安装/启停。",
+        description: "开垦农田，照料多季作物，在仓库出售收成赚金币。",
         latest: "1.0.0",
-        builtin: false,
+        builtin: true,
+        shelf: None,
+    },
+    ExtensionInfo {
+        key: "mine",
+        label: "矿洞挖矿",
+        emoji: "⛏️",
+        description: "循着矿脉向下挖掘，收集宝石，出售矿石升级装备。",
+        latest: "1.0.0",
+        builtin: true,
         shelf: None,
     },
 ];
@@ -246,6 +255,11 @@ pub fn remove(save: &mut NativeSave, key: &str) -> Result<(), String> {
     if !installed(save, key) {
         return Err("还没安装".to_string());
     }
+    match key {
+        "farm" => save.farm = Default::default(),
+        "mine" => save.mine = Default::default(),
+        _ => {}
+    }
     if let Some(owner) = save.owner.as_object_mut() {
         let removed = owner
             .entry("extensionsRemoved")
@@ -378,7 +392,7 @@ mod tests {
 
     #[test]
     fn catalog_has_builtins_and_local_examples() {
-        assert_eq!(EXTENSIONS.len(), 4);
+        assert_eq!(EXTENSIONS.len(), 5);
         assert!(extension_by_key("piggybank").unwrap().shelf.is_some());
         assert!(extension_by_key("missing").is_none());
         assert_eq!(
@@ -427,11 +441,15 @@ mod tests {
         let fishing = catalog.iter().find(|entry| entry.key == "fishing").unwrap();
         assert!(fishing.installed);
         assert!(fishing.update_available);
-        install(&mut save, "farm").unwrap();
-        let farm = statuses(&save)
-            .into_iter()
-            .find(|entry| entry.key == "farm")
-            .unwrap();
-        assert!(farm.installed && farm.enabled);
+        for key in ["farm", "mine"] {
+            let game = catalog.iter().find(|entry| entry.key == key).unwrap();
+            assert!(game.builtin && game.installed && game.enabled && !game.update_available);
+            set_enabled(&mut save, key, false);
+            assert!(!enabled(&save, key));
+            remove(&mut save, key).unwrap();
+            assert!(!installed(&save, key));
+            install(&mut save, key).unwrap();
+            assert!(enabled(&save, key));
+        }
     }
 }
