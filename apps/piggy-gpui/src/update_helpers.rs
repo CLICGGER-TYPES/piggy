@@ -34,13 +34,14 @@ pub(crate) fn release_status(releases: &[StableRelease], current: &str) -> Strin
             std::cmp::Ordering::Greater => {
                 format!("有新版 v{}，可下载完整包升级", latest.version)
             }
+            std::cmp::Ordering::Equal if current.contains('-') => "当前为预发布版，暂无更新".into(),
             std::cmp::Ordering::Equal => format!("已是最新稳定版 v{current}"),
             std::cmp::Ordering::Less => format!(
                 "当前 v{current} 高于公开最新 v{}；不会提示降级",
                 latest.version
             ),
         },
-        None => format!("当前版本 v{current}；暂无公开稳定版本列表"),
+        None => format!("当前版本 v{current}；暂无公开版本列表"),
     }
 }
 
@@ -71,6 +72,15 @@ mod discovery_state_tests {
         assert_eq!(
             read_update_read_version(root.path()).as_deref(),
             Some("0.1.4")
+        );
+    }
+
+    #[test]
+    fn current_rc_is_never_labelled_stable() {
+        let version = "0.1.5-rc.1";
+        assert_eq!(
+            release_status(&[release(version)], version),
+            "当前为预发布版，暂无更新"
         );
     }
 

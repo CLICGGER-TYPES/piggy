@@ -195,7 +195,13 @@ impl PiggyPanel {
                     "v{}{}{}",
                     release.version,
                     if current { " · 当前版本" } else { "" },
-                    if latest { " · 最新稳定版" } else { "" }
+                    if latest && release.version.contains('-') {
+                        " · 最新预发布版"
+                    } else if latest {
+                        " · 最新稳定版"
+                    } else {
+                        ""
+                    }
                 )));
             if !release.notes.is_empty() {
                 row = row.child(
@@ -300,7 +306,7 @@ impl PiggyPanel {
                         .text_size(px(10.))
                         .text_color(rgb(theme::TEXT_2))
                         .child(format!(
-                            "{count} 个稳定版本 · 历史体验使用独立存档副本，不覆盖当前进度。"
+                            "{count} 个版本 · 历史体验使用独立存档副本，不覆盖当前进度。"
                         )),
                 )
                 .child(history_rows);

@@ -167,7 +167,7 @@ pub(crate) fn release_summary(text: &str) -> String {
         .take(2)
         .collect::<Vec<_>>();
     if lines.is_empty() {
-        return "官方稳定版本".into();
+        return "官方发布版本".into();
     }
     for line in &mut lines {
         if line.chars().count() > 92 {
