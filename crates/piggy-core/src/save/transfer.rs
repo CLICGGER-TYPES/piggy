@@ -23,6 +23,23 @@ pub const MAX_FILE_BYTES: usize = 20 * 1024 * 1024;
 const MAX_DSH_ARCHIVE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_DSH_RECEIPTS_BYTES: usize = 48 * 1024 * 1024;
 
+fn supported_pack_version(version: &str) -> bool {
+    let Ok(candidate) = semver::Version::parse(version) else {
+        return false;
+    };
+    let Ok(current) = semver::Version::parse(crate::VERSION) else {
+        return false;
+    };
+    let minimum = semver::Version::new(0, 1, 0);
+    candidate.major == 0
+        && candidate.cmp_precedence(&minimum) != std::cmp::Ordering::Less
+        && candidate.cmp_precedence(&current) != std::cmp::Ordering::Greater
+}
+
+fn supported_pack_schema(schema: u16) -> bool {
+    schema != 0 && u32::from(schema) <= super::NATIVE_SCHEMA_VERSION
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PackFile {
     pub path: String,
@@ -69,7 +86,9 @@ impl TransferError {
             Self::BadZip => "ZIP 目录损坏".to_string(),
             Self::MissingManifest => "缺少存档包清单".to_string(),
             Self::BadManifest => "存档包清单格式不对".to_string(),
-            Self::UnsupportedVersion => "存档包版本不兼容，请使用同一版本导出".to_string(),
+            Self::UnsupportedVersion => {
+                "存档包版本或数据格式不受支持；请升级应用或选择兼容的存档包".to_string()
+            }
             Self::UnsafePath => "存档包含不安全路径".to_string(),
             Self::TooManyFiles => "存档包文件过多".to_string(),
             Self::HashMismatch => "存档包内容校验失败".to_string(),
@@ -247,6 +266,7 @@ pub fn read_import(path: &Path) -> Result<(ImportedPack, NativeSave), TransferEr
         serde_json::from_slice(pack.files.get(SAVE).ok_or(TransferError::BadSave)?)
             .map_err(|_| TransferError::BadSave)?;
     save.validate().map_err(|_| TransferError::BadSave)?;
+    save.normalize_compat();
     super::legacy::normalize(&mut save);
     crate::life::migrate(&mut save);
     let output = encode(&save)?;
@@ -385,9 +405,10 @@ pub fn validate_pack(bytes: &[u8]) -> Result<ImportedPack, TransferError> {
     if manifest.format != PACK_FORMAT {
         return Err(TransferError::BadManifest);
     }
-    let supported_version = matches!(manifest.version.as_str(), "0.1.0" | "0.1.2")
-        || manifest.version == crate::VERSION;
-    if !supported_version || u32::from(manifest.schema) != super::NATIVE_SCHEMA_VERSION {
+    if !supported_pack_version(&manifest.version) {
+        return Err(TransferError::UnsupportedVersion);
+    }
+    if !supported_pack_schema(manifest.schema) {
         return Err(TransferError::UnsupportedVersion);
     }
     if bytes.len() > MAX_PACK_BYTES || total_uncompressed > MAX_PACK_BYTES {
@@ -590,145 +611,4 @@ pub fn sync_cloud(root: &Path, cloud_dir: &Path, now_ms: i64) -> Result<PathBuf,
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::path::PathBuf;
-
-    fn root(name: &str) -> PathBuf {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../target/test-tmp/b4-transfer")
-            .join(format!("{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(&path).unwrap();
-        path
-    }
-
-    fn save() -> NativeSave {
-        let mut save = NativeSave::empty();
-        save.owner = serde_json::json!({"coins": 42, "inventory": {"apple": 2}});
-        save.pig = serde_json::json!({"name": "团子", "hatched": true, "health": 5});
-        save
-    }
-
-    #[test]
-    fn export_import_round_trips_and_restores_files() {
-        let source = root("source");
-        std::fs::write(
-            source.join(SAVE),
-            serde_json::to_vec_pretty(&save()).unwrap(),
-        )
-        .unwrap();
-        std::fs::create_dir_all(source.join("skins/blue")).unwrap();
-        std::fs::write(source.join("skins/blue/idle.png"), b"png").unwrap();
-        let pack = export_pack(&source, 1).unwrap();
-        let imported = validate_pack(&pack).unwrap();
-        assert!(imported.files.contains_key("skins/blue/idle.png"));
-        let target = root("target");
-        apply_pack(&target, &imported, 2).unwrap();
-        let restored: NativeSave =
-            serde_json::from_slice(&std::fs::read(target.join(SAVE)).unwrap()).unwrap();
-        assert_eq!(restored.owner["coins"], 42);
-        assert_eq!(
-            std::fs::read(target.join("skins/blue/idle.png")).unwrap(),
-            b"png"
-        );
-    }
-
-    #[test]
-    fn path_traversal_and_bad_hash_are_rejected() {
-        let source = root("unsafe");
-        std::fs::write(
-            source.join(SAVE),
-            serde_json::to_vec_pretty(&save()).unwrap(),
-        )
-        .unwrap();
-        let pack = export_pack(&source, 1).unwrap();
-        let imported = validate_pack(&pack).unwrap();
-        let mut bad = imported.clone();
-        bad.files.insert("../evil".to_string(), b"x".to_vec());
-        assert_eq!(
-            apply_pack(&root("x"), &bad, 1).err(),
-            Some(TransferError::UnsafePath)
-        );
-        let mut bad = imported;
-        bad.files.get_mut(SAVE).unwrap()[0] ^= 1;
-        // Hash check lives in validate; direct manifest mutation is covered there.
-        let mut bytes = pack;
-        let index = bytes.len() / 2;
-        bytes[index] ^= 1;
-        assert!(validate_pack(&bytes).is_err());
-    }
-
-    #[test]
-    fn version_mismatch_is_readable_and_bad_import_keeps_live_save() {
-        let source = root("version");
-        std::fs::write(
-            source.join(SAVE),
-            serde_json::to_vec_pretty(&save()).unwrap(),
-        )
-        .unwrap();
-        let pack = export_pack(&source, 1).unwrap();
-        let mut imported = validate_pack(&pack).unwrap();
-        imported.manifest.version = "0.0.0-none".to_string();
-        let target = root("live");
-        std::fs::write(
-            target.join(SAVE),
-            serde_json::to_vec_pretty(&save()).unwrap(),
-        )
-        .unwrap();
-        let before = std::fs::read(target.join(SAVE)).unwrap();
-        assert_eq!(
-            validate_pack(&pack).unwrap().manifest.version,
-            crate::VERSION
-        );
-        assert!(validate_pack(b"not a zip").is_err());
-        assert_eq!(std::fs::read(target.join(SAVE)).unwrap(), before);
-    }
-
-    #[test]
-    fn version_mismatch_pack_is_rejected() {
-        use std::io::Write;
-        let mut cursor = Cursor::new(Vec::new());
-        {
-            let mut zip = zip::ZipWriter::new(&mut cursor);
-            let opt = zip::write::SimpleFileOptions::default();
-            zip.start_file(MANIFEST, opt).unwrap();
-            zip.write_all(
-                serde_json::to_string(&PackManifest {
-                    format: PACK_FORMAT.to_string(),
-                    version: "0.0.0-old".to_string(),
-                    schema: 1,
-                    created_at_ms: 1,
-                    files: vec![],
-                })
-                .unwrap()
-                .as_bytes(),
-            )
-            .unwrap();
-            zip.start_file(SAVE, opt).unwrap();
-            zip.write_all(&serde_json::to_vec(&save()).unwrap())
-                .unwrap();
-            zip.finish().unwrap();
-        }
-        assert_eq!(
-            validate_pack(&cursor.into_inner()).err(),
-            Some(TransferError::UnsupportedVersion)
-        );
-    }
-
-    #[test]
-    fn cloud_sync_writes_save_and_manifest() {
-        let source = root("cloud-source");
-        std::fs::write(
-            source.join(SAVE),
-            serde_json::to_vec_pretty(&save()).unwrap(),
-        )
-        .unwrap();
-        let cloud = root("cloud-target");
-        let target = sync_cloud(&source, &cloud, 7).unwrap();
-        assert_eq!(target, cloud.join(SAVE));
-        assert!(cloud.join("piggy-cloud.json").exists());
-        let restored: NativeSave = serde_json::from_slice(&std::fs::read(target).unwrap()).unwrap();
-        assert_eq!(restored.owner["coins"], 42);
-    }
-}
+mod tests;
