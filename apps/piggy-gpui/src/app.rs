@@ -324,6 +324,10 @@ impl PiggyPanel {
             Route::App(AppKey::Online) => self.online.state() as usize,
             Route::App(AppKey::Bag) => self.bag_shelf as usize,
             Route::App(AppKey::Dex) => self.dex_section.map_or(0, |s| s as usize + 1),
+            Route::App(AppKey::Skins) => self.wardrobe_tab as usize,
+            Route::App(AppKey::Shop) if self.wardrobe_shop_open => {
+                ShopShelf::ALL.len() + 1 + self.wardrobe_shop_page as usize
+            }
             Route::App(AppKey::Shop) => self.shop_shelf.map_or(0, |s| s as usize + 1),
             Route::App(AppKey::Pomodoro) => {
                 usize::from(self.pomodoro.active) + 2 * usize::from(self.pomodoro_custom.is_some())
@@ -430,6 +434,18 @@ impl PiggyPanel {
             }
             Route::App(AppKey::Bag) if self.bag_shelf != BagShelf::Overview => {
                 self.bag_shelf = BagShelf::Overview;
+            }
+            Route::App(AppKey::Shop)
+                if self.wardrobe_shop_return
+                    && self.shop_shelf.is_none()
+                    && self.shop_ext.is_none() =>
+            {
+                self.wardrobe_shop_open = false;
+                self.wardrobe_shop_return = false;
+                self.route = Route::App(AppKey::Skins);
+            }
+            Route::App(AppKey::Shop) if std::mem::take(&mut self.wardrobe_shop_open) => {
+                self.route = Route::Home;
             }
             Route::App(AppKey::Shop) if self.shop_pick.take().is_some() => {}
             Route::App(AppKey::Shop) if self.shop_ext.take().is_some() => {}
@@ -596,6 +612,29 @@ mod tests {
         assert_eq!(top.offset, Some(point(px(8.), px(437.))));
         top.move_to(start, bounds);
         assert!(top.drag.unwrap().moved);
+    }
+
+    #[test]
+    fn shop_back_respects_the_wardrobe_entry_point() {
+        let mut panel = PiggyPanel::new();
+        panel.wardrobe_tab = 1;
+        for from_wardrobe in [true, false] {
+            panel.route = Route::App(AppKey::Shop);
+            panel.wardrobe_shop_return = from_wardrobe;
+            panel.wardrobe_shop_open = true;
+            panel.wardrobe_shop_page = 2;
+            assert!(panel.back_one_level());
+            assert_eq!(
+                panel.route,
+                if from_wardrobe {
+                    Route::App(AppKey::Skins)
+                } else {
+                    Route::Home
+                }
+            );
+            assert!(!panel.wardrobe_shop_open && !panel.wardrobe_shop_return);
+            assert_eq!(panel.wardrobe_tab, 1);
+        }
     }
 
     #[test]

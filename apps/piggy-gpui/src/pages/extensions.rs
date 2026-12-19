@@ -75,6 +75,28 @@ pub(super) fn extension_preview(entry: &ExtStatus, stage: Stage) -> Preview {
     Preview::new(title, lines)
 }
 
+fn game_status(panel: &PiggyPanel, entry: &ExtStatus, now: i64) -> Option<(&'static str, String)> {
+    if !entry.enabled {
+        return None;
+    }
+    let save = panel.save.as_ref()?;
+    match entry.key {
+        "farm" => {
+            let mut farm = save.farm.clone();
+            farm.settle_helper(now);
+            let ripe = (0..farm.unlocked)
+                .filter(|&index| farm.view(index, now).is_some_and(|plot| plot.ripe))
+                .count();
+            Some((
+                if ripe > 0 { "可收" } else { "开" },
+                format!("Lv.{} · {ripe} 块可收获", farm.level),
+            ))
+        }
+        "mine" => Some(("开", save.mine.summary(now))),
+        _ => None,
+    }
+}
+
 impl PiggyPanel {
     pub(crate) fn clear_extension_selection(&mut self) {
         self.ext_selected = None;
@@ -117,19 +139,18 @@ impl PiggyPanel {
         for entry in catalog.filter(|entry| filter == 0 || entry.installed == (filter == 1)) {
             let key = entry.key;
             let selected = self.ext_selected == Some(key);
+            let status = game_status(self, entry, now);
+            let preview = match &status {
+                Some((_, summary)) => Preview::summary(entry.emoji, entry.label, summary.clone()),
+                None => extension_preview(entry, stage),
+            };
             if selected {
-                selection = Some(entry);
+                selection = Some((entry, status.as_ref().map(|(_, line)| line.clone())));
             }
-            if entry.installed
-                && let Some(game) = game_for(key)
-            {
-                content = content.child(self.game_row(entry, game, now, cx));
-                continue;
-            }
-            let color = if key == HOUSE {
-                TileColor::Green
-            } else {
-                TileColor::Red
+            let color = match key {
+                HOUSE | "farm" => TileColor::Green,
+                "mine" => TileColor::Blue,
+                _ => TileColor::Red,
             };
             let mut style = TileStyle {
                 selected,
@@ -139,7 +160,13 @@ impl PiggyPanel {
             if entry.update_available {
                 style.badge = Some("升级");
             } else if entry.enabled {
-                style.progress_badge = Some(if key == HOUSE { "已开" } else { "开" }.into());
+                style.progress_badge = Some(if key == HOUSE {
+                    "已开".into()
+                } else if let Some((badge, _)) = status {
+                    badge.into()
+                } else {
+                    "开".into()
+                });
             } else {
                 style.quantity = Some(
                     if key == HOUSE {
@@ -155,7 +182,7 @@ impl PiggyPanel {
             grid = grid.child(
                 app_tile(key, entry.emoji, entry.label, color, style)
                     .id(gpui::SharedString::from(format!("ext-tile-{key}")))
-                    .tooltip(extension_preview(entry, stage).tooltip())
+                    .tooltip(preview.tooltip())
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.ext_remove = None;
                         this.ext_selected = (!selected).then_some(key);
@@ -169,13 +196,18 @@ impl PiggyPanel {
                 .child(empty_state("所有扩展都已安装").min_h(px(NINE_GRID_HEIGHT - 65.)));
         }
         content = content.child(self.paged_tiles(Grid::Extensions, grid, cx));
-        if let Some(entry) = selection {
-            content = content.child(self.extension_actions(entry, cx));
+        if let Some((entry, summary)) = selection {
+            content = content.child(self.extension_actions(entry, summary, cx));
         }
         content
     }
 
-    fn extension_actions(&self, entry: &ExtStatus, cx: &mut Context<Self>) -> Div {
+    fn extension_actions(
+        &self,
+        entry: &ExtStatus,
+        summary: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let key = entry.key;
         let card = div()
             .flex_none()
@@ -215,28 +247,39 @@ impl PiggyPanel {
                         )),
                 );
         }
-        let mut row = card.flex().items_center().gap(px(6.)).child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .font_weight(FontWeight::BOLD)
-                .child(entry.label),
-        );
+        let title = div()
+            .flex_1()
+            .min_w_0()
+            .font_weight(FontWeight::BOLD)
+            .child(entry.label);
+        let mut row = div().flex().items_center().gap(px(6.));
+        let has_summary = summary.is_some();
+        let card = if let Some(summary) = summary {
+            card.flex().flex_col().gap(px(6.)).child(
+                div()
+                    .flex()
+                    .items_center()
+                    .child(title)
+                    .child(div().text_color(rgb(theme::TEXT_MUTED)).child(summary)),
+            )
+        } else {
+            row = row.child(title);
+            card
+        };
         if key == HOUSE {
             let stage = self.runtime_3d.stage();
             let (_, action) = house_status(stage);
-            return if stage == Stage::Stopping {
+            return card.child(if stage == Stage::Stopping {
                 row.child(action)
             } else {
                 row.child(
                     mini_button(HOUSE, action, true)
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_3d(cx))),
                 )
-            };
+            });
         }
         if !entry.installed {
-            return row.child(
+            return card.child(row.child(
                 mini_button("ext-install", format!("安装 v{}", entry.latest), true).on_click(
                     cx.listener(move |this, _, _, cx| {
                         if this.catalogue_filter(Grid::Extensions) == 2 {
@@ -245,7 +288,7 @@ impl PiggyPanel {
                         this.apply_ext_install(key, cx);
                     }),
                 ),
-            );
+            ));
         }
         let enabled = entry.enabled;
         row = row.child(switch("ext-toggle", enabled).on_click(cx.listener(
@@ -269,14 +312,36 @@ impl PiggyPanel {
                 },
             )));
         }
-        row.child(
+        if enabled && let Some(game) = game_for(key) {
+            let label = if game == AppKey::Farm {
+                "进入小农场"
+            } else {
+                "进入矿洞挖矿"
+            };
+            row = row.child(
+                mini_button("ext-open-game", label, true).on_click(cx.listener(
+                    move |this, _, window, cx| {
+                        if this.view.extension_enabled(key) {
+                            this.clear_extension_selection();
+                            this.farm_ui = Default::default();
+                            this.mine_ui = Default::default();
+                            this.route = Route::App(game);
+                            this.notice = None;
+                            this.resize_panel(window, cx);
+                            cx.notify();
+                        }
+                    },
+                )),
+            );
+        }
+        card.child(row.when(has_summary, |row| row.justify_between()).child(
             mini_button("ext-remove", "卸载", false).on_click(cx.listener(
                 move |this, _, _, cx| {
                     this.ext_remove = Some(key);
                     cx.notify();
                 },
             )),
-        )
+        ))
     }
 }
 
@@ -289,89 +354,6 @@ fn game_for(key: &str) -> Option<AppKey> {
 }
 
 impl PiggyPanel {
-    fn game_row(&self, entry: &ExtStatus, game: AppKey, now: i64, cx: &mut Context<Self>) -> Div {
-        let key = entry.key;
-        let selected = self.ext_selected == Some(key);
-        let summary = match (&self.save, game) {
-            _ if !entry.enabled => "已停用".to_owned(),
-            (Some(save), AppKey::Farm) => {
-                let mut farm = save.farm.clone();
-                farm.settle_helper(now);
-                farm.summary(now)
-            }
-            (Some(save), AppKey::Mine) => save.mine.summary(now),
-            _ => "暂无存档".to_owned(),
-        };
-        let manage = cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
-            this.ext_remove = None;
-            this.ext_selected = (!selected).then_some(key);
-            this.notice = None;
-            cx.notify();
-        });
-        div()
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(px(6.))
-            .px(px(9.))
-            .py(px(8.))
-            .mt(px(6.))
-            .rounded(px(14.))
-            .border_1()
-            .border_color(rgb(theme::BORDER_LIGHT))
-            .bg(rgb(theme::BG_CONTENT))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(theme::TEXT))
-                            .child(icon_label(entry.emoji, entry.label, 15.)),
-                    )
-                    .child(
-                        div()
-                            .truncate()
-                            .text_size(px(11.))
-                            .text_color(rgb(theme::TEXT_MUTED))
-                            .child(summary),
-                    ),
-            )
-            .child(
-                mini_button(
-                    gpui::SharedString::from(format!("manage-{key}")),
-                    if selected { "收起" } else { "管理" },
-                    false,
-                )
-                .tooltip(extension_preview(entry, self.runtime_3d.stage()).tooltip())
-                .on_click(manage),
-            )
-            .when(entry.enabled, |row| {
-                row.child(
-                    mini_button(
-                        gpui::SharedString::from(format!("play-{key}")),
-                        "进入游玩",
-                        true,
-                    )
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        if this.view.extension_enabled(key) {
-                            this.clear_extension_selection();
-                            this.farm_ui = Default::default();
-                            this.mine_ui = Default::default();
-                            this.route = Route::App(game);
-                            this.notice = None;
-                            this.resize_panel(window, cx);
-                            cx.notify();
-                        }
-                    })),
-                )
-            })
-    }
-
     // Derive countdowns from the clock on render. No writes or background
     // simulation are needed between actions, including while the app is closed.
     pub(crate) fn refresh_games(&mut self, cx: &mut Context<Self>) {
@@ -458,6 +440,37 @@ mod tests {
         panel.store = None;
         panel.route = Route::App(AppKey::Farm);
         panel
+    }
+
+    #[test]
+    fn game_tiles_keep_details_off_the_badge() {
+        let mut panel = game_panel();
+        panel
+            .save
+            .as_mut()
+            .unwrap()
+            .farm
+            .plant(0, "radish", 0)
+            .unwrap();
+        let farm = panel
+            .view
+            .ext_catalog
+            .iter()
+            .find(|e| e.key == "farm")
+            .unwrap();
+        assert_eq!(game_status(&panel, farm, 0).unwrap().0, "开");
+        let (badge, summary) = game_status(&panel, farm, 24 * 3_600_000).unwrap();
+        assert_eq!(badge, "可收");
+        assert!(summary.contains("1 块可收获"));
+        let mine = panel
+            .view
+            .ext_catalog
+            .iter()
+            .find(|e| e.key == "mine")
+            .unwrap();
+        let (badge, summary) = game_status(&panel, mine, 0).unwrap();
+        assert_eq!(badge, "开");
+        assert!(summary.contains("层") && summary.contains("体力"));
     }
 
     #[test]

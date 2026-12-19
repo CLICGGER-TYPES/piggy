@@ -113,7 +113,7 @@ impl PiggyPanel {
             home_page: 0,
             wardrobe_tab: 0,
             wardrobe_slot: piggy_core::wardrobe::WardrobeSlot::Base,
-            wardrobe_theme: "全部主题".into(),
+            wardrobe_pick: None,
             wardrobe_page: 0,
             pager: Pager::default(),
             device: pages::skins::DevicePreferences::load(),
@@ -154,8 +154,10 @@ impl PiggyPanel {
             shop_pick: None,
             wardrobe_shop_open: false,
             wardrobe_shop_return: false,
-            wardrobe_shop_filter: 0,
+            wardrobe_shop_filter: None,
             wardrobe_shop_page: 0,
+            wardrobe_shop_pick: None,
+            wardrobe_shop_pager: 0,
             wardrobe_shop_results: Vec::new(),
             dex_section: None,
             dex_detail: None,
@@ -276,7 +278,7 @@ impl PiggyPanel {
             )
         } else {
             (
-                ShopShelf::ALL.len() + self.view.ext_shelves.len() + 2,
+                ShopShelf::ALL.len() + self.view.ext_shelves.len(),
                 if self.view.ext_shelves.is_empty() {
                     0.
                 } else {
@@ -284,7 +286,7 @@ impl PiggyPanel {
                 },
             )
         };
-        NINE_GRID_HEIGHT + extra + pager_height(count)
+        NINE_GRID_HEIGHT + 32. + extra + pager_height(count)
     }
 
     pub(crate) fn notice_height(&self) -> f32 {

@@ -21,8 +21,38 @@ impl ShopShelf {
 }
 
 impl PiggyPanel {
+    pub(crate) fn shop_tabs(&self, cx: &mut Context<Self>) -> Div {
+        let mut tabs = div().mb(px(7.)).grid().grid_cols(4).gap(px(4.));
+        for (index, label) in ["日用", "服饰", "礼盒", "盲盒"].iter().enumerate() {
+            let active = if index == 0 {
+                !self.wardrobe_shop_open
+            } else {
+                self.wardrobe_shop_open && self.wardrobe_shop_page == (index - 1) as u8
+            };
+            tabs = tabs.child(
+                crate::pages::catalog_ui::segment(format!("shop-nav-{index}"), *label, active)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.shop_shelf = None;
+                        this.shop_ext = None;
+                        this.shop_pick = None;
+                        this.notice = None;
+                        this.wardrobe_shop_open = index != 0;
+                        this.wardrobe_shop_page = index.saturating_sub(1) as u8;
+                        this.wardrobe_shop_pick = None;
+                        this.wardrobe_shop_pager = 0;
+                        this.wardrobe_shop_filter = None;
+                        this.resize_panel(window, cx);
+                        cx.notify();
+                    })),
+            );
+        }
+        tabs
+    }
+
     pub(crate) fn open_shop_shelf(&mut self, shelf: ShopShelf) {
         self.route = Route::App(AppKey::Shop);
+        self.wardrobe_shop_open = false;
+        self.wardrobe_shop_return = false;
         self.shop_shelf = Some(shelf);
         self.shop_ext = None;
         self.shop_pick = None;
@@ -102,6 +132,7 @@ impl PiggyPanel {
                         Some(format!("{} {}", shelf.currency_emoji, shelf.balance).into()),
                         on_back,
                     ))
+                    .child(self.shop_tabs(cx))
                     .child(
                         div()
                             .flex_none()
@@ -127,51 +158,6 @@ impl PiggyPanel {
         let coins = Some(format!("🪙 {}", self.view.coins).into());
         let mut grid = Tiles::default();
         let Some(shelf) = self.shop_shelf else {
-            grid = grid.child(
-                app_tile(
-                    "wardrobe-shop",
-                    "👗",
-                    "服饰商城",
-                    TileColor::Orange,
-                    TileStyle {
-                        note: Some("新品与盲盒".into()),
-                        ..Default::default()
-                    },
-                )
-                .id("wardrobe-shop-entry")
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.wardrobe_shop_open = true;
-                    this.wardrobe_shop_page = 0;
-                    this.wardrobe_shop_return = false;
-                    this.shop_shelf = None;
-                    this.shop_ext = None;
-                    this.resize_panel(window, cx);
-                    cx.notify();
-                })),
-            );
-            grid = grid.child(
-                app_tile(
-                    "wardrobe-blindbox",
-                    "🎲",
-                    "服饰盲盒",
-                    TileColor::Blue,
-                    TileStyle {
-                        note: Some("抽取限定服饰".into()),
-                        ..Default::default()
-                    },
-                )
-                .id("wardrobe-blindbox-entry")
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.wardrobe_shop_open = true;
-                    this.wardrobe_shop_page = 2;
-                    this.wardrobe_shop_return = false;
-                    this.wardrobe_shop_results.clear();
-                    this.shop_shelf = None;
-                    this.shop_ext = None;
-                    this.resize_panel(window, cx);
-                    cx.notify();
-                })),
-            );
             for candidate in ShopShelf::ALL
                 .into_iter()
                 .filter(|shelf| *shelf != ShopShelf::Bait || self.view.extension_enabled("fishing"))
@@ -243,6 +229,7 @@ impl PiggyPanel {
             }
             return content
                 .header(app_header("🛒", "商店", coins, on_back))
+                .child(self.shop_tabs(cx))
                 .child(self.paged_tiles(Grid::Shop(None), grid, cx))
                 .into_any_element();
         };
@@ -295,6 +282,7 @@ impl PiggyPanel {
         }
         content
             .header(app_header(shelf.emoji(), shelf.label(), coins, on_back))
+            .child(self.shop_tabs(cx))
             .children(self.render_shop_pick(cx))
             .child(self.paged_tiles(Grid::Shop(Some(shelf)), grid, cx))
             .into_any_element()

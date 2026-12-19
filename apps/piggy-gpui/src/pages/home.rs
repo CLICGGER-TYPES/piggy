@@ -67,6 +67,8 @@ impl PiggyPanel {
                             this.bag_souvenir = None;
                         }
                         AppKey::Shop => {
+                            this.wardrobe_shop_open = false;
+                            this.wardrobe_shop_return = false;
                             this.shop_shelf = None;
                             this.shop_ext = None;
                             this.shop_pick = None;

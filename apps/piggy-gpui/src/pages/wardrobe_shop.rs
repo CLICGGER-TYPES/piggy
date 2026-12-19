@@ -1,7 +1,8 @@
+use super::catalog_ui::{PAGE_SIZE, catalog_tile, pagination, segment};
+use super::wardrobe_ui::{SLOTS, part_thumbnail};
 use crate::*;
 use gpui::prelude::*;
-use piggy_core::wardrobe::{WardrobeRarity, WardrobeSlot, WardrobeSource};
-use std::collections::BTreeMap;
+use piggy_core::wardrobe::{WardrobePartMeta, WardrobeSource};
 
 fn draw_wardrobe_with_bytes(
     catalog: &piggy_core::wardrobe::WardrobeCatalog,
@@ -30,21 +31,7 @@ fn draw_wardrobe_with_bytes(
         .map_err(|error| error.to_string())
 }
 
-const FILTERS: [&str; 7] = ["全部", "肤色", "服饰", "头饰", "面饰", "手持", "背饰"];
-
 impl PiggyPanel {
-    fn wardrobe_filter_matches(&self, slot: WardrobeSlot) -> bool {
-        match self.wardrobe_shop_filter {
-            1 => slot == WardrobeSlot::Base,
-            2 => slot == WardrobeSlot::Outfit,
-            3 => slot == WardrobeSlot::Head,
-            4 => slot == WardrobeSlot::Face,
-            5 => slot == WardrobeSlot::Prop,
-            6 => slot == WardrobeSlot::Back,
-            _ => true,
-        }
-    }
-
     pub(crate) fn save_wardrobe_trade(
         &mut self,
         state: piggy_core::wardrobe::WardrobeState,
@@ -68,7 +55,7 @@ impl PiggyPanel {
             Ok(purchase) => match self.save_wardrobe_trade(state, coins) {
                 Ok(()) => {
                     self.notice = Some(format!(
-                        "已购买，花费 {} 金币；点按已拥有商品即可去试穿。",
+                        "已购买，花费 {} 金币；点按已有商品即可去试穿。",
                         purchase.cost
                     ))
                 }
@@ -103,6 +90,19 @@ impl PiggyPanel {
         if let Some(part) = crate::pages::skins::catalog().parts.get(id) {
             slots.insert(part.slot, id.to_owned());
             self.apply_wardrobe_slots(&slots, cx);
+            if self.notice.is_some() {
+                return;
+            }
+            self.wardrobe_tab = 0;
+            self.wardrobe_slot = part.slot;
+            self.wardrobe_pick = None;
+            self.wardrobe_page = crate::pages::skins::catalog()
+                .parts
+                .values()
+                .filter(|p| p.slot == part.slot)
+                .position(|p| p.id == id)
+                .unwrap_or_default()
+                / PAGE_SIZE;
             self.route = Route::App(AppKey::Skins);
             self.wardrobe_shop_open = false;
             self.wardrobe_shop_return = false;
@@ -138,188 +138,208 @@ impl PiggyPanel {
         cx.notify();
     }
 
-    fn part_preview(part_id: &str) -> Option<gpui::AnyElement> {
-        let part = crate::pages::skins::catalog().parts.get(part_id)?;
-        let mut slots = BTreeMap::from([(WardrobeSlot::Base, "peach".to_owned())]);
-        slots.insert(part.slot, part.id.clone());
-        crate::pages::wardrobe_ui::wardrobe_thumbnail(&slots).map(|image| {
-            gpui::img(image)
-                .size(px(62.))
-                .object_fit(gpui::ObjectFit::Contain)
-                .into_any_element()
-        })
-    }
-
-    fn wardrobe_item_card(&self, id: String, cx: &mut Context<Self>) -> Div {
-        let catalog = crate::pages::skins::catalog();
-        let Some(part) = catalog.parts.get(&id) else {
-            return div();
-        };
-        let owned = self.view.wardrobe.unlocked_parts.contains(&id);
-        let blindbox = part.source == WardrobeSource::BlindBox;
-        let rarity = match part.rarity {
-            WardrobeRarity::Common => "普通",
-            WardrobeRarity::Rare => "稀有",
-            WardrobeRarity::Epic => "史诗",
-            WardrobeRarity::Limited => "限定",
-        };
-        let mut card = div()
-            .flex()
-            .flex_wrap()
-            .gap(px(7.))
-            .w(px(220.))
-            .min_w(px(160.))
-            .max_w_full()
-            .p(px(7.))
-            .rounded(px(10.))
-            .bg(rgb(0xfff8ee))
-            .border_1()
-            .border_color(rgb(theme::BORDER_LIGHT));
-        card = card.child(
-            Self::part_preview(&id)
-                .unwrap_or_else(|| div().w(px(62.)).h(px(62.)).into_any_element()),
-        );
-        card = card.child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w(px(90.))
-                .gap(px(2.))
-                .child(div().text_size(px(12.)).child(part.label.clone()))
-                .child(
-                    div()
-                        .text_size(px(10.))
-                        .text_color(rgb(theme::TEXT_MUTED))
-                        .child(format!("{rarity} · {}", part.theme)),
-                ),
-        );
-        let action = if owned {
-            "已拥有 · 去试穿".to_string()
-        } else if blindbox {
-            "🎲 去盲盒抽取".to_string()
+    fn wardrobe_item_card(
+        &self,
+        part: &'static WardrobePartMeta,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<Div> {
+        let id = &part.id;
+        let owned = self.view.wardrobe.unlocked_parts.contains(id);
+        let badge = if owned {
+            Some(("已有".to_owned(), true))
         } else {
-            format!("🪙 {} · 购买", part.price)
+            Some((format!("{}🪙", part.price), false))
         };
-        let id_click = id.clone();
-        let button = mini_button(
-            gpui::SharedString::from(format!("wardrobe-item-{id}")),
-            action,
-            owned,
+        catalog_tile(
+            format!("wardrobe-item-{id}"),
+            part_thumbnail(part),
+            &part.label,
+            self.wardrobe_shop_pick.as_deref() == Some(id.as_str()),
+            badge,
         )
-        .on_click(cx.listener(move |this, _, window, cx| {
-            if owned {
-                this.wear_shop_part(&id_click, window, cx);
-            } else if blindbox {
-                this.wardrobe_shop_page = 2;
-                this.wardrobe_shop_open = true;
-                this.wardrobe_shop_return = false;
-                this.route = Route::App(AppKey::Shop);
-                this.resize_panel(window, cx);
-                cx.notify();
-            } else {
-                this.trade_part(&id_click, cx);
-            }
-        }));
-        card.child(button)
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.wardrobe_shop_pick = Some(id.clone());
+            cx.notify();
+        }))
     }
 
     pub(crate) fn render_wardrobe_shop(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let coins = Some(format!("🪙 {}", self.view.coins).into());
-        let mut content = div()
-            .id("wardrobe-shop-scroll")
-            .max_h(px(340.))
-            .flex()
-            .flex_col()
-            .gap(px(8.))
-            .p(px(8.))
-            .overflow_y_scroll();
-        let page_titles = ["👗 服饰商城", "🎁 主题礼盒", "🎲 服饰盲盒"];
-        let mut tabs = div().flex().flex_wrap().gap(px(4.));
-        for (index, title) in page_titles.iter().enumerate() {
-            tabs = tabs.child(
-                mini_button(
-                    gpui::SharedString::from(format!("wardrobe-shop-page-{index}")),
-                    *title,
-                    self.wardrobe_shop_page == index as u8,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.wardrobe_shop_page = index as u8;
-                    cx.notify();
-                })),
-            );
-        }
-        content = content.child(tabs);
+        let mut content = div().flex().flex_col().gap(px(8.));
         let catalog = crate::pages::skins::catalog();
         if self.wardrobe_shop_page == 0 {
-            let mut filters = div().flex().flex_wrap().gap(px(4.));
-            for (index, label) in FILTERS.iter().enumerate() {
+            let mut filters = div().grid().grid_cols(4).gap(px(4.));
+            for (slot, label) in std::iter::once((None, "全部"))
+                .chain(SLOTS.map(|(slot, label)| (Some(slot), label)))
+            {
                 filters = filters.child(
-                    mini_button(
-                        gpui::SharedString::from(format!("wardrobe-shop-filter-{index}")),
-                        *label,
-                        self.wardrobe_shop_filter == index as u8,
+                    segment(
+                        format!("wardrobe-shop-filter-{slot:?}"),
+                        label,
+                        self.wardrobe_shop_filter == slot,
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.wardrobe_shop_filter = index as u8;
+                        this.wardrobe_shop_filter = slot;
+                        this.wardrobe_shop_pick = None;
+                        this.notice = None;
+                        this.wardrobe_shop_pager = 0;
                         cx.notify();
                     })),
                 );
             }
             content = content.child(filters);
-            let mut grid = div().flex().flex_wrap().gap(px(5.));
-            for part in catalog
+            let parts = catalog
                 .parts
                 .values()
-                .filter(|p| {
-                    p.source == WardrobeSource::Shop || p.source == WardrobeSource::BlindBox
-                })
-                .filter(|p| self.wardrobe_filter_matches(p.slot))
-            {
-                grid = grid.child(self.wardrobe_item_card(part.id.clone(), cx));
+                .filter(|p| p.source == WardrobeSource::Shop)
+                .filter(|p| self.wardrobe_shop_filter.is_none_or(|slot| p.slot == slot))
+                .collect::<Vec<_>>();
+            let pages = parts.len().div_ceil(PAGE_SIZE).max(1);
+            let page = self.wardrobe_shop_pager.min(pages - 1);
+            let mut grid = div().grid().grid_cols(3).gap(px(5.));
+            for part in parts.iter().skip(page * PAGE_SIZE).take(PAGE_SIZE) {
+                grid = grid.child(self.wardrobe_item_card(part, cx));
             }
-            content = content
-                .child(div().text_size(px(14.)).child("👗 服饰商城"))
-                .child(grid);
+            content = content.child(grid).child(pagination(
+                page,
+                pages,
+                |this, next| {
+                    this.wardrobe_shop_pager = next;
+                    this.wardrobe_shop_pick = None;
+                    this.notice = None;
+                },
+                cx,
+            ));
+            if let Some(part) = self
+                .wardrobe_shop_pick
+                .as_ref()
+                .and_then(|id| catalog.parts.get(id))
+            {
+                let id = part.id.clone();
+                let owned = self.view.wardrobe.unlocked_parts.contains(&id);
+
+                let rarity = super::catalog_ui::rarity_label(part.rarity);
+                let button_label = if owned {
+                    "立即穿戴".to_owned()
+                } else {
+                    format!("购买 {} 🪙", part.price)
+                };
+                let selected = div()
+                    .flex()
+                    .items_center()
+                    .gap(px(7.))
+                    .p(px(7.))
+                    .rounded(px(10.))
+                    .bg(rgb(0xfff4e6))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .truncate()
+                                    .child(part.label.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(theme::TEXT_MUTED))
+                                    .child(format!("{rarity} · {} 🪙", part.price)),
+                            ),
+                    )
+                    .child(
+                        mini_button("wardrobe-shop-selected-action", button_label, true).on_click(
+                            cx.listener(move |this, _, window, cx| {
+                                if owned {
+                                    this.wear_shop_part(&id, window, cx);
+                                } else {
+                                    this.trade_part(&id, cx);
+                                }
+                            }),
+                        ),
+                    );
+                content = content.child(selected);
+            }
         }
         if self.wardrobe_shop_page == 1 {
             let bundles = catalog.wardrobe_bundles(&self.view.wardrobe);
             if !bundles.is_empty() {
-                content = content.child(div().text_size(px(14.)).child("🎁 主题礼盒"));
-                for offer in bundles {
+                let pages = bundles.len().div_ceil(2).max(1);
+                let page = self.wardrobe_shop_pager.min(pages - 1);
+                for offer in bundles.iter().skip(page * 2).take(2) {
                     let complete = offer.owned_count == offer.part_ids.len();
-                    let label = if complete {
-                        format!("{} · 已集齐", offer.label)
-                    } else {
-                        format!(
-                            "{} · 已拥有 {}/{} · 8折 {}金币",
-                            offer.label,
-                            offer.owned_count,
-                            offer.part_ids.len(),
-                            offer.price
-                        )
-                    };
                     let id = offer.id.clone();
                     let mut row = div()
                         .flex()
                         .flex_col()
-                        .gap(px(4.))
+                        .gap(px(5.))
                         .p(px(7.))
                         .rounded(px(9.))
-                        .bg(rgb(0xfff4e6))
-                        .child(label);
-                    let mut contents = div().flex().flex_wrap().gap(px(3.));
-                    for part_id in &offer.part_ids {
+                        .bg(rgb(0xfff4e6));
+                    let heading = div()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .text_size(px(11.))
+                                .font_weight(FontWeight::BOLD)
+                                .truncate()
+                                .child(offer.label.clone()),
+                        )
+                        .child(
+                            div()
+                                .px(px(5.))
+                                .rounded_full()
+                                .bg(rgb(0xffe7c2))
+                                .text_size(px(9.))
+                                .child("8折"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(9.))
+                                .text_color(rgb(theme::TEXT_MUTED))
+                                .whitespace_nowrap()
+                                .child(format!(
+                                    "已拥 {}/{}",
+                                    offer.owned_count,
+                                    offer.part_ids.len()
+                                )),
+                        );
+                    row = row.child(heading);
+                    let mut contents = div().flex().items_center().gap(px(4.));
+                    for part_id in offer.part_ids.iter().take(4) {
                         if let Some(part) = catalog.parts.get(part_id) {
-                            contents = contents.child(div().text_size(px(10.)).child(format!(
-                                "{}{}",
-                                if self.view.wardrobe.unlocked_parts.contains(part_id) {
-                                    "✓ "
-                                } else {
-                                    "🔒 "
-                                },
-                                part.label
-                            )));
+                            contents = contents.child(
+                                div()
+                                    .w(px(28.))
+                                    .h(px(28.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded(px(5.))
+                                    .bg(rgb(0xffead2))
+                                    .child(
+                                        part_thumbnail(part)
+                                            .map(|image| {
+                                                gpui::img(image)
+                                                    .size(px(28.))
+                                                    .object_fit(gpui::ObjectFit::Contain)
+                                                    .into_any_element()
+                                            })
+                                            .unwrap_or_else(|| {
+                                                div()
+                                                    .text_size(px(8.))
+                                                    .child(part.label.clone())
+                                                    .into_any_element()
+                                            }),
+                                    ),
+                            );
                         }
                     }
                     let purchase = if complete {
@@ -331,16 +351,34 @@ impl PiggyPanel {
                     } else {
                         mini_button(
                             gpui::SharedString::from(format!("bundle-{}", offer.id)),
-                            format!("购买礼盒 · {}金币", offer.price),
+                            format!("购买 {} 🪙", offer.price),
                             true,
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.trade_bundle(&id, cx);
                         }))
                     };
-                    row = row.child(contents).child(purchase);
+                    row = row.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(px(4.))
+                            .child(contents)
+                            .child(purchase),
+                    );
                     content = content.child(row);
                 }
+                content = content.child(pagination(
+                    page,
+                    pages,
+                    |this, next| {
+                        this.wardrobe_shop_pager = next;
+                        this.wardrobe_shop_pick = None;
+                        this.notice = None;
+                    },
+                    cx,
+                ));
             }
         }
         if self.wardrobe_shop_page == 2 {
@@ -354,88 +392,78 @@ impl PiggyPanel {
                 .iter()
                 .filter(|p| self.view.wardrobe.unlocked_parts.contains(&p.id))
                 .count();
-            let limited_total = pool
-                .iter()
-                .filter(|p| p.rarity == WardrobeRarity::Limited)
-                .count();
-            let limited_owned = pool
-                .iter()
-                .filter(|p| {
-                    p.rarity == WardrobeRarity::Limited
-                        && self.view.wardrobe.unlocked_parts.contains(&p.id)
-                })
-                .count();
-            content = content.child(div().p(px(8.)).rounded(px(12.)).bg(rgb(0x432f66)).text_color(rgb(0xffffff)).child(format!("🎲 星光服饰盲盒 · 可抽款收集 {owned}/{total} · 限定 {limited_owned}/{limited_total}\n真实概率：普通 69% · 稀有 24% · 史诗 6% · 限定 1%\n保底：每第 5 抽若仍有未拥有款，必出未拥有款；重复返还 40/70/120/180 金币（按稀有度）\n保底进度：{}/5 · 单抽120 · 五连540", self.view.wardrobe.blindbox_draws % 5)));
             content = content.child(
                 div()
+                    .p(px(8.))
+                    .rounded(px(12.))
+                    .bg(rgb(0xfff4e6))
+                    .text_color(rgb(theme::TEXT))
                     .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .text_size(px(12.))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::BOLD)
+                            .child(format!("已解锁 {owned} / {total} 件")),
+                    )
+                    .child(if owned == total {
+                        "已集齐 · 重复部件返还金币".to_owned()
+                    } else {
+                        format!(
+                            "再抽 {} 次必出新件",
+                            5 - self.view.wardrobe.blindbox_draws % 5
+                        )
+                    })
+                    .child(
+                        div()
+                            .text_size(px(10.))
+                            .child("普通69% · 稀有24% · 史诗6% · 限定1%"),
+                    ),
+            );
+            content = content.child(
+                div()
+                    .grid()
+                    .grid_cols(2)
                     .gap(px(6.))
                     .child(
-                        mini_button("blindbox-one", "抽一次 · 120", true)
+                        mini_button("blindbox-one", "单抽 120 🪙", true)
                             .on_click(cx.listener(|this, _, _, cx| this.draw_blindbox(1, cx))),
                     )
                     .child(
-                        mini_button("blindbox-five", "五连 · 540", true)
+                        mini_button("blindbox-five", "五连 540 🪙", true)
                             .on_click(cx.listener(|this, _, _, cx| this.draw_blindbox(5, cx))),
                     ),
             );
-            let mut results = div().flex().flex_wrap().gap(px(5.));
-            for (index, result) in self.wardrobe_shop_results.iter().enumerate() {
-                let label = catalog
-                    .parts
-                    .get(&result.part_id)
-                    .map(|p| p.label.as_str())
-                    .unwrap_or("未知服饰");
-                let text = if result.is_new {
-                    format!("NEW! {label}")
-                } else {
-                    format!("重复 {label} +{}金币", result.refund_coins)
-                };
-                let mut tile = div()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(px(2.))
-                    .p(px(4.))
-                    .bg(rgb(0xfff8ee))
-                    .rounded(px(7.));
-                if let Some(image) = Self::part_preview(&result.part_id) {
-                    tile = tile.child(image);
-                }
-                tile = tile.child(div().text_size(px(10.)).child(text));
-                if result.is_new {
+            if !self.wardrobe_shop_results.is_empty() {
+                let mut results = div().grid().grid_cols(3).gap(px(5.));
+                for (index, result) in self.wardrobe_shop_results.iter().take(5).enumerate() {
                     let id = result.part_id.clone();
-                    tile = tile.child(
-                        mini_button(
-                            gpui::SharedString::from(format!("wear-new-{index}")),
-                            "立即穿戴",
-                            true,
+                    let Some(part) = catalog.parts.get(&id) else {
+                        continue;
+                    };
+                    let badge = if result.is_new {
+                        "NEW".to_owned()
+                    } else {
+                        format!("+{}🪙", result.refund_coins)
+                    };
+                    let tile =
+                        catalog_tile(
+                            format!("blindbox-result-{index}"),
+                            part_thumbnail(part),
+                            &part.label,
+                            false,
+                            Some((badge, result.is_new)),
                         )
                         .on_click(cx.listener(
-                            move |this, _, window, cx| {
-                                this.wear_shop_part(&id, window, cx);
-                            },
-                        )),
-                    );
+                            move |this, _, window, cx| this.wear_shop_part(&id, window, cx),
+                        ));
+                    results = results.child(tile);
                 }
-                results = results.child(tile);
+                content = content.child(results);
             }
-            content = content.child(results);
         }
-        let back = cx.listener(|this, event, window, cx| {
-            if this.wardrobe_shop_return {
-                this.route = Route::App(AppKey::Skins);
-                this.wardrobe_shop_open = false;
-                this.wardrobe_shop_return = false;
-                this.resize_panel(window, cx);
-                cx.notify();
-                return;
-            }
-            this.wardrobe_shop_open = false;
-            Self::back_click(this, event, window, cx);
-            this.resize_panel(window, cx);
-            cx.notify();
-        });
+        let back = cx.listener(Self::back_click);
         let title = match self.wardrobe_shop_page {
             1 => "主题礼盒",
             2 => "服饰盲盒",
@@ -443,6 +471,7 @@ impl PiggyPanel {
         };
         self.panel_frame(cx)
             .header(app_header("👗", title, coins, back))
+            .child(self.shop_tabs(cx))
             .child(content)
             .into_any_element()
     }

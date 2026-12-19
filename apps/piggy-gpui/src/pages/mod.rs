@@ -13,6 +13,7 @@ mod game_ui;
 mod grid;
 mod hover;
 pub(crate) use grid::{Grid, Pager, Tiles, pager_height};
+pub(crate) mod catalog_ui;
 pub(crate) mod home;
 pub(crate) mod interests;
 pub(crate) mod mine;
