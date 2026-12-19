@@ -152,8 +152,15 @@ def package(platform):
                     if path.is_file():
                         bundle.write(path, path.relative_to(temp))
         else:
+            executable_members = {f"{folder}/{name}" for name in binaries(platform)}
+
+            def tar_filter(info):
+                if info.name in executable_members:
+                    info.mode |= 0o755
+                return info
+
             with tarfile.open(archive, "w:gz") as bundle:
-                bundle.add(stage, arcname=folder)
+                bundle.add(stage, arcname=folder, filter=tar_filter)
 
 
 def verify_package(platform, expected):
@@ -164,10 +171,11 @@ def verify_package(platform, expected):
     else:
         bundle = tarfile.open(archive)
         read = bundle.extractfile
-        for name in binaries(platform):
-            if not bundle.getmember(f"{folder}/{name}").mode & 0o111:
-                raise SystemExit(f"Missing executable bit on {name}")
     with bundle:
+        if archive.suffix != ".zip":
+            for name in binaries(platform):
+                if not bundle.getmember(f"{folder}/{name}").mode & 0o111:
+                    raise SystemExit(f"Missing executable bit on {name}")
         wardrobe = ROOT / "assets/wardrobe"
         manifest = json.loads((wardrobe / "manifest.json").read_text(encoding="utf-8"))
         resources = {"manifest.json"} | {
