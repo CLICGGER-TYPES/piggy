@@ -143,6 +143,8 @@ def package(platform):
             shutil.copy2(ROOT / name, stage / name)
         shutil.copy2(ROOT / "crates/piggy-ui/assets/LICENSE-NOTO-COLOR-EMOJI", stage)
         shutil.copytree(ROOT / "assets/wardrobe", stage / "assets/wardrobe")
+        wardrobe_manifest = stage / "assets/wardrobe/manifest.json"
+        wardrobe_manifest.write_bytes(wardrobe_manifest.read_bytes().replace(b"\r\n", b"\n"))
         shutil.copytree(ROOT / "assets/extensions", stage / "assets/extensions")
         shutil.copytree(ROOT / "docs/screenshots", stage / "docs/screenshots")
         shutil.copytree(ROOT / "apps/piggy-scene/assets", stage / "libexec/assets")
@@ -187,7 +189,12 @@ def verify_package(platform, expected):
         }
         for asset in sorted(resources):
             with read(f"{folder}/assets/wardrobe/{asset}") as stream:
-                if digest(stream) != sha(wardrobe / asset):
+                if asset.endswith(".json"):
+                    actual = hashlib.sha256(stream.read().replace(b"\r\n", b"\n")).hexdigest()
+                    expected_hash = hashlib.sha256((wardrobe / asset).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+                    if actual != expected_hash:
+                        raise SystemExit(f"Wardrobe asset mismatch: {asset}")
+                elif digest(stream) != sha(wardrobe / asset):
                     raise SystemExit(f"Wardrobe asset mismatch: {asset}")
         extensions = ROOT / "assets/extensions"
         for asset in (
