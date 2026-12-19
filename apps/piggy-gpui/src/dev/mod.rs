@@ -194,7 +194,8 @@ mod tests {
     }
 
     fn next_patch_version(version: &str, offset: u64) -> String {
-        let mut parts = version.split('.');
+        let core = version.split('-').next().unwrap();
+        let mut parts = core.split('.');
         let major = parts.next().unwrap().parse::<u64>().unwrap();
         let minor = parts.next().unwrap().parse::<u64>().unwrap();
         let patch = parts.next().unwrap().parse::<u64>().unwrap();

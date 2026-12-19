@@ -3,6 +3,27 @@
 /// Version from the repository VERSION file, injected by build.rs.
 pub const VERSION: &str = env!("PIGGY_VERSION");
 
+/// Compare two version strings using SemVer precedence (including `-rc.N` prereleases),
+/// falling back to dot-separated numeric comparison for non-SemVer inputs.
+pub fn compare_versions(left: &str, right: &str) -> std::cmp::Ordering {
+    fn clean(v: &str) -> &str {
+        v.trim().trim_start_matches('v')
+    }
+    if let (Ok(a), Ok(b)) = (
+        semver::Version::parse(clean(left)),
+        semver::Version::parse(clean(right)),
+    ) {
+        return a.cmp(&b);
+    }
+    let parse = |v: &str| {
+        clean(v)
+            .split('.')
+            .map(|part| part.parse::<u64>().unwrap_or(0))
+            .collect::<Vec<_>>()
+    };
+    parse(left).cmp(&parse(right))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -10,6 +31,19 @@ mod tests {
     #[test]
     fn version_is_exposed() {
         assert!(!VERSION.is_empty());
+    }
+
+    #[test]
+    fn compare_versions_handles_prereleases() {
+        use std::cmp::Ordering;
+        assert_eq!(compare_versions("0.1.4", "0.1.5-rc.1"), Ordering::Less);
+        assert_eq!(compare_versions("0.1.5-rc.1", "0.1.5-rc.2"), Ordering::Less);
+        assert_eq!(compare_versions("0.1.5-rc.1", "0.1.5"), Ordering::Less);
+        assert_eq!(
+            compare_versions("0.1.5-rc.1", "0.1.5-rc.1"),
+            Ordering::Equal
+        );
+        assert_eq!(compare_versions("0.1.6", "0.1.5-rc.1"), Ordering::Greater);
     }
 }
 

@@ -23,13 +23,7 @@ pub(crate) fn mark_update_read(root: &Path, version: &str) -> Result<(), String>
 }
 
 pub(crate) fn compare_versions(left: &str, right: &str) -> std::cmp::Ordering {
-    let parse = |version: &str| {
-        version
-            .split('.')
-            .map(|part| part.parse::<u64>().unwrap_or(0))
-            .collect::<Vec<_>>()
-    };
-    parse(left).cmp(&parse(right))
+    piggy_core::compare_versions(left, right)
 }
 
 pub(crate) fn release_status(releases: &[StableRelease], current: &str) -> String {
