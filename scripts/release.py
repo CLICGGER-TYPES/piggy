@@ -141,6 +141,7 @@ def package(platform):
             shutil.copy2(ROOT / name, stage / name)
         shutil.copy2(ROOT / "crates/piggy-ui/assets/LICENSE-NOTO-COLOR-EMOJI", stage)
         shutil.copytree(ROOT / "assets/wardrobe", stage / "assets/wardrobe")
+        shutil.copytree(ROOT / "assets/extensions", stage / "assets/extensions")
         shutil.copytree(ROOT / "docs/screenshots", stage / "docs/screenshots")
         shutil.copytree(ROOT / "apps/piggy-scene/assets", stage / "libexec/assets")
         if PUBLIC:
@@ -186,6 +187,17 @@ def verify_package(platform, expected):
             with read(f"{folder}/assets/wardrobe/{asset}") as stream:
                 if digest(stream) != sha(wardrobe / asset):
                     raise SystemExit(f"Wardrobe asset mismatch: {asset}")
+        extensions = ROOT / "assets/extensions"
+        for asset in (
+            "farm/bg-big-day-sunny.webp", "farm/ui-big-toolbar.webp",
+            "farm/big-plot-dry.webp", "mine/ui-main.webp", "mine/tool-cart.webp",
+        ):
+            source = extensions / asset
+            if not source.is_file():
+                raise SystemExit(f"Missing extension asset: {asset}")
+            with read(f"{folder}/assets/extensions/{asset}") as stream:
+                if digest(stream) != sha(source):
+                    raise SystemExit(f"Extension asset mismatch: {asset}")
         for name in [*binaries(platform), "README.md", "LICENSE", "LICENSE-NOTO-COLOR-EMOJI",
                      "libexec/assets/NotoSansSC-subset.ttf", "piggy.update.pub"]:
             with read(f"{folder}/{name}") as stream:

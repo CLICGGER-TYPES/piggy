@@ -3,6 +3,16 @@ use super::{CellKind, FOSSILS, GRID_CELLS, MAX_DEPTH, Mine, MineCell, ORES};
 
 pub(super) const WIDTH: usize = 6;
 
+pub(super) fn fossil_price(key: &str) -> i64 {
+    let Some((_, fossil_floor)) = FOSSILS.iter().find(|(fossil, _)| *fossil == key) else {
+        return 8;
+    };
+    ORES.iter()
+        .filter(|(_, ore_floor, _)| ore_floor <= fossil_floor)
+        .min_by_key(|(_, ore_floor, price)| (fossil_floor - ore_floor, *price))
+        .map_or(8, |(_, _, price)| *price)
+}
+
 pub(super) struct Stream(u32);
 
 impl Stream {
@@ -119,6 +129,9 @@ impl Mine {
                 hp: 0,
             })
             .collect();
+        self.stand = super::default_stand();
+        self.last_bonus = 0;
+        self.last_action_at_ms = 0;
         for index in WIDTH..GRID_CELLS {
             self.cells[index].hp = self.hits_needed(index);
         }

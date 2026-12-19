@@ -42,6 +42,43 @@ fn ore_sales_support_single_and_all() {
     assert_eq!(m.ores.len(), 0);
 }
 #[test]
+fn fossil_sale_uses_nearest_unlocked_ore_price_and_keeps_catalog_copy() {
+    let mut mine = Mine {
+        fossils: vec![
+            FossilStack {
+                key: "bone".into(),
+                amount: 3,
+            },
+            FossilStack {
+                key: "amber".into(),
+                amount: 2,
+            },
+        ],
+        ..Mine::default()
+    };
+    assert_eq!(fossil_unit_price("bone"), 8);
+    assert_eq!(fossil_unit_price("amber"), 200);
+    assert_eq!(mine.sell_excess_fossils(), 216);
+    assert_eq!(
+        mine.fossils.iter().map(|f| f.amount).collect::<Vec<_>>(),
+        [1, 1]
+    );
+    assert_eq!(mine.sell_excess_fossils(), 0);
+}
+
+#[test]
+fn legacy_serialized_mines_default_stand_to_entrance() {
+    let value = serde_json::json!({"depth": 1, "cells": []});
+    let mine: Mine = serde_json::from_value(value).unwrap();
+    assert_eq!(mine.stand, 2);
+}
+#[test]
+fn mining_updates_stand_to_the_last_selected_cell() {
+    let mut mine = Mine::default();
+    mine.dig(6, 1, &mut 0).unwrap();
+    assert_eq!(mine.stand, 6);
+}
+#[test]
 fn upgrades_charge_wallet_and_cap() {
     let mut m = Mine::default();
     let mut wallet = 1500;

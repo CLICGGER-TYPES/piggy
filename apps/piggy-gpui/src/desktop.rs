@@ -2,6 +2,9 @@ use crate::desktop_pet::FloatingSpeech;
 #[cfg(target_os = "linux")]
 use crate::desktop_placement::should_correct_panel_geometry;
 use crate::desktop_placement::{PanelEdge, Rect, ScreenAnchor, panel_window_bounds};
+mod extension_game;
+pub(crate) use extension_game::open_extension_game;
+
 use crate::*;
 use std::ffi::OsString;
 
@@ -32,6 +35,10 @@ pub(crate) struct Launch {
 struct Desktop {
     model: Entity<PiggyPanel>,
     panel: Option<gpui::WindowHandle<PiggyPanel>>,
+    extension_game: Option<gpui::WindowHandle<crate::app::ExtensionGameWindow>>,
+    extension_game_key: Option<crate::types::AppKey>,
+    extension_game_id: Option<gpui::WindowId>,
+    extension_close_subscription: Option<gpui::Subscription>,
     panel_visible: bool,
     speech: Option<gpui::WindowHandle<FloatingSpeech>>,
     panel_only: bool,
@@ -81,6 +88,10 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
     cx.set_global(Desktop {
         model: model.clone(),
         panel: None,
+        extension_game: None,
+        extension_game_key: None,
+        extension_game_id: None,
+        extension_close_subscription: None,
         panel_visible: false,
         speech: None,
         panel_only: launch.mode == Mode::Panel,

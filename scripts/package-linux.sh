@@ -19,6 +19,7 @@ install -m 0755 "$PANEL_BIN" "$STAGE/bin/piggy-panel"
 install -m 0755 "$SCENE_BIN" "$STAGE/bin/piggy-scene"
 cp "$SCENE_ASSETS"/* "$STAGE/bin/assets/"
 cp -R "$ROOT/assets/wardrobe" "$STAGE/bin/assets/wardrobe"
+cp -R "$ROOT/assets/extensions" "$STAGE/bin/assets/extensions"
 install -m 0755 "$ROOT/scripts/check-linux-deps.sh" "$STAGE/bin/check-deps.sh"
 cp "$ROOT/README.md" "$ROOT/LICENSE" "$ROOT/LICENSE-ASSETS.md" \
     "$ROOT/LICENSE-noto-emoji.txt" "$ROOT/crates/piggy-ui/assets/LICENSE-NOTO-COLOR-EMOJI" "$STAGE/"

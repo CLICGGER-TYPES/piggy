@@ -1,8 +1,10 @@
 """Release gate tests, runnable with python -m unittest discover -s scripts."""
 from pathlib import Path
 import struct
+import tarfile
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 import release
@@ -60,7 +62,7 @@ class WindowsImports(unittest.TestCase):
 
 
 class WardrobePackaging(unittest.TestCase):
-    def test_portable_archives_contain_every_wardrobe_layer(self):
+    def test_portable_archives_contain_every_wardrobe_and_extension_layer(self):
         for platform, suffix in release.PLATFORMS.items():
             with self.subTest(platform=platform), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
@@ -73,3 +75,20 @@ class WardrobePackaging(unittest.TestCase):
                         patch.object(release, "binaries", return_value=files):
                     release.package(platform)
                     release.verify_package(platform, release.sha(binary))
+                    folder, archive, _ = release.paths(platform)
+                    source_root = release.ROOT / "assets/extensions"
+                    expected = sorted(path.relative_to(source_root) for path in source_root.rglob("*.webp"))
+                    if archive.suffix == ".zip":
+                        with zipfile.ZipFile(archive) as bundle:
+                            members = {Path(name).relative_to(folder) for name in bundle.namelist()}
+                            for path in expected:
+                                member = Path("assets/extensions") / path
+                                self.assertIn(member, members)
+                                self.assertEqual(bundle.read(f"{folder}/{member}"), (source_root / path).read_bytes())
+                    else:
+                        with tarfile.open(archive) as bundle:
+                            members = {Path(item.name).relative_to(folder) for item in bundle.getmembers()}
+                            for path in expected:
+                                member = Path("assets/extensions") / path
+                                self.assertIn(member, members)
+                                self.assertEqual(bundle.extractfile(f"{folder}/{member}").read(), (source_root / path).read_bytes())

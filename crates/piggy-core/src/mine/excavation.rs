@@ -13,6 +13,9 @@ impl Mine {
         if self.stamina == 0 {
             return Err("体力不足，休息一会儿再来".into());
         }
+        self.stand = index;
+        self.last_bonus = 0;
+        self.last_action_at_ms = now;
         self.stamina -= 1;
         self.digs = self.digs.saturating_add(1);
         if self.stamina_at_ms == 0 {
@@ -82,6 +85,7 @@ impl Mine {
                 };
                 self.combo_at_ms = now;
                 let bonus = price * i64::from((self.combo_count - 1).min(5)) / 10;
+                self.last_bonus = bonus;
                 *coins = coins.saturating_add(bonus);
                 let label = ore_label(key);
                 if self.combo_count > 1 {
@@ -103,6 +107,7 @@ impl Mine {
                 } else {
                     let base = i64::from(self.depth) * 4;
                     let reward = 10 + base + (roll * base as f64) as i64;
+                    self.last_bonus = reward;
                     *coins = coins.saturating_add(reward);
                     format!("宝箱里有 {reward} 金币")
                 }

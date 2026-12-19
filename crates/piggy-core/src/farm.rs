@@ -434,6 +434,14 @@ impl Farm {
         }
         Ok((key, n))
     }
+    pub fn sell_one(&mut self, index: usize, coins: &mut i64) -> Result<i64, String> {
+        let price = CROPS.get(index).ok_or("没有这种作物")?.sell;
+        let stock = self.harvest.get_mut(index).ok_or("库存不足")?;
+        *stock = stock.checked_sub(1).ok_or("库存不足")?;
+        *coins = coins.saturating_add(price);
+        Ok(price)
+    }
+
     pub fn sell_all(&mut self, coins: &mut i64) -> i64 {
         let gain = self.barn_value();
         self.harvest.fill(0);
@@ -508,6 +516,20 @@ pub struct FarmStats {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn single_sale_preserves_other_crops_and_rejects_stale_clicks() {
+        let mut farm = Farm::default();
+        farm.harvest[0] = 1;
+        farm.harvest[1] = 3;
+        let mut coins = 7;
+        assert_eq!(farm.sell_one(0, &mut coins), Ok(CROPS[0].sell));
+        assert!(farm.sell_one(0, &mut coins).is_err());
+        assert!(farm.sell_one(CROPS.len(), &mut coins).is_err());
+        assert_eq!(coins, 7 + CROPS[0].sell);
+        assert_eq!(farm.barn_value(), 3 * CROPS[1].sell);
+        assert_eq!(farm.sell_all(&mut coins), 3 * CROPS[1].sell);
+    }
+
     #[test]
     fn crop_growth_catches_up_offline_and_harvests() {
         let mut farm = Farm::default();

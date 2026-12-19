@@ -48,6 +48,11 @@ impl Render for PiggyPanel {
         self.maintain_care(cx);
         desktop::sync_panel_size(window, self, cx);
         piggy_ui::components::use_system_emoji(self.view.emoji_style == "text");
+        match self.route {
+            Route::App(AppKey::Farm) => return self.render_farm_window(cx, false),
+            Route::App(AppKey::Mine) => return self.render_mine_window(cx),
+            _ => {}
+        }
         let content = match self.route {
             Route::Home => self.render_home(cx).into_any_element(),
             Route::Onboarding => self.render_onboarding(window, cx).into_any_element(),
@@ -63,7 +68,7 @@ impl Render for PiggyPanel {
             Route::App(AppKey::Travel) => self.render_travel(cx).into_any_element(),
             Route::App(AppKey::Skins) => self.render_skins(cx).into_any_element(),
             Route::App(AppKey::Fishing) => self.render_fishing(cx).into_any_element(),
-            Route::App(AppKey::Farm) => self.render_farm(cx).into_any_element(),
+            Route::App(AppKey::Farm) => unreachable!("farm uses a full canvas"),
             Route::App(AppKey::Mine) => self.render_mine(cx).into_any_element(),
             Route::App(AppKey::Extensions) => self.render_extensions(cx).into_any_element(),
             Route::App(AppKey::Stats) => self.render_stats(cx).into_any_element(),
@@ -141,8 +146,25 @@ impl Render for PiggyPanel {
         if desktop::skip_x11_panel_open_motion(cx) {
             shell.into_any_element()
         } else {
-            piggy_ui::juice::pop("panel-open", shell)
+            piggy_ui::juice::pop("panel-open", shell).into_any_element()
         }
+    }
+}
+
+pub(crate) struct ExtensionGameWindow {
+    pub(crate) panel: Entity<PiggyPanel>,
+    pub(crate) game: AppKey,
+    pub(crate) _panel_subscription: Option<gpui::Subscription>,
+}
+
+impl Render for ExtensionGameWindow {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let content = self.panel.update(cx, |panel, cx| match self.game {
+            AppKey::Farm => panel.render_farm_window(cx, true),
+            AppKey::Mine => panel.render_mine_window(cx),
+            _ => div().into_any_element(),
+        });
+        div().size_full().overflow_hidden().child(content)
     }
 }
 

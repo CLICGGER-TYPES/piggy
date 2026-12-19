@@ -9,6 +9,9 @@ pub const MAX_STAMINA: u16 = 100;
 pub const STAMINA_REGEN_MS: i64 = 60_000;
 pub const CHECKPOINTS: [u8; 4] = [1, 6, 11, 16];
 pub const COMBO_MS: i64 = 6_000;
+fn default_stand() -> usize {
+    2
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -19,6 +22,10 @@ pub struct Mine {
     pub run: u32,
     pub pickaxe: u8,
     pub cells: Vec<MineCell>,
+    #[serde(default = "default_stand")]
+    pub stand: usize,
+    pub last_bonus: i64,
+    pub last_action_at_ms: i64,
     pub ores: Vec<OreStack>,
     pub last_event: String,
     pub deepest: u8,
@@ -106,6 +113,9 @@ impl Default for Mine {
             run: 1,
             pickaxe: 1,
             cells: Vec::new(),
+            stand: default_stand(),
+            last_bonus: 0,
+            last_action_at_ms: 0,
             ores: Vec::new(),
             last_event: "准备好开始挖矿".into(),
             deepest: 1,
@@ -166,6 +176,7 @@ impl Mine {
         }
         self.digs = self.digs.min(1_000_000_000_000);
         self.cells.truncate(GRID_CELLS);
+        self.stand = self.stand.min(GRID_CELLS - 1);
         if self.cells.len() != GRID_CELLS {
             self.generate_floor();
         }
@@ -388,6 +399,18 @@ impl Mine {
         });
         value
     }
+    /// Sell duplicates while retaining one specimen of each fossil for the catalog.
+    pub fn sell_excess_fossils(&mut self) -> i64 {
+        let mut value = 0i64;
+        for fossil in &mut self.fossils {
+            let excess = fossil.amount.saturating_sub(1);
+            value = value.saturating_add(
+                i64::from(excess).saturating_mul(generation::fossil_price(&fossil.key)),
+            );
+            fossil.amount -= excess;
+        }
+        value
+    }
     pub fn upgrade(&mut self, kind: &str, wallet: &mut i64) -> Result<String, String> {
         let price = self
             .upgrade_cost(kind)
@@ -538,6 +561,9 @@ pub fn fossil_label(key: &str) -> &'static str {
         "leaf" => "古树叶",
         _ => "化石",
     }
+}
+pub fn fossil_unit_price(key: &str) -> i64 {
+    generation::fossil_price(key)
 }
 fn ore_by_key(key: &str) -> Option<(&'static str, i64)> {
     ORES.iter()

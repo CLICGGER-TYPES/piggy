@@ -6,6 +6,7 @@ pub(crate) mod dex;
 pub(crate) use dex::DexBrowser;
 mod achievements;
 pub(crate) mod dex_detail;
+pub(crate) mod ext_art;
 pub(crate) mod extensions;
 pub(crate) mod farm;
 pub(crate) mod fishing;

@@ -313,26 +313,44 @@ impl PiggyPanel {
             )));
         }
         if enabled && let Some(game) = game_for(key) {
-            let label = if game == AppKey::Farm {
-                "进入小农场"
+            if game == AppKey::Farm {
+                row = row
+                    .child(
+                        mini_button("ext-open-small-farm", "进入小农场", true).on_click(
+                            cx.listener(move |this, _, window, cx| {
+                                if this.view.extension_enabled(key) {
+                                    this.clear_extension_selection();
+                                    this.route = Route::App(AppKey::Farm);
+                                    this.notice = None;
+                                    this.resize_panel(window, cx);
+                                    cx.notify();
+                                }
+                            }),
+                        ),
+                    )
+                    .child(mini_button("ext-open-big-farm", "大农场", false).on_click(
+                        cx.listener(move |this, _, _, cx| {
+                            if this.view.extension_enabled(key) {
+                                cx.defer(move |cx| {
+                                    crate::desktop::open_extension_game(AppKey::Farm, cx)
+                                });
+                            }
+                        }),
+                    ));
             } else {
-                "进入矿洞挖矿"
-            };
-            row = row.child(
-                mini_button("ext-open-game", label, true).on_click(cx.listener(
-                    move |this, _, window, cx| {
+                row = row.child(mini_button("ext-open-game", "进入矿洞挖矿", true).on_click(
+                    cx.listener(move |this, _, window, cx| {
                         if this.view.extension_enabled(key) {
                             this.clear_extension_selection();
-                            this.farm_ui = Default::default();
                             this.mine_ui = Default::default();
-                            this.route = Route::App(game);
                             this.notice = None;
+                            this.route = Route::App(game);
                             this.resize_panel(window, cx);
                             cx.notify();
                         }
-                    },
-                )),
-            );
+                    }),
+                ));
+            }
         }
         card.child(row.when(has_summary, |row| row.justify_between()).child(
             mini_button("ext-remove", "卸载", false).on_click(cx.listener(
@@ -397,16 +415,44 @@ impl PiggyPanel {
         cx.notify();
     }
 
+    pub(crate) fn play_farm_with_wallet(
+        &mut self,
+        cx: &mut Context<Self>,
+        action: impl FnOnce(&mut NativeSave, i64, &mut i64) -> Result<String, String>,
+    ) {
+        self.notice = Some(
+            self.commit_game_for(AppKey::Farm, action)
+                .unwrap_or_else(|error| error),
+        );
+        cx.notify();
+    }
+
+    pub(crate) fn play_farm_action(
+        &mut self,
+        cx: &mut Context<Self>,
+        action: impl FnOnce(&mut NativeSave, i64) -> Result<String, String>,
+    ) {
+        self.play_farm_with_wallet(cx, |save, now, _| action(save, now));
+    }
+
     fn commit_game(
         &mut self,
+        action: impl FnOnce(&mut NativeSave, i64, &mut i64) -> Result<String, String>,
+    ) -> Result<String, String> {
+        let Route::App(game @ (AppKey::Farm | AppKey::Mine)) = self.route else {
+            return Err("请先进入游戏".into());
+        };
+        self.commit_game_for(game, action)
+    }
+
+    fn commit_game_for(
+        &mut self,
+        game: AppKey,
         action: impl FnOnce(&mut NativeSave, i64, &mut i64) -> Result<String, String>,
     ) -> Result<String, String> {
         if self.retry_save.is_some() {
             return Err("上次操作未保存，请先重试".into());
         }
-        let Route::App(game @ (AppKey::Farm | AppKey::Mine)) = self.route else {
-            return Err("请先进入游戏".into());
-        };
         let mut save = self.save.clone().ok_or("没有可写入的存档")?;
         if !piggy_core::extensions::enabled(&save, game.key()) {
             return Err("请先启用扩展".into());
