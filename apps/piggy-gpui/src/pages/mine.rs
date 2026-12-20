@@ -20,16 +20,23 @@ fn mine_art(key: &str, edge: f32) -> AnyElement {
         .map(|image| {
             gpui::img(image)
                 .size(px(edge))
-                .object_fit(gpui::ObjectFit::Fill)
+                .object_fit(gpui::ObjectFit::Contain)
                 .into_any_element()
         })
-        .unwrap_or_else(|| {
-            div()
-                .size(px(edge))
-                .text_size(px(edge * 0.65))
-                .child("⛏")
+        .unwrap_or_else(|| div().size(px(edge)).into_any_element())
+}
+
+fn mine_background(key: &str, fit: gpui::ObjectFit) -> AnyElement {
+    crate::pages::ext_art::load(&format!("mine/{key}"))
+        .map(|image| {
+            gpui::img(image)
+                .absolute()
+                .inset_0()
+                .size_full()
+                .object_fit(fit)
                 .into_any_element()
         })
+        .unwrap_or_else(|| div().absolute().inset_0().size_full().into_any_element())
 }
 fn stamina_label(mine: &Mine, now: i64) -> String {
     let energy = mine.stamina_at(now);
@@ -124,37 +131,30 @@ impl PiggyPanel {
                 .left(px(0.))
                 .top(px(0.))
                 .w(px(292.))
-                .h(px(68.))
-                .child(
-                    crate::pages::ext_art::load("mine/ui-scoreboard.webp")
-                        .map(|image| {
-                            gpui::img(image)
-                                .absolute()
-                                .inset_0()
-                                .size_full()
-                                .object_fit(gpui::ObjectFit::Fill)
-                                .into_any_element()
-                        })
-                        .unwrap_or_else(|| {
-                            div()
-                                .absolute()
-                                .inset_0()
-                                .bg(rgb(0xe7c989))
-                                .into_any_element()
-                        }),
-                )
+                // ui-scoreboard.webp is 600×148. Keep its authored ratio.
+                .h(px(72.))
+                .child(mine_background(
+                    "ui-scoreboard.webp",
+                    gpui::ObjectFit::Contain,
+                ))
                 .child(
                     div()
+                        .id("mine-helper-badge")
                         .absolute()
                         .left(px(9.))
                         .top(px(13.))
-                        .child(self.pig_portrait(34.)),
+                        .cursor_pointer()
+                        .child(self.pig_portrait(34.))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.mine_ui.drawer = MineDrawer::Gear;
+                            cx.notify();
+                        })),
                 )
                 .child(
                     div()
                         .absolute()
                         .left(px(52.))
-                        .top(px(15.))
+                        .top(px(17.))
                         .text_size(px(11.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(rgb(0x5b3d29))
@@ -164,7 +164,7 @@ impl PiggyPanel {
                     div()
                         .absolute()
                         .left(px(52.))
-                        .top(px(31.))
+                        .top(px(35.))
                         .text_size(px(10.))
                         .text_color(rgb(0x5b3d29))
                         .child(stamina_label(mine, now)),
@@ -173,7 +173,7 @@ impl PiggyPanel {
                     div()
                         .absolute()
                         .left(px(169.))
-                        .top(px(20.))
+                        .top(px(23.))
                         .flex()
                         .items_center()
                         .gap(px(3.))
@@ -192,7 +192,7 @@ impl PiggyPanel {
             div()
                 .absolute()
                 .left(px(52.))
-                .top(px(49.))
+                .top(px(57.))
                 .w(px(109.))
                 .h(px(5.))
                 .rounded_full()
@@ -209,7 +209,7 @@ impl PiggyPanel {
         let mut board = div()
             .absolute()
             .left(px(15.))
-            .top(px(77.))
+            .top(px(80.))
             .w(px(262.))
             .h(px(352.))
             .rounded(px(8.))
@@ -398,36 +398,24 @@ impl PiggyPanel {
         } else {
             "返回矿口".into()
         };
+        // Paint the wooden tray first so the proportional main button remains
+        // visible above it.
+        root = root.child(self.mine_plank(mine, cx));
         root = root.child(
             div()
                 .id("mine-main-action")
                 .absolute()
-                .left(px(39.))
-                .top(px(432.))
-                .w(px(214.))
-                .h(px(38.))
+                .left(px(98.))
+                .top(px(460.))
+                // ui-main.webp is 256×94. The button stays proportional so
+                // its rounded wood frame is not squashed in the window.
+                .w(px(110.))
+                .h(px(40.))
                 .flex()
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .child(
-                    crate::pages::ext_art::load("mine/ui-main.webp")
-                        .map(|image| {
-                            gpui::img(image)
-                                .absolute()
-                                .inset_0()
-                                .size_full()
-                                .object_fit(gpui::ObjectFit::Fill)
-                                .into_any_element()
-                        })
-                        .unwrap_or_else(|| {
-                            div()
-                                .absolute()
-                                .inset_0()
-                                .bg(rgb(0xe5bb6e))
-                                .into_any_element()
-                        }),
-                )
+                .child(mine_background("ui-main.webp", gpui::ObjectFit::Contain))
                 .child(
                     div()
                         .relative()
@@ -460,7 +448,6 @@ impl PiggyPanel {
                     }
                 })),
         );
-        root = root.child(self.mine_plank(mine, cx));
         root = root.child(
             div()
                 .id("mine-exit")
@@ -519,27 +506,10 @@ impl PiggyPanel {
                     .w(px(276.))
                     .h(px(374.))
                     .rounded(px(14.))
-                    .border_2()
-                    .border_color(rgb(0x744d31))
+                    .border_3()
+                    .border_color(rgb(0xa8794a))
+                    .bg(rgb(0xfff8e3))
                     .overflow_hidden()
-                    .child(
-                        crate::pages::ext_art::load("mine/ui-panel.webp")
-                            .map(|image| {
-                                gpui::img(image)
-                                    .absolute()
-                                    .inset_0()
-                                    .size_full()
-                                    .object_fit(gpui::ObjectFit::Fill)
-                                    .into_any_element()
-                            })
-                            .unwrap_or_else(|| {
-                                div()
-                                    .absolute()
-                                    .inset_0()
-                                    .bg(rgb(0xfff1d6))
-                                    .into_any_element()
-                            }),
-                    )
                     .child(
                         div()
                             .absolute()
@@ -550,7 +520,7 @@ impl PiggyPanel {
                             .text_color(rgb(0x65462e))
                             .rounded(px(6.))
                             .px(px(5.))
-                            .bg(rgb(0xffefcb))
+                            .bg(rgb(0xfff8e3))
                             .child(title),
                     )
                     .child(
@@ -575,7 +545,7 @@ impl PiggyPanel {
                     .child(
                         div()
                             .id("mine-drawer-body")
-                            .bg(rgb(0xfff4d9))
+                            .bg(rgb(0xfffdf7))
                             .rounded(px(9.))
                             .p(px(6.))
                             .absolute()
@@ -595,9 +565,10 @@ impl PiggyPanel {
         let tray = div()
             .absolute()
             .left(px(0.))
-            .top(px(474.))
+            .top(px(454.))
             .w(px(292.))
-            .h(px(46.));
+            // ui-plank.webp is 600×135 at the window's 292px width.
+            .h(px(66.));
         let tray = tray.child(
             crate::pages::ext_art::load("mine/ui-plank.webp")
                 .map(|image| {
@@ -605,7 +576,7 @@ impl PiggyPanel {
                         .absolute()
                         .inset_0()
                         .size_full()
-                        .object_fit(gpui::ObjectFit::Fill)
+                        .object_fit(gpui::ObjectFit::Contain)
                         .into_any_element()
                 })
                 .unwrap_or_else(|| {
@@ -632,7 +603,9 @@ impl PiggyPanel {
             };
             let active = (kind != "bomb" && self.mine_ui.drawer == drawer)
                 || (kind == "bomb" && self.mine_ui.bombing);
-            let x = [224., 24., 90., 156.][i];
+            // pickaxe, bomb and lift flank the proportional main action, with
+            // the bag pinned to the right edge.
+            let x = [250., 8., 54., 212.][i];
             let key = kind;
             let icon = art;
             tray = tray.child(
@@ -640,7 +613,7 @@ impl PiggyPanel {
                     .id(("mine-tool", i))
                     .absolute()
                     .left(px(x))
-                    .top(px(2.))
+                    .top(px(12.))
                     .w(px(40.))
                     .h(px(40.))
                     .flex()
@@ -655,7 +628,7 @@ impl PiggyPanel {
                                     .absolute()
                                     .inset_0()
                                     .size_full()
-                                    .object_fit(gpui::ObjectFit::Fill)
+                                    .object_fit(gpui::ObjectFit::Contain)
                                     .into_any_element()
                             })
                             .unwrap_or_else(|| {
@@ -703,8 +676,8 @@ impl PiggyPanel {
         tray = tray.child(
             div()
                 .absolute()
-                .left(px(116.))
-                .top(px(0.))
+                .left(px(80.))
+                .top(px(4.))
                 .rounded_full()
                 .bg(rgb(0xc75032))
                 .px(px(4.))

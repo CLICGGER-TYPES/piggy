@@ -428,6 +428,7 @@ impl PiggyPanel {
         cx.notify();
     }
 
+    #[allow(dead_code)]
     pub(crate) fn play_farm_action(
         &mut self,
         cx: &mut Context<Self>,

@@ -6,6 +6,9 @@ pub(crate) fn extension_game_open(cx: &App) -> bool {
 }
 
 pub(crate) fn open_extension_game(game: crate::types::AppKey, cx: &mut App) {
+    // The panel-only launch owns the small extension view. Hide it before
+    // mapping the standalone window so the two canvases never overlap.
+    super::hide_panel(cx);
     let panel = cx.global::<Desktop>().model.clone();
     if let Some(handle) = cx.global::<Desktop>().extension_game {
         if cx.global::<Desktop>().extension_game_key == Some(game)
@@ -72,6 +75,9 @@ pub(crate) fn open_extension_game(game: crate::types::AppKey, cx: &mut App) {
                     desktop.extension_game_key = None;
                     desktop.extension_game_id = None;
                     desktop.extension_close_subscription = None;
+                    // Re-show the existing panel after the standalone window
+                    // closes. This is a no-op when the panel was not mapped.
+                    cx.defer(super::show_panel);
                 }
             });
             let desktop = cx.global_mut::<Desktop>();

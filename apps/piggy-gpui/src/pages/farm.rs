@@ -1,12 +1,13 @@
 //! Both farm views share one save, with explicit canvas-local coordinates.
 use crate::*;
-use chrono::{Datelike, Timelike};
+use chrono::Datelike;
 use gpui::prelude::*;
-use piggy_core::farm::{CROPS, FERTILIZERS, Farm, PLOT_PRICE, PestKind, raining};
+use piggy_core::farm::{CROPS, Farm, PLOT_PRICE, PestKind, raining};
+#[allow(dead_code)]
 mod actions;
 mod controls;
 mod drawer;
-mod scene;
+#[allow(dead_code)]
 #[derive(Clone, Copy, Default, PartialEq)]
 enum Tab {
     #[default]
@@ -25,8 +26,10 @@ pub(crate) struct FarmUi {
     confirm: Option<usize>,
     drawer_big: bool,
     hand: Hand,
+    selected: usize,
 }
 
+#[allow(dead_code)]
 #[derive(Clone, Copy, Default, PartialEq)]
 pub(super) enum Hand {
     #[default]
@@ -93,15 +96,6 @@ fn row() -> Div {
         .flex_none()
 }
 
-fn light_at(hour: u32) -> &'static str {
-    match hour {
-        5..=7 => "dawn",
-        8..=16 => "day",
-        17..=19 => "dusk",
-        _ => "night",
-    }
-}
-
 impl PiggyPanel {
     pub(crate) fn render_farm_window(&self, cx: &mut Context<Self>, big: bool) -> AnyElement {
         let Some(save) = &self.save else {
@@ -110,12 +104,16 @@ impl PiggyPanel {
         let now = now_ms();
         let mut farm = save.farm.clone();
         farm.settle_helper(now);
+        let (w, h) = if big { (900., 600.) } else { (292., 472.) };
         let date = chrono::Local::now();
-        let light = light_at(date.hour());
         let weather = if raining(now) { "rain" } else { "sunny" };
-        let kind = if big { "big" } else { "small" };
-        let (w, h) = if big { (900., 600.) } else { (292., 520.) };
-        let bg = format!("bg-{kind}-{light}-{weather}.webp");
+        let season = match date.month() {
+            3..=5 => "春",
+            6..=8 => "夏",
+            9..=11 => "秋",
+            _ => "冬",
+        };
+        let sky = if weather == "rain" { "rain" } else { "sunny" };
         let mut canvas = div()
             .relative()
             .w(px(w))
@@ -125,27 +123,27 @@ impl PiggyPanel {
             .text_size(px(13.))
             .line_height(px(17.))
             .text_color(rgb(0x593416))
-            .bg(rgb(0x93bf51))
-            .when(!big, |d| d.rounded(px(18.)))
-            .child(if big {
-                sprite(&bg, 0., 0., w, h)
-            } else {
-                sprite(&bg, -51., 0., 394., 427.)
-            });
-        let (x, y, edge) = if big {
-            (97., 229., 80.)
+            .bg(rgb(0xfcf8ee))
+            .when(!big, |d| d.rounded(px(18.)));
+        let stage = if big {
+            at(16., 94., 868., 342.).rounded(px(18.)).child(sprite(
+                "paper-garden-wide.png",
+                0.,
+                0.,
+                868.,
+                342.,
+            ))
         } else {
-            (116., 96., 54.)
+            at(14., 73., 264., 177.).rounded(px(18.)).child(sprite(
+                "paper-garden-background.png",
+                0.,
+                0.,
+                264.,
+                177.,
+            ))
         };
-        canvas = canvas
-            .child(
-                at(x + 4., y + edge - 11., edge - 8., 12.)
-                    .rounded_full()
-                    .bg(gpui::rgba(0x41281445)),
-            )
-            .child(at(x, y, edge, edge).child(self.pig_portrait(edge)));
+        canvas = canvas.child(stage);
         if big {
-            // The top edge doubles as a drag handle on client-decorated windows.
             canvas = canvas.child(
                 at(30., 101., 840., 16.)
                     .cursor_move()
@@ -155,31 +153,17 @@ impl PiggyPanel {
             );
         }
         let mut plots: Vec<_> = (0..if big { 18 } else { 6 }).collect();
-        plots.sort_by_key(|i| i / 3 + i % 3);
-        for i in plots {
+        for i in plots.drain(..) {
             canvas = canvas.child(self.draw_plot(&farm, i, now, big, cx));
         }
-        let season = match date.month() {
-            3..=5 => "春",
-            6..=8 => "夏",
-            9..=11 => "秋",
-            _ => "冬",
-        };
-        let sky = if weather == "rain" {
-            "rain"
-        } else if light == "night" {
-            "night"
-        } else {
-            "sunny"
-        };
-        canvas = canvas
-            .child(self.scoreboard(&farm, season, sky, big, cx))
-            .child(self.toolbar(&farm, now, big, cx));
+        canvas = canvas.child(self.scoreboard(&farm, season, sky, big, cx));
+        canvas = canvas.child(self.plot_details(&farm, now, big, cx));
+        canvas = canvas.child(self.toolbar(&farm, now, big, cx));
         if self.farm_ui.tab != Tab::Plots && self.farm_ui.drawer_big == big {
             canvas = canvas.child(self.farm_drawer(&farm, big, cx));
         } else if let Some(message) = &self.notice {
             canvas = canvas.child(
-                at(8., if big { 470. } else { 386. }, w - 16., 24.)
+                at(8., if big { 555. } else { 343. }, w - 16., 24.)
                     .flex()
                     .justify_center()
                     .child(
@@ -197,6 +181,94 @@ impl PiggyPanel {
         canvas.into_any_element()
     }
 
+    fn plot_details(&self, farm: &Farm, now: i64, big: bool, cx: &mut Context<Self>) -> Div {
+        let i = self.farm_ui.selected.min(farm.unlocked.saturating_sub(1));
+        let view = farm.view(i, now);
+        let (name, state, hint, ratio, action) = if let Some(v) = view {
+            let name = farm.plots[i]
+                .as_ref()
+                .and_then(|p| CROPS.iter().find(|c| c.key == p.crop))
+                .map(|c| c.label)
+                .unwrap_or("空地");
+            let state = if v.ripe {
+                "已成熟"
+            } else if v.withered {
+                "已枯萎"
+            } else {
+                "生长中"
+            };
+            let total = farm.plots[i]
+                .as_ref()
+                .and_then(|p| CROPS.iter().find(|c| c.key == p.crop))
+                .map(|c| c.hours as f32 * 3_600_000.)
+                .unwrap_or(1.);
+            let ratio = (1. - v.remaining_ms as f32 / total).clamp(0., 1.);
+            let hint = if v.ripe {
+                "成熟作物可以收获".into()
+            } else {
+                format!("{}种子 ×{}", name, farm.seeds[self.farm_ui.seed])
+            };
+            let action = if v.ripe {
+                "收获"
+            } else if !v.pests.is_empty() {
+                "照料"
+            } else {
+                "浇水"
+            };
+            (name, state, hint, ratio, action)
+        } else {
+            ("空地", "空地", "先选种子 / 去商店买".into(), 0., "种白萝卜")
+        };
+        let y = if big { 447. } else { 255. };
+        let w = if big { 760. } else { 262. };
+        let x = if big { 130. } else { 15. };
+        at(x, y, w, if big { 100. } else { 91. })
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .child(
+                row()
+                    .w_full()
+                    .justify_between()
+                    .child(div().font_weight(FontWeight::BOLD).child(name))
+                    .child(div().text_color(rgb(0x17b3a3)).child(state)),
+            )
+            .child(
+                row().w_full().justify_between().child("生长进度").child(
+                    div()
+                        .w(px(w - 75.))
+                        .h(px(8.))
+                        .rounded_full()
+                        .bg(rgb(0xe4dac4))
+                        .child(
+                            div()
+                                .w(px((w - 75.) * ratio))
+                                .h(px(8.))
+                                .rounded_full()
+                                .bg(rgb(0x65bd55)),
+                        ),
+                ),
+            )
+            .child(
+                row().w_full().justify_between().child(hint).child(
+                    div()
+                        .id("farm-detail-action")
+                        .w(px(68.))
+                        .h(px(32.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_full()
+                        .bg(rgb(0x17b3a3))
+                        .text_color(rgb(0xffffff))
+                        .font_weight(FontWeight::BOLD)
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| this.use_plot(i, big, cx)))
+                        .child(action),
+                ),
+            )
+    }
+
     fn draw_plot(
         &self,
         farm: &Farm,
@@ -206,36 +278,28 @@ impl PiggyPanel {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let (x, y, w, h) = if big {
-            let pos = scene::big_spot(i);
             (
-                pos.left * 900.,
-                pos.top * 600.,
-                pos.width * 900.,
-                pos.height * 600.,
+                183. + (i % 6) as f32 * 118.,
+                151. + (i / 6) as f32 * 84.,
+                91.,
+                64.,
             )
         } else {
             (
-                13. + (i % 2) as f32 * 136.,
-                163. + (i / 2) as f32 * 81.,
-                130.,
-                59.,
+                25. + (i % 3) as f32 * 80.,
+                91. + (i / 3) as f32 * 63.,
+                74.,
+                54.,
             )
         };
         let locked = i >= farm.unlocked;
         let view = farm.view(i, now);
-        let dry = view
-            .as_ref()
-            .is_some_and(|v| v.pests.contains(&PestKind::Dry));
-        let kind = if big { "big" } else { "small" };
-        let soil = if locked {
-            "wild"
-        } else if dry {
-            "dry"
-        } else {
-            "farmed"
-        };
-        let mut plot =
-            at(x, y, w, h).child(sprite(&format!("{kind}-plot-{soil}.webp"), 0., 0., w, h));
+        let mut plot = at(x, y, w, h)
+            .rounded(px(12.))
+            .bg(rgb(if locked { 0x404340 } else { 0x995b38 }))
+            .when(!locked, |p| {
+                p.child(sprite("paper-soil-patch.png", 0., 0., w, h))
+            });
         let mut title = format!("第 {} 块地", i + 1);
         let mut desc = if locked {
             format!("开垦需要 {PLOT_PRICE} 金币")
@@ -244,16 +308,47 @@ impl PiggyPanel {
         };
         if locked {
             let size = if i == farm.unlocked { 43. } else { 29. };
-            plot = plot.child(sprite(
-                "big-sign-expand.webp",
-                (w - size) / 2.,
-                h * 0.55 - size,
-                size,
-                size,
-            ));
+            if i == farm.unlocked {
+                plot = plot.child(
+                    div()
+                        .absolute()
+                        .left(px((w - size) / 2.))
+                        .top(px((h - size) / 2.))
+                        .w(px(size))
+                        .h(px(size))
+                        .rounded_full()
+                        .bg(rgb(0xfff8e3))
+                        .border_1()
+                        .border_color(rgb(0xa8794a))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_center()
+                        .text_size(px(10.))
+                        .child(format!("开垦\n{PLOT_PRICE}")),
+                );
+            } else {
+                plot = plot.child(
+                    div()
+                        .absolute()
+                        .right(px(4.))
+                        .top(px(4.))
+                        .w(px(14.))
+                        .h(px(14.))
+                        .rounded_full()
+                        .bg(rgb(0xf5c64c))
+                        .text_center()
+                        .text_size(px(10.))
+                        .child("锁"),
+                );
+            }
         } else if let (Some(p), Some(v)) = (&farm.plots[i], view.as_ref()) {
-            let name = scene::crop_art(&p.crop, v.stage, v.ripe, v.withered);
-            let size = if big { 67. } else { 70. };
+            let name = if v.ripe {
+                "paper-scallion-ripe.png"
+            } else {
+                "paper-scallion-seedling.png"
+            };
+            let size = if big { 48. } else { 42. };
             if let Some(c) = CROPS.iter().find(|c| c.key == p.crop) {
                 title = format!("{} · 第{}季", c.label, p.season);
                 desc = if v.withered {
@@ -279,7 +374,7 @@ impl PiggyPanel {
                     );
                 }
             }
-            plot = plot.child(sprite(&name, (w - size) / 2., h * 0.62 - size, size, size));
+            plot = plot.child(sprite(name, (w - size) / 2., h * 0.62 - size, size, size));
             if v.ripe {
                 plot = plot.child(
                     at(w * 0.69, 4., 23., 19.)
@@ -301,28 +396,24 @@ impl PiggyPanel {
                 plot = plot.child(sprite(icon, 12. + j as f32 * 18., h * 0.36, 23., 23.));
             }
         }
-        let hover = format!("{kind}-plot-hover.webp");
+        if self.farm_ui.selected == i {
+            plot = plot.border_2().border_color(rgb(0x17b3a3));
+        }
         plot.child(
             at(0., 0., w, h)
                 .id(("plot", i))
                 .occlude()
                 .cursor_pointer()
-                .child(
-                    sprite(&hover, 0., 0., w, h)
-                        .opacity(0.)
-                        .group_hover("plot", |s| s.opacity(0.5)),
-                )
+                .child(div().size_full())
                 .group("plot")
                 .tooltip(super::hover::Preview::new(title, vec![desc]).tooltip())
                 .on_click(cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
                     cx.stop_propagation();
                     let position = event.position();
-                    let target = if big {
-                        scene::plot_at(position.x.into(), position.y.into())
-                    } else {
-                        Some(i)
-                    };
+                    let _ = position;
+                    let target = Some(i);
                     if let Some(index) = target {
+                        this.farm_ui.selected = index;
                         this.use_plot(index, big, cx);
                     }
                 })),

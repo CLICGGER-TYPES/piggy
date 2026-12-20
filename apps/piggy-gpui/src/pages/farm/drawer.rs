@@ -13,10 +13,6 @@ fn line() -> Div {
         .flex_none()
 }
 
-fn paper(name: &str, w: f32, h: f32) -> Div {
-    super::sprite(&format!("{name}.webp"), 0., 0., w, h)
-}
-
 fn chip(
     id: impl Into<gpui::ElementId>,
     label: impl Into<gpui::SharedString>,
@@ -36,10 +32,10 @@ fn chip(
         .rounded(px(9.))
         .border_1()
         .cursor_pointer()
-        .bg(rgb(if active { 0x51852d } else { 0xffe7ae }))
-        .border_color(rgb(if active { 0x37611a } else { 0xd8994c }))
-        .text_color(rgb(if active { 0xfffbe2 } else { 0x70401c }))
-        .hover(|s| s.bg(rgb(if active { 0x639939 } else { 0xffce71 })))
+        .bg(rgb(if active { 0x17b3a3 } else { 0xfff8ee }))
+        .border_color(rgb(if active { 0x17b3a3 } else { 0xe6dcc6 }))
+        .text_color(rgb(if active { 0xffffff } else { 0x70401c }))
+        .hover(|s| s.bg(rgb(if active { 0x22c2b2 } else { 0xffefe2c9 })))
         .child(label.into())
 }
 
@@ -112,13 +108,16 @@ impl PiggyPanel {
             .w(px(w))
             .h(px(h))
             .flex_none()
-            .child(paper(if big { "shop-frame" } else { "buy-frame" }, w, h))
+            .rounded(px(28.))
+            .bg(rgb(0xfcf8ee))
+            .border_1()
+            .border_color(rgb(0xe6dcc6))
             .child(
                 div()
                     .absolute()
                     .inset_0()
                     .px(px(pad))
-                    .py(px(if big { 39. } else { 29. }))
+                    .py(px(if big { 24. } else { 22. }))
                     .flex()
                     .flex_col()
                     .items_center()
@@ -296,7 +295,10 @@ impl PiggyPanel {
                     .w(px(w))
                     .h(px(h))
                     .flex_none()
-                    .child(paper("shop-item", w, h))
+                    .rounded(px(16.))
+                    .bg(rgb(0xfffdf7))
+                    .border_1()
+                    .border_color(rgb(0xe6dcc6))
                     .child(
                         div()
                             .absolute()
