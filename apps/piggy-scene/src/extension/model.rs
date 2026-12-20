@@ -788,11 +788,21 @@ pub(super) fn walls(
 fn pose(scene: SceneId, t: Item) -> Transform {
     super::house::item_pose(scene, t)
 }
+#[allow(clippy::type_complexity)]
 pub fn rebuild(
     mut art: Atelier,
     game: Res<Game>,
     catalog: Res<super::catalog::FurnitureCatalog>,
-    roots: Query<(Entity, Option<&HouseSun>), With<Scenery>>,
+    mut roots: Query<
+        (
+            Entity,
+            Option<&HouseSun>,
+            Option<&Children>,
+            Option<&mut super::glb::GlbInstance>,
+            Option<&mut Visibility>,
+        ),
+        With<Scenery>,
+    >,
     mut last: Local<Option<u64>>,
 ) {
     if *last == Some(game.revision) {
@@ -800,9 +810,16 @@ pub fn rebuild(
     }
     *last = Some(game.revision);
     let mut sun_entity = None;
-    for (entity, sun) in &roots {
+    for (entity, sun, children, mut glb, mut visibility) in &mut roots {
         if sun.is_some() {
             sun_entity = Some(entity);
+        } else if let Some(mut glb) = glb.take() {
+            glb.pending_despawn = true;
+            if children.is_none()
+                && let Some(mut visibility) = visibility.take()
+            {
+                *visibility = Visibility::Hidden;
+            }
         } else {
             art.commands.entity(entity).despawn();
         }
@@ -936,7 +953,15 @@ pub fn preview(
     mut art: Atelier,
     game: Res<Game>,
     catalog: Res<super::catalog::FurnitureCatalog>,
-    mut old: Query<(Entity, &mut Transform, &Children), With<Ghost>>,
+    mut old: Query<
+        (
+            Entity,
+            &mut Transform,
+            &Children,
+            Option<&super::glb::GlbInstance>,
+        ),
+        With<Ghost>,
+    >,
     mut parts: Query<&mut MeshMaterial3d<StandardMaterial>>,
     mut last: Local<Option<(Item, bool, Style)>>,
 ) {
@@ -944,11 +969,23 @@ pub fn preview(
         .editor
         .selection
         .map(|(id, t)| (t, game.allowed(id, t), game.style));
+    // Hand-built ghost previews seed both tint materials in Atelier::draw.
+    // GLB previews are asynchronous and bypass that path, so seed the same
+    // keys before the valid/invalid edge can be crossed.
+    if next
+        .as_ref()
+        .is_some_and(|(item, _, _)| item.kind.glb_id().is_some())
+    {
+        for valid in [true, false] {
+            art.lib
+                .material(Tint(valid), &mut art.materials, &mut art.images);
+        }
+    }
     if *last == next {
         return;
     }
     let previous = std::mem::replace(&mut *last, next);
-    for (entity, mut transform, children) in &mut old {
+    for (entity, mut transform, children, glb) in &mut old {
         // Cursor movement and rotation only change the root pose. Keep the
         // preview meshes and swap their shared tint only at a valid/invalid edge.
         if let Some((item, valid, style)) = next
@@ -967,6 +1004,9 @@ pub fn preview(
             }
             return;
         }
+        // Loaded GLB roots are retired by the guarded cleanup system. This
+        // avoids queuing a second despawn for the same entity.
+        let _ = glb;
         art.commands.entity(entity).despawn();
     }
     if let Some((t, valid, _)) = next {

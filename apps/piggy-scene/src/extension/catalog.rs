@@ -140,23 +140,95 @@ impl FurnitureCatalog {
     pub fn items(&self) -> &[FurnitureEntry] {
         &self.items
     }
-    /// Map pack-only groups onto the stable legacy tabs so every catalog item
-    /// remains reachable without changing the saved/UI category enum.
+    /// Match pack categories to the eight tabs exposed by the furniture HUD.
+    ///
+    /// Pack data uses a handful of broad and legacy labels. Those aliases are
+    /// explicit here so an unknown label cannot silently leak into "小物".
     pub fn category_matches(entry: &FurnitureEntry, category: Category) -> bool {
-        let key = match entry.category.as_str() {
-            "storage" | "seating" => "living",
-            "wall" => "wall_decor",
-            "lighting" => "ceiling",
-            "tabletop" => "decor",
-            "living" | "study" | "kitchen" | "play" | "garden" | "plants" | "soft" | "bath"
-            | "wall_decor" | "ceiling" | "decor" | "music" | "toys" | "appliances" | "leisure"
-            | "pet" | "bedroom" | "cafe" => entry.category.as_str(),
-            // External packs may use a more specific label. Keep those items
-            // reachable from the generic decor tab instead of rejecting the
-            // complete catalog at load time.
-            _ => "decor",
-        };
-        key == category.key()
+        if category == Category::All {
+            return true;
+        }
+        let raw = entry.category.trim().to_ascii_lowercase();
+        let name = entry.name.to_ascii_lowercase();
+        let has = |words: &[&str]| words.iter().any(|word| name.contains(word));
+        let seat = has(&[
+            "chair",
+            "sofa",
+            "stool",
+            "ottoman",
+            "bench",
+            "daybed",
+            "沙发",
+            "椅",
+            "凳",
+            "坐墩",
+            "长椅",
+            "躺椅",
+            "卡座",
+            "贵妃",
+            "蒲团",
+            "豆袋",
+            "软凳",
+            "罗汉榻",
+        ]);
+        let plant = has(&[
+            "plant",
+            "flower",
+            "fern",
+            "moss",
+            "mushroom",
+            "greenhouse",
+            "盆",
+            "植物",
+            "花",
+            "树",
+            "藤",
+            "蕨",
+            "苔藓",
+            "蘑菇",
+            "竹",
+            "棕榈",
+            "绿叶",
+        ]);
+        let light = has(&["lamp", "灯", "烛台", "吊灯", "壁灯", "台灯", "落地灯"]);
+        let wall = matches!(
+            raw.as_str(),
+            "wall" | "wall_decor" | "wallart" | "wall_art" | "sign"
+        ) || (entry.mount == "wall"
+            && has(&["wall", "挂墙", "壁", "墙", "画框", "挂毯"]));
+        match category {
+            Category::Living => seat && !plant && !wall && !light,
+            Category::Kitchen => matches!(
+                raw.as_str(),
+                "kitchen" | "cafe" | "food" | "dining" | "tea" | "table"
+            ),
+            Category::Bedroom => matches!(raw.as_str(), "bedroom" | "bed"),
+            Category::Ceiling => {
+                matches!(raw.as_str(), "ceiling" | "lighting" | "light" | "lamp") || light
+            }
+            Category::Plants => {
+                matches!(raw.as_str(), "plants" | "plant" | "garden" | "greenhouse") || plant
+            }
+            Category::WallDecor => wall,
+            Category::Decor => {
+                matches!(
+                    raw.as_str(),
+                    "decor"
+                        | "tabletop"
+                        | "display"
+                        | "room"
+                        | "room_divider"
+                        | "hearth"
+                        | "partition"
+                        | "lucky"
+                        | "utility"
+                ) && !seat
+                    && !plant
+                    && !wall
+                    && !light
+            }
+            _ => raw == category.key(),
+        }
     }
     pub fn kind(&self, entry: &FurnitureEntry) -> Option<Kind> {
         let width = (entry.size[0] / 0.5).ceil() as u8;
@@ -383,6 +455,7 @@ use Kind::*;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Category {
     #[default]
+    All,
     Living,
     Study,
     Kitchen,
@@ -406,6 +479,7 @@ pub enum Category {
 impl Category {
     pub const fn key(self) -> &'static str {
         match self {
+            Self::All => "all",
             Self::Living => "living",
             Self::Study => "study",
             Self::Kitchen => "kitchen",
@@ -447,31 +521,9 @@ impl Category {
         Self::Cafe,
     ];
 
-    pub fn title(self) -> &'static str {
-        match self {
-            Self::Living => "起居",
-            Self::Study => "书房",
-            Self::Kitchen => "餐厨",
-            Self::Play => "娱乐",
-            Self::Garden => "庭院",
-            Self::Plants => "花木",
-            Self::Soft => "软装",
-            Self::Bath => "卫浴",
-            Self::WallDecor => "墙饰",
-            Self::Ceiling => "顶饰",
-            Self::Decor => "摆件",
-            Self::Music => "乐器",
-            Self::Toys => "玩具",
-            Self::Appliances => "家电",
-            Self::Leisure => "休闲",
-            Self::Pet => "萌宠",
-            Self::Bedroom => "卧室",
-            Self::Cafe => "餐饮",
-        }
-    }
-
     pub fn items(self) -> [Kind; 8] {
         match self {
+            Self::All => [Sofa, Bed, Tea, Chair, Armchair, Pouf, CornerSofa, Fireplace],
             Self::Living => [Sofa, Bed, Tea, Chair, Armchair, Pouf, CornerSofa, Fireplace],
             Self::Study => [
                 Desk,
@@ -862,7 +914,7 @@ impl Kind {
 
 #[cfg(test)]
 mod tests {
-    use super::{Category, FurnitureCatalog, Kind, Mount};
+    use super::{Category, FurnitureCatalog, FurnitureEntry, FurnitureInteract, Kind, Mount};
 
     #[test]
     fn furniture_catalog_accepts_external_categories_and_rejects_unknown_values() {
@@ -871,15 +923,59 @@ mod tests {
         assert_eq!(catalog.items().len(), 1);
         assert_eq!(catalog.items()[0].category, "living");
         let external = FurnitureCatalog::from_json(&valid.replace("living", "unknown")).unwrap();
-        assert!(FurnitureCatalog::category_matches(
+        assert!(!FurnitureCatalog::category_matches(
             &external.items()[0],
             Category::Decor
+        ));
+        assert!(FurnitureCatalog::category_matches(
+            &external.items()[0],
+            Category::All
         ));
         assert!(FurnitureCatalog::from_json(&valid.replace("living", "")).is_err());
         assert!(FurnitureCatalog::from_json(&valid.replace("floor", "roof")).is_err());
         assert!(
             FurnitureCatalog::from_json(&valid.replace("furniture/sofa.glb", "sofa.glb")).is_err()
         );
+    }
+
+    #[test]
+    fn category_matching_keeps_semantic_tabs_strict() {
+        let entry = |name: &str, category: &str, mount: &str| FurnitureEntry {
+            id: super::FurnitureId(name.to_owned()),
+            name: name.to_owned(),
+            series: "test".into(),
+            series_label: "测试".into(),
+            category: category.into(),
+            mount: mount.into(),
+            model: "furniture/test.glb".into(),
+            thumb: "furniture/test.png".into(),
+            size: [1.0, 1.0, 1.0],
+            support_top_y: None,
+            price: 0,
+            interact: FurnitureInteract::None,
+        };
+        let sofa = entry("布艺沙发", "living", "floor");
+        let lamp = entry("落地灯", "living", "floor");
+        let ceiling_lamp = entry("落地灯", "lighting", "floor");
+        let table = entry("茶几", "living", "floor");
+        let plant = entry("花盆绿植", "decor", "tabletop");
+        let wall = entry("挂墙画框", "decor", "wall");
+        assert!(FurnitureCatalog::category_matches(&sofa, Category::Living));
+        assert!(!FurnitureCatalog::category_matches(&lamp, Category::Living));
+        assert!(!FurnitureCatalog::category_matches(
+            &table,
+            Category::Living
+        ));
+        assert!(FurnitureCatalog::category_matches(
+            &ceiling_lamp,
+            Category::Ceiling
+        ));
+        assert!(FurnitureCatalog::category_matches(&plant, Category::Plants));
+        assert!(FurnitureCatalog::category_matches(
+            &wall,
+            Category::WallDecor
+        ));
+        assert!(!FurnitureCatalog::category_matches(&plant, Category::Decor));
     }
 
     #[test]

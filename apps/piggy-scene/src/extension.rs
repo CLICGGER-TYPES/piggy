@@ -492,7 +492,7 @@ pub(crate) fn run() -> io::Result<()> {
                 play::speech,
                 hydrate_furniture_layouts,
                 model::rebuild,
-                (glb::attach, glb::materials).chain(),
+                (glb::attach, glb::cleanup_pending, glb::materials).chain(),
             )
                 .chain(),
         )

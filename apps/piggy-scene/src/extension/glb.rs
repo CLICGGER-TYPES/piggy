@@ -10,6 +10,10 @@ use bevy::{gltf::GltfAssetLabel, prelude::*};
 pub struct GlbInstance {
     pub prop: Option<usize>,
     pub style: Style,
+    /// Set synchronously before the root is queued for despawn. Asset scene
+    /// children are attached asynchronously, so this prevents the attach
+    /// system from queuing inserts for a hierarchy that is already retiring.
+    pub pending_despawn: bool,
 }
 
 #[derive(Component)]
@@ -37,7 +41,11 @@ pub fn spawn(
     let scene = asset_server.load(GltfAssetLabel::Scene(0).from_asset(model.to_owned()));
     let mut entity = commands.spawn((
         Scenery,
-        GlbInstance { prop, style },
+        GlbInstance {
+            prop,
+            style,
+            pending_despawn: false,
+        },
         WorldAssetRoot(scene),
         pose,
         Visibility::Inherited,
@@ -76,7 +84,7 @@ pub fn attach(
     meshes: Query<(&MeshMaterial3d<StandardMaterial>, Option<&GlbMesh>)>,
 ) {
     for (root, instance, children) in &roots {
-        if children.is_none() {
+        if instance.pending_despawn || children.is_none() {
             continue;
         }
         let mut found = Vec::new();
@@ -91,6 +99,19 @@ pub fn attach(
             if let Some(prop) = instance.prop {
                 command.insert(Prop(prop));
             }
+        }
+    }
+}
+
+/// Retire an asynchronous GLB root only after its scene children exist.
+/// Bevy's world-asset queue keeps the parent entity until the asset is ready.
+pub fn cleanup_pending(
+    mut commands: Commands,
+    roots: Query<(Entity, &GlbInstance, Option<&Children>)>,
+) {
+    for (entity, instance, children) in &roots {
+        if instance.pending_despawn && children.is_some() {
+            commands.entity(entity).despawn();
         }
     }
 }
@@ -139,6 +160,7 @@ pub fn model_path<'a>(catalog: &'a FurnitureCatalog, id: &str) -> Option<&'a str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::extension::catalog::Mount;
 
     #[test]
     fn theme_materials_keep_alpha_and_change_channels() {
@@ -151,5 +173,29 @@ mod tests {
         assert_eq!(aero.alpha, 0.7);
         assert!(aero.blue > warm.blue);
         assert!(warm.red > aero.red);
+    }
+
+    #[test]
+    fn catalog_glb_paths_and_mounts_are_preview_safe() {
+        let catalog =
+            FurnitureCatalog::from_json(include_str!("../../assets/furniture/catalog.json"))
+                .expect("bundled furniture catalog must remain loadable");
+        let mut mounts = [false; 4];
+        for entry in catalog.items() {
+            let kind = catalog
+                .kind(entry)
+                .expect("catalog ID must fit FurnitureKey");
+            let id = kind
+                .glb_id()
+                .expect("catalog item must resolve to a GLB kind");
+            assert_eq!(model_path(&catalog, id), Some(entry.model.as_str()));
+            mounts[match kind.mount() {
+                Mount::Floor => 0,
+                Mount::Tabletop => 1,
+                Mount::Wall => 2,
+                Mount::Ceiling => 3,
+            }] = true;
+        }
+        assert_eq!(mounts, [true; 4]);
     }
 }
