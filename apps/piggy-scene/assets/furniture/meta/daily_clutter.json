@@ -1,0 +1,1713 @@
+{
+  "pack": "daily_clutter",
+  "items": [
+    {
+      "id": "daily_clutter_shoe_rack",
+      "name": "原木多层玄关换鞋与拖鞋架",
+      "category": "storage",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "floor",
+      "model": "furniture/models/daily_clutter/daily_clutter_shoe_rack.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_shoe_rack.png",
+      "size": [
+        1.2,
+        0.61,
+        1.17
+      ],
+      "price": 600,
+      "interact": "none",
+      "support_top_y": 1.0
+    },
+    {
+      "id": "daily_clutter_air_purifier",
+      "name": "奶油白极简空气净化器",
+      "category": "appliance",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "floor",
+      "model": "furniture/models/daily_clutter/daily_clutter_air_purifier.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_air_purifier.png",
+      "size": [
+        0.68,
+        0.5825,
+        1.16
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_water_dispenser",
+      "name": "复古立式冰水热饮水机配水桶",
+      "category": "appliance",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "floor",
+      "model": "furniture/models/daily_clutter/daily_clutter_water_dispenser.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_water_dispenser.png",
+      "size": [
+        0.62,
+        0.6175,
+        1.52
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_mini_fridge",
+      "name": "迷你单门宿舍奶油色小冰箱",
+      "category": "appliance",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "floor",
+      "model": "furniture/models/daily_clutter/daily_clutter_mini_fridge.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_mini_fridge.png",
+      "size": [
+        0.85,
+        0.79308,
+        1.54
+      ],
+      "price": 600,
+      "interact": "none",
+      "support_top_y": 1.54
+    },
+    {
+      "id": "daily_clutter_pedal_trash_bin",
+      "name": "经典翻盖脚踏不锈钢厨房垃圾桶",
+      "category": "appliance",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "floor",
+      "model": "furniture/models/daily_clutter/daily_clutter_pedal_trash_bin.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_pedal_trash_bin.png",
+      "size": [
+        0.78,
+        0.83,
+        1.54
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_luggage_set",
+      "name": "彩色轮滑行李箱与双肩旅行包",
+      "category": "storage",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "floor",
+      "model": "furniture/models/daily_clutter/daily_clutter_luggage_set.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_luggage_set.png",
+      "size": [
+        1.17,
+        0.4525,
+        1.235
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_cat_tree",
+      "name": "温馨猫爬架与剑麻抓柱猫窝",
+      "category": "pets",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "floor",
+      "model": "furniture/models/daily_clutter/daily_clutter_cat_tree.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_cat_tree.png",
+      "size": [
+        1.13,
+        1.12,
+        1.51
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_city_bicycle",
+      "name": "复古双色城市通勤自行车架",
+      "category": "transport",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "floor",
+      "model": "furniture/models/daily_clutter/daily_clutter_city_bicycle.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_city_bicycle.png",
+      "size": [
+        1.516,
+        0.656,
+        0.603
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_standing_fan",
+      "name": "复古站立式五叶薄荷电风扇",
+      "category": "appliance",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "floor",
+      "model": "furniture/models/daily_clutter/daily_clutter_standing_fan.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_standing_fan.png",
+      "size": [
+        0.91,
+        0.91,
+        1.70664
+      ],
+      "price": 600,
+      "interact": "toggle_fan"
+    },
+    {
+      "id": "daily_clutter_umbrella_bucket",
+      "name": "陶瓷雨伞桶插彩虹长柄晴雨伞",
+      "category": "entry",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "floor",
+      "model": "furniture/models/daily_clutter/daily_clutter_umbrella_bucket.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_umbrella_bucket.png",
+      "size": [
+        0.62,
+        0.62,
+        1.70242
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_robot_vacuum_dock",
+      "name": "极简白瓷圆润扫地机器人充电桩",
+      "category": "appliance",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "floor",
+      "model": "furniture/models/daily_clutter/daily_clutter_robot_vacuum_dock.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_robot_vacuum_dock.png",
+      "size": [
+        0.58,
+        0.41,
+        1.01
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_snack_cart",
+      "name": "原木三层滚轮零食杂物收纳推车",
+      "category": "storage",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "floor",
+      "model": "furniture/models/daily_clutter/daily_clutter_snack_cart.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_snack_cart.png",
+      "size": [
+        1.0,
+        0.539,
+        1.34
+      ],
+      "price": 600,
+      "interact": "none",
+      "support_top_y": 1.2
+    },
+    {
+      "id": "daily_clutter_magazine_side_table",
+      "name": "客厅落地式双层绿植与杂志边几",
+      "category": "living",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "floor",
+      "model": "furniture/models/daily_clutter/daily_clutter_magazine_side_table.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_magazine_side_table.png",
+      "size": [
+        0.74,
+        0.54,
+        0.985
+      ],
+      "price": 600,
+      "interact": "none",
+      "support_top_y": 0.87
+    },
+    {
+      "id": "daily_clutter_drying_clothes_rack",
+      "name": "折叠金属家用晾衣架挂衬衫",
+      "category": "storage",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "floor",
+      "model": "furniture/models/daily_clutter/daily_clutter_drying_clothes_rack.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_drying_clothes_rack.png",
+      "size": [
+        1.16,
+        0.11,
+        1.53231
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_stick_vacuum",
+      "name": "无线立式吸尘器与充电底座",
+      "category": "appliance",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "floor",
+      "model": "furniture/models/daily_clutter/daily_clutter_stick_vacuum.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_stick_vacuum.png",
+      "size": [
+        0.55,
+        0.43,
+        1.82751
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_yoga_dumbbell_rack",
+      "name": "居家健身瑜伽垫桶与粉色哑铃架",
+      "category": "leisure",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "floor",
+      "model": "furniture/models/daily_clutter/daily_clutter_yoga_dumbbell_rack.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_yoga_dumbbell_rack.png",
+      "size": [
+        1.19599,
+        0.63,
+        0.54
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_cardboard_boxes",
+      "name": "实木可折叠快递箱与搬家纸箱堆",
+      "category": "storage",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "floor",
+      "model": "furniture/models/daily_clutter/daily_clutter_cardboard_boxes.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_cardboard_boxes.png",
+      "size": [
+        1.19,
+        0.6175,
+        0.96
+      ],
+      "price": 600,
+      "interact": "none",
+      "support_top_y": 0.95
+    },
+    {
+      "id": "daily_clutter_pet_feeding_station",
+      "name": "宠物食盆支架与胖狗粮储藏桶",
+      "category": "pets",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "floor",
+      "model": "furniture/models/daily_clutter/daily_clutter_pet_feeding_station.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_pet_feeding_station.png",
+      "size": [
+        0.92,
+        0.85,
+        1.09
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_welcome_doormat",
+      "name": "温馨欢迎回家英文玄关蹭脚垫",
+      "category": "entry",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "floor",
+      "model": "furniture/models/daily_clutter/daily_clutter_welcome_doormat.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_welcome_doormat.png",
+      "size": [
+        1.35,
+        0.72,
+        0.1325
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_appliance_cabinet",
+      "name": "复古双开门微波炉烤箱一体柜",
+      "category": "appliance",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "floor",
+      "model": "furniture/models/daily_clutter/daily_clutter_appliance_cabinet.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_appliance_cabinet.png",
+      "size": [
+        1.2,
+        0.72569,
+        1.56
+      ],
+      "price": 600,
+      "interact": "none",
+      "support_top_y": 1.56
+    },
+    {
+      "id": "daily_clutter_folding_camp_chair",
+      "name": "阳台折叠木质露营休闲靠背椅",
+      "category": "leisure",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "floor",
+      "model": "furniture/models/daily_clutter/daily_clutter_folding_camp_chair.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_folding_camp_chair.png",
+      "size": [
+        0.73,
+        0.49805,
+        1.26547
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_shopping_basket_stand",
+      "name": "复古手推超市购物蓝铁丝筐车",
+      "category": "storage",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "floor",
+      "model": "furniture/models/daily_clutter/daily_clutter_shopping_basket_stand.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_shopping_basket_stand.png",
+      "size": [
+        0.896,
+        0.608,
+        1.15902
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_rice_cooker",
+      "name": "奶油白圆润智能微压电饭煲",
+      "category": "kitchen",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "tabletop",
+      "model": "furniture/models/daily_clutter/daily_clutter_rice_cooker.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_rice_cooker.png",
+      "size": [
+        0.68,
+        0.70092,
+        0.40559
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_retro_microwave",
+      "name": "薄荷绿复古旋转按钮微波炉",
+      "category": "kitchen",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "tabletop",
+      "model": "furniture/models/daily_clutter/daily_clutter_retro_microwave.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_retro_microwave.png",
+      "size": [
+        0.78,
+        0.65,
+        0.55
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_fruit_blender",
+      "name": "透明玻璃杯破壁果汁料理机",
+      "category": "kitchen",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "tabletop",
+      "model": "furniture/models/daily_clutter/daily_clutter_fruit_blender.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_fruit_blender.png",
+      "size": [
+        0.6,
+        0.6,
+        0.98
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_toaster_oven",
+      "name": "奶油色便携小烤箱配烤吐司",
+      "category": "kitchen",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "tabletop",
+      "model": "furniture/models/daily_clutter/daily_clutter_toaster_oven.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_toaster_oven.png",
+      "size": [
+        0.82,
+        0.6075,
+        0.56
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_lunch_bento",
+      "name": "热气腾腾双层便携可爱便当盒",
+      "category": "kitchen",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "tabletop",
+      "model": "furniture/models/daily_clutter/daily_clutter_lunch_bento.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_lunch_bento.png",
+      "size": [
+        0.72,
+        0.505,
+        0.395
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_cup_noodles",
+      "name": "经典杯面泡面桶与盖压叉子",
+      "category": "kitchen",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "tabletop",
+      "model": "furniture/models/daily_clutter/daily_clutter_cup_noodles.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_cup_noodles.png",
+      "size": [
+        0.58,
+        0.58,
+        0.63386
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_snack_assortment",
+      "name": "薯片袋巧克力棒与零食小碗盘",
+      "category": "kitchen",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "tabletop",
+      "model": "furniture/models/daily_clutter/daily_clutter_snack_assortment.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_snack_assortment.png",
+      "size": [
+        0.8,
+        0.57,
+        0.73
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_first_aid_kit",
+      "name": "红十字白色复古铁皮急救医药箱",
+      "category": "utility",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "tabletop",
+      "model": "furniture/models/daily_clutter/daily_clutter_first_aid_kit.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_first_aid_kit.png",
+      "size": [
+        0.78,
+        0.535,
+        0.46378
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_tissue_box",
+      "name": "奶油色抽取式可爱小猪纸巾盒",
+      "category": "utility",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "tabletop",
+      "model": "furniture/models/daily_clutter/daily_clutter_tissue_box.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_tissue_box.png",
+      "size": [
+        0.7,
+        0.52437,
+        0.68
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_stationery_caddy",
+      "name": "多格旋转桌面文具剪刀胶带筒",
+      "category": "study",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "tabletop",
+      "model": "furniture/models/daily_clutter/daily_clutter_stationery_caddy.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_stationery_caddy.png",
+      "size": [
+        0.64,
+        0.6,
+        0.73
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_switch_console",
+      "name": "红蓝手柄主机底座便携游戏机",
+      "category": "leisure",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "tabletop",
+      "model": "furniture/models/daily_clutter/daily_clutter_switch_console.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_switch_console.png",
+      "size": [
+        0.8,
+        0.305,
+        0.4
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_water_carafe_set",
+      "name": "透明玻璃保温水壶与双彩水杯",
+      "category": "kitchen",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "tabletop",
+      "model": "furniture/models/daily_clutter/daily_clutter_water_carafe_set.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_water_carafe_set.png",
+      "size": [
+        0.88,
+        0.52643,
+        0.92
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_instant_camera",
+      "name": "复古拍立得相机与相纸照片叠",
+      "category": "study",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "tabletop",
+      "model": "furniture/models/daily_clutter/daily_clutter_instant_camera.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_instant_camera.png",
+      "size": [
+        0.67329,
+        0.414,
+        0.62681
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_journal_thermos",
+      "name": "卡通手账本钢笔与咖啡保温杯",
+      "category": "study",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "tabletop",
+      "model": "furniture/models/daily_clutter/daily_clutter_journal_thermos.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_journal_thermos.png",
+      "size": [
+        0.82,
+        0.292,
+        0.605
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_piggy_coin_bank",
+      "name": "陶瓷招财小猪零钱存钱罐",
+      "category": "decor",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "tabletop",
+      "model": "furniture/models/daily_clutter/daily_clutter_piggy_coin_bank.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_piggy_coin_bank.png",
+      "size": [
+        0.64,
+        0.49925,
+        0.77
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_pizza_box",
+      "name": "彩色外卖披萨方盒半开露披萨",
+      "category": "kitchen",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "tabletop",
+      "model": "furniture/models/daily_clutter/daily_clutter_pizza_box.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_pizza_box.png",
+      "size": [
+        0.82,
+        0.78303,
+        0.61078
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_desk_mini_fan",
+      "name": "迷你桌面空气循环小风扇",
+      "category": "appliance",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "tabletop",
+      "model": "furniture/models/daily_clutter/daily_clutter_desk_mini_fan.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_desk_mini_fan.png",
+      "size": [
+        0.596,
+        0.596,
+        0.84
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_breakfast_skillet",
+      "name": "平底煎锅与荷包蛋培根早餐盘",
+      "category": "kitchen",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "tabletop",
+      "model": "furniture/models/daily_clutter/daily_clutter_breakfast_skillet.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_breakfast_skillet.png",
+      "size": [
+        1.06,
+        0.68,
+        0.18
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_wall_ac_unit",
+      "name": "极简白壁挂式变频空调室内机",
+      "category": "appliance",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "wall",
+      "model": "furniture/models/daily_clutter/daily_clutter_wall_ac_unit.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_wall_ac_unit.png",
+      "size": [
+        1.18,
+        0.28,
+        0.38
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_cork_pinboard",
+      "name": "原木软木板贴满拍立得与便签",
+      "category": "study",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "wall",
+      "model": "furniture/models/daily_clutter/daily_clutter_cork_pinboard.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_cork_pinboard.png",
+      "size": [
+        1.22,
+        0.27462,
+        0.98
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_entry_key_rack",
+      "name": "玄关木质钥匙挂钩与墨镜壁架",
+      "category": "entry",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "wall",
+      "model": "furniture/models/daily_clutter/daily_clutter_entry_key_rack.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_entry_key_rack.png",
+      "size": [
+        0.98,
+        0.3395,
+        0.6
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_wall_calendar",
+      "name": "温馨日历撕页挂历与红笔",
+      "category": "study",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "wall",
+      "model": "furniture/models/daily_clutter/daily_clutter_wall_calendar.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_wall_calendar.png",
+      "size": [
+        0.73054,
+        0.23569,
+        1.02427
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_intercom_thermostat",
+      "name": "复古挂墙对讲门铃与温湿度计",
+      "category": "utility",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "wall",
+      "model": "furniture/models/daily_clutter/daily_clutter_intercom_thermostat.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_intercom_thermostat.png",
+      "size": [
+        0.89,
+        0.17,
+        0.66
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_wall_magazine_rack",
+      "name": "铁艺网格杂志架壁挂期刊袋",
+      "category": "storage",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "wall",
+      "model": "furniture/models/daily_clutter/daily_clutter_wall_magazine_rack.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_wall_magazine_rack.png",
+      "size": [
+        0.94359,
+        0.319,
+        0.77002
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "daily_clutter_minimal_sconce",
+      "name": "简约奶白圆角方形走廊小壁灯",
+      "category": "lighting",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "wall",
+      "model": "furniture/models/daily_clutter/daily_clutter_minimal_sconce.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_minimal_sconce.png",
+      "size": [
+        0.52,
+        0.228,
+        0.62
+      ],
+      "price": 600,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "daily_clutter_flush_ceiling_light",
+      "name": "极简奶油圆盘星空柔和吸顶灯",
+      "category": "lighting",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "ceiling",
+      "model": "furniture/models/daily_clutter/daily_clutter_flush_ceiling_light.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_flush_ceiling_light.png",
+      "size": [
+        1.16,
+        1.16,
+        0.27
+      ],
+      "price": 600,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "daily_clutter_track_spotlight",
+      "name": "现代双轨三头可调角度白色射灯",
+      "category": "lighting",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "ceiling",
+      "model": "furniture/models/daily_clutter/daily_clutter_track_spotlight.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_track_spotlight.png",
+      "size": [
+        1.2,
+        0.21666,
+        0.54
+      ],
+      "price": 600,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "daily_clutter_origami_house_lamp",
+      "name": "温馨小木屋造型纸艺折纸吊灯",
+      "category": "lighting",
+      "series": "daily_clutter",
+      "series_label": "动森日常烟火杂货",
+      "mount": "ceiling",
+      "model": "furniture/models/daily_clutter/daily_clutter_origami_house_lamp.glb",
+      "thumb": "furniture/thumbs/daily_clutter/daily_clutter_origami_house_lamp.png",
+      "size": [
+        0.92,
+        0.716,
+        1.035
+      ],
+      "price": 600,
+      "interact": "toggle_light"
+    }
+  ],
+  "stats": {
+    "daily_clutter_shoe_rack": {
+      "vertices": 864,
+      "triangles": 1296,
+      "bounds": [
+        [
+          -0.6000000238418579,
+          -0.3050000071525574,
+          0
+        ],
+        [
+          0.6000000238418579,
+          0.3050000071525574,
+          1.1700000762939453
+        ]
+      ],
+      "bytes": 29916
+    },
+    "daily_clutter_air_purifier": {
+      "vertices": 400,
+      "triangles": 708,
+      "bounds": [
+        [
+          -0.3400000035762787,
+          -0.29124999046325684,
+          0
+        ],
+        [
+          0.3400000035762787,
+          0.29124999046325684,
+          1.159999966621399
+        ]
+      ],
+      "bytes": 16484
+    },
+    "daily_clutter_water_dispenser": {
+      "vertices": 536,
+      "triangles": 616,
+      "bounds": [
+        [
+          -0.3100000023841858,
+          -0.3087500333786011,
+          0
+        ],
+        [
+          0.3100000023841858,
+          0.3087500333786011,
+          1.5199999809265137
+        ]
+      ],
+      "bytes": 20820
+    },
+    "daily_clutter_mini_fridge": {
+      "vertices": 440,
+      "triangles": 848,
+      "bounds": [
+        [
+          -0.42500001192092896,
+          -0.39653849601745605,
+          0
+        ],
+        [
+          0.42500001192092896,
+          0.39653849601745605,
+          1.5399999618530273
+        ]
+      ],
+      "bytes": 18276
+    },
+    "daily_clutter_pedal_trash_bin": {
+      "vertices": 352,
+      "triangles": 548,
+      "bounds": [
+        [
+          -0.38999998569488525,
+          -0.41499999165534973,
+          0
+        ],
+        [
+          0.38999998569488525,
+          0.41499999165534973,
+          1.540000081062317
+        ]
+      ],
+      "bytes": 13616
+    },
+    "daily_clutter_luggage_set": {
+      "vertices": 584,
+      "triangles": 876,
+      "bounds": [
+        [
+          -0.5850000381469727,
+          -0.22624999284744263,
+          0
+        ],
+        [
+          0.5850000381469727,
+          0.22624999284744263,
+          1.2350000143051147
+        ]
+      ],
+      "bytes": 22716
+    },
+    "daily_clutter_cat_tree": {
+      "vertices": 946,
+      "triangles": 1188,
+      "bounds": [
+        [
+          -0.5649999976158142,
+          -0.5600000023841858,
+          0
+        ],
+        [
+          0.5649999976158142,
+          0.5600000023841858,
+          1.5099999904632568
+        ]
+      ],
+      "bytes": 34832
+    },
+    "daily_clutter_city_bicycle": {
+      "vertices": 744,
+      "triangles": 1152,
+      "bounds": [
+        [
+          -0.7580000162124634,
+          -0.328000009059906,
+          0
+        ],
+        [
+          0.7580000162124634,
+          0.328000009059906,
+          0.6030000448226929
+        ]
+      ],
+      "bytes": 29028
+    },
+    "daily_clutter_standing_fan": {
+      "vertices": 592,
+      "triangles": 752,
+      "bounds": [
+        [
+          -0.45500001311302185,
+          -0.45500001311302185,
+          0
+        ],
+        [
+          0.45500001311302185,
+          0.45500001311302185,
+          1.7066384553909302
+        ]
+      ],
+      "bytes": 21384
+    },
+    "daily_clutter_umbrella_bucket": {
+      "vertices": 394,
+      "triangles": 504,
+      "bounds": [
+        [
+          -0.3100000023841858,
+          -0.3100000023841858,
+          0
+        ],
+        [
+          0.3100000023841858,
+          0.3100000023841858,
+          1.702417254447937
+        ]
+      ],
+      "bytes": 15928
+    },
+    "daily_clutter_robot_vacuum_dock": {
+      "vertices": 344,
+      "triangles": 492,
+      "bounds": [
+        [
+          -0.28999999165534973,
+          -0.20500001311302185,
+          0
+        ],
+        [
+          0.28999999165534973,
+          0.20500001311302185,
+          1.0099999904632568
+        ]
+      ],
+      "bytes": 13868
+    },
+    "daily_clutter_snack_cart": {
+      "vertices": 1006,
+      "triangles": 1488,
+      "bounds": [
+        [
+          -0.5,
+          -0.2694985568523407,
+          0
+        ],
+        [
+          0.5,
+          0.2694985568523407,
+          1.340000033378601
+        ]
+      ],
+      "bytes": 37276
+    },
+    "daily_clutter_magazine_side_table": {
+      "vertices": 432,
+      "triangles": 624,
+      "bounds": [
+        [
+          -0.3700000047683716,
+          -0.27000001072883606,
+          0
+        ],
+        [
+          0.3700000047683716,
+          0.27000001072883606,
+          0.98499995470047
+        ]
+      ],
+      "bytes": 17104
+    },
+    "daily_clutter_drying_clothes_rack": {
+      "vertices": 312,
+      "triangles": 396,
+      "bounds": [
+        [
+          -0.5799999833106995,
+          -0.05499999597668648,
+          0
+        ],
+        [
+          0.5799999833106995,
+          0.05499999597668648,
+          1.5323082208633423
+        ]
+      ],
+      "bytes": 11744
+    },
+    "daily_clutter_stick_vacuum": {
+      "vertices": 304,
+      "triangles": 504,
+      "bounds": [
+        [
+          -0.2749999761581421,
+          -0.2150000035762787,
+          0
+        ],
+        [
+          0.2750000059604645,
+          0.2150000035762787,
+          1.8275115489959717
+        ]
+      ],
+      "bytes": 12960
+    },
+    "daily_clutter_yoga_dumbbell_rack": {
+      "vertices": 928,
+      "triangles": 1468,
+      "bounds": [
+        [
+          -0.5979942083358765,
+          -0.3149999976158142,
+          0
+        ],
+        [
+          0.5979942083358765,
+          0.3149999976158142,
+          0.5400000214576721
+        ]
+      ],
+      "bytes": 35300
+    },
+    "daily_clutter_cardboard_boxes": {
+      "vertices": 504,
+      "triangles": 972,
+      "bounds": [
+        [
+          -0.5950000286102295,
+          -0.3087500035762787,
+          0
+        ],
+        [
+          0.5950000286102295,
+          0.3087500035762787,
+          0.9600000381469727
+        ]
+      ],
+      "bytes": 18536
+    },
+    "daily_clutter_pet_feeding_station": {
+      "vertices": 506,
+      "triangles": 664,
+      "bounds": [
+        [
+          -0.46000000834465027,
+          -0.42500001192092896,
+          0
+        ],
+        [
+          0.46000000834465027,
+          0.42500001192092896,
+          1.0899999141693115
+        ]
+      ],
+      "bytes": 19992
+    },
+    "daily_clutter_welcome_doormat": {
+      "vertices": 560,
+      "triangles": 1080,
+      "bounds": [
+        [
+          -0.675000011920929,
+          -0.36000001430511475,
+          0
+        ],
+        [
+          0.675000011920929,
+          0.36000001430511475,
+          0.13249999284744263
+        ]
+      ],
+      "bytes": 19880
+    },
+    "daily_clutter_appliance_cabinet": {
+      "vertices": 552,
+      "triangles": 1064,
+      "bounds": [
+        [
+          -0.6000000238418579,
+          -0.3628462255001068,
+          0
+        ],
+        [
+          0.6000000238418579,
+          0.3628462255001068,
+          1.559999942779541
+        ]
+      ],
+      "bytes": 20968
+    },
+    "daily_clutter_folding_camp_chair": {
+      "vertices": 312,
+      "triangles": 396,
+      "bounds": [
+        [
+          -0.36500000953674316,
+          -0.24902620911598206,
+          0
+        ],
+        [
+          0.36500000953674316,
+          0.24902620911598206,
+          1.2654733657836914
+        ]
+      ],
+      "bytes": 11784
+    },
+    "daily_clutter_shopping_basket_stand": {
+      "vertices": 512,
+      "triangles": 576,
+      "bounds": [
+        [
+          -0.4479999840259552,
+          -0.30400002002716064,
+          0
+        ],
+        [
+          0.4479999840259552,
+          0.30400002002716064,
+          1.159021258354187
+        ]
+      ],
+      "bytes": 17624
+    },
+    "daily_clutter_rice_cooker": {
+      "vertices": 540,
+      "triangles": 680,
+      "bounds": [
+        [
+          -0.3400000035762787,
+          -0.3504616320133209,
+          0
+        ],
+        [
+          0.3400000035762787,
+          0.3504616320133209,
+          0.40558844804763794
+        ]
+      ],
+      "bytes": 20540
+    },
+    "daily_clutter_retro_microwave": {
+      "vertices": 344,
+      "triangles": 600,
+      "bounds": [
+        [
+          -0.38999998569488525,
+          -0.32499998807907104,
+          0
+        ],
+        [
+          0.38999998569488525,
+          0.32499998807907104,
+          0.550000011920929
+        ]
+      ],
+      "bytes": 14552
+    },
+    "daily_clutter_fruit_blender": {
+      "vertices": 408,
+      "triangles": 596,
+      "bounds": [
+        [
+          -0.30000001192092896,
+          -0.30000001192092896,
+          0
+        ],
+        [
+          0.30000001192092896,
+          0.30000001192092896,
+          0.9800000190734863
+        ]
+      ],
+      "bytes": 15856
+    },
+    "daily_clutter_toaster_oven": {
+      "vertices": 448,
+      "triangles": 864,
+      "bounds": [
+        [
+          -0.4099999964237213,
+          -0.30375000834465027,
+          0
+        ],
+        [
+          0.4099999964237213,
+          0.30375000834465027,
+          0.5600000023841858
+        ]
+      ],
+      "bytes": 18640
+    },
+    "daily_clutter_lunch_bento": {
+      "vertices": 372,
+      "triangles": 720,
+      "bounds": [
+        [
+          -0.36000001430511475,
+          -0.2524999976158142,
+          0
+        ],
+        [
+          0.36000001430511475,
+          0.2524999976158142,
+          0.39499998092651367
+        ]
+      ],
+      "bytes": 14888
+    },
+    "daily_clutter_cup_noodles": {
+      "vertices": 416,
+      "triangles": 528,
+      "bounds": [
+        [
+          -0.28999999165534973,
+          -0.28999999165534973,
+          0
+        ],
+        [
+          0.28999999165534973,
+          0.28999999165534973,
+          0.6338564157485962
+        ]
+      ],
+      "bytes": 16576
+    },
+    "daily_clutter_snack_assortment": {
+      "vertices": 460,
+      "triangles": 728,
+      "bounds": [
+        [
+          -0.3999999761581421,
+          -0.2850000262260437,
+          0
+        ],
+        [
+          0.3999999761581421,
+          0.2849999964237213,
+          0.7300000190734863
+        ]
+      ],
+      "bytes": 18612
+    },
+    "daily_clutter_first_aid_kit": {
+      "vertices": 264,
+      "triangles": 468,
+      "bounds": [
+        [
+          -0.38999998569488525,
+          -0.26749998331069946,
+          0
+        ],
+        [
+          0.38999998569488525,
+          0.26749998331069946,
+          0.46377643942832947
+        ]
+      ],
+      "bytes": 11800
+    },
+    "daily_clutter_tissue_box": {
+      "vertices": 324,
+      "triangles": 612,
+      "bounds": [
+        [
+          -0.3499999940395355,
+          -0.26218661665916443,
+          0
+        ],
+        [
+          0.3499999940395355,
+          0.26218661665916443,
+          0.6800000071525574
+        ]
+      ],
+      "bytes": 13296
+    },
+    "daily_clutter_stationery_caddy": {
+      "vertices": 690,
+      "triangles": 932,
+      "bounds": [
+        [
+          -0.3199999928474426,
+          -0.30000001192092896,
+          0
+        ],
+        [
+          0.3199999928474426,
+          0.30000001192092896,
+          0.7300000190734863
+        ]
+      ],
+      "bytes": 24648
+    },
+    "daily_clutter_switch_console": {
+      "vertices": 280,
+      "triangles": 540,
+      "bounds": [
+        [
+          -0.4000000059604645,
+          -0.1525000035762787,
+          0
+        ],
+        [
+          0.4000000059604645,
+          0.1525000035762787,
+          0.40000003576278687
+        ]
+      ],
+      "bytes": 11124
+    },
+    "daily_clutter_water_carafe_set": {
+      "vertices": 558,
+      "triangles": 616,
+      "bounds": [
+        [
+          -0.4399999976158142,
+          -0.2632162570953369,
+          0
+        ],
+        [
+          0.4399999976158142,
+          0.2632162570953369,
+          0.9199999570846558
+        ]
+      ],
+      "bytes": 19988
+    },
+    "daily_clutter_instant_camera": {
+      "vertices": 400,
+      "triangles": 708,
+      "bounds": [
+        [
+          -0.33664360642433167,
+          -0.2070000022649765,
+          0
+        ],
+        [
+          0.33664360642433167,
+          0.2070000022649765,
+          0.6268148422241211
+        ]
+      ],
+      "bytes": 15724
+    },
+    "daily_clutter_journal_thermos": {
+      "vertices": 312,
+      "triangles": 404,
+      "bounds": [
+        [
+          -0.4100000262260437,
+          -0.1459999978542328,
+          0
+        ],
+        [
+          0.4100000262260437,
+          0.1459999978542328,
+          0.6050000190734863
+        ]
+      ],
+      "bytes": 12760
+    },
+    "daily_clutter_piggy_coin_bank": {
+      "vertices": 666,
+      "triangles": 1164,
+      "bounds": [
+        [
+          -0.3199999928474426,
+          -0.24962392449378967,
+          0
+        ],
+        [
+          0.3199999928474426,
+          0.24962392449378967,
+          0.7700000405311584
+        ]
+      ],
+      "bytes": 27200
+    },
+    "daily_clutter_pizza_box": {
+      "vertices": 414,
+      "triangles": 724,
+      "bounds": [
+        [
+          -0.4099999964237213,
+          -0.3915126323699951,
+          0
+        ],
+        [
+          0.4099999964237213,
+          0.3915126323699951,
+          0.610776424407959
+        ]
+      ],
+      "bytes": 16944
+    },
+    "daily_clutter_desk_mini_fan": {
+      "vertices": 460,
+      "triangles": 628,
+      "bounds": [
+        [
+          -0.2980000078678131,
+          -0.2980000078678131,
+          0
+        ],
+        [
+          0.2980000078678131,
+          0.2980000078678131,
+          0.8399999737739563
+        ]
+      ],
+      "bytes": 19020
+    },
+    "daily_clutter_breakfast_skillet": {
+      "vertices": 420,
+      "triangles": 632,
+      "bounds": [
+        [
+          -0.5299999713897705,
+          -0.3400000035762787,
+          0
+        ],
+        [
+          0.5299999713897705,
+          0.3400000035762787,
+          0.17999999225139618
+        ]
+      ],
+      "bytes": 17340
+    },
+    "daily_clutter_wall_ac_unit": {
+      "vertices": 504,
+      "triangles": 916,
+      "bounds": [
+        [
+          -0.5899999737739563,
+          0,
+          0
+        ],
+        [
+          0.5899999737739563,
+          0.2800000011920929,
+          0.3800000250339508
+        ]
+      ],
+      "bytes": 20224
+    },
+    "daily_clutter_cork_pinboard": {
+      "vertices": 930,
+      "triangles": 1800,
+      "bounds": [
+        [
+          -0.6100000143051147,
+          0,
+          0
+        ],
+        [
+          0.6100000143051147,
+          0.27462390065193176,
+          0.9800000190734863
+        ]
+      ],
+      "bytes": 35780
+    },
+    "daily_clutter_entry_key_rack": {
+      "vertices": 634,
+      "triangles": 972,
+      "bounds": [
+        [
+          -0.49000000953674316,
+          0,
+          0
+        ],
+        [
+          0.49000000953674316,
+          0.3394985496997833,
+          0.6000000238418579
+        ]
+      ],
+      "bytes": 22924
+    },
+    "daily_clutter_wall_calendar": {
+      "vertices": 717,
+      "triangles": 1304,
+      "bounds": [
+        [
+          -0.36527007818222046,
+          0,
+          0
+        ],
+        [
+          0.36527007818222046,
+          0.23569369316101074,
+          1.0242658853530884
+        ]
+      ],
+      "bytes": 27664
+    },
+    "daily_clutter_intercom_thermostat": {
+      "vertices": 280,
+      "triangles": 484,
+      "bounds": [
+        [
+          -0.4449999928474426,
+          0,
+          0
+        ],
+        [
+          0.4449999928474426,
+          0.17000001668930054,
+          0.6600000858306885
+        ]
+      ],
+      "bytes": 11480
+    },
+    "daily_clutter_wall_magazine_rack": {
+      "vertices": 400,
+      "triangles": 648,
+      "bounds": [
+        [
+          -0.4717944264411926,
+          0,
+          0
+        ],
+        [
+          0.4717944264411926,
+          0.3190000057220459,
+          0.7700191736221313
+        ]
+      ],
+      "bytes": 16148
+    },
+    "daily_clutter_minimal_sconce": {
+      "vertices": 152,
+      "triangles": 252,
+      "bounds": [
+        [
+          -0.25999999046325684,
+          0,
+          0
+        ],
+        [
+          0.25999999046325684,
+          0.2279999852180481,
+          0.6200000047683716
+        ]
+      ],
+      "bytes": 7068
+    },
+    "daily_clutter_flush_ceiling_light": {
+      "vertices": 688,
+      "triangles": 1128,
+      "bounds": [
+        [
+          -0.5799999833106995,
+          -0.5799999833106995,
+          -0.27000001072883606
+        ],
+        [
+          0.5799999833106995,
+          0.5799999833106995,
+          0
+        ]
+      ],
+      "bytes": 26028
+    },
+    "daily_clutter_track_spotlight": {
+      "vertices": 608,
+      "triangles": 624,
+      "bounds": [
+        [
+          -0.6000000238418579,
+          -0.10832885652780533,
+          -0.5400000214576721
+        ],
+        [
+          0.6000000238418579,
+          0.10832885652780533,
+          0
+        ]
+      ],
+      "bytes": 21064
+    },
+    "daily_clutter_origami_house_lamp": {
+      "vertices": 468,
+      "triangles": 536,
+      "bounds": [
+        [
+          -0.46000000834465027,
+          -0.3580000102519989,
+          -1.0350000858306885
+        ],
+        [
+          0.46000000834465027,
+          0.3580000102519989,
+          0
+        ]
+      ],
+      "bytes": 17744
+    }
+  }
+}

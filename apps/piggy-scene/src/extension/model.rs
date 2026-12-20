@@ -597,6 +597,7 @@ pub struct Water;
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct Atelier<'w, 's> {
     commands: Commands<'w, 's>,
+    asset_server: Res<'w, AssetServer>,
     lib: ResMut<'w, Library>,
     meshes: ResMut<'w, Assets<Mesh>>,
     materials: ResMut<'w, Assets<StandardMaterial>>,
@@ -790,6 +791,7 @@ fn pose(scene: SceneId, t: Item) -> Transform {
 pub fn rebuild(
     mut art: Atelier,
     game: Res<Game>,
+    catalog: Res<super::catalog::FurnitureCatalog>,
     roots: Query<(Entity, Option<&HouseSun>), With<Scenery>>,
     mut last: Local<Option<u64>>,
 ) {
@@ -883,6 +885,24 @@ pub fn rebuild(
             continue;
         }
         let mut model = Model::for_scene(game.scene, game.style);
+        if let Some(id) = t.kind.glb_id()
+            && let Some(path) = super::glb::model_path(&catalog, id)
+        {
+            let mut item_pose = super::house::glb_item_pose(game.scene, t, &catalog);
+            if t.kind.mount() == super::catalog::Mount::Tabletop {
+                item_pose.translation.y = super::house::tabletop_height(t, game.items(), &catalog);
+            }
+            super::glb::spawn(
+                &mut art.commands,
+                &art.asset_server,
+                path,
+                item_pose,
+                Some(i),
+                game.style,
+                false,
+            );
+            continue;
+        }
         let (w, d) = t.kind.info_size();
         if t.surface == super::house::Surface::Floor && !t.kind.is_rug() {
             model.shade(Vec3::Y * 0.043, w * 1.54, d * 1.61, 117);
@@ -915,6 +935,7 @@ impl Kind {
 pub fn preview(
     mut art: Atelier,
     game: Res<Game>,
+    catalog: Res<super::catalog::FurnitureCatalog>,
     mut old: Query<(Entity, &mut Transform, &Children), With<Ghost>>,
     mut parts: Query<&mut MeshMaterial3d<StandardMaterial>>,
     mut last: Local<Option<(Item, bool, Style)>>,
@@ -949,6 +970,24 @@ pub fn preview(
         art.commands.entity(entity).despawn();
     }
     if let Some((t, valid, _)) = next {
+        if let Some(id) = t.kind.glb_id()
+            && let Some(path) = super::glb::model_path(&catalog, id)
+        {
+            let mut item_pose = super::house::glb_item_pose(game.scene, t, &catalog);
+            if t.kind.mount() == super::catalog::Mount::Tabletop {
+                item_pose.translation.y = super::house::tabletop_height(t, game.items(), &catalog);
+            }
+            super::glb::spawn(
+                &mut art.commands,
+                &art.asset_server,
+                path,
+                item_pose,
+                None,
+                game.style,
+                true,
+            );
+            return;
+        }
         let mut model = Model::for_scene(game.scene, game.style);
         model.furniture(t.kind, PropState::default(), game.mood);
         let (w, d) = t.kind.info_size();

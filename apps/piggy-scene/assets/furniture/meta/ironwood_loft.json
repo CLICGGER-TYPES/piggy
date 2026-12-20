@@ -1,0 +1,1719 @@
+{
+  "pack": "ironwood_loft",
+  "items": [
+    {
+      "id": "ironwood_loft_ironwood_kitchenette",
+      "name": "动森经典铁木厨房料理水槽台",
+      "category": "kitchen",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "floor",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_kitchenette.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_kitchenette.png",
+      "size": [
+        1.85,
+        0.67,
+        1.0745
+      ],
+      "price": 600,
+      "interact": "none",
+      "support_top_y": 0.54
+    },
+    {
+      "id": "ironwood_loft_ironwood_cupboard",
+      "name": "铁木双门带抽屉高碗柜",
+      "category": "storage",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "floor",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_cupboard.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_cupboard.png",
+      "size": [
+        1.45,
+        0.698,
+        1.91
+      ],
+      "price": 600,
+      "interact": "none",
+      "support_top_y": 1.84
+    },
+    {
+      "id": "ironwood_loft_ironwood_cart",
+      "name": "铁木三层带滚轮移动餐车",
+      "category": "storage",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "floor",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_cart.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_cart.png",
+      "size": [
+        1.56,
+        0.6475,
+        1.11
+      ],
+      "price": 600,
+      "interact": "none",
+      "support_top_y": 1.1
+    },
+    {
+      "id": "ironwood_loft_ironwood_dresser",
+      "name": "铁木实木抽屉矮斗柜",
+      "category": "storage",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "floor",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_dresser.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_dresser.png",
+      "size": [
+        1.52,
+        0.7095,
+        1.03
+      ],
+      "price": 600,
+      "interact": "none",
+      "support_top_y": 0.96
+    },
+    {
+      "id": "ironwood_loft_ironwood_low_table",
+      "name": "铁木极简长方形低茶几",
+      "category": "table",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "floor",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_low_table.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_low_table.png",
+      "size": [
+        1.62,
+        0.78141,
+        0.50976
+      ],
+      "price": 600,
+      "interact": "none",
+      "support_top_y": 0.49
+    },
+    {
+      "id": "ironwood_loft_ironwood_dining_table",
+      "name": "铁木工业风大餐桌",
+      "category": "table",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "floor",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_dining_table.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_dining_table.png",
+      "size": [
+        2.25,
+        0.94,
+        0.78521
+      ],
+      "price": 600,
+      "interact": "none",
+      "support_top_y": 0.78521
+    },
+    {
+      "id": "ironwood_loft_ironwood_chair",
+      "name": "铁木镂空靠背工业餐椅",
+      "category": "seating",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "floor",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_chair.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_chair.png",
+      "size": [
+        0.62,
+        0.6,
+        1.22
+      ],
+      "price": 600,
+      "interact": "sit"
+    },
+    {
+      "id": "ironwood_loft_ironwood_bed",
+      "name": "铁木极简双人铁艺床",
+      "category": "bedroom",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "floor",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_bed.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_bed.png",
+      "size": [
+        1.62,
+        2.08,
+        1.24
+      ],
+      "price": 600,
+      "interact": "lie"
+    },
+    {
+      "id": "ironwood_loft_ironwood_workbench",
+      "name": "铁木手工 DIY 极客工作台",
+      "category": "workshop",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "floor",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_workbench.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_workbench.png",
+      "size": [
+        1.75,
+        0.815,
+        1.09
+      ],
+      "price": 600,
+      "interact": "none",
+      "support_top_y": 0.95
+    },
+    {
+      "id": "ironwood_loft_ironwood_leather_sofa",
+      "name": "棕皮工业黑铁框三人沙发",
+      "category": "living",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "floor",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_leather_sofa.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_leather_sofa.png",
+      "size": [
+        2.05,
+        0.99,
+        1.295
+      ],
+      "price": 600,
+      "interact": "sit"
+    },
+    {
+      "id": "ironwood_loft_ironwood_pipe_bookshelf",
+      "name": "工业水管造型五层高书架",
+      "category": "storage",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "floor",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_pipe_bookshelf.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_pipe_bookshelf.png",
+      "size": [
+        1.58,
+        0.66,
+        2.025
+      ],
+      "price": 600,
+      "interact": "none",
+      "support_top_y": 2.02
+    },
+    {
+      "id": "ironwood_loft_ironwood_standing_desk",
+      "name": "极客双屏实木升降电竞书桌",
+      "category": "office",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "floor",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_standing_desk.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_standing_desk.png",
+      "size": [
+        1.8,
+        0.725,
+        1.58
+      ],
+      "price": 600,
+      "interact": "none",
+      "support_top_y": 1.08
+    },
+    {
+      "id": "ironwood_loft_ironwood_ergo_chair",
+      "name": "人体工学网面办公转椅",
+      "category": "seating",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "floor",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_ergo_chair.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_ergo_chair.png",
+      "size": [
+        0.68937,
+        0.69,
+        0.96
+      ],
+      "price": 600,
+      "interact": "sit"
+    },
+    {
+      "id": "ironwood_loft_ironwood_bar_table",
+      "name": "工业风双层高脚吧台桌",
+      "category": "table",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "floor",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_bar_table.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_bar_table.png",
+      "size": [
+        1.64,
+        0.622,
+        1.1
+      ],
+      "price": 600,
+      "interact": "none",
+      "support_top_y": 1.1
+    },
+    {
+      "id": "ironwood_loft_ironwood_drafting_stool",
+      "name": "黑铁螺旋升降圆木面吧凳",
+      "category": "seating",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "floor",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_drafting_stool.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_drafting_stool.png",
+      "size": [
+        0.56,
+        0.56,
+        0.74
+      ],
+      "price": 600,
+      "interact": "sit"
+    },
+    {
+      "id": "ironwood_loft_ironwood_mesh_locker",
+      "name": "黑铁网门工业储物铁皮柜",
+      "category": "storage",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "floor",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_mesh_locker.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_mesh_locker.png",
+      "size": [
+        1.22,
+        0.67437,
+        1.92
+      ],
+      "price": 600,
+      "interact": "none",
+      "support_top_y": 1.86
+    },
+    {
+      "id": "ironwood_loft_ironwood_vinyl_rack",
+      "name": "黑胶唱片铁艺斜插展示立柜",
+      "category": "storage",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "floor",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_vinyl_rack.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_vinyl_rack.png",
+      "size": [
+        1.2,
+        0.59141,
+        1.61
+      ],
+      "price": 600,
+      "interact": "none",
+      "support_top_y": 1.53
+    },
+    {
+      "id": "ironwood_loft_ironwood_grid_mirror",
+      "name": "拱形黑铁格窗落地大穿衣镜",
+      "category": "decor",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "floor",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_grid_mirror.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_grid_mirror.png",
+      "size": [
+        1.25,
+        0.282,
+        1.86
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_garment_rack",
+      "name": "铁管斜撑工业风挂衣落地架",
+      "category": "storage",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "floor",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_garment_rack.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_garment_rack.png",
+      "size": [
+        1.4,
+        0.29375,
+        2.03329
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_swing_floor_lamp",
+      "name": "复古双臂黑铁摇臂落地灯",
+      "category": "lighting",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "floor",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_swing_floor_lamp.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_swing_floor_lamp.png",
+      "size": [
+        1.29,
+        0.6,
+        1.66054
+      ],
+      "price": 600,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "ironwood_loft_ironwood_geo_loft_rug",
+      "name": "灰色几何纹理现代编织地毯",
+      "category": "decor",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "floor",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_geo_loft_rug.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_geo_loft_rug.png",
+      "size": [
+        2.2,
+        1.4,
+        0.4
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_snake_plant",
+      "name": "水泥花盆配黑铁高脚虎皮兰",
+      "category": "plants",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "floor",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_snake_plant.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_snake_plant.png",
+      "size": [
+        0.76,
+        0.76,
+        1.15002
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_ultrawide_monitor",
+      "name": "带鱼屏超宽弧面显示器与底座",
+      "category": "electronics",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "tabletop",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_ultrawide_monitor.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_ultrawide_monitor.png",
+      "size": [
+        1.62,
+        0.255,
+        1.082
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_mech_keyboard",
+      "name": "复古撞色客制化机械键盘与鼠标",
+      "category": "electronics",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "tabletop",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_mech_keyboard.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_mech_keyboard.png",
+      "size": [
+        1.455,
+        0.43,
+        0.25
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_mini_pc_tower",
+      "name": "透明侧透发光极客迷你主机",
+      "category": "electronics",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "tabletop",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_mini_pc_tower.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_mini_pc_tower.png",
+      "size": [
+        0.59,
+        0.523,
+        0.75
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_architect_lamp",
+      "name": "工业风摇臂黑铁折叠台灯",
+      "category": "lighting",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "tabletop",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_architect_lamp.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_architect_lamp.png",
+      "size": [
+        0.77,
+        0.35453,
+        0.72923
+      ],
+      "price": 600,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "ironwood_loft_ironwood_edison_lamp",
+      "name": "爱迪生钨丝玻璃罩木座桌灯",
+      "category": "lighting",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "tabletop",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_edison_lamp.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_edison_lamp.png",
+      "size": [
+        0.52,
+        0.52,
+        0.62
+      ],
+      "price": 600,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "ironwood_loft_ironwood_pour_over_stand",
+      "name": "黑铁木柄手冲滴滤咖啡架",
+      "category": "kitchen",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "tabletop",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_pour_over_stand.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_pour_over_stand.png",
+      "size": [
+        0.72,
+        0.39392,
+        0.75
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_matte_kettle",
+      "name": "极简磨砂黑电热水壶",
+      "category": "kitchen",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "tabletop",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_matte_kettle.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_matte_kettle.png",
+      "size": [
+        0.77123,
+        0.6,
+        0.42
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_knife_block",
+      "name": "实木刀座与五把厨师刀组",
+      "category": "kitchen",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "tabletop",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_knife_block.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_knife_block.png",
+      "size": [
+        0.72,
+        0.445,
+        0.96
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_wire_fruit_basket",
+      "name": "铁艺双层水果与面包篮",
+      "category": "kitchen",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "tabletop",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_wire_fruit_basket.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_wire_fruit_basket.png",
+      "size": [
+        0.844,
+        0.844,
+        0.39464
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_gear_desk_clock",
+      "name": "工业风黑铁齿轮桌面摆钟",
+      "category": "decor",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "tabletop",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_gear_desk_clock.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_gear_desk_clock.png",
+      "size": [
+        0.62,
+        0.26,
+        0.81
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_studio_monitors",
+      "name": "复古双单元桌面监听小音箱对",
+      "category": "electronics",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "tabletop",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_studio_monitors.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_studio_monitors.png",
+      "size": [
+        1.18,
+        0.26539,
+        0.7
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_headphone_stand",
+      "name": "耳机铝制挂架与头戴监听耳机",
+      "category": "electronics",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "tabletop",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_headphone_stand.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_headphone_stand.png",
+      "size": [
+        0.45,
+        0.45,
+        0.83
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_desk_organizer",
+      "name": "透明亚克力与铁艺文件夹架",
+      "category": "office",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "tabletop",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_desk_organizer.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_desk_organizer.png",
+      "size": [
+        0.82,
+        0.43641,
+        0.72
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_concrete_cactus",
+      "name": "水泥几何小花盆栽仙人球",
+      "category": "plants",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "tabletop",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_concrete_cactus.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_concrete_cactus.png",
+      "size": [
+        0.52,
+        0.5121,
+        0.88
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_levitating_globe",
+      "name": "工业风磁吸悬浮地球仪摆件",
+      "category": "decor",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "tabletop",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_levitating_globe.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_levitating_globe.png",
+      "size": [
+        0.62,
+        0.596,
+        0.73
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_propagation_stand",
+      "name": "复古铜管玻璃试管水培瓶架",
+      "category": "plants",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "tabletop",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_propagation_stand.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_propagation_stand.png",
+      "size": [
+        1.02,
+        0.3,
+        0.76174
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_capsule_tower",
+      "name": "极简黑铁咖啡胶囊旋转架",
+      "category": "kitchen",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "tabletop",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_capsule_tower.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_capsule_tower.png",
+      "size": [
+        0.44,
+        0.44,
+        0.72
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_tablet_dock",
+      "name": "现代便携平板电脑与铝支架",
+      "category": "electronics",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "tabletop",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_tablet_dock.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_tablet_dock.png",
+      "size": [
+        0.72,
+        0.388,
+        0.77
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_wall_clock",
+      "name": "动森铁木简约方框挂钟",
+      "category": "decor",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "wall",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_wall_clock.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_wall_clock.png",
+      "size": [
+        1.08,
+        0.244,
+        1.515
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_pegboard_wall",
+      "name": "黑铁洞洞板收纳墙与工具挂钩",
+      "category": "storage",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "wall",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_pegboard_wall.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_pegboard_wall.png",
+      "size": [
+        1.55,
+        0.23712,
+        1.4
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_pipe_wall_shelf",
+      "name": "水管支架双层实木工业壁架",
+      "category": "storage",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "wall",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_pipe_wall_shelf.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_pipe_wall_shelf.png",
+      "size": [
+        1.62,
+        0.31,
+        0.84
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_wire_memo_grid",
+      "name": "工业风铁网夹照片备忘板",
+      "category": "decor",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "wall",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_wire_memo_grid.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_wire_memo_grid.png",
+      "size": [
+        1.42,
+        0.22761,
+        1.28
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_pulley_sconce",
+      "name": "黑铁滑轮工业风爱迪生壁灯",
+      "category": "lighting",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "wall",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_pulley_sconce.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_pulley_sconce.png",
+      "size": [
+        0.652,
+        0.29799,
+        0.772
+      ],
+      "price": 600,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "ironwood_loft_ironwood_blueprint_frame",
+      "name": "现代建筑蓝图装裱黑框挂画",
+      "category": "decor",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "wall",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_blueprint_frame.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_blueprint_frame.png",
+      "size": [
+        1.42,
+        0.168,
+        1.2
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_magnetic_knife_bar",
+      "name": "磁吸实木壁挂厨刀与汤勺架",
+      "category": "kitchen",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "wall",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_magnetic_knife_bar.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_magnetic_knife_bar.png",
+      "size": [
+        1.5,
+        0.208,
+        0.82141
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "ironwood_loft_ironwood_linear_pendant",
+      "name": "工业黑铁长条四头爱迪生吊灯",
+      "category": "lighting",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "ceiling",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_linear_pendant.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_linear_pendant.png",
+      "size": [
+        1.55,
+        0.24,
+        0.92
+      ],
+      "price": 600,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "ironwood_loft_ironwood_cage_pendant",
+      "name": "铁丝几何菱形笼罩复古吊灯",
+      "category": "lighting",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "ceiling",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_cage_pendant.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_cage_pendant.png",
+      "size": [
+        0.72,
+        0.72,
+        0.88732
+      ],
+      "price": 600,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "ironwood_loft_ironwood_matte_ceiling_fan",
+      "name": "极简哑光黑三叶工业吊扇",
+      "category": "lighting",
+      "series": "ironwood_loft",
+      "series_label": "工业铁木现代阁楼",
+      "mount": "ceiling",
+      "model": "furniture/models/ironwood_loft/ironwood_loft_ironwood_matte_ceiling_fan.glb",
+      "thumb": "furniture/thumbs/ironwood_loft/ironwood_loft_ironwood_matte_ceiling_fan.png",
+      "size": [
+        1.035,
+        0.55632,
+        0.48712
+      ],
+      "price": 600,
+      "interact": "toggle_fan"
+    }
+  ],
+  "stats": {
+    "ironwood_loft_ironwood_kitchenette": {
+      "vertices": 997,
+      "triangles": 1308,
+      "bounds": [
+        [
+          -0.925000011920929,
+          -0.3349999785423279,
+          0
+        ],
+        [
+          0.925000011920929,
+          0.3349999785423279,
+          1.0745038986206055
+        ]
+      ],
+      "bytes": 36048
+    },
+    "ironwood_loft_ironwood_cupboard": {
+      "vertices": 432,
+      "triangles": 792,
+      "bounds": [
+        [
+          -0.7250000238418579,
+          -0.3490000367164612,
+          0
+        ],
+        [
+          0.7250000238418579,
+          0.3490000367164612,
+          1.909999966621399
+        ]
+      ],
+      "bytes": 17180
+    },
+    "ironwood_loft_ironwood_cart": {
+      "vertices": 984,
+      "triangles": 1332,
+      "bounds": [
+        [
+          -0.7799999713897705,
+          -0.32375001907348633,
+          0
+        ],
+        [
+          0.7799999713897705,
+          0.32375001907348633,
+          1.1100001335144043
+        ]
+      ],
+      "bytes": 34320
+    },
+    "ironwood_loft_ironwood_dresser": {
+      "vertices": 600,
+      "triangles": 1080,
+      "bounds": [
+        [
+          -0.7599999904632568,
+          -0.35474926233291626,
+          0
+        ],
+        [
+          0.7599999904632568,
+          0.35474926233291626,
+          1.0299999713897705
+        ]
+      ],
+      "bytes": 24376
+    },
+    "ironwood_loft_ironwood_low_table": {
+      "vertices": 392,
+      "triangles": 468,
+      "bounds": [
+        [
+          -0.8100000023841858,
+          -0.390706330537796,
+          0
+        ],
+        [
+          0.8100000023841858,
+          0.390706330537796,
+          0.5097591280937195
+        ]
+      ],
+      "bytes": 14916
+    },
+    "ironwood_loft_ironwood_dining_table": {
+      "vertices": 344,
+      "triangles": 420,
+      "bounds": [
+        [
+          -1.125,
+          -0.4699999690055847,
+          0
+        ],
+        [
+          1.125,
+          0.4699999690055847,
+          0.7852087616920471
+        ]
+      ],
+      "bytes": 13460
+    },
+    "ironwood_loft_ironwood_chair": {
+      "vertices": 392,
+      "triangles": 468,
+      "bounds": [
+        [
+          -0.3100000023841858,
+          -0.30000001192092896,
+          0
+        ],
+        [
+          0.3100000023841858,
+          0.30000001192092896,
+          1.2200000286102295
+        ]
+      ],
+      "bytes": 14136
+    },
+    "ironwood_loft_ironwood_bed": {
+      "vertices": 496,
+      "triangles": 792,
+      "bounds": [
+        [
+          -0.8100000023841858,
+          -1.0399999618530273,
+          0
+        ],
+        [
+          0.8100000023841858,
+          1.0399999618530273,
+          1.2400000095367432
+        ]
+      ],
+      "bytes": 18704
+    },
+    "ironwood_loft_ironwood_workbench": {
+      "vertices": 488,
+      "triangles": 672,
+      "bounds": [
+        [
+          -0.875,
+          -0.4074999988079071,
+          0
+        ],
+        [
+          0.875,
+          0.4074999988079071,
+          1.090000033378601
+        ]
+      ],
+      "bytes": 19204
+    },
+    "ironwood_loft_ironwood_leather_sofa": {
+      "vertices": 552,
+      "triangles": 900,
+      "bounds": [
+        [
+          -1.024999976158142,
+          -0.4950000047683716,
+          0
+        ],
+        [
+          1.024999976158142,
+          0.4950000047683716,
+          1.2949999570846558
+        ]
+      ],
+      "bytes": 21376
+    },
+    "ironwood_loft_ironwood_pipe_bookshelf": {
+      "vertices": 696,
+      "triangles": 972,
+      "bounds": [
+        [
+          -0.7900000214576721,
+          -0.33000001311302185,
+          0
+        ],
+        [
+          0.7900000214576721,
+          0.33000001311302185,
+          2.0250000953674316
+        ]
+      ],
+      "bytes": 25260
+    },
+    "ironwood_loft_ironwood_standing_desk": {
+      "vertices": 520,
+      "triangles": 756,
+      "bounds": [
+        [
+          -0.8999999761581421,
+          -0.36250001192092896,
+          0
+        ],
+        [
+          0.8999999761581421,
+          0.36250001192092896,
+          1.5800000429153442
+        ]
+      ],
+      "bytes": 19116
+    },
+    "ironwood_loft_ironwood_ergo_chair": {
+      "vertices": 602,
+      "triangles": 804,
+      "bounds": [
+        [
+          -0.3446827232837677,
+          -0.3449999988079071,
+          0
+        ],
+        [
+          0.3446827232837677,
+          0.3449999988079071,
+          0.9600000381469727
+        ]
+      ],
+      "bytes": 21980
+    },
+    "ironwood_loft_ironwood_bar_table": {
+      "vertices": 312,
+      "triangles": 396,
+      "bounds": [
+        [
+          -0.8199999928474426,
+          -0.3109999895095825,
+          0
+        ],
+        [
+          0.8199999928474426,
+          0.3109999895095825,
+          1.100000023841858
+        ]
+      ],
+      "bytes": 12564
+    },
+    "ironwood_loft_ironwood_drafting_stool": {
+      "vertices": 520,
+      "triangles": 576,
+      "bounds": [
+        [
+          -0.2800000011920929,
+          -0.2800000011920929,
+          0
+        ],
+        [
+          0.2800000011920929,
+          0.2800000011920929,
+          0.7399999499320984
+        ]
+      ],
+      "bytes": 18600
+    },
+    "ironwood_loft_ironwood_mesh_locker": {
+      "vertices": 506,
+      "triangles": 688,
+      "bounds": [
+        [
+          -0.6100000143051147,
+          -0.3371866047382355,
+          0
+        ],
+        [
+          0.6100000143051147,
+          0.3371866047382355,
+          1.9199999570846558
+        ]
+      ],
+      "bytes": 18976
+    },
+    "ironwood_loft_ironwood_vinyl_rack": {
+      "vertices": 408,
+      "triangles": 540,
+      "bounds": [
+        [
+          -0.6000000238418579,
+          -0.2957063317298889,
+          0
+        ],
+        [
+          0.6000000238418579,
+          0.2957063317298889,
+          1.6100000143051147
+        ]
+      ],
+      "bytes": 15740
+    },
+    "ironwood_loft_ironwood_grid_mirror": {
+      "vertices": 512,
+      "triangles": 580,
+      "bounds": [
+        [
+          -0.625,
+          -0.14100000262260437,
+          0
+        ],
+        [
+          0.625,
+          0.14100000262260437,
+          1.8600000143051147
+        ]
+      ],
+      "bytes": 18496
+    },
+    "ironwood_loft_ironwood_garment_rack": {
+      "vertices": 444,
+      "triangles": 612,
+      "bounds": [
+        [
+          -0.699999988079071,
+          -0.14687320590019226,
+          0
+        ],
+        [
+          0.699999988079071,
+          0.14687320590019226,
+          2.0332868099212646
+        ]
+      ],
+      "bytes": 17836
+    },
+    "ironwood_loft_ironwood_swing_floor_lamp": {
+      "vertices": 360,
+      "triangles": 416,
+      "bounds": [
+        [
+          -0.6449999809265137,
+          -0.30000001192092896,
+          0
+        ],
+        [
+          0.6449999809265137,
+          0.30000001192092896,
+          1.6605374813079834
+        ]
+      ],
+      "bytes": 14680
+    },
+    "ironwood_loft_ironwood_geo_loft_rug": {
+      "vertices": 390,
+      "triangles": 396,
+      "bounds": [
+        [
+          -1.100000023841858,
+          -0.699999988079071,
+          0
+        ],
+        [
+          1.100000023841858,
+          0.699999988079071,
+          0.4000000059604645
+        ]
+      ],
+      "bytes": 14424
+    },
+    "ironwood_loft_ironwood_snake_plant": {
+      "vertices": 576,
+      "triangles": 644,
+      "bounds": [
+        [
+          -0.3799999952316284,
+          -0.3799999952316284,
+          0
+        ],
+        [
+          0.3799999952316284,
+          0.3799999952316284,
+          1.150022029876709
+        ]
+      ],
+      "bytes": 20408
+    },
+    "ironwood_loft_ironwood_ultrawide_monitor": {
+      "vertices": 504,
+      "triangles": 756,
+      "bounds": [
+        [
+          -0.8100000023841858,
+          -0.1274999976158142,
+          0
+        ],
+        [
+          0.8100000023841858,
+          0.1274999976158142,
+          1.0820000171661377
+        ]
+      ],
+      "bytes": 19404
+    },
+    "ironwood_loft_ironwood_mech_keyboard": {
+      "vertices": 970,
+      "triangles": 780,
+      "bounds": [
+        [
+          -0.7274999618530273,
+          -0.2150000035762787,
+          0
+        ],
+        [
+          0.7274999618530273,
+          0.2150000035762787,
+          0.2499999850988388
+        ]
+      ],
+      "bytes": 32248
+    },
+    "ironwood_loft_ironwood_mini_pc_tower": {
+      "vertices": 464,
+      "triangles": 644,
+      "bounds": [
+        [
+          -0.29499998688697815,
+          -0.2615000009536743,
+          0
+        ],
+        [
+          0.29499998688697815,
+          0.2615000009536743,
+          0.75
+        ]
+      ],
+      "bytes": 17756
+    },
+    "ironwood_loft_ironwood_architect_lamp": {
+      "vertices": 322,
+      "triangles": 408,
+      "bounds": [
+        [
+          -0.38499999046325684,
+          -0.17726539075374603,
+          0
+        ],
+        [
+          0.38499999046325684,
+          0.17726539075374603,
+          0.729231595993042
+        ]
+      ],
+      "bytes": 12948
+    },
+    "ironwood_loft_ironwood_edison_lamp": {
+      "vertices": 494,
+      "triangles": 640,
+      "bounds": [
+        [
+          -0.25999999046325684,
+          -0.25999999046325684,
+          0
+        ],
+        [
+          0.25999999046325684,
+          0.25999999046325684,
+          0.6200000047683716
+        ]
+      ],
+      "bytes": 19244
+    },
+    "ironwood_loft_ironwood_pour_over_stand": {
+      "vertices": 330,
+      "triangles": 380,
+      "bounds": [
+        [
+          -0.36000001430511475,
+          -0.19696155190467834,
+          0
+        ],
+        [
+          0.36000001430511475,
+          0.19696155190467834,
+          0.75
+        ]
+      ],
+      "bytes": 13684
+    },
+    "ironwood_loft_ironwood_matte_kettle": {
+      "vertices": 386,
+      "triangles": 476,
+      "bounds": [
+        [
+          -0.3856145739555359,
+          -0.30000001192092896,
+          0
+        ],
+        [
+          0.3856145739555359,
+          0.30000001192092896,
+          0.41999998688697815
+        ]
+      ],
+      "bytes": 14060
+    },
+    "ironwood_loft_ironwood_knife_block": {
+      "vertices": 496,
+      "triangles": 788,
+      "bounds": [
+        [
+          -0.36000001430511475,
+          -0.2224999964237213,
+          0
+        ],
+        [
+          0.36000001430511475,
+          0.2224999964237213,
+          0.9599999785423279
+        ]
+      ],
+      "bytes": 19336
+    },
+    "ironwood_loft_ironwood_wire_fruit_basket": {
+      "vertices": 1102,
+      "triangles": 1268,
+      "bounds": [
+        [
+          -0.421999990940094,
+          -0.421999990940094,
+          0
+        ],
+        [
+          0.421999990940094,
+          0.421999990940094,
+          0.39464104175567627
+        ]
+      ],
+      "bytes": 36368
+    },
+    "ironwood_loft_ironwood_gear_desk_clock": {
+      "vertices": 972,
+      "triangles": 1172,
+      "bounds": [
+        [
+          -0.3100000023841858,
+          -0.12999999523162842,
+          0
+        ],
+        [
+          0.3100000023841858,
+          0.12999999523162842,
+          0.8100000023841858
+        ]
+      ],
+      "bytes": 33084
+    },
+    "ironwood_loft_ironwood_studio_monitors": {
+      "vertices": 776,
+      "triangles": 1152,
+      "bounds": [
+        [
+          -0.5899999737739563,
+          -0.13269615173339844,
+          0
+        ],
+        [
+          0.5899999737739563,
+          0.13269615173339844,
+          0.6999999284744263
+        ]
+      ],
+      "bytes": 26200
+    },
+    "ironwood_loft_ironwood_headphone_stand": {
+      "vertices": 471,
+      "triangles": 652,
+      "bounds": [
+        [
+          -0.22499999403953552,
+          -0.22499999403953552,
+          0
+        ],
+        [
+          0.22499999403953552,
+          0.22499999403953552,
+          0.8300000429153442
+        ]
+      ],
+      "bytes": 18740
+    },
+    "ironwood_loft_ironwood_desk_organizer": {
+      "vertices": 344,
+      "triangles": 540,
+      "bounds": [
+        [
+          -0.4099999964237213,
+          -0.21820634603500366,
+          0
+        ],
+        [
+          0.4099999964237213,
+          0.21820634603500366,
+          0.7200000286102295
+        ]
+      ],
+      "bytes": 13476
+    },
+    "ironwood_loft_ironwood_concrete_cactus": {
+      "vertices": 500,
+      "triangles": 752,
+      "bounds": [
+        [
+          -0.25999999046325684,
+          -0.2560500204563141,
+          0
+        ],
+        [
+          0.25999999046325684,
+          0.2560500204563141,
+          0.8799999952316284
+        ]
+      ],
+      "bytes": 19240
+    },
+    "ironwood_loft_ironwood_levitating_globe": {
+      "vertices": 682,
+      "triangles": 960,
+      "bounds": [
+        [
+          -0.3100000023841858,
+          -0.2980000078678131,
+          0
+        ],
+        [
+          0.3100000023841858,
+          0.2980000078678131,
+          0.7300000190734863
+        ]
+      ],
+      "bytes": 26444
+    },
+    "ironwood_loft_ironwood_propagation_stand": {
+      "vertices": 528,
+      "triangles": 540,
+      "bounds": [
+        [
+          -0.5099999904632568,
+          -0.15000000596046448,
+          0
+        ],
+        [
+          0.5099999904632568,
+          0.15000000596046448,
+          0.7617354393005371
+        ]
+      ],
+      "bytes": 20216
+    },
+    "ironwood_loft_ironwood_capsule_tower": {
+      "vertices": 690,
+      "triangles": 1072,
+      "bounds": [
+        [
+          -0.2199999988079071,
+          -0.2199999988079071,
+          0
+        ],
+        [
+          0.2199999988079071,
+          0.2199999988079071,
+          0.7200000286102295
+        ]
+      ],
+      "bytes": 24868
+    },
+    "ironwood_loft_ironwood_tablet_dock": {
+      "vertices": 208,
+      "triangles": 360,
+      "bounds": [
+        [
+          -0.36000001430511475,
+          -0.1940000057220459,
+          0
+        ],
+        [
+          0.36000001430511475,
+          0.1940000057220459,
+          0.7699999809265137
+        ]
+      ],
+      "bytes": 9092
+    },
+    "ironwood_loft_ironwood_wall_clock": {
+      "vertices": 472,
+      "triangles": 560,
+      "bounds": [
+        [
+          -0.5400000214576721,
+          0,
+          0
+        ],
+        [
+          0.5400000214576721,
+          0.24399998784065247,
+          1.5150001049041748
+        ]
+      ],
+      "bytes": 18156
+    },
+    "ironwood_loft_ironwood_pegboard_wall": {
+      "vertices": 1512,
+      "triangles": 1496,
+      "bounds": [
+        [
+          -0.7749999761581421,
+          0,
+          0
+        ],
+        [
+          0.7749999761581421,
+          0.23711901903152466,
+          1.4000000953674316
+        ]
+      ],
+      "bytes": 47972
+    },
+    "ironwood_loft_ironwood_pipe_wall_shelf": {
+      "vertices": 408,
+      "triangles": 540,
+      "bounds": [
+        [
+          -0.8100000023841858,
+          0,
+          0
+        ],
+        [
+          0.8100000023841858,
+          0.3100000023841858,
+          0.8399999737739563
+        ]
+      ],
+      "bytes": 15708
+    },
+    "ironwood_loft_ironwood_wire_memo_grid": {
+      "vertices": 616,
+      "triangles": 828,
+      "bounds": [
+        [
+          -0.7099999785423279,
+          0,
+          0
+        ],
+        [
+          0.7099999785423279,
+          0.22760845720767975,
+          1.2799999713897705
+        ]
+      ],
+      "bytes": 22464
+    },
+    "ironwood_loft_ironwood_pulley_sconce": {
+      "vertices": 610,
+      "triangles": 804,
+      "bounds": [
+        [
+          -0.32600003480911255,
+          0,
+          0
+        ],
+        [
+          0.32600000500679016,
+          0.2979942262172699,
+          0.7720000147819519
+        ]
+      ],
+      "bytes": 22232
+    },
+    "ironwood_loft_ironwood_blueprint_frame": {
+      "vertices": 408,
+      "triangles": 540,
+      "bounds": [
+        [
+          -0.7099999785423279,
+          0,
+          0
+        ],
+        [
+          0.7099999785423279,
+          0.1679999977350235,
+          1.2000000476837158
+        ]
+      ],
+      "bytes": 14928
+    },
+    "ironwood_loft_ironwood_magnetic_knife_bar": {
+      "vertices": 632,
+      "triangles": 972,
+      "bounds": [
+        [
+          -0.75,
+          0,
+          0
+        ],
+        [
+          0.75,
+          0.2080000936985016,
+          0.8214126825332642
+        ]
+      ],
+      "bytes": 23676
+    },
+    "ironwood_loft_ironwood_linear_pendant": {
+      "vertices": 1376,
+      "triangles": 1936,
+      "bounds": [
+        [
+          -0.7749999761581421,
+          -0.11999999731779099,
+          -0.9200000166893005
+        ],
+        [
+          0.7749999761581421,
+          0.11999999731779099,
+          0
+        ]
+      ],
+      "bytes": 48268
+    },
+    "ironwood_loft_ironwood_cage_pendant": {
+      "vertices": 1040,
+      "triangles": 1280,
+      "bounds": [
+        [
+          -0.36000001430511475,
+          -0.36000001430511475,
+          -0.8873205184936523
+        ],
+        [
+          0.36000001430511475,
+          0.36000001430511475,
+          0
+        ]
+      ],
+      "bytes": 36280
+    },
+    "ironwood_loft_ironwood_matte_ceiling_fan": {
+      "vertices": 500,
+      "triangles": 496,
+      "bounds": [
+        [
+          -0.5174999833106995,
+          -0.2781606912612915,
+          -0.48711901903152466
+        ],
+        [
+          0.5174999833106995,
+          0.2781606912612915,
+          0
+        ]
+      ],
+      "bytes": 16932
+    }
+  }
+}

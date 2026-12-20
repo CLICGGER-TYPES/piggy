@@ -181,6 +181,7 @@ pub fn placement_surface(scene: SceneId, kind: Kind, ray: Ray3d) -> Option<Place
                 rotation: 0,
             })
         }
+        super::catalog::Mount::Tabletop => None,
         super::catalog::Mount::Wall => wall_surfaces(scene)
             .iter()
             .filter_map(|&surface| {
@@ -219,6 +220,104 @@ pub fn placement_surface(scene: SceneId, kind: Kind, ray: Ray3d) -> Option<Place
             })
         }
     }
+}
+
+/// Resolve a tabletop asset to the top of the floor furniture under the ray.
+/// The returned cell is the support centre, which lets the caller centre the
+/// new asset on a desk, table, cabinet, or other catalog-declared support.
+pub fn tabletop_placement(
+    scene: SceneId,
+    kind: Kind,
+    ray: Ray3d,
+    items: &[Item],
+    catalog: &super::catalog::FurnitureCatalog,
+) -> Option<PlacementPoint> {
+    if kind.mount() != super::catalog::Mount::Tabletop {
+        return placement_surface(scene, kind, ray);
+    }
+    let mut best = None;
+    for support in items.iter().copied().filter(|item| {
+        item.surface == Surface::Floor
+            && item.kind.mount() == super::catalog::Mount::Floor
+            && !item.kind.is_rug()
+    }) {
+        let Some(top) = support_top_y(support.kind, catalog) else {
+            continue;
+        };
+        let Some(distance) = ray.intersect_plane(vec3(0., top, 0.), InfinitePlane3d::new(Vec3::Y))
+        else {
+            continue;
+        };
+        if distance < 0. {
+            continue;
+        }
+        let hit = ray.get_point(distance);
+        if !support.contains(tile(hit)) {
+            continue;
+        }
+        let center = support.center();
+        if best.as_ref().is_none_or(|(old, _)| distance < *old) {
+            best = Some((
+                distance,
+                PlacementPoint {
+                    surface: Surface::Floor,
+                    x: tile(center).x,
+                    z: tile(center).y,
+                    rotation: 0,
+                },
+            ));
+        }
+    }
+    best.map(|(_, point)| point).or_else(|| {
+        // A tabletop asset may still be placed on the floor when no support
+        // is under the cursor. It remains a valid floor item at y = 0.
+        let distance = ray.intersect_plane(Vec3::ZERO, InfinitePlane3d::new(Vec3::Y))?;
+        (distance >= 0.).then(|| PlacementPoint {
+            surface: Surface::Floor,
+            x: tile(ray.get_point(distance)).x,
+            z: tile(ray.get_point(distance)).y,
+            rotation: 0,
+        })
+    })
+}
+
+/// Height of a catalog or legacy floor item that can support tabletop assets.
+pub fn support_top_y(kind: Kind, catalog: &super::catalog::FurnitureCatalog) -> Option<f32> {
+    if let Some(id) = kind.glb_id() {
+        return catalog
+            .items()
+            .iter()
+            .find(|entry| entry.id.as_str() == id)
+            .and_then(|entry| entry.support_top_y);
+    }
+    Some(match kind {
+        Kind::Tea => 0.42,
+        Kind::Desk | Kind::DrawingTable | Kind::GamingDesk => 0.83,
+        Kind::Bistro | Kind::DiningTable => 0.77,
+        Kind::BarCounter | Kind::KitchenIsland => 0.90,
+        Kind::CoffeeCart | Kind::TeaCart => 0.75,
+        Kind::Cabinet | Kind::Nightstand => 0.55,
+        _ => return None,
+    })
+}
+
+pub fn tabletop_height(
+    item: Item,
+    items: &[Item],
+    catalog: &super::catalog::FurnitureCatalog,
+) -> f32 {
+    let center = tile(item.center());
+    items
+        .iter()
+        .copied()
+        .filter(|support| {
+            support.surface == Surface::Floor
+                && support.kind.mount() == super::catalog::Mount::Floor
+                && !support.kind.is_rug()
+                && support.contains(center)
+        })
+        .find_map(|support| support_top_y(support.kind, catalog))
+        .unwrap_or(0.)
 }
 
 /// Local Y bounds for the hand-built wall models. The Item z coordinate
@@ -301,6 +400,23 @@ pub fn item_pose(scene: SceneId, item: Item) -> Transform {
         (SceneId::Upstairs, Kind::CloudRug) => pose.scale = vec3(1.6, 1., 1.5),
         (SceneId::Basement, Kind::CheckRug) => pose.scale = vec3(1.54, 1., 1.64),
         _ => {}
+    }
+    pose
+}
+
+/// GLB wall pivots are authored at their top edge. Keep their visible bottom
+/// aligned with the same half-metre wall cells used by legacy furniture.
+pub fn glb_item_pose(
+    scene: SceneId,
+    item: Item,
+    catalog: &super::catalog::FurnitureCatalog,
+) -> Transform {
+    let mut pose = item_pose(scene, item);
+    if item.kind.mount() == super::catalog::Mount::Wall
+        && let Some(id) = item.kind.glb_id()
+        && let Some(entry) = catalog.items().iter().find(|entry| entry.id.as_str() == id)
+    {
+        pose.translation.y = item.z as f32 * CELL + entry.size[2];
     }
     pose
 }
@@ -918,5 +1034,23 @@ mod tests {
         );
         assert_eq!(item_pose(SceneId::Loft, ceiling_lamp).translation.y, 3.02);
         assert_eq!(bounds.min_x, -2);
+    }
+
+    #[test]
+    fn tabletop_assets_snap_to_legacy_support_and_fall_back_to_floor() {
+        let catalog = super::super::catalog::FurnitureCatalog::default();
+        let tabletop = Kind::Glb(
+            super::super::catalog::FurnitureKey::with_layout(
+                "test_tabletop",
+                1,
+                1,
+                super::super::catalog::Mount::Tabletop,
+            )
+            .unwrap(),
+        );
+        let support = item(Kind::Tea, 6, 6, 0);
+        let placed = item(tabletop, 6, 6, 0);
+        assert!((tabletop_height(placed, &[support], &catalog) - 0.42).abs() < 1e-5);
+        assert_eq!(tabletop_height(placed, &[], &catalog), 0.);
     }
 }

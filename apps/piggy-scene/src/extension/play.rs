@@ -922,6 +922,7 @@ pub fn picking(
     time: Res<Time>,
     rig: Res<Rig>,
     session: Res<Session>,
+    catalog: Res<super::catalog::FurnitureCatalog>,
     mut game: ResMut<Game>,
     mut raycast: MeshRayCast,
     props: Query<&Prop>,
@@ -949,8 +950,10 @@ pub fn picking(
         return;
     };
     let scene = game.scene;
+    let items = game.items().to_vec();
     if let Some((_, t)) = &mut game.editor.selection {
-        if let Some(point) = super::house::placement_surface(scene, t.kind, ray) {
+        if let Some(point) = super::house::tabletop_placement(scene, t.kind, ray, &items, &catalog)
+        {
             let (w, d) = t.size();
             if t.surface != point.surface {
                 t.surface = point.surface;

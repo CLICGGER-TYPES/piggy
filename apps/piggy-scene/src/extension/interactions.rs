@@ -71,6 +71,7 @@ impl Kind {
             | BbqGrill => Relax,
             Nightstand | FoldingScreen | KitchenIsland => Refresh,
             ScratchPost => Relax,
+            Glb(_) => Relax,
         }
     }
 }

@@ -1,0 +1,1710 @@
+{
+  "pack": "dreamcore_y2k",
+  "items": [
+    {
+      "id": "dreamcore_y2k_y2k_inflatable_sofa",
+      "name": "Y2K透明果冻蓝充气沙发",
+      "category": "living",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "floor",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_inflatable_sofa.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_inflatable_sofa.png",
+      "size": [
+        1.85,
+        0.895,
+        0.85
+      ],
+      "price": 2200,
+      "interact": "sit"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_jelly_armchair",
+      "name": "透明果冻粉充气单人豆袋椅",
+      "category": "seating",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "floor",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_jelly_armchair.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_jelly_armchair.png",
+      "size": [
+        1.1862,
+        0.88,
+        0.96
+      ],
+      "price": 1600,
+      "interact": "sit"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_poolroom_stairs",
+      "name": "阈限泳池白瓷砖阶梯雕塑台",
+      "category": "display",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "floor",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_poolroom_stairs.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_poolroom_stairs.png",
+      "size": [
+        1.58,
+        0.98031,
+        1.045
+      ],
+      "price": 1800,
+      "interact": "none",
+      "support_top_y": 0.8
+    },
+    {
+      "id": "dreamcore_y2k_y2k_liminal_pool_basin",
+      "name": "泳池蓝格发光浅水倒影池",
+      "category": "decor",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "floor",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_liminal_pool_basin.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_liminal_pool_basin.png",
+      "size": [
+        1.8,
+        1.8,
+        0.38
+      ],
+      "price": 1450,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_void_doorframe",
+      "name": "通往蓝天的独立虚空门框",
+      "category": "display",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "floor",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_void_doorframe.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_void_doorframe.png",
+      "size": [
+        1.34,
+        0.33559,
+        1.91
+      ],
+      "price": 1900,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_eyeball_cloud_lamp",
+      "name": "漂浮眼球白云奇观落地灯",
+      "category": "light",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "floor",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_eyeball_cloud_lamp.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_eyeball_cloud_lamp.png",
+      "size": [
+        1.24,
+        0.74559,
+        0.8353
+      ],
+      "price": 1700,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_silver_pc_desk",
+      "name": "Y2K银色曲线电脑桌",
+      "category": "table",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "floor",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_silver_pc_desk.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_silver_pc_desk.png",
+      "size": [
+        1.72,
+        0.755,
+        0.92271
+      ],
+      "price": 2100,
+      "interact": "none",
+      "support_top_y": 0.82
+    },
+    {
+      "id": "dreamcore_y2k_y2k_crt_tv_tower",
+      "name": "复古叠罗汉三台CRT监控电视塔",
+      "category": "electronics",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "floor",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_crt_tv_tower.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_crt_tv_tower.png",
+      "size": [
+        0.82,
+        0.62559,
+        1.68
+      ],
+      "price": 2300,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_glow_vending_machine",
+      "name": "千禧发光冰蓝自动饮料贩卖机",
+      "category": "kitchen",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "floor",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_glow_vending_machine.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_glow_vending_machine.png",
+      "size": [
+        0.78,
+        0.66299,
+        1.64
+      ],
+      "price": 1800,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_cd_tower_rack",
+      "name": "银色金属光盘塔CD旋转立架",
+      "category": "storage",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "floor",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_cd_tower_rack.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_cd_tower_rack.png",
+      "size": [
+        0.68,
+        0.68,
+        1.46
+      ],
+      "price": 1400,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_jelly_coffee_table",
+      "name": "透明果冻青波浪形异形茶几",
+      "category": "table",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "floor",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_jelly_coffee_table.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_jelly_coffee_table.png",
+      "size": [
+        1.5,
+        1.12176,
+        0.50165
+      ],
+      "price": 1550,
+      "interact": "none",
+      "support_top_y": 0.50165
+    },
+    {
+      "id": "dreamcore_y2k_y2k_liminal_grid_bed",
+      "name": "阈限黄白方格无尽走廊床",
+      "category": "bed",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "floor",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_liminal_grid_bed.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_liminal_grid_bed.png",
+      "size": [
+        1.85,
+        1.02,
+        0.98
+      ],
+      "price": 2400,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_capsule_stool",
+      "name": "银色铬管透明胶囊高脚吧凳",
+      "category": "seating",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "floor",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_capsule_stool.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_capsule_stool.png",
+      "size": [
+        0.54,
+        0.54,
+        0.86
+      ],
+      "price": 850,
+      "interact": "sit"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_bubble_tube_lamp",
+      "name": "水母泡泡发光圆柱水柱灯",
+      "category": "light",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "floor",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_bubble_tube_lamp.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_bubble_tube_lamp.png",
+      "size": [
+        0.64,
+        0.64,
+        1.45
+      ],
+      "price": 1650,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_retro_payphone_booth",
+      "name": "复古公共蓝色投币电话亭",
+      "category": "electronics",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "floor",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_retro_payphone_booth.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_retro_payphone_booth.png",
+      "size": [
+        0.80075,
+        0.79707,
+        2.2
+      ],
+      "price": 1350,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_wavy_chrome_mirror",
+      "name": "千禧银框波浪扭曲全身魔镜",
+      "category": "decor",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "floor",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_wavy_chrome_mirror.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_wavy_chrome_mirror.png",
+      "size": [
+        1.34904,
+        0.28,
+        1.50466
+      ],
+      "price": 1250,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_pool_ladder_prop",
+      "name": "泳池边镀铬扶梯独立艺术摆件",
+      "category": "decor",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "floor",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_pool_ladder_prop.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_pool_ladder_prop.png",
+      "size": [
+        0.78,
+        0.696,
+        1.12
+      ],
+      "price": 900,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_bliss_meadow_rug",
+      "name": "像素蓝天白云草坪格子地毯",
+      "category": "soft",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "floor",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_bliss_meadow_rug.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_bliss_meadow_rug.png",
+      "size": [
+        1.85,
+        1.18,
+        0.1
+      ],
+      "price": 620,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_acrylic_cube_shelf",
+      "name": "荧光透明亚克力魔方陈列柜",
+      "category": "storage",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "floor",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_acrylic_cube_shelf.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_acrylic_cube_shelf.png",
+      "size": [
+        1.14,
+        0.55274,
+        1.56
+      ],
+      "price": 1750,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_liminal_arch_gate",
+      "name": "漂浮彩虹半拱门阈限路障",
+      "category": "display",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "floor",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_liminal_arch_gate.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_liminal_arch_gate.png",
+      "size": [
+        1.5,
+        0.38,
+        1.53
+      ],
+      "price": 1600,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_space_pod_chair",
+      "name": "银色金属未来感太空舱睡椅",
+      "category": "seating",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "floor",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_space_pod_chair.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_space_pod_chair.png",
+      "size": [
+        1.22,
+        1.04466,
+        1.21
+      ],
+      "price": 2100,
+      "interact": "sit"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_aero_dolphin_fountain",
+      "name": "发光蓝海豚喷泉Aero玻璃台",
+      "category": "decor",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "floor",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_aero_dolphin_fountain.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_aero_dolphin_fountain.png",
+      "size": [
+        1.15,
+        1.04,
+        0.93658
+      ],
+      "price": 1500,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_jelly_imac",
+      "name": "透明蓝果冻壳千禧一体机电脑",
+      "category": "electronics",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "tabletop",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_jelly_imac.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_jelly_imac.png",
+      "size": [
+        0.68,
+        0.31881,
+        0.66
+      ],
+      "price": 980,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_chunky_laptop",
+      "name": "复古厚重灰白翻盖笔记本电脑",
+      "category": "electronics",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "tabletop",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_chunky_laptop.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_chunky_laptop.png",
+      "size": [
+        0.7,
+        0.52957,
+        0.50281
+      ],
+      "price": 880,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_lava_lamp",
+      "name": "熔岩泡泡发光玻璃锥形熔岩灯",
+      "category": "light",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "tabletop",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_lava_lamp.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_lava_lamp.png",
+      "size": [
+        0.44,
+        0.43552,
+        1.18
+      ],
+      "price": 700,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_plasma_globe",
+      "name": "透明等离子闪电球触控桌灯",
+      "category": "light",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "tabletop",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_plasma_globe.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_plasma_globe.png",
+      "size": [
+        0.46,
+        0.47961,
+        0.54
+      ],
+      "price": 760,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_flip_phone_charm",
+      "name": "银色翻盖千禧手机与水晶挂饰",
+      "category": "electronics",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "tabletop",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_flip_phone_charm.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_flip_phone_charm.png",
+      "size": [
+        0.52,
+        0.21356,
+        0.36
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_clear_handheld",
+      "name": "透明果冻壳复古掌上游戏机",
+      "category": "arcade",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "tabletop",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_clear_handheld.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_clear_handheld.png",
+      "size": [
+        0.52,
+        0.3525,
+        0.24227
+      ],
+      "price": 650,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_cd_walkman",
+      "name": "银色圆形CD随身听与线控耳机",
+      "category": "music",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "tabletop",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_cd_walkman.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_cd_walkman.png",
+      "size": [
+        0.84,
+        0.58,
+        0.444
+      ],
+      "price": 620,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_floppy_disk_stack",
+      "name": "3.5寸彩色软盘叠与软盘盒",
+      "category": "storage",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "tabletop",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_floppy_disk_stack.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_floppy_disk_stack.png",
+      "size": [
+        0.7,
+        0.48039,
+        0.46019
+      ],
+      "price": 430,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_aero_water_orb",
+      "name": "Frutiger Aero水滴玻璃球摆件",
+      "category": "decor",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "tabletop",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_aero_water_orb.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_aero_water_orb.png",
+      "size": [
+        0.56,
+        0.56,
+        0.54
+      ],
+      "price": 520,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_jelly_keyboard",
+      "name": "透明蓝果冻台式滚球鼠标与键盘",
+      "category": "electronics",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "tabletop",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_jelly_keyboard.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_jelly_keyboard.png",
+      "size": [
+        0.85,
+        0.42239,
+        0.29
+      ],
+      "price": 540,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_tamagotchi_egg",
+      "name": "复古大眼微笑电子宠物蛋",
+      "category": "electronics",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "tabletop",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_tamagotchi_egg.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_tamagotchi_egg.png",
+      "size": [
+        0.48,
+        0.5,
+        0.622
+      ],
+      "price": 480,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_eyeball_music_box",
+      "name": "怪异漂浮眼球旋转八音盒",
+      "category": "music",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "tabletop",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_eyeball_music_box.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_eyeball_music_box.png",
+      "size": [
+        0.51,
+        0.62,
+        0.705
+      ],
+      "price": 720,
+      "interact": "play_music"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_static_mini_tv",
+      "name": "银色三连迷你电视雪花屏摆件",
+      "category": "electronics",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "tabletop",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_static_mini_tv.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_static_mini_tv.png",
+      "size": [
+        0.8,
+        0.28866,
+        0.4785
+      ],
+      "price": 680,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_liquid_motion_timer",
+      "name": "荧光液态水波纹亚克力沙漏",
+      "category": "decor",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "tabletop",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_liquid_motion_timer.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_liquid_motion_timer.png",
+      "size": [
+        0.4,
+        0.4,
+        0.84
+      ],
+      "price": 610,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_mini_pool_float",
+      "name": "泳池白瓷砖迷你游泳圈模型",
+      "category": "decor",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "tabletop",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_mini_pool_float.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_mini_pool_float.png",
+      "size": [
+        0.76,
+        0.76,
+        0.25
+      ],
+      "price": 390,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_iridescent_cd_stack",
+      "name": "彩虹反光光盘堆叠底座摆件",
+      "category": "decor",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "tabletop",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_iridescent_cd_stack.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_iridescent_cd_stack.png",
+      "size": [
+        0.56,
+        0.7,
+        0.49059
+      ],
+      "price": 520,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_digicam_tripod",
+      "name": "千禧银色数码相机与迷你三脚架",
+      "category": "electronics",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "tabletop",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_digicam_tripod.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_digicam_tripod.png",
+      "size": [
+        0.4,
+        0.3486,
+        0.4257
+      ],
+      "price": 590,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_dream_tv_nightlight",
+      "name": "发光蘑菇云小电视夜灯",
+      "category": "light",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "tabletop",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_dream_tv_nightlight.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_dream_tv_nightlight.png",
+      "size": [
+        0.38,
+        0.47299,
+        0.7328
+      ],
+      "price": 620,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_exit_glow_sign",
+      "name": "发光绿色阈限安全出口EXIT灯牌",
+      "category": "light",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "wall",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_exit_glow_sign.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_exit_glow_sign.png",
+      "size": [
+        1.2,
+        0.28,
+        0.52
+      ],
+      "price": 580,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_dreamcore_eye_clock",
+      "name": "怪异微笑太阳与蓝眼挂墙钟",
+      "category": "decor",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "wall",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_dreamcore_eye_clock.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_dreamcore_eye_clock.png",
+      "size": [
+        0.95,
+        0.30763,
+        0.9448
+      ],
+      "price": 690,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_fake_sky_window",
+      "name": "假蓝天白云发光室内假窗户",
+      "category": "decor",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "wall",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_fake_sky_window.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_fake_sky_window.png",
+      "size": [
+        1.32,
+        0.28559,
+        1.08
+      ],
+      "price": 880,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_cd_wall_matrix",
+      "name": "银色彩虹光盘网格壁挂矩阵",
+      "category": "decor",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "wall",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_cd_wall_matrix.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_cd_wall_matrix.png",
+      "size": [
+        1.3,
+        0.1475,
+        1.08
+      ],
+      "price": 760,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_butterfly_neon_wall",
+      "name": "荧光粉青千禧蝴蝶霓虹壁灯",
+      "category": "light",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "wall",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_butterfly_neon_wall.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_butterfly_neon_wall.png",
+      "size": [
+        0.904,
+        0.4143,
+        0.709
+      ],
+      "price": 640,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_popup_window_art",
+      "name": "复古Windows蓝屏弹窗装饰画",
+      "category": "decor",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "wall",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_popup_window_art.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_popup_window_art.png",
+      "size": [
+        1.18,
+        0.21,
+        1.0
+      ],
+      "price": 610,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_led_digital_clock",
+      "name": "银色流线型千禧数字LED挂钟",
+      "category": "electronics",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "wall",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_led_digital_clock.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_led_digital_clock.png",
+      "size": [
+        1.16,
+        0.192,
+        0.48
+      ],
+      "price": 720,
+      "interact": "none"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_chrome_disco_orb",
+      "name": "悬浮镜面迪斯科球与星芒吊饰",
+      "category": "light",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "ceiling",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_chrome_disco_orb.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_chrome_disco_orb.png",
+      "size": [
+        0.83217,
+        0.664,
+        1.26
+      ],
+      "price": 980,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_liminal_troffer_light",
+      "name": "阈限办公室冰白格栅荧光灯盘",
+      "category": "light",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "ceiling",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_liminal_troffer_light.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_liminal_troffer_light.png",
+      "size": [
+        1.5,
+        0.62,
+        0.295
+      ],
+      "price": 820,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "dreamcore_y2k_y2k_aero_bubble_mobile",
+      "name": "漂浮发光玻璃泡泡与鱼群吊饰",
+      "category": "decor",
+      "series": "dreamcore_y2k",
+      "series_label": "千禧梦核与阈限奇观",
+      "mount": "ceiling",
+      "model": "furniture/models/dreamcore_y2k/dreamcore_y2k_y2k_aero_bubble_mobile.glb",
+      "thumb": "furniture/thumbs/dreamcore_y2k/dreamcore_y2k_y2k_aero_bubble_mobile.png",
+      "size": [
+        0.88,
+        0.72137,
+        1.08
+      ],
+      "price": 900,
+      "interact": "none"
+    }
+  ],
+  "stats": {
+    "dreamcore_y2k_y2k_inflatable_sofa": {
+      "vertices": 790,
+      "triangles": 1348,
+      "bounds": [
+        [
+          -0.925000011920929,
+          -0.4474996328353882,
+          0
+        ],
+        [
+          0.925000011920929,
+          0.4474996328353882,
+          0.8500000238418579
+        ]
+      ],
+      "bytes": 30640
+    },
+    "dreamcore_y2k_y2k_jelly_armchair": {
+      "vertices": 828,
+      "triangles": 1368,
+      "bounds": [
+        [
+          -0.5931009650230408,
+          -0.4399999976158142,
+          0
+        ],
+        [
+          0.5931009650230408,
+          0.4399999976158142,
+          0.9600000381469727
+        ]
+      ],
+      "bytes": 31648
+    },
+    "dreamcore_y2k_y2k_poolroom_stairs": {
+      "vertices": 528,
+      "triangles": 776,
+      "bounds": [
+        [
+          -0.7899999618530273,
+          -0.4901554584503174,
+          0
+        ],
+        [
+          0.7899999618530273,
+          0.4901554584503174,
+          1.0449999570846558
+        ]
+      ],
+      "bytes": 19480
+    },
+    "dreamcore_y2k_y2k_liminal_pool_basin": {
+      "vertices": 808,
+      "triangles": 1280,
+      "bounds": [
+        [
+          -0.8999999761581421,
+          -0.8999999761581421,
+          0
+        ],
+        [
+          0.8999999761581421,
+          0.8999999761581421,
+          0.3799999952316284
+        ]
+      ],
+      "bytes": 30716
+    },
+    "dreamcore_y2k_y2k_void_doorframe": {
+      "vertices": 504,
+      "triangles": 744,
+      "bounds": [
+        [
+          -0.6700000166893005,
+          -0.16779422760009766,
+          0
+        ],
+        [
+          0.6700000166893005,
+          0.16779422760009766,
+          1.909999966621399
+        ]
+      ],
+      "bytes": 20104
+    },
+    "dreamcore_y2k_y2k_eyeball_cloud_lamp": {
+      "vertices": 870,
+      "triangles": 1504,
+      "bounds": [
+        [
+          -0.6200000047683716,
+          -0.3727942407131195,
+          0
+        ],
+        [
+          0.6200000047683716,
+          0.3727942407131195,
+          0.8352957963943481
+        ]
+      ],
+      "bytes": 35100
+    },
+    "dreamcore_y2k_y2k_silver_pc_desk": {
+      "vertices": 804,
+      "triangles": 1308,
+      "bounds": [
+        [
+          -0.8600000143051147,
+          -0.3774999976158142,
+          0
+        ],
+        [
+          0.8600000143051147,
+          0.3774999976158142,
+          0.9227097630500793
+        ]
+      ],
+      "bytes": 30636
+    },
+    "dreamcore_y2k_y2k_crt_tv_tower": {
+      "vertices": 1056,
+      "triangles": 1532,
+      "bounds": [
+        [
+          -0.4099999964237213,
+          -0.3127942383289337,
+          0
+        ],
+        [
+          0.4099999964237213,
+          0.3127942383289337,
+          1.6800000667572021
+        ]
+      ],
+      "bytes": 38656
+    },
+    "dreamcore_y2k_y2k_glow_vending_machine": {
+      "vertices": 940,
+      "triangles": 1196,
+      "bounds": [
+        [
+          -0.38999998569488525,
+          -0.3314951956272125,
+          0
+        ],
+        [
+          0.38999998569488525,
+          0.3314951956272125,
+          1.6399999856948853
+        ]
+      ],
+      "bytes": 33368
+    },
+    "dreamcore_y2k_y2k_cd_tower_rack": {
+      "vertices": 2432,
+      "triangles": 2604,
+      "bounds": [
+        [
+          -0.3400000035762787,
+          -0.3400000035762787,
+          0
+        ],
+        [
+          0.3400000035762787,
+          0.3400000035762787,
+          1.4600000381469727
+        ]
+      ],
+      "bytes": 74040
+    },
+    "dreamcore_y2k_y2k_jelly_coffee_table": {
+      "vertices": 686,
+      "triangles": 880,
+      "bounds": [
+        [
+          -0.75,
+          -0.5608805418014526,
+          0
+        ],
+        [
+          0.75,
+          0.5608805418014526,
+          0.5016505718231201
+        ]
+      ],
+      "bytes": 25368
+    },
+    "dreamcore_y2k_y2k_liminal_grid_bed": {
+      "vertices": 1040,
+      "triangles": 1860,
+      "bounds": [
+        [
+          -0.925000011920929,
+          -0.5099999904632568,
+          0
+        ],
+        [
+          0.925000011920929,
+          0.5099999904632568,
+          0.9800000190734863
+        ]
+      ],
+      "bytes": 38856
+    },
+    "dreamcore_y2k_y2k_capsule_stool": {
+      "vertices": 550,
+      "triangles": 736,
+      "bounds": [
+        [
+          -0.27000001072883606,
+          -0.27000001072883606,
+          0
+        ],
+        [
+          0.27000001072883606,
+          0.27000001072883606,
+          0.8600000143051147
+        ]
+      ],
+      "bytes": 21112
+    },
+    "dreamcore_y2k_y2k_bubble_tube_lamp": {
+      "vertices": 858,
+      "triangles": 1236,
+      "bounds": [
+        [
+          -0.3199999928474426,
+          -0.3199999928474426,
+          0
+        ],
+        [
+          0.3199999928474426,
+          0.3199999928474426,
+          1.4499999284744263
+        ]
+      ],
+      "bytes": 31712
+    },
+    "dreamcore_y2k_y2k_retro_payphone_booth": {
+      "vertices": 500,
+      "triangles": 664,
+      "bounds": [
+        [
+          -0.40037477016448975,
+          -0.39853620529174805,
+          0
+        ],
+        [
+          0.40037477016448975,
+          0.39853620529174805,
+          2.1999998092651367
+        ]
+      ],
+      "bytes": 20364
+    },
+    "dreamcore_y2k_y2k_wavy_chrome_mirror": {
+      "vertices": 726,
+      "triangles": 1104,
+      "bounds": [
+        [
+          -0.6745210886001587,
+          -0.14000000059604645,
+          0
+        ],
+        [
+          0.6745210886001587,
+          0.14000000059604645,
+          1.5046569108963013
+        ]
+      ],
+      "bytes": 27656
+    },
+    "dreamcore_y2k_y2k_pool_ladder_prop": {
+      "vertices": 656,
+      "triangles": 768,
+      "bounds": [
+        [
+          -0.38999998569488525,
+          -0.3479999899864197,
+          0
+        ],
+        [
+          0.38999998569488525,
+          0.3479999899864197,
+          1.1200000047683716
+        ]
+      ],
+      "bytes": 23844
+    },
+    "dreamcore_y2k_y2k_bliss_meadow_rug": {
+      "vertices": 1440,
+      "triangles": 2660,
+      "bounds": [
+        [
+          -0.925000011920929,
+          -0.5899999737739563,
+          0
+        ],
+        [
+          0.925000011920929,
+          0.5899999737739563,
+          0.09999999403953552
+        ]
+      ],
+      "bytes": 54832
+    },
+    "dreamcore_y2k_y2k_acrylic_cube_shelf": {
+      "vertices": 614,
+      "triangles": 1188,
+      "bounds": [
+        [
+          -0.5699999928474426,
+          -0.2763717472553253,
+          0
+        ],
+        [
+          0.5699999928474426,
+          0.2763717472553253,
+          1.559999942779541
+        ]
+      ],
+      "bytes": 25152
+    },
+    "dreamcore_y2k_y2k_liminal_arch_gate": {
+      "vertices": 344,
+      "triangles": 368,
+      "bounds": [
+        [
+          -0.75,
+          -0.1899999976158142,
+          0
+        ],
+        [
+          0.75,
+          0.1899999976158142,
+          1.5299999713897705
+        ]
+      ],
+      "bytes": 15636
+    },
+    "dreamcore_y2k_y2k_space_pod_chair": {
+      "vertices": 642,
+      "triangles": 984,
+      "bounds": [
+        [
+          -0.6100000143051147,
+          -0.5223311185836792,
+          0
+        ],
+        [
+          0.6100000143051147,
+          0.5223311185836792,
+          1.2100000381469727
+        ]
+      ],
+      "bytes": 25720
+    },
+    "dreamcore_y2k_y2k_aero_dolphin_fountain": {
+      "vertices": 550,
+      "triangles": 740,
+      "bounds": [
+        [
+          -0.574999988079071,
+          -0.5199999809265137,
+          0
+        ],
+        [
+          0.574999988079071,
+          0.5199999809265137,
+          0.9365828633308411
+        ]
+      ],
+      "bytes": 21296
+    },
+    "dreamcore_y2k_y2k_jelly_imac": {
+      "vertices": 470,
+      "triangles": 736,
+      "bounds": [
+        [
+          -0.3400000035762787,
+          -0.15940527617931366,
+          0
+        ],
+        [
+          0.3400000035762787,
+          0.15940527617931366,
+          0.6600000262260437
+        ]
+      ],
+      "bytes": 18544
+    },
+    "dreamcore_y2k_y2k_chunky_laptop": {
+      "vertices": 572,
+      "triangles": 972,
+      "bounds": [
+        [
+          -0.3499999940395355,
+          -0.2647840082645416,
+          0
+        ],
+        [
+          0.3499999940395355,
+          0.2647840082645416,
+          0.502813994884491
+        ]
+      ],
+      "bytes": 22360
+    },
+    "dreamcore_y2k_y2k_lava_lamp": {
+      "vertices": 718,
+      "triangles": 996,
+      "bounds": [
+        [
+          -0.2199999988079071,
+          -0.21776071190834045,
+          0
+        ],
+        [
+          0.2199999988079071,
+          0.21776071190834045,
+          1.1799999475479126
+        ]
+      ],
+      "bytes": 26860
+    },
+    "dreamcore_y2k_y2k_plasma_globe": {
+      "vertices": 636,
+      "triangles": 904,
+      "bounds": [
+        [
+          -0.23000000417232513,
+          -0.23980596661567688,
+          0
+        ],
+        [
+          0.23000000417232513,
+          0.23980596661567688,
+          0.5400000214576721
+        ]
+      ],
+      "bytes": 26748
+    },
+    "dreamcore_y2k_y2k_flip_phone_charm": {
+      "vertices": 424,
+      "triangles": 660,
+      "bounds": [
+        [
+          -0.2600000202655792,
+          -0.10677836835384369,
+          0
+        ],
+        [
+          0.2600000202655792,
+          0.10677836835384369,
+          0.36000001430511475
+        ]
+      ],
+      "bytes": 18524
+    },
+    "dreamcore_y2k_y2k_clear_handheld": {
+      "vertices": 460,
+      "triangles": 584,
+      "bounds": [
+        [
+          -0.25999999046325684,
+          -0.17625001072883606,
+          0
+        ],
+        [
+          0.25999999046325684,
+          0.17625001072883606,
+          0.24226808547973633
+        ]
+      ],
+      "bytes": 19004
+    },
+    "dreamcore_y2k_y2k_cd_walkman": {
+      "vertices": 546,
+      "triangles": 652,
+      "bounds": [
+        [
+          -0.42000001668930054,
+          -0.28999999165534973,
+          0
+        ],
+        [
+          0.42000001668930054,
+          0.28999999165534973,
+          0.4440000057220459
+        ]
+      ],
+      "bytes": 21448
+    },
+    "dreamcore_y2k_y2k_floppy_disk_stack": {
+      "vertices": 1064,
+      "triangles": 1644,
+      "bounds": [
+        [
+          -0.3499999940395355,
+          -0.2401961386203766,
+          0
+        ],
+        [
+          0.3499999940395355,
+          0.2401961386203766,
+          0.46019482612609863
+        ]
+      ],
+      "bytes": 38308
+    },
+    "dreamcore_y2k_y2k_aero_water_orb": {
+      "vertices": 642,
+      "triangles": 962,
+      "bounds": [
+        [
+          -0.2800000011920929,
+          -0.2800000011920929,
+          0
+        ],
+        [
+          0.2800000011920929,
+          0.2800000011920929,
+          0.5399999618530273
+        ]
+      ],
+      "bytes": 25516
+    },
+    "dreamcore_y2k_y2k_jelly_keyboard": {
+      "vertices": 1180,
+      "triangles": 2136,
+      "bounds": [
+        [
+          -0.42500001192092896,
+          -0.2111961543560028,
+          0
+        ],
+        [
+          0.42500001192092896,
+          0.2111961543560028,
+          0.28999999165534973
+        ]
+      ],
+      "bytes": 45560
+    },
+    "dreamcore_y2k_y2k_tamagotchi_egg": {
+      "vertices": 550,
+      "triangles": 836,
+      "bounds": [
+        [
+          -0.23999999463558197,
+          -0.25,
+          0
+        ],
+        [
+          0.23999999463558197,
+          0.25,
+          0.621999979019165
+        ]
+      ],
+      "bytes": 23372
+    },
+    "dreamcore_y2k_y2k_eyeball_music_box": {
+      "vertices": 558,
+      "triangles": 792,
+      "bounds": [
+        [
+          -0.2549999952316284,
+          -0.3100000023841858,
+          0
+        ],
+        [
+          0.2549999952316284,
+          0.3100000023841858,
+          0.7049999833106995
+        ]
+      ],
+      "bytes": 23288
+    },
+    "dreamcore_y2k_y2k_static_mini_tv": {
+      "vertices": 1082,
+      "triangles": 1404,
+      "bounds": [
+        [
+          -0.4000000059604645,
+          -0.14433012902736664,
+          0
+        ],
+        [
+          0.4000000059604645,
+          0.14433012902736664,
+          0.47849565744400024
+        ]
+      ],
+      "bytes": 36708
+    },
+    "dreamcore_y2k_y2k_liquid_motion_timer": {
+      "vertices": 595,
+      "triangles": 762,
+      "bounds": [
+        [
+          -0.20000000298023224,
+          -0.20000000298023224,
+          0
+        ],
+        [
+          0.20000000298023224,
+          0.20000000298023224,
+          0.8400000333786011
+        ]
+      ],
+      "bytes": 23144
+    },
+    "dreamcore_y2k_y2k_mini_pool_float": {
+      "vertices": 600,
+      "triangles": 1092,
+      "bounds": [
+        [
+          -0.3799999952316284,
+          -0.3799999952316284,
+          0
+        ],
+        [
+          0.3799999952316284,
+          0.3799999952316284,
+          0.25
+        ]
+      ],
+      "bytes": 24492
+    },
+    "dreamcore_y2k_y2k_iridescent_cd_stack": {
+      "vertices": 1810,
+      "triangles": 2016,
+      "bounds": [
+        [
+          -0.2800000011920929,
+          -0.3500000238418579,
+          0
+        ],
+        [
+          0.2800000011920929,
+          0.3500000238418579,
+          0.4905884563922882
+        ]
+      ],
+      "bytes": 58508
+    },
+    "dreamcore_y2k_y2k_digicam_tripod": {
+      "vertices": 420,
+      "triangles": 540,
+      "bounds": [
+        [
+          -0.20000000298023224,
+          -0.17430156469345093,
+          0
+        ],
+        [
+          0.20000000298023224,
+          0.17430156469345093,
+          0.4256960451602936
+        ]
+      ],
+      "bytes": 16904
+    },
+    "dreamcore_y2k_y2k_dream_tv_nightlight": {
+      "vertices": 556,
+      "triangles": 936,
+      "bounds": [
+        [
+          -0.1899999976158142,
+          -0.23649519681930542,
+          0
+        ],
+        [
+          0.1899999976158142,
+          0.23649519681930542,
+          0.7327971458435059
+        ]
+      ],
+      "bytes": 22624
+    },
+    "dreamcore_y2k_y2k_exit_glow_sign": {
+      "vertices": 328,
+      "triangles": 572,
+      "bounds": [
+        [
+          -0.6000000238418579,
+          0,
+          0
+        ],
+        [
+          0.6000000238418579,
+          0.2800000011920929,
+          0.5199999809265137
+        ]
+      ],
+      "bytes": 14012
+    },
+    "dreamcore_y2k_y2k_dreamcore_eye_clock": {
+      "vertices": 570,
+      "triangles": 856,
+      "bounds": [
+        [
+          -0.4749999940395355,
+          0,
+          0
+        ],
+        [
+          0.4749999940395355,
+          0.30763140320777893,
+          0.9447957873344421
+        ]
+      ],
+      "bytes": 23928
+    },
+    "dreamcore_y2k_y2k_fake_sky_window": {
+      "vertices": 698,
+      "triangles": 1152,
+      "bounds": [
+        [
+          -0.6600000262260437,
+          0,
+          0
+        ],
+        [
+          0.6600000262260437,
+          0.28558847308158875,
+          1.0800001621246338
+        ]
+      ],
+      "bytes": 27240
+    },
+    "dreamcore_y2k_y2k_cd_wall_matrix": {
+      "vertices": 1748,
+      "triangles": 2016,
+      "bounds": [
+        [
+          -0.6499999761581421,
+          0,
+          0
+        ],
+        [
+          0.6499999761581421,
+          0.14749999344348907,
+          1.0800000429153442
+        ]
+      ],
+      "bytes": 57628
+    },
+    "dreamcore_y2k_y2k_butterfly_neon_wall": {
+      "vertices": 642,
+      "triangles": 680,
+      "bounds": [
+        [
+          -0.4519999921321869,
+          0,
+          0
+        ],
+        [
+          0.4519999921321869,
+          0.4143024981021881,
+          0.7089999914169312
+        ]
+      ],
+      "bytes": 22392
+    },
+    "dreamcore_y2k_y2k_popup_window_art": {
+      "vertices": 392,
+      "triangles": 756,
+      "bounds": [
+        [
+          -0.5899999737739563,
+          0,
+          0
+        ],
+        [
+          0.5899999737739563,
+          0.21000000834465027,
+          1
+        ]
+      ],
+      "bytes": 15056
+    },
+    "dreamcore_y2k_y2k_led_digital_clock": {
+      "vertices": 744,
+      "triangles": 1292,
+      "bounds": [
+        [
+          -0.5799999833106995,
+          0,
+          0
+        ],
+        [
+          0.5799999833106995,
+          0.19200000166893005,
+          0.48000001907348633
+        ]
+      ],
+      "bytes": 27308
+    },
+    "dreamcore_y2k_y2k_chrome_disco_orb": {
+      "vertices": 808,
+      "triangles": 924,
+      "bounds": [
+        [
+          -0.41608452796936035,
+          -0.3319999873638153,
+          -1.2599999904632568
+        ],
+        [
+          0.41608452796936035,
+          0.3319999873638153,
+          0
+        ]
+      ],
+      "bytes": 28480
+    },
+    "dreamcore_y2k_y2k_liminal_troffer_light": {
+      "vertices": 252,
+      "triangles": 396,
+      "bounds": [
+        [
+          -0.75,
+          -0.3100000023841858,
+          -0.29500001668930054
+        ],
+        [
+          0.75,
+          0.3100000023841858,
+          0
+        ]
+      ],
+      "bytes": 10404
+    },
+    "dreamcore_y2k_y2k_aero_bubble_mobile": {
+      "vertices": 924,
+      "triangles": 1480,
+      "bounds": [
+        [
+          -0.4399999976158142,
+          -0.36068516969680786,
+          -1.0800000429153442
+        ],
+        [
+          0.4399999976158142,
+          0.36068516969680786,
+          0
+        ]
+      ],
+      "bytes": 34988
+    }
+  }
+}

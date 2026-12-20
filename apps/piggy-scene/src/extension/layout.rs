@@ -43,7 +43,7 @@ pub enum Style {
     #[serde(alias = "warm")]
     Warm,
     // Keep the original spelling for existing launchers and saved preferences.
-    #[serde(alias = "aero", alias = "dream", alias = "Dream")]
+    #[serde(alias = "aero", alias = "dream", alias = "Dream", alias = "dreamcore")]
     Aero,
 }
 
@@ -75,6 +75,7 @@ pub const fn item(kind: Kind, x: i32, z: i32, rotation: u8) -> Item {
         rotation,
         surface: match kind.mount() {
             super::catalog::Mount::Floor => Surface::Floor,
+            super::catalog::Mount::Tabletop => Surface::Floor,
             super::catalog::Mount::Wall => Surface::WallBack,
             super::catalog::Mount::Ceiling => Surface::Ceiling,
         },
@@ -310,7 +311,7 @@ pub fn preset(scene: SceneId, style: Style) -> &'static [Item] {
 
 impl Item {
     pub fn size(self) -> (i32, i32) {
-        let (_, _, w, d) = self.kind.info();
+        let (w, d) = self.kind.footprint();
         if self.rotation % 2 == 1 {
             (d, w)
         } else {
@@ -351,12 +352,13 @@ impl Item {
         let (w, d) = self.size();
         let mount_matches = matches!(
             (self.kind.mount(), self.surface),
-            (super::catalog::Mount::Floor, Surface::Floor)
-                | (
-                    super::catalog::Mount::Wall,
-                    Surface::WallBack | Surface::WallLeft | Surface::WallFront | Surface::WallRight
-                )
-                | (super::catalog::Mount::Ceiling, Surface::Ceiling)
+            (
+                super::catalog::Mount::Floor | super::catalog::Mount::Tabletop,
+                Surface::Floor
+            ) | (
+                super::catalog::Mount::Wall,
+                Surface::WallBack | Surface::WallLeft | Surface::WallFront | Surface::WallRight
+            ) | (super::catalog::Mount::Ceiling, Surface::Ceiling)
         );
         let bounds = super::house::surface_bounds(scene, self.surface);
         self.rotation < 4

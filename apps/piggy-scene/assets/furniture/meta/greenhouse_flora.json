@@ -1,0 +1,1710 @@
+{
+  "pack": "greenhouse_flora",
+  "items": [
+    {
+      "id": "greenhouse_flora_greenhouse_box",
+      "name": "动森经典玻璃顶大型温室花箱",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "floor",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_greenhouse_box.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_greenhouse_box.png",
+      "size": [
+        1.65,
+        0.9,
+        1.28
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_potting_bench",
+      "name": "原木园艺换盆育苗大操作台",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "floor",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_potting_bench.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_potting_bench.png",
+      "size": [
+        1.5,
+        0.69,
+        0.78326
+      ],
+      "price": 600,
+      "interact": "none",
+      "support_top_y": 0.78
+    },
+    {
+      "id": "greenhouse_flora_tiered_plant_stand",
+      "name": "白色铁艺三层阶梯盆栽架",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "floor",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_tiered_plant_stand.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_tiered_plant_stand.png",
+      "size": [
+        1.3,
+        0.42,
+        1.2821
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_giant_monstera",
+      "name": "巨型龟背竹裂叶大陶盆",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "floor",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_giant_monstera.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_giant_monstera.png",
+      "size": [
+        0.9392,
+        0.84,
+        1.29534
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_areca_palm",
+      "name": "高大散尾葵热带棕榈盆栽",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "floor",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_areca_palm.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_areca_palm.png",
+      "size": [
+        0.77001,
+        0.7136,
+        1.75425
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_saguaro_cactus",
+      "name": "沙漠三叉大仙人掌陶土盆",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "floor",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_saguaro_cactus.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_saguaro_cactus.png",
+      "size": [
+        0.66,
+        0.66,
+        1.6476
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_lemon_tree",
+      "name": "硕果累累柠檬树大木桶盆栽",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "floor",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_lemon_tree.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_lemon_tree.png",
+      "size": [
+        1.09827,
+        0.75,
+        1.75306
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_weeping_fig",
+      "name": "垂柳枝叶茂盛榕树落地盆",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "floor",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_weeping_fig.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_weeping_fig.png",
+      "size": [
+        1.12624,
+        0.85366,
+        1.42
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_garden_bench",
+      "name": "复古白色铁艺花园双人长椅",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "floor",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_garden_bench.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_garden_bench.png",
+      "size": [
+        1.55,
+        0.55,
+        1.28
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_conservatory_table",
+      "name": "玻璃面藤编温室下午茶圆桌",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "floor",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_conservatory_table.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_conservatory_table.png",
+      "size": [
+        1.33,
+        1.33,
+        1.02969
+      ],
+      "price": 600,
+      "interact": "none",
+      "support_top_y": 0.73
+    },
+    {
+      "id": "greenhouse_flora_bistro_garden_chair",
+      "name": "铁艺蝴蝶结靠背花园圆椅",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "floor",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_bistro_garden_chair.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_bistro_garden_chair.png",
+      "size": [
+        0.8,
+        0.8,
+        1.24723
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_rose_archway",
+      "name": "玫瑰攀援白色木拱门花架",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "floor",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_rose_archway.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_rose_archway.png",
+      "size": [
+        1.3816,
+        0.18487,
+        1.9
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_flower_wagon",
+      "name": "双层带轮木质花店花束推车",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "floor",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_flower_wagon.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_flower_wagon.png",
+      "size": [
+        1.3,
+        0.75,
+        1.045
+      ],
+      "price": 600,
+      "interact": "none",
+      "support_top_y": 0.82
+    },
+    {
+      "id": "greenhouse_flora_hydrangea_planter",
+      "name": "彩色绣球花簇大石头花坛",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "floor",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_hydrangea_planter.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_hydrangea_planter.png",
+      "size": [
+        1.35,
+        0.82,
+        1.0412
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_terrarium_cabinet",
+      "name": "玻璃顶维多利亚多肉展示柜",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "floor",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_terrarium_cabinet.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_terrarium_cabinet.png",
+      "size": [
+        1.15,
+        0.52,
+        1.2
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_lotus_pond_pot",
+      "name": "荷花睡莲陶瓷大水缸荷塘",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "floor",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_lotus_pond_pot.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_lotus_pond_pot.png",
+      "size": [
+        1.14,
+        1.14,
+        0.7018
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_ladder_plant_rack",
+      "name": "木质A字梯四层多肉瀑布架",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "floor",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_ladder_plant_rack.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_ladder_plant_rack.png",
+      "size": [
+        1.0,
+        0.46,
+        1.55
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_clover_meadow_rug",
+      "name": "四叶草与雏菊编织绿意地毯",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "floor",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_clover_meadow_rug.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_clover_meadow_rug.png",
+      "size": [
+        1.66,
+        1.66,
+        0.1627
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_garden_pump",
+      "name": "复古红砖苔藓花园小水泵",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "floor",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_garden_pump.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_garden_pump.png",
+      "size": [
+        0.7,
+        0.5579,
+        1.33
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_sunflower_bed",
+      "name": "原木篱笆墙与向日葵花圃箱",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "floor",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_sunflower_bed.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_sunflower_bed.png",
+      "size": [
+        1.5,
+        0.56712,
+        1.2474
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_fern_pedestal",
+      "name": "高脚黄铜花架与垂瀑波士顿蕨",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "floor",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_fern_pedestal.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_fern_pedestal.png",
+      "size": [
+        1.20418,
+        0.83126,
+        1.22446
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_stone_birdbath",
+      "name": "玻璃花房拱形落地鸟浴盆",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "floor",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_stone_birdbath.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_stone_birdbath.png",
+      "size": [
+        0.96,
+        0.96,
+        0.9376
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_copper_watering_can",
+      "name": "复古铜质长嘴园艺浇水壶",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "tabletop",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_copper_watering_can.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_copper_watering_can.png",
+      "size": [
+        1.01,
+        0.56,
+        0.58829
+      ],
+      "price": 620,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_geometric_terrarium",
+      "name": "多面体几何金边玻璃微景观",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "tabletop",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_geometric_terrarium.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_geometric_terrarium.png",
+      "size": [
+        0.68,
+        0.5889,
+        0.62
+      ],
+      "price": 680,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_orchid_pot",
+      "name": "粉色蝴蝶兰白瓷雅致盆栽",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "tabletop",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_orchid_pot.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_orchid_pot.png",
+      "size": [
+        0.44,
+        0.44,
+        0.809
+      ],
+      "price": 740,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_mini_hydrangea",
+      "name": "蓝白瓷盆爆盆蓝紫绣球花",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "tabletop",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_mini_hydrangea.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_mini_hydrangea.png",
+      "size": [
+        0.46,
+        0.46,
+        0.5548
+      ],
+      "price": 520,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_cactus_trio",
+      "name": "三联小陶盆迷你仙人掌家族",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "tabletop",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_cactus_trio.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_cactus_trio.png",
+      "size": [
+        0.585,
+        0.364,
+        0.4013
+      ],
+      "price": 480,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_hyacinth_bulb_jar",
+      "name": "透明玻璃水培风信子球根瓶",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "tabletop",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_hyacinth_bulb_jar.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_hyacinth_bulb_jar.png",
+      "size": [
+        0.4,
+        0.4,
+        0.6134
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_gardening_tool_caddy",
+      "name": "园艺小铲子铁耙与手套木盒",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "tabletop",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_gardening_tool_caddy.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_gardening_tool_caddy.png",
+      "size": [
+        0.62,
+        0.47283,
+        0.86
+      ],
+      "price": 590,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_seed_packet_tray",
+      "name": "牛皮纸种子袋与木插牌花盆",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "tabletop",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_seed_packet_tray.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_seed_packet_tray.png",
+      "size": [
+        0.7,
+        0.46,
+        0.695
+      ],
+      "price": 540,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_mister_shears",
+      "name": "玻璃喷雾水壶与修枝大剪刀",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "tabletop",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_mister_shears.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_mister_shears.png",
+      "size": [
+        0.73077,
+        0.32,
+        0.52457
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_pressed_flower_frame",
+      "name": "压花标本玻璃双面透明画框",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "tabletop",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_pressed_flower_frame.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_pressed_flower_frame.png",
+      "size": [
+        0.65,
+        0.19638,
+        0.78
+      ],
+      "price": 610,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_venus_flytrap",
+      "name": "红白斑点食虫捕蝇草趣味盆",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "tabletop",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_venus_flytrap.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_venus_flytrap.png",
+      "size": [
+        0.4,
+        0.4,
+        0.50783
+      ],
+      "price": 520,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_kokedama_moss_ball",
+      "name": "迷你日式苔玉悬挂球与瓷盘",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "tabletop",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_kokedama_moss_ball.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_kokedama_moss_ball.png",
+      "size": [
+        0.52,
+        0.52,
+        0.9502
+      ],
+      "price": 510,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_tulip_bouquet",
+      "name": "黄色郁金香与洋甘菊满瓶花束",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "tabletop",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_tulip_bouquet.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_tulip_bouquet.png",
+      "size": [
+        0.44,
+        0.44,
+        0.8976
+      ],
+      "price": 580,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_piggy_succulent_pot",
+      "name": "小猪造型白瓷多肉桌面花盆",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "tabletop",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_piggy_succulent_pot.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_piggy_succulent_pot.png",
+      "size": [
+        0.42,
+        0.35731,
+        0.3801
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_herb_window_box",
+      "name": "迷迭香薄荷与罗勒厨房香草箱",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "tabletop",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_herb_window_box.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_herb_window_box.png",
+      "size": [
+        0.72,
+        0.34,
+        0.55007
+      ],
+      "price": 520,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_rose_bell_jar",
+      "name": "玫瑰干花倒挂迷你桌面玻璃罩",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "tabletop",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_rose_bell_jar.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_rose_bell_jar.png",
+      "size": [
+        0.56,
+        0.56,
+        0.68
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_strawberry_pot",
+      "name": "迷你草莓开花结果红果陶盆",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "tabletop",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_strawberry_pot.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_strawberry_pot.png",
+      "size": [
+        0.44,
+        0.44,
+        0.49
+      ],
+      "price": 520,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_garden_snail_duo",
+      "name": "彩绘蜗牛与瓢虫花园陶偶",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "tabletop",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_garden_snail_duo.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_garden_snail_duo.png",
+      "size": [
+        0.57986,
+        0.20939,
+        0.235
+      ],
+      "price": 480,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_botanical_wreath",
+      "name": "茂密绿叶与白花四季门环",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "wall",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_botanical_wreath.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_botanical_wreath.png",
+      "size": [
+        1.26079,
+        0.18553,
+        1.19588
+      ],
+      "price": 540,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_living_moss_wall",
+      "name": "原木格子爬藤绿萝墙面绿植墙",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "wall",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_living_moss_wall.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_living_moss_wall.png",
+      "size": [
+        0.92005,
+        0.1936,
+        0.97327
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_wall_propagation_bar",
+      "name": "透明试管壁挂水培绿枝架",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "wall",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_wall_propagation_bar.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_wall_propagation_bar.png",
+      "size": [
+        0.93003,
+        0.24,
+        0.60152
+      ],
+      "price": 520,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_botanical_print",
+      "name": "复古植物学图鉴蕨类挂画",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "wall",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_botanical_print.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_botanical_print.png",
+      "size": [
+        0.8,
+        0.13821,
+        0.98
+      ],
+      "price": 500,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_wall_pocket_planter",
+      "name": "半圆陶土壁挂多肉花兜",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "wall",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_wall_pocket_planter.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_wall_pocket_planter.png",
+      "size": [
+        0.62,
+        0.48,
+        0.89399
+      ],
+      "price": 520,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_leaf_garden_clock",
+      "name": "铁艺叶子造型复古花园挂钟",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "wall",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_leaf_garden_clock.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_leaf_garden_clock.png",
+      "size": [
+        0.85,
+        0.15651,
+        0.85
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_vine_wall_sconce",
+      "name": "花苞绿叶藤蔓缠绕田园壁灯",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "wall",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_vine_wall_sconce.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_vine_wall_sconce.png",
+      "size": [
+        0.58297,
+        0.5,
+        0.73446
+      ],
+      "price": 590,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_string_of_pearls",
+      "name": "满盆垂瀑布珍珠吊兰麻绳吊篮",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "ceiling",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_string_of_pearls.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_string_of_pearls.png",
+      "size": [
+        1.01223,
+        0.74727,
+        1.14394
+      ],
+      "price": 620,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_hanging_glass_orbs",
+      "name": "玻璃球水培蕨类三连吊挂组",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "ceiling",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_hanging_glass_orbs.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_hanging_glass_orbs.png",
+      "size": [
+        1.22,
+        0.46,
+        0.60801
+      ],
+      "price": 650,
+      "interact": "none"
+    },
+    {
+      "id": "greenhouse_flora_foliage_ring_chandelier",
+      "name": "绿叶与小灯串缠绕花房圆吊灯",
+      "category": "plants",
+      "series": "greenhouse_flora",
+      "series_label": "温室花房与热带绿植馆",
+      "mount": "ceiling",
+      "model": "furniture/models/greenhouse_flora/greenhouse_flora_foliage_ring_chandelier.glb",
+      "thumb": "furniture/thumbs/greenhouse_flora/greenhouse_flora_foliage_ring_chandelier.png",
+      "size": [
+        1.36012,
+        1.29375,
+        0.83489
+      ],
+      "price": 680,
+      "interact": "none"
+    }
+  ],
+  "stats": {
+    "greenhouse_flora_greenhouse_box": {
+      "vertices": 2172,
+      "triangles": 2880,
+      "bounds": [
+        [
+          -0.824999988079071,
+          -0.44999998807907104,
+          0
+        ],
+        [
+          0.824999988079071,
+          0.44999998807907104,
+          1.2799999713897705
+        ]
+      ],
+      "bytes": 76924
+    },
+    "greenhouse_flora_potting_bench": {
+      "vertices": 2130,
+      "triangles": 2652,
+      "bounds": [
+        [
+          -0.75,
+          -0.3449999988079071,
+          0
+        ],
+        [
+          0.75,
+          0.3449999988079071,
+          0.7832602858543396
+        ]
+      ],
+      "bytes": 73736
+    },
+    "greenhouse_flora_tiered_plant_stand": {
+      "vertices": 2042,
+      "triangles": 2580,
+      "bounds": [
+        [
+          -0.6499999761581421,
+          -0.20999999344348907,
+          0
+        ],
+        [
+          0.6499999761581421,
+          0.20999999344348907,
+          1.2820978164672852
+        ]
+      ],
+      "bytes": 70432
+    },
+    "greenhouse_flora_giant_monstera": {
+      "vertices": 2022,
+      "triangles": 2060,
+      "bounds": [
+        [
+          -0.46960002183914185,
+          -0.41999998688697815,
+          0
+        ],
+        [
+          0.46960002183914185,
+          0.41999998688697815,
+          1.2953436374664307
+        ]
+      ],
+      "bytes": 66228
+    },
+    "greenhouse_flora_areca_palm": {
+      "vertices": 2210,
+      "triangles": 2412,
+      "bounds": [
+        [
+          -0.38500577211380005,
+          -0.35680118203163147,
+          0
+        ],
+        [
+          0.38500577211380005,
+          0.35680118203163147,
+          1.7542496919631958
+        ]
+      ],
+      "bytes": 72636
+    },
+    "greenhouse_flora_saguaro_cactus": {
+      "vertices": 1612,
+      "triangles": 1928,
+      "bounds": [
+        [
+          -0.33000001311302185,
+          -0.33000001311302185,
+          0
+        ],
+        [
+          0.33000001311302185,
+          0.33000001311302185,
+          1.6475999355316162
+        ]
+      ],
+      "bytes": 55356
+    },
+    "greenhouse_flora_lemon_tree": {
+      "vertices": 1584,
+      "triangles": 1936,
+      "bounds": [
+        [
+          -0.5491357445716858,
+          -0.375,
+          0
+        ],
+        [
+          0.5491357445716858,
+          0.375,
+          1.753061294555664
+        ]
+      ],
+      "bytes": 53904
+    },
+    "greenhouse_flora_weeping_fig": {
+      "vertices": 1616,
+      "triangles": 1992,
+      "bounds": [
+        [
+          -0.5631194114685059,
+          -0.4268319606781006,
+          0
+        ],
+        [
+          0.5631194114685059,
+          0.4268319606781006,
+          1.4199999570846558
+        ]
+      ],
+      "bytes": 55844
+    },
+    "greenhouse_flora_garden_bench": {
+      "vertices": 1064,
+      "triangles": 1348,
+      "bounds": [
+        [
+          -0.7749999761581421,
+          -0.2750000059604645,
+          0
+        ],
+        [
+          0.7749999761581421,
+          0.2750000059604645,
+          1.2799999713897705
+        ]
+      ],
+      "bytes": 37088
+    },
+    "greenhouse_flora_conservatory_table": {
+      "vertices": 1516,
+      "triangles": 1932,
+      "bounds": [
+        [
+          -0.6650000214576721,
+          -0.6650000214576721,
+          0
+        ],
+        [
+          0.6650000214576721,
+          0.6650000214576721,
+          1.0296865701675415
+        ]
+      ],
+      "bytes": 54708
+    },
+    "greenhouse_flora_bistro_garden_chair": {
+      "vertices": 596,
+      "triangles": 616,
+      "bounds": [
+        [
+          -0.4000000059604645,
+          -0.4000000059604645,
+          0
+        ],
+        [
+          0.4000000059604645,
+          0.4000000059604645,
+          1.2472318410873413
+        ]
+      ],
+      "bytes": 19928
+    },
+    "greenhouse_flora_rose_archway": {
+      "vertices": 1924,
+      "triangles": 2856,
+      "bounds": [
+        [
+          -0.6908007860183716,
+          -0.09243521094322205,
+          0
+        ],
+        [
+          0.6908007860183716,
+          0.09243521094322205,
+          1.899999976158142
+        ]
+      ],
+      "bytes": 67832
+    },
+    "greenhouse_flora_flower_wagon": {
+      "vertices": 2254,
+      "triangles": 2780,
+      "bounds": [
+        [
+          -0.6499999761581421,
+          -0.375,
+          0
+        ],
+        [
+          0.6499999761581421,
+          0.375,
+          1.0450000762939453
+        ]
+      ],
+      "bytes": 77476
+    },
+    "greenhouse_flora_hydrangea_planter": {
+      "vertices": 1194,
+      "triangles": 1868,
+      "bounds": [
+        [
+          -0.675000011920929,
+          -0.4099999964237213,
+          0
+        ],
+        [
+          0.675000011920929,
+          0.4099999964237213,
+          1.0411999225616455
+        ]
+      ],
+      "bytes": 43364
+    },
+    "greenhouse_flora_terrarium_cabinet": {
+      "vertices": 1932,
+      "triangles": 2472,
+      "bounds": [
+        [
+          -0.574999988079071,
+          -0.25999999046325684,
+          0
+        ],
+        [
+          0.574999988079071,
+          0.25999999046325684,
+          1.2000000476837158
+        ]
+      ],
+      "bytes": 67896
+    },
+    "greenhouse_flora_lotus_pond_pot": {
+      "vertices": 1272,
+      "triangles": 1892,
+      "bounds": [
+        [
+          -0.5699999928474426,
+          -0.5699999928474426,
+          0
+        ],
+        [
+          0.5699999928474426,
+          0.5699999928474426,
+          0.7017999887466431
+        ]
+      ],
+      "bytes": 46188
+    },
+    "greenhouse_flora_ladder_plant_rack": {
+      "vertices": 2264,
+      "triangles": 2848,
+      "bounds": [
+        [
+          -0.5,
+          -0.23000000417232513,
+          0
+        ],
+        [
+          0.5,
+          0.23000000417232513,
+          1.5499999523162842
+        ]
+      ],
+      "bytes": 77328
+    },
+    "greenhouse_flora_clover_meadow_rug": {
+      "vertices": 1308,
+      "triangles": 1844,
+      "bounds": [
+        [
+          -0.8299999833106995,
+          -0.8299999833106995,
+          0
+        ],
+        [
+          0.8299999833106995,
+          0.8299999833106995,
+          0.16269999742507935
+        ]
+      ],
+      "bytes": 45952
+    },
+    "greenhouse_flora_garden_pump": {
+      "vertices": 696,
+      "triangles": 1016,
+      "bounds": [
+        [
+          -0.3499999940395355,
+          -0.2789481580257416,
+          0
+        ],
+        [
+          0.3499999940395355,
+          0.2789481580257416,
+          1.3300000429153442
+        ]
+      ],
+      "bytes": 26272
+    },
+    "greenhouse_flora_sunflower_bed": {
+      "vertices": 1738,
+      "triangles": 2508,
+      "bounds": [
+        [
+          -0.75,
+          -0.28355950117111206,
+          0
+        ],
+        [
+          0.75,
+          0.28355950117111206,
+          1.2474000453948975
+        ]
+      ],
+      "bytes": 60240
+    },
+    "greenhouse_flora_fern_pedestal": {
+      "vertices": 1920,
+      "triangles": 2340,
+      "bounds": [
+        [
+          -0.6020889282226562,
+          -0.41563063859939575,
+          0
+        ],
+        [
+          0.6020889282226562,
+          0.41563063859939575,
+          1.2244579792022705
+        ]
+      ],
+      "bytes": 65176
+    },
+    "greenhouse_flora_stone_birdbath": {
+      "vertices": 1028,
+      "triangles": 1460,
+      "bounds": [
+        [
+          -0.47999998927116394,
+          -0.47999998927116394,
+          0
+        ],
+        [
+          0.47999998927116394,
+          0.47999998927116394,
+          0.9376000165939331
+        ]
+      ],
+      "bytes": 37740
+    },
+    "greenhouse_flora_copper_watering_can": {
+      "vertices": 337,
+      "triangles": 472,
+      "bounds": [
+        [
+          -0.5049999952316284,
+          -0.2800000011920929,
+          0
+        ],
+        [
+          0.5049999952316284,
+          0.2800000011920929,
+          0.5882853865623474
+        ]
+      ],
+      "bytes": 12064
+    },
+    "greenhouse_flora_geometric_terrarium": {
+      "vertices": 788,
+      "triangles": 1008,
+      "bounds": [
+        [
+          -0.3400000035762787,
+          -0.2944486439228058,
+          0
+        ],
+        [
+          0.3400000035762787,
+          0.2944486439228058,
+          0.6200000047683716
+        ]
+      ],
+      "bytes": 31572
+    },
+    "greenhouse_flora_orchid_pot": {
+      "vertices": 1548,
+      "triangles": 2220,
+      "bounds": [
+        [
+          -0.2199999988079071,
+          -0.2199999988079071,
+          0
+        ],
+        [
+          0.2199999988079071,
+          0.2199999988079071,
+          0.8090000152587891
+        ]
+      ],
+      "bytes": 56332
+    },
+    "greenhouse_flora_mini_hydrangea": {
+      "vertices": 1790,
+      "triangles": 2492,
+      "bounds": [
+        [
+          -0.23000000417232513,
+          -0.23000000417232513,
+          0
+        ],
+        [
+          0.23000000417232513,
+          0.23000000417232513,
+          0.5548000335693359
+        ]
+      ],
+      "bytes": 63012
+    },
+    "greenhouse_flora_cactus_trio": {
+      "vertices": 2116,
+      "triangles": 2812,
+      "bounds": [
+        [
+          -0.29250001907348633,
+          -0.18199999630451202,
+          0
+        ],
+        [
+          0.29250001907348633,
+          0.18199999630451202,
+          0.40130001306533813
+        ]
+      ],
+      "bytes": 72740
+    },
+    "greenhouse_flora_hyacinth_bulb_jar": {
+      "vertices": 1706,
+      "triangles": 2656,
+      "bounds": [
+        [
+          -0.20000000298023224,
+          -0.20000000298023224,
+          0
+        ],
+        [
+          0.20000000298023224,
+          0.20000000298023224,
+          0.6133999824523926
+        ]
+      ],
+      "bytes": 61196
+    },
+    "greenhouse_flora_gardening_tool_caddy": {
+      "vertices": 486,
+      "triangles": 532,
+      "bounds": [
+        [
+          -0.3100000023841858,
+          -0.23641477525234222,
+          0
+        ],
+        [
+          0.3100000023841858,
+          0.23641477525234222,
+          0.8600000143051147
+        ]
+      ],
+      "bytes": 17576
+    },
+    "greenhouse_flora_seed_packet_tray": {
+      "vertices": 646,
+      "triangles": 1020,
+      "bounds": [
+        [
+          -0.3499999940395355,
+          -0.23000000417232513,
+          0
+        ],
+        [
+          0.3499999940395355,
+          0.23000000417232513,
+          0.6949999928474426
+        ]
+      ],
+      "bytes": 25120
+    },
+    "greenhouse_flora_mister_shears": {
+      "vertices": 432,
+      "triangles": 524,
+      "bounds": [
+        [
+          -0.3653841018676758,
+          -0.1599999964237213,
+          0
+        ],
+        [
+          0.3653841018676758,
+          0.1599999964237213,
+          0.5245741605758667
+        ]
+      ],
+      "bytes": 15444
+    },
+    "greenhouse_flora_pressed_flower_frame": {
+      "vertices": 964,
+      "triangles": 1476,
+      "bounds": [
+        [
+          -0.32499998807907104,
+          -0.09819167852401733,
+          0
+        ],
+        [
+          0.32499998807907104,
+          0.09819167852401733,
+          0.7799999713897705
+        ]
+      ],
+      "bytes": 32984
+    },
+    "greenhouse_flora_venus_flytrap": {
+      "vertices": 972,
+      "triangles": 1052,
+      "bounds": [
+        [
+          -0.20000000298023224,
+          -0.20000000298023224,
+          0
+        ],
+        [
+          0.20000000298023224,
+          0.20000000298023224,
+          0.5078295469284058
+        ]
+      ],
+      "bytes": 33968
+    },
+    "greenhouse_flora_kokedama_moss_ball": {
+      "vertices": 694,
+      "triangles": 972,
+      "bounds": [
+        [
+          -0.25999999046325684,
+          -0.25999999046325684,
+          0
+        ],
+        [
+          0.25999999046325684,
+          0.25999999046325684,
+          0.9501962661743164
+        ]
+      ],
+      "bytes": 27596
+    },
+    "greenhouse_flora_tulip_bouquet": {
+      "vertices": 1882,
+      "triangles": 2708,
+      "bounds": [
+        [
+          -0.2199999988079071,
+          -0.2199999988079071,
+          0
+        ],
+        [
+          0.2199999988079071,
+          0.2199999988079071,
+          0.897599995136261
+        ]
+      ],
+      "bytes": 65708
+    },
+    "greenhouse_flora_piggy_succulent_pot": {
+      "vertices": 762,
+      "triangles": 1152,
+      "bounds": [
+        [
+          -0.20999999344348907,
+          -0.1786559820175171,
+          0
+        ],
+        [
+          0.20999999344348907,
+          0.1786559820175171,
+          0.3800984025001526
+        ]
+      ],
+      "bytes": 28728
+    },
+    "greenhouse_flora_herb_window_box": {
+      "vertices": 632,
+      "triangles": 744,
+      "bounds": [
+        [
+          -0.36000001430511475,
+          -0.17000000178813934,
+          0
+        ],
+        [
+          0.36000001430511475,
+          0.17000000178813934,
+          0.5500699877738953
+        ]
+      ],
+      "bytes": 21580
+    },
+    "greenhouse_flora_rose_bell_jar": {
+      "vertices": 606,
+      "triangles": 856,
+      "bounds": [
+        [
+          -0.2800000011920929,
+          -0.2800000011920929,
+          0
+        ],
+        [
+          0.2800000011920929,
+          0.2800000011920929,
+          0.6800000071525574
+        ]
+      ],
+      "bytes": 23980
+    },
+    "greenhouse_flora_strawberry_pot": {
+      "vertices": 1740,
+      "triangles": 2584,
+      "bounds": [
+        [
+          -0.2199999988079071,
+          -0.2199999988079071,
+          0
+        ],
+        [
+          0.2199999988079071,
+          0.2199999988079071,
+          0.49000000953674316
+        ]
+      ],
+      "bytes": 63152
+    },
+    "greenhouse_flora_garden_snail_duo": {
+      "vertices": 456,
+      "triangles": 768,
+      "bounds": [
+        [
+          -0.2899301052093506,
+          -0.1046970784664154,
+          0
+        ],
+        [
+          0.2899301052093506,
+          0.1046970784664154,
+          0.23500001430511475
+        ]
+      ],
+      "bytes": 18048
+    },
+    "greenhouse_flora_botanical_wreath": {
+      "vertices": 1944,
+      "triangles": 2920,
+      "bounds": [
+        [
+          -0.6303957104682922,
+          0,
+          0
+        ],
+        [
+          0.6303957104682922,
+          0.1855277419090271,
+          1.1958801746368408
+        ]
+      ],
+      "bytes": 68460
+    },
+    "greenhouse_flora_living_moss_wall": {
+      "vertices": 812,
+      "triangles": 828,
+      "bounds": [
+        [
+          -0.46002471446990967,
+          0,
+          0
+        ],
+        [
+          0.46002471446990967,
+          0.19359636306762695,
+          0.9732704758644104
+        ]
+      ],
+      "bytes": 27160
+    },
+    "greenhouse_flora_wall_propagation_bar": {
+      "vertices": 484,
+      "triangles": 456,
+      "bounds": [
+        [
+          -0.4650164246559143,
+          0,
+          0
+        ],
+        [
+          0.4650164246559143,
+          0.24000000953674316,
+          0.6015227437019348
+        ]
+      ],
+      "bytes": 17860
+    },
+    "greenhouse_flora_botanical_print": {
+      "vertices": 496,
+      "triangles": 588,
+      "bounds": [
+        [
+          -0.4000000059604645,
+          0,
+          0
+        ],
+        [
+          0.4000000059604645,
+          0.1382123827934265,
+          0.9800000190734863
+        ]
+      ],
+      "bytes": 18932
+    },
+    "greenhouse_flora_wall_pocket_planter": {
+      "vertices": 332,
+      "triangles": 420,
+      "bounds": [
+        [
+          -0.3100000023841858,
+          0,
+          0
+        ],
+        [
+          0.3100000023841858,
+          0.47999998927116394,
+          0.8939868211746216
+        ]
+      ],
+      "bytes": 13204
+    },
+    "greenhouse_flora_leaf_garden_clock": {
+      "vertices": 770,
+      "triangles": 996,
+      "bounds": [
+        [
+          -0.42500001192092896,
+          0,
+          0
+        ],
+        [
+          0.42500001192092896,
+          0.15650686621665955,
+          0.8500000238418579
+        ]
+      ],
+      "bytes": 27952
+    },
+    "greenhouse_flora_vine_wall_sconce": {
+      "vertices": 698,
+      "triangles": 1036,
+      "bounds": [
+        [
+          -0.29148444533348083,
+          0,
+          0
+        ],
+        [
+          0.29148444533348083,
+          0.5,
+          0.7344578504562378
+        ]
+      ],
+      "bytes": 28848
+    },
+    "greenhouse_flora_string_of_pearls": {
+      "vertices": 1506,
+      "triangles": 2224,
+      "bounds": [
+        [
+          -0.5061173439025879,
+          -0.3736356794834137,
+          -1.1439422369003296
+        ],
+        [
+          0.5061173439025879,
+          0.3736356794834137,
+          0
+        ]
+      ],
+      "bytes": 53824
+    },
+    "greenhouse_flora_hanging_glass_orbs": {
+      "vertices": 1078,
+      "triangles": 1344,
+      "bounds": [
+        [
+          -0.6100000143051147,
+          -0.23000000417232513,
+          -0.6080137491226196
+        ],
+        [
+          0.6100000143051147,
+          0.23000000417232513,
+          0
+        ]
+      ],
+      "bytes": 38284
+    },
+    "greenhouse_flora_foliage_ring_chandelier": {
+      "vertices": 1314,
+      "triangles": 1992,
+      "bounds": [
+        [
+          -0.6800612211227417,
+          -0.6468735933303833,
+          -0.8348904848098755
+        ],
+        [
+          0.6800612211227417,
+          0.6468735933303833,
+          0
+        ]
+      ],
+      "bytes": 47036
+    }
+  }
+}

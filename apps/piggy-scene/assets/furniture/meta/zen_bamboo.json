@@ -1,0 +1,1731 @@
+{
+  "pack": "zen_bamboo",
+  "items": [
+    {
+      "id": "zen_bamboo_hinoki_bath",
+      "name": "桧木热气温泉泡澡木桶",
+      "category": "bath",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "floor",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_hinoki_bath.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_hinoki_bath.png",
+      "size": [
+        1.58957,
+        1.55523,
+        1.19525
+      ],
+      "price": 2600,
+      "interact": "sit"
+    },
+    {
+      "id": "zen_bamboo_rock_garden",
+      "name": "青石枯山水砂纹微景箱",
+      "category": "garden",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "floor",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_rock_garden.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_rock_garden.png",
+      "size": [
+        1.55,
+        1.05,
+        0.44141
+      ],
+      "price": 1400,
+      "interact": "none"
+    },
+    {
+      "id": "zen_bamboo_stone_lantern",
+      "name": "日式六角雕花庭院石灯笼",
+      "category": "garden",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "floor",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_stone_lantern.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_stone_lantern.png",
+      "size": [
+        0.86,
+        0.74478,
+        2.98
+      ],
+      "price": 1900,
+      "interact": "none"
+    },
+    {
+      "id": "zen_bamboo_shishi_odoshi",
+      "name": "流水竹筒惊鹿青石水钵",
+      "category": "garden",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "floor",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_shishi_odoshi.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_shishi_odoshi.png",
+      "size": [
+        1.04,
+        1.04,
+        0.86028
+      ],
+      "price": 1600,
+      "interact": "none"
+    },
+    {
+      "id": "zen_bamboo_chabudai_table",
+      "name": "和风低矮实木茶道方桌",
+      "category": "living",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "floor",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_chabudai_table.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_chabudai_table.png",
+      "size": [
+        1.35,
+        0.84,
+        0.48354
+      ],
+      "price": 1700,
+      "interact": "none",
+      "support_top_y": 0.48
+    },
+    {
+      "id": "zen_bamboo_zaisu_chair",
+      "name": "和风靛蓝坐垫无腿靠背椅",
+      "category": "living",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "floor",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_zaisu_chair.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_zaisu_chair.png",
+      "size": [
+        0.66,
+        0.6624,
+        1.12819
+      ],
+      "price": 1250,
+      "interact": "sit"
+    },
+    {
+      "id": "zen_bamboo_shoji_screen",
+      "name": "和纸木格三折障子屏风",
+      "category": "decor",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "floor",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_shoji_screen.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_shoji_screen.png",
+      "size": [
+        3.14132,
+        0.15086,
+        2.04934
+      ],
+      "price": 2200,
+      "interact": "none"
+    },
+    {
+      "id": "zen_bamboo_kaidan_tansu",
+      "name": "阶梯式日式原木箪笥柜",
+      "category": "storage",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "floor",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_kaidan_tansu.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_kaidan_tansu.png",
+      "size": [
+        1.72,
+        0.87807,
+        0.78
+      ],
+      "price": 2450,
+      "interact": "none",
+      "support_top_y": 0.78
+    },
+    {
+      "id": "zen_bamboo_kotatsu_table",
+      "name": "格纹花被暖桌被炉",
+      "category": "living",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "floor",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_kotatsu_table.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_kotatsu_table.png",
+      "size": [
+        1.48,
+        0.98,
+        0.5016
+      ],
+      "price": 1980,
+      "interact": "none",
+      "support_top_y": 0.5016
+    },
+    {
+      "id": "zen_bamboo_bamboo_fence",
+      "name": "青竹编结庭院矮栅栏",
+      "category": "outdoor",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "floor",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_bamboo_fence.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_bamboo_fence.png",
+      "size": [
+        1.632,
+        0.201,
+        0.93
+      ],
+      "price": 820,
+      "interact": "none"
+    },
+    {
+      "id": "zen_bamboo_tea_parasol_bench",
+      "name": "红布茶席长凳与和纸油伞",
+      "category": "outdoor",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "floor",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_tea_parasol_bench.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_tea_parasol_bench.png",
+      "size": [
+        2.108,
+        1.00008,
+        2.34
+      ],
+      "price": 1460,
+      "interact": "sit"
+    },
+    {
+      "id": "zen_bamboo_bonsai_pine_stand",
+      "name": "室内迎客松盆景大座台",
+      "category": "decor",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "floor",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_bonsai_pine_stand.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_bonsai_pine_stand.png",
+      "size": [
+        1.18,
+        0.86,
+        1.765
+      ],
+      "price": 1780,
+      "interact": "none",
+      "support_top_y": 0.42
+    },
+    {
+      "id": "zen_bamboo_bamboo_floor_lamp",
+      "name": "竹编高脚和纸暖光落地灯",
+      "category": "lighting",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "floor",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_bamboo_floor_lamp.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_bamboo_floor_lamp.png",
+      "size": [
+        0.7,
+        0.7,
+        2.02712
+      ],
+      "price": 1220,
+      "interact": "none"
+    },
+    {
+      "id": "zen_bamboo_noren_frame",
+      "name": "靛蓝和风暖帘门框木架",
+      "category": "partition",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "floor",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_noren_frame.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_noren_frame.png",
+      "size": [
+        1.35,
+        0.33,
+        1.945
+      ],
+      "price": 1680,
+      "interact": "none"
+    },
+    {
+      "id": "zen_bamboo_onsen_bench",
+      "name": "桧木温泉更衣长板凳",
+      "category": "bathroom",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "floor",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_onsen_bench.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_onsen_bench.png",
+      "size": [
+        1.42,
+        0.632,
+        0.78
+      ],
+      "price": 1120,
+      "interact": "sit",
+      "support_top_y": 0.65
+    },
+    {
+      "id": "zen_bamboo_stepping_stone_rug",
+      "name": "青石汀步碎石庭院地毯",
+      "category": "garden",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "floor",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_stepping_stone_rug.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_stepping_stone_rug.png",
+      "size": [
+        1.72,
+        1.0686,
+        0.205
+      ],
+      "price": 740,
+      "interact": "none"
+    },
+    {
+      "id": "zen_bamboo_bamboo_shelf",
+      "name": "竹节镂空多层茶器博古架",
+      "category": "storage",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "floor",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_bamboo_shelf.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_bamboo_shelf.png",
+      "size": [
+        1.08,
+        0.38,
+        1.62
+      ],
+      "price": 1220,
+      "interact": "none"
+    },
+    {
+      "id": "zen_bamboo_tatami_zabuton_pair",
+      "name": "编织蔺草圆蒲团双人座",
+      "category": "seating",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "floor",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_tatami_zabuton_pair.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_tatami_zabuton_pair.png",
+      "size": [
+        1.38,
+        0.76,
+        0.39
+      ],
+      "price": 880,
+      "interact": "sit"
+    },
+    {
+      "id": "zen_bamboo_tokonoma_alcove",
+      "name": "和风茶室实木壁龛展示台",
+      "category": "display",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "floor",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_tokonoma_alcove.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_tokonoma_alcove.png",
+      "size": [
+        1.26,
+        0.54,
+        1.53
+      ],
+      "price": 1460,
+      "interact": "none",
+      "support_top_y": 0.37
+    },
+    {
+      "id": "zen_bamboo_onsen_basket_rack",
+      "name": "温泉木架竹编衣物收纳篮",
+      "category": "storage",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "floor",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_onsen_basket_rack.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_onsen_basket_rack.png",
+      "size": [
+        1.04,
+        0.45,
+        0.96
+      ],
+      "price": 1050,
+      "interact": "none"
+    },
+    {
+      "id": "zen_bamboo_hibachi_brazier",
+      "name": "日式铸铁壶炭火钵暖炉",
+      "category": "hearth",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "floor",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_hibachi_brazier.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_hibachi_brazier.png",
+      "size": [
+        0.88,
+        0.87104,
+        0.77112
+      ],
+      "price": 980,
+      "interact": "none"
+    },
+    {
+      "id": "zen_bamboo_bamboo_grove_pot",
+      "name": "翠绿青竹直立节柱装饰丛",
+      "category": "plant",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "floor",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_bamboo_grove_pot.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_bamboo_grove_pot.png",
+      "size": [
+        0.64,
+        0.5248,
+        1.46009
+      ],
+      "price": 860,
+      "interact": "none"
+    },
+    {
+      "id": "zen_bamboo_matcha_whisk_set",
+      "name": "抹茶茶碗竹茶筅与茶勺组",
+      "category": "tea",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "tabletop",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_matcha_whisk_set.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_matcha_whisk_set.png",
+      "size": [
+        0.585,
+        0.32,
+        0.37231
+      ],
+      "price": 420,
+      "interact": "none",
+      "support_top_y": 0.35
+    },
+    {
+      "id": "zen_bamboo_cast_iron_teapot",
+      "name": "铸铁急须茶壶与粗陶茶杯盘",
+      "category": "tea",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "tabletop",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_cast_iron_teapot.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_cast_iron_teapot.png",
+      "size": [
+        0.70052,
+        0.604,
+        0.44974
+      ],
+      "price": 620,
+      "interact": "none",
+      "support_top_y": 0.44974
+    },
+    {
+      "id": "zen_bamboo_jubako_bento",
+      "name": "朱漆三层重箱和风便当盒",
+      "category": "food",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "tabletop",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_jubako_bento.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_jubako_bento.png",
+      "size": [
+        0.6,
+        0.5,
+        0.725
+      ],
+      "price": 580,
+      "interact": "none",
+      "support_top_y": 0.68
+    },
+    {
+      "id": "zen_bamboo_sushi_boat",
+      "name": "木船手握三文鱼寿司拼盘",
+      "category": "food",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "tabletop",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_sushi_boat.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_sushi_boat.png",
+      "size": [
+        1.12,
+        0.21159,
+        0.60193
+      ],
+      "price": 520,
+      "interact": "none",
+      "support_top_y": 0.34
+    },
+    {
+      "id": "zen_bamboo_ramen_bowl",
+      "name": "青花大碗热气叉烧拉面",
+      "category": "food",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "tabletop",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_ramen_bowl.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_ramen_bowl.png",
+      "size": [
+        0.76,
+        0.76,
+        0.54047
+      ],
+      "price": 560,
+      "interact": "none",
+      "support_top_y": 0.36
+    },
+    {
+      "id": "zen_bamboo_hanami_dango",
+      "name": "粉白绿三色团子竹签瓷盘",
+      "category": "food",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "tabletop",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_hanami_dango.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_hanami_dango.png",
+      "size": [
+        0.7,
+        0.504,
+        0.2425
+      ],
+      "price": 340,
+      "interact": "none",
+      "support_top_y": 0.2425
+    },
+    {
+      "id": "zen_bamboo_maneki_neko",
+      "name": "举爪微笑白瓷招财猫摆件",
+      "category": "lucky",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "tabletop",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_maneki_neko.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_maneki_neko.png",
+      "size": [
+        0.56682,
+        0.46572,
+        0.8
+      ],
+      "price": 440,
+      "interact": "none",
+      "support_top_y": 0.72
+    },
+    {
+      "id": "zen_bamboo_daruma_doll",
+      "name": "朱红达摩不倒翁吉祥摆件",
+      "category": "lucky",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "tabletop",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_daruma_doll.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_daruma_doll.png",
+      "size": [
+        0.6,
+        0.6,
+        0.53
+      ],
+      "price": 390,
+      "interact": "none",
+      "support_top_y": 0.53
+    },
+    {
+      "id": "zen_bamboo_folding_fan_stand",
+      "name": "和纸彩绘折扇与木展架",
+      "category": "decor",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "tabletop",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_folding_fan_stand.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_folding_fan_stand.png",
+      "size": [
+        0.84,
+        0.18,
+        0.58
+      ],
+      "price": 410,
+      "interact": "none",
+      "support_top_y": 0.52
+    },
+    {
+      "id": "zen_bamboo_moss_jizo_mini",
+      "name": "青苔迷你圆石地藏小景",
+      "category": "garden",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "tabletop",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_moss_jizo_mini.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_moss_jizo_mini.png",
+      "size": [
+        0.372,
+        0.372,
+        0.34
+      ],
+      "price": 360,
+      "interact": "none",
+      "support_top_y": 0.34
+    },
+    {
+      "id": "zen_bamboo_sake_set",
+      "name": "樱花瓷瓶清酒壶与双酒盅",
+      "category": "tea",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "tabletop",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_sake_set.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_sake_set.png",
+      "size": [
+        0.67,
+        0.28,
+        0.37
+      ],
+      "price": 470,
+      "interact": "none",
+      "support_top_y": 0.37
+    },
+    {
+      "id": "zen_bamboo_onsen_bucket_towel",
+      "name": "桧木温泉木桶泡澡瓢与毛巾",
+      "category": "bath",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "tabletop",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_onsen_bucket_towel.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_onsen_bucket_towel.png",
+      "size": [
+        0.65652,
+        0.34271,
+        0.49302
+      ],
+      "price": 380,
+      "interact": "none",
+      "support_top_y": 0.49
+    },
+    {
+      "id": "zen_bamboo_incense_burner",
+      "name": "青铜荷叶线香炉与香盒",
+      "category": "decor",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "tabletop",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_incense_burner.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_incense_burner.png",
+      "size": [
+        0.58,
+        0.39392,
+        0.32
+      ],
+      "price": 430,
+      "interact": "none",
+      "support_top_y": 0.32
+    },
+    {
+      "id": "zen_bamboo_calligraphy_set",
+      "name": "竹制毛笔架与砚台文房组",
+      "category": "study",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "tabletop",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_calligraphy_set.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_calligraphy_set.png",
+      "size": [
+        0.59271,
+        0.3,
+        0.41
+      ],
+      "price": 450,
+      "interact": "none",
+      "support_top_y": 0.41
+    },
+    {
+      "id": "zen_bamboo_origami_crane_dome",
+      "name": "折纸千纸鹤透明玻璃罩",
+      "category": "decor",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "tabletop",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_origami_crane_dome.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_origami_crane_dome.png",
+      "size": [
+        0.48,
+        0.47271,
+        0.5
+      ],
+      "price": 420,
+      "interact": "none",
+      "support_top_y": 0.5
+    },
+    {
+      "id": "zen_bamboo_koi_vase",
+      "name": "鲤鱼跃浪陶瓷桌面小花插",
+      "category": "decor",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "tabletop",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_koi_vase.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_koi_vase.png",
+      "size": [
+        0.318,
+        0.316,
+        0.37
+      ],
+      "price": 390,
+      "interact": "none",
+      "support_top_y": 0.37
+    },
+    {
+      "id": "zen_bamboo_roasted_chestnuts",
+      "name": "竹筛盛装烤红薯与糖炒栗子",
+      "category": "food",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "tabletop",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_roasted_chestnuts.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_roasted_chestnuts.png",
+      "size": [
+        0.54,
+        0.5318,
+        0.18642
+      ],
+      "price": 350,
+      "interact": "none",
+      "support_top_y": 0.18642
+    },
+    {
+      "id": "zen_bamboo_andon_table_lamp",
+      "name": "和纸竹框方形床头小灯笼",
+      "category": "lighting",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "tabletop",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_andon_table_lamp.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_andon_table_lamp.png",
+      "size": [
+        0.28,
+        0.24,
+        0.7
+      ],
+      "price": 480,
+      "interact": "none",
+      "support_top_y": 0.7
+    },
+    {
+      "id": "zen_bamboo_fuji_scroll",
+      "name": "水墨富士山木轴竖幅挂画",
+      "category": "wall",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "wall",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_fuji_scroll.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_fuji_scroll.png",
+      "size": [
+        0.72,
+        0.15,
+        1.17
+      ],
+      "price": 520,
+      "interact": "none"
+    },
+    {
+      "id": "zen_bamboo_wave_noren_wall",
+      "name": "靛蓝浮世绘海浪短挂帘",
+      "category": "wall",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "wall",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_wave_noren_wall.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_wave_noren_wall.png",
+      "size": [
+        1.084,
+        0.184,
+        0.62
+      ],
+      "price": 470,
+      "interact": "none"
+    },
+    {
+      "id": "zen_bamboo_onsen_wood_plaque",
+      "name": "实木烫印温泉汤字木牌",
+      "category": "wall",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "wall",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_onsen_wood_plaque.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_onsen_wood_plaque.png",
+      "size": [
+        0.78,
+        0.14945,
+        0.48
+      ],
+      "price": 390,
+      "interact": "none"
+    },
+    {
+      "id": "zen_bamboo_shimenawa_wreath",
+      "name": "稻草编织注连绳红结挂饰",
+      "category": "wall",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "wall",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_shimenawa_wreath.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_shimenawa_wreath.png",
+      "size": [
+        0.85,
+        0.85,
+        0.75
+      ],
+      "price": 510,
+      "interact": "none"
+    },
+    {
+      "id": "zen_bamboo_circle_zen_art",
+      "name": "竹框圆形枯山水浮雕壁饰",
+      "category": "wall",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "wall",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_circle_zen_art.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_circle_zen_art.png",
+      "size": [
+        0.97,
+        0.11,
+        0.97
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "zen_bamboo_wall_gold_fan",
+      "name": "朱红金箔折叠大扇壁挂",
+      "category": "wall",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "wall",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_wall_gold_fan.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_wall_gold_fan.png",
+      "size": [
+        1.14,
+        0.1,
+        1.18
+      ],
+      "price": 590,
+      "interact": "none"
+    },
+    {
+      "id": "zen_bamboo_shoji_wall_sconce",
+      "name": "木格和纸长方暖光壁灯",
+      "category": "wall",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "wall",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_shoji_wall_sconce.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_shoji_wall_sconce.png",
+      "size": [
+        0.72,
+        0.2325,
+        0.7
+      ],
+      "price": 540,
+      "interact": "none"
+    },
+    {
+      "id": "zen_bamboo_round_paper_lantern",
+      "name": "日式红白丸形和纸灯笼吊灯",
+      "category": "lighting",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "ceiling",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_round_paper_lantern.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_round_paper_lantern.png",
+      "size": [
+        0.76,
+        0.76,
+        1.33
+      ],
+      "price": 640,
+      "interact": "none"
+    },
+    {
+      "id": "zen_bamboo_furin_chime_cluster",
+      "name": "彩绘玻璃夏日风铃串吊饰",
+      "category": "decor",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "ceiling",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_furin_chime_cluster.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_furin_chime_cluster.png",
+      "size": [
+        0.56,
+        0.22499,
+        0.79
+      ],
+      "price": 510,
+      "interact": "none"
+    },
+    {
+      "id": "zen_bamboo_bamboo_hat_pendant",
+      "name": "竹编斗笠形禅意编织吊灯",
+      "category": "lighting",
+      "series": "zen_bamboo",
+      "series_label": "日式温泉与和风竹林",
+      "mount": "ceiling",
+      "model": "furniture/models/zen_bamboo/zen_bamboo_bamboo_hat_pendant.glb",
+      "thumb": "furniture/thumbs/zen_bamboo/zen_bamboo_bamboo_hat_pendant.png",
+      "size": [
+        0.94,
+        0.836,
+        0.77
+      ],
+      "price": 620,
+      "interact": "none"
+    }
+  ],
+  "stats": {
+    "zen_bamboo_hinoki_bath": {
+      "vertices": 1766,
+      "triangles": 2928,
+      "bounds": [
+        [
+          -0.7947869896888733,
+          -0.7776126861572266,
+          0
+        ],
+        [
+          0.7947869896888733,
+          0.7776126861572266,
+          1.195249080657959
+        ]
+      ],
+      "bytes": 63552
+    },
+    "zen_bamboo_rock_garden": {
+      "vertices": 1512,
+      "triangles": 1874,
+      "bounds": [
+        [
+          -0.7749999761581421,
+          -0.5249999761581421,
+          0
+        ],
+        [
+          0.7749999761581421,
+          0.5249999761581421,
+          0.44141268730163574
+        ]
+      ],
+      "bytes": 51016
+    },
+    "zen_bamboo_stone_lantern": {
+      "vertices": 414,
+      "triangles": 668,
+      "bounds": [
+        [
+          -0.4300000071525574,
+          -0.3723909258842468,
+          0
+        ],
+        [
+          0.4300000071525574,
+          0.3723909258842468,
+          2.9800000190734863
+        ]
+      ],
+      "bytes": 15912
+    },
+    "zen_bamboo_shishi_odoshi": {
+      "vertices": 781,
+      "triangles": 978,
+      "bounds": [
+        [
+          -0.5199999809265137,
+          -0.5199999809265137,
+          0
+        ],
+        [
+          0.5199999809265137,
+          0.5199999809265137,
+          0.8602754473686218
+        ]
+      ],
+      "bytes": 28956
+    },
+    "zen_bamboo_chabudai_table": {
+      "vertices": 552,
+      "triangles": 568,
+      "bounds": [
+        [
+          -0.675000011920929,
+          -0.41999998688697815,
+          0
+        ],
+        [
+          0.675000011920929,
+          0.41999998688697815,
+          0.4835416376590729
+        ]
+      ],
+      "bytes": 20136
+    },
+    "zen_bamboo_zaisu_chair": {
+      "vertices": 580,
+      "triangles": 984,
+      "bounds": [
+        [
+          -0.33000001311302185,
+          -0.3312007784843445,
+          0
+        ],
+        [
+          0.33000001311302185,
+          0.3312007784843445,
+          1.1281884908676147
+        ]
+      ],
+      "bytes": 22520
+    },
+    "zen_bamboo_shoji_screen": {
+      "vertices": 992,
+      "triangles": 1336,
+      "bounds": [
+        [
+          -1.5706579685211182,
+          -0.07542820274829865,
+          0
+        ],
+        [
+          1.5706579685211182,
+          0.07542820274829865,
+          2.0493364334106445
+        ]
+      ],
+      "bytes": 34588
+    },
+    "zen_bamboo_kaidan_tansu": {
+      "vertices": 758,
+      "triangles": 1308,
+      "bounds": [
+        [
+          -0.8600000143051147,
+          -0.4390350580215454,
+          0
+        ],
+        [
+          0.8600000143051147,
+          0.4390350580215454,
+          0.7799999713897705
+        ]
+      ],
+      "bytes": 29504
+    },
+    "zen_bamboo_kotatsu_table": {
+      "vertices": 896,
+      "triangles": 1576,
+      "bounds": [
+        [
+          -0.7400000095367432,
+          -0.49000000953674316,
+          0
+        ],
+        [
+          0.7400000095367432,
+          0.49000000953674316,
+          0.5015989542007446
+        ]
+      ],
+      "bytes": 35260
+    },
+    "zen_bamboo_bamboo_fence": {
+      "vertices": 1774,
+      "triangles": 1872,
+      "bounds": [
+        [
+          -0.8160000443458557,
+          -0.10050000250339508,
+          0
+        ],
+        [
+          0.8160000443458557,
+          0.10050000250339508,
+          0.9300000071525574
+        ]
+      ],
+      "bytes": 56524
+    },
+    "zen_bamboo_tea_parasol_bench": {
+      "vertices": 1258,
+      "triangles": 1894,
+      "bounds": [
+        [
+          -1.0540000200271606,
+          -0.500041127204895,
+          0
+        ],
+        [
+          1.0540000200271606,
+          0.500041127204895,
+          2.3399999141693115
+        ]
+      ],
+      "bytes": 45912
+    },
+    "zen_bamboo_bonsai_pine_stand": {
+      "vertices": 966,
+      "triangles": 1652,
+      "bounds": [
+        [
+          -0.5899999737739563,
+          -0.4300000071525574,
+          0
+        ],
+        [
+          0.5899999737739563,
+          0.4300000071525574,
+          1.7649999856948853
+        ]
+      ],
+      "bytes": 38200
+    },
+    "zen_bamboo_bamboo_floor_lamp": {
+      "vertices": 1288,
+      "triangles": 1228,
+      "bounds": [
+        [
+          -0.3499999940395355,
+          -0.3499999940395355,
+          0
+        ],
+        [
+          0.3499999940395355,
+          0.3499999940395355,
+          2.0271189212799072
+        ]
+      ],
+      "bytes": 41060
+    },
+    "zen_bamboo_noren_frame": {
+      "vertices": 1752,
+      "triangles": 2612,
+      "bounds": [
+        [
+          -0.675000011920929,
+          -0.16500000655651093,
+          0
+        ],
+        [
+          0.675000011920929,
+          0.16500000655651093,
+          1.9449999332427979
+        ]
+      ],
+      "bytes": 58560
+    },
+    "zen_bamboo_onsen_bench": {
+      "vertices": 960,
+      "triangles": 1756,
+      "bounds": [
+        [
+          -0.7099999785423279,
+          -0.31599998474121094,
+          0
+        ],
+        [
+          0.7099999785423279,
+          0.31599998474121094,
+          0.7800000309944153
+        ]
+      ],
+      "bytes": 37928
+    },
+    "zen_bamboo_stepping_stone_rug": {
+      "vertices": 1538,
+      "triangles": 1896,
+      "bounds": [
+        [
+          -0.8600000143051147,
+          -0.5342999696731567,
+          0
+        ],
+        [
+          0.8600000143051147,
+          0.5342999696731567,
+          0.20499999821186066
+        ]
+      ],
+      "bytes": 51016
+    },
+    "zen_bamboo_bamboo_shelf": {
+      "vertices": 2120,
+      "triangles": 1992,
+      "bounds": [
+        [
+          -0.5400000214576721,
+          -0.18999998271465302,
+          0
+        ],
+        [
+          0.5400000214576721,
+          0.18999998271465302,
+          1.6200000047683716
+        ]
+      ],
+      "bytes": 66336
+    },
+    "zen_bamboo_tatami_zabuton_pair": {
+      "vertices": 1136,
+      "triangles": 1236,
+      "bounds": [
+        [
+          -0.6899999976158142,
+          -0.3799999952316284,
+          0
+        ],
+        [
+          0.6899999976158142,
+          0.3799999952316284,
+          0.38999998569488525
+        ]
+      ],
+      "bytes": 37912
+    },
+    "zen_bamboo_tokonoma_alcove": {
+      "vertices": 700,
+      "triangles": 1224,
+      "bounds": [
+        [
+          -0.6299999952316284,
+          -0.27000001072883606,
+          0
+        ],
+        [
+          0.6299999952316284,
+          0.27000001072883606,
+          1.5299999713897705
+        ]
+      ],
+      "bytes": 29308
+    },
+    "zen_bamboo_onsen_basket_rack": {
+      "vertices": 1100,
+      "triangles": 1220,
+      "bounds": [
+        [
+          -0.5199999809265137,
+          -0.22499999403953552,
+          0
+        ],
+        [
+          0.5199999809265137,
+          0.22499999403953552,
+          0.9599999785423279
+        ]
+      ],
+      "bytes": 36440
+    },
+    "zen_bamboo_hibachi_brazier": {
+      "vertices": 830,
+      "triangles": 1096,
+      "bounds": [
+        [
+          -0.4399999976158142,
+          -0.4355214238166809,
+          0
+        ],
+        [
+          0.4399999976158142,
+          0.4355214238166809,
+          0.7711170315742493
+        ]
+      ],
+      "bytes": 29928
+    },
+    "zen_bamboo_bamboo_grove_pot": {
+      "vertices": 1960,
+      "triangles": 2060,
+      "bounds": [
+        [
+          -0.3199999928474426,
+          -0.2624000012874603,
+          0
+        ],
+        [
+          0.3199999928474426,
+          0.2624000012874603,
+          1.4600942134857178
+        ]
+      ],
+      "bytes": 62100
+    },
+    "zen_bamboo_matcha_whisk_set": {
+      "vertices": 888,
+      "triangles": 886,
+      "bounds": [
+        [
+          -0.29250001907348633,
+          -0.1599999964237213,
+          0
+        ],
+        [
+          0.29250001907348633,
+          0.1599999964237213,
+          0.372313529253006
+        ]
+      ],
+      "bytes": 30120
+    },
+    "zen_bamboo_cast_iron_teapot": {
+      "vertices": 813,
+      "triangles": 1162,
+      "bounds": [
+        [
+          -0.3502587080001831,
+          -0.3019999861717224,
+          0
+        ],
+        [
+          0.3502587080001831,
+          0.3019999861717224,
+          0.44974151253700256
+        ]
+      ],
+      "bytes": 30776
+    },
+    "zen_bamboo_jubako_bento": {
+      "vertices": 1336,
+      "triangles": 2028,
+      "bounds": [
+        [
+          -0.30000001192092896,
+          -0.25,
+          0
+        ],
+        [
+          0.30000001192092896,
+          0.25,
+          0.7250000238418579
+        ]
+      ],
+      "bytes": 46080
+    },
+    "zen_bamboo_sushi_boat": {
+      "vertices": 748,
+      "triangles": 1364,
+      "bounds": [
+        [
+          -0.5600000023841858,
+          -0.10579575598239899,
+          0
+        ],
+        [
+          0.5600000023841858,
+          0.10579575598239899,
+          0.6019318699836731
+        ]
+      ],
+      "bytes": 30420
+    },
+    "zen_bamboo_ramen_bowl": {
+      "vertices": 836,
+      "triangles": 964,
+      "bounds": [
+        [
+          -0.3799999952316284,
+          -0.3799999952316284,
+          0
+        ],
+        [
+          0.3799999952316284,
+          0.3799999952316284,
+          0.5404745936393738
+        ]
+      ],
+      "bytes": 30944
+    },
+    "zen_bamboo_hanami_dango": {
+      "vertices": 502,
+      "triangles": 760,
+      "bounds": [
+        [
+          -0.3499999940395355,
+          -0.25200000405311584,
+          0
+        ],
+        [
+          0.3499999940395355,
+          0.25200000405311584,
+          0.24250000715255737
+        ]
+      ],
+      "bytes": 19640
+    },
+    "zen_bamboo_maneki_neko": {
+      "vertices": 618,
+      "triangles": 924,
+      "bounds": [
+        [
+          -0.2834116220474243,
+          -0.23286059498786926,
+          0
+        ],
+        [
+          0.2834116220474243,
+          0.23286059498786926,
+          0.8000000715255737
+        ]
+      ],
+      "bytes": 23848
+    },
+    "zen_bamboo_daruma_doll": {
+      "vertices": 430,
+      "triangles": 640,
+      "bounds": [
+        [
+          -0.30000001192092896,
+          -0.30000001192092896,
+          0
+        ],
+        [
+          0.30000001192092896,
+          0.30000001192092896,
+          0.5299999713897705
+        ]
+      ],
+      "bytes": 17628
+    },
+    "zen_bamboo_folding_fan_stand": {
+      "vertices": 432,
+      "triangles": 440,
+      "bounds": [
+        [
+          -0.41999998688697815,
+          -0.09000000357627869,
+          0
+        ],
+        [
+          0.41999998688697815,
+          0.09000000357627869,
+          0.5800000429153442
+        ]
+      ],
+      "bytes": 16564
+    },
+    "zen_bamboo_moss_jizo_mini": {
+      "vertices": 492,
+      "triangles": 804,
+      "bounds": [
+        [
+          -0.1860000044107437,
+          -0.1860000044107437,
+          0
+        ],
+        [
+          0.1860000044107437,
+          0.1860000044107437,
+          0.3400000035762787
+        ]
+      ],
+      "bytes": 20200
+    },
+    "zen_bamboo_sake_set": {
+      "vertices": 620,
+      "triangles": 784,
+      "bounds": [
+        [
+          -0.33500000834465027,
+          -0.14000000059604645,
+          0
+        ],
+        [
+          0.33500000834465027,
+          0.14000000059604645,
+          0.3700000047683716
+        ]
+      ],
+      "bytes": 23036
+    },
+    "zen_bamboo_onsen_bucket_towel": {
+      "vertices": 679,
+      "triangles": 1122,
+      "bounds": [
+        [
+          -0.3282596468925476,
+          -0.17135654389858246,
+          0
+        ],
+        [
+          0.3282596468925476,
+          0.17135654389858246,
+          0.4930213987827301
+        ]
+      ],
+      "bytes": 26516
+    },
+    "zen_bamboo_incense_burner": {
+      "vertices": 544,
+      "triangles": 632,
+      "bounds": [
+        [
+          -0.28999999165534973,
+          -0.19696155190467834,
+          0
+        ],
+        [
+          0.28999999165534973,
+          0.19696155190467834,
+          0.3199999928474426
+        ]
+      ],
+      "bytes": 19540
+    },
+    "zen_bamboo_calligraphy_set": {
+      "vertices": 342,
+      "triangles": 576,
+      "bounds": [
+        [
+          -0.2963557243347168,
+          -0.15000000596046448,
+          0
+        ],
+        [
+          0.2963557243347168,
+          0.15000000596046448,
+          0.4099999964237213
+        ]
+      ],
+      "bytes": 15208
+    },
+    "zen_bamboo_origami_crane_dome": {
+      "vertices": 250,
+      "triangles": 324,
+      "bounds": [
+        [
+          -0.23999999463558197,
+          -0.23635385930538177,
+          0
+        ],
+        [
+          0.23999999463558197,
+          0.23635385930538177,
+          0.5
+        ]
+      ],
+      "bytes": 11536
+    },
+    "zen_bamboo_koi_vase": {
+      "vertices": 644,
+      "triangles": 864,
+      "bounds": [
+        [
+          -0.15900000929832458,
+          -0.15800000727176666,
+          0
+        ],
+        [
+          0.15900000929832458,
+          0.15800000727176666,
+          0.3700000047683716
+        ]
+      ],
+      "bytes": 25016
+    },
+    "zen_bamboo_roasted_chestnuts": {
+      "vertices": 470,
+      "triangles": 668,
+      "bounds": [
+        [
+          -0.27000001072883606,
+          -0.26589807868003845,
+          0
+        ],
+        [
+          0.27000001072883606,
+          0.26589807868003845,
+          0.1864195466041565
+        ]
+      ],
+      "bytes": 18788
+    },
+    "zen_bamboo_andon_table_lamp": {
+      "vertices": 392,
+      "triangles": 756,
+      "bounds": [
+        [
+          -0.14000000059604645,
+          -0.11999999731779099,
+          0
+        ],
+        [
+          0.14000000059604645,
+          0.11999999731779099,
+          0.699999988079071
+        ]
+      ],
+      "bytes": 15924
+    },
+    "zen_bamboo_fuji_scroll": {
+      "vertices": 224,
+      "triangles": 356,
+      "bounds": [
+        [
+          -0.36000001430511475,
+          0,
+          0
+        ],
+        [
+          0.36000001430511475,
+          0.15000000596046448,
+          1.1699999570846558
+        ]
+      ],
+      "bytes": 11008
+    },
+    "zen_bamboo_wave_noren_wall": {
+      "vertices": 1320,
+      "triangles": 1412,
+      "bounds": [
+        [
+          -0.5419999957084656,
+          0,
+          0
+        ],
+        [
+          0.5419999957084656,
+          0.18400000035762787,
+          0.6200000047683716
+        ]
+      ],
+      "bytes": 43700
+    },
+    "zen_bamboo_onsen_wood_plaque": {
+      "vertices": 600,
+      "triangles": 900,
+      "bounds": [
+        [
+          -0.38999998569488525,
+          0,
+          0
+        ],
+        [
+          0.38999998569488525,
+          0.1494455337524414,
+          0.47999995946884155
+        ]
+      ],
+      "bytes": 23272
+    },
+    "zen_bamboo_shimenawa_wreath": {
+      "vertices": 845,
+      "triangles": 1294,
+      "bounds": [
+        [
+          -0.42500001192092896,
+          0,
+          0
+        ],
+        [
+          0.42500001192092896,
+          0.8500000238418579,
+          0.75
+        ]
+      ],
+      "bytes": 31556
+    },
+    "zen_bamboo_circle_zen_art": {
+      "vertices": 1328,
+      "triangles": 1612,
+      "bounds": [
+        [
+          -0.48500001430511475,
+          0,
+          0
+        ],
+        [
+          0.48500001430511475,
+          0.11000002920627594,
+          0.9700000286102295
+        ]
+      ],
+      "bytes": 44244
+    },
+    "zen_bamboo_wall_gold_fan": {
+      "vertices": 480,
+      "triangles": 480,
+      "bounds": [
+        [
+          -0.5699999928474426,
+          0,
+          0
+        ],
+        [
+          0.5699999928474426,
+          0.10000000149011612,
+          1.1800000667572021
+        ]
+      ],
+      "bytes": 17068
+    },
+    "zen_bamboo_shoji_wall_sconce": {
+      "vertices": 504,
+      "triangles": 972,
+      "bounds": [
+        [
+          -0.36000001430511475,
+          0,
+          0
+        ],
+        [
+          0.36000001430511475,
+          0.23249998688697815,
+          0.699999988079071
+        ]
+      ],
+      "bytes": 20688
+    },
+    "zen_bamboo_round_paper_lantern": {
+      "vertices": 1052,
+      "triangles": 1188,
+      "bounds": [
+        [
+          -0.3799999952316284,
+          -0.3799999952316284,
+          -1.3300000429153442
+        ],
+        [
+          0.3799999952316284,
+          0.3799999952316284,
+          0
+        ]
+      ],
+      "bytes": 35168
+    },
+    "zen_bamboo_furin_chime_cluster": {
+      "vertices": 438,
+      "triangles": 528,
+      "bounds": [
+        [
+          -0.2800000011920929,
+          -0.11249279230833054,
+          -0.7900000214576721
+        ],
+        [
+          0.2800000011920929,
+          0.11249279230833054,
+          0
+        ]
+      ],
+      "bytes": 17232
+    },
+    "zen_bamboo_bamboo_hat_pendant": {
+      "vertices": 748,
+      "triangles": 620,
+      "bounds": [
+        [
+          -0.4699999988079071,
+          -0.4180000126361847,
+          -0.7700000405311584
+        ],
+        [
+          0.4699999988079071,
+          0.4180000126361847,
+          0
+        ]
+      ],
+      "bytes": 24448
+    }
+  }
+}

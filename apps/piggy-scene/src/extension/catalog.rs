@@ -1,11 +1,211 @@
 //! Furniture types and their catalog groups.
-use serde::{Deserialize, Serialize};
+use bevy::prelude::Resource;
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Visitor};
+use std::{collections::HashSet, fmt};
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+/// Stable asset-facing ID. Existing room saves continue to serialize `Kind`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct FurnitureId(pub String);
+
+impl FurnitureId {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for FurnitureId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// Inline storage keeps layout items `Copy` while allowing catalog IDs beyond
+/// the built-in enum. IDs longer than 64 UTF-8 bytes are rejected at the edge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct FurnitureKey {
+    bytes: [u8; 64],
+    len: u8,
+    /// Half-metre cells occupied by the asset on the floor grid. These are
+    /// kept with the key so layout items remain `Copy` and save files still
+    /// contain only the stable catalog ID.
+    width: u8,
+    depth: u8,
+    mount: u8,
+}
+
+impl FurnitureKey {
+    pub fn new(id: &str) -> Option<Self> {
+        if id.is_empty() || id.len() > 64 {
+            return None;
+        }
+        let mut bytes = [0; 64];
+        bytes[..id.len()].copy_from_slice(id.as_bytes());
+        Some(Self {
+            bytes,
+            len: id.len() as u8,
+            width: 1,
+            depth: 1,
+            mount: 0,
+        })
+    }
+    pub fn with_layout(id: &str, width: u8, depth: u8, mount: Mount) -> Option<Self> {
+        let mut key = Self::new(id)?;
+        key.width = width.max(1);
+        key.depth = depth.max(1);
+        key.mount = match mount {
+            Mount::Floor => 0,
+            Mount::Wall => 1,
+            Mount::Ceiling => 2,
+            Mount::Tabletop => 3,
+        };
+        Some(key)
+    }
+    pub const fn footprint(self) -> (i32, i32) {
+        (self.width as i32, self.depth as i32)
+    }
+    pub fn as_str(&self) -> &str {
+        std::str::from_utf8(&self.bytes[..usize::from(self.len)]).expect("validated UTF-8 ID")
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum FurnitureInteract {
+    None,
+    Sit,
+    Lie,
+    ToggleLight,
+    ToggleFan,
+    ToggleWater,
+    Play,
+    PlayGame,
+    PlayMusic,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FurnitureEntry {
+    pub id: FurnitureId,
+    pub name: String,
+    pub series: String,
+    pub series_label: String,
+    pub category: String,
+    pub mount: String,
+    pub model: String,
+    pub thumb: String,
+    pub size: [f32; 3],
+    #[serde(default)]
+    pub support_top_y: Option<f32>,
+    pub price: u32,
+    pub interact: FurnitureInteract,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Resource)]
+pub struct FurnitureCatalog {
+    items: Vec<FurnitureEntry>,
+}
+
+pub const PACK_SERIES: [(&str, &str); 20] = [
+    ("nordic_rattan", "北欧藤编"),
+    ("dreamy_cute", "梦幻甜点"),
+    ("diner_arcade", "美式街机"),
+    ("cafe_bakery", "法式烘焙"),
+    ("zen_bamboo", "日式竹林"),
+    ("ranch_farmhouse", "田园牧场"),
+    ("antique_vintage", "复古古董"),
+    ("elegant_royal", "优雅宫廷"),
+    ("ironwood_loft", "铁木阁楼"),
+    ("imperial_teahouse", "古典茶楼"),
+    ("moroccan_boho", "摩洛哥波西米亚"),
+    ("patchwork_craft", "拼布手工"),
+    ("toy_plush", "毛绒玩具"),
+    ("dreamcore_y2k", "千禧梦核"),
+    ("greenhouse_flora", "温室花房"),
+    ("mush_moss", "蘑菇苔藓"),
+    ("sakura_astro", "樱花星空"),
+    ("music_studio", "音乐工作室"),
+    ("bath_spa", "浴室温泉"),
+    ("daily_clutter", "日常杂货"),
+];
+
+impl FurnitureCatalog {
+    pub fn from_json(json: &str) -> Result<Self, String> {
+        let items: Vec<FurnitureEntry> =
+            serde_json::from_str(json).map_err(|err| err.to_string())?;
+        let catalog = Self { items };
+        catalog.validate()?;
+        Ok(catalog)
+    }
+
+    pub fn items(&self) -> &[FurnitureEntry] {
+        &self.items
+    }
+    /// Map pack-only groups onto the stable legacy tabs so every catalog item
+    /// remains reachable without changing the saved/UI category enum.
+    pub fn category_matches(entry: &FurnitureEntry, category: Category) -> bool {
+        let key = match entry.category.as_str() {
+            "storage" | "seating" => "living",
+            "wall" => "wall_decor",
+            "lighting" => "ceiling",
+            "tabletop" => "decor",
+            "living" | "study" | "kitchen" | "play" | "garden" | "plants" | "soft" | "bath"
+            | "wall_decor" | "ceiling" | "decor" | "music" | "toys" | "appliances" | "leisure"
+            | "pet" | "bedroom" | "cafe" => entry.category.as_str(),
+            // External packs may use a more specific label. Keep those items
+            // reachable from the generic decor tab instead of rejecting the
+            // complete catalog at load time.
+            _ => "decor",
+        };
+        key == category.key()
+    }
+    pub fn kind(&self, entry: &FurnitureEntry) -> Option<Kind> {
+        let width = (entry.size[0] / 0.5).ceil() as u8;
+        let depth = (entry.size[1] / 0.5).ceil() as u8;
+        let mount = match entry.mount.as_str() {
+            "wall" => Mount::Wall,
+            "ceiling" => Mount::Ceiling,
+            "tabletop" => Mount::Tabletop,
+            _ => Mount::Floor,
+        };
+        FurnitureKey::with_layout(&entry.id.0, width, depth, mount).map(Kind::Glb)
+    }
+    pub fn validate(&self) -> Result<(), String> {
+        let mut ids = HashSet::with_capacity(self.items.len());
+        for item in &self.items {
+            if item.id.0.trim().is_empty() || !ids.insert(item.id.as_str()) {
+                return Err(format!("empty or duplicate furniture id: {}", item.id));
+            }
+            if item.category.trim().is_empty() {
+                return Err(format!("empty furniture category: {}", item.id));
+            }
+            if !matches!(
+                item.mount.as_str(),
+                "floor" | "tabletop" | "wall" | "ceiling"
+            ) {
+                return Err(format!("unknown furniture mount: {}", item.mount));
+            }
+            if !item.model.starts_with("furniture/") || !item.thumb.starts_with("furniture/") {
+                return Err(format!(
+                    "furniture paths must start with furniture/: {}",
+                    item.id
+                ));
+            }
+            if item
+                .size
+                .iter()
+                .any(|value| !value.is_finite() || *value <= 0.0)
+                || item.support_top_y.is_some_and(|value| !value.is_finite())
+            {
+                return Err(format!("invalid furniture dimensions: {}", item.id));
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     Aquarium,
-    #[serde(alias = "AeroGlobe")]
     AeroGlobe,
     BubbleMachine,
     Sofa,
@@ -149,6 +349,34 @@ pub enum Kind {
     BakeryOven,
     TeaCart,
     MenuBoard,
+    Glb(FurnitureKey),
+}
+
+impl Serialize for Kind {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.furniture_id().0)
+    }
+}
+
+impl<'de> Deserialize<'de> for Kind {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct KindVisitor;
+        impl Visitor<'_> for KindVisitor {
+            type Value = Kind;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a built-in furniture ID or a non-empty ID up to 64 UTF-8 bytes")
+            }
+            fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<Kind, E> {
+                Kind::legacy_from_id(value)
+                    .or_else(|| FurnitureKey::new(value).map(Kind::Glb))
+                    .ok_or_else(|| E::custom("invalid furniture ID"))
+            }
+            fn visit_string<E: serde::de::Error>(self, value: String) -> Result<Kind, E> {
+                self.visit_str(&value)
+            }
+        }
+        deserializer.deserialize_str(KindVisitor)
+    }
 }
 use Kind::*;
 
@@ -176,6 +404,28 @@ pub enum Category {
 }
 
 impl Category {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Living => "living",
+            Self::Study => "study",
+            Self::Kitchen => "kitchen",
+            Self::Play => "play",
+            Self::Garden => "garden",
+            Self::Plants => "plants",
+            Self::Soft => "soft",
+            Self::Bath => "bath",
+            Self::WallDecor => "wall_decor",
+            Self::Ceiling => "ceiling",
+            Self::Decor => "decor",
+            Self::Music => "music",
+            Self::Toys => "toys",
+            Self::Appliances => "appliances",
+            Self::Leisure => "leisure",
+            Self::Pet => "pet",
+            Self::Bedroom => "bedroom",
+            Self::Cafe => "cafe",
+        }
+    }
     pub const ALL: [Self; 18] = [
         Self::Living,
         Self::Study,
@@ -373,11 +623,69 @@ impl Category {
 pub enum Mount {
     #[default]
     Floor,
+    Tabletop,
     Wall,
     Ceiling,
 }
 
 impl Kind {
+    /// Resolve a stable catalog ID while preserving the legacy enum wire format.
+    #[allow(dead_code)]
+    pub fn from_id(id: &FurnitureId) -> Option<Self> {
+        Self::legacy_from_id(&id.0).or_else(|| FurnitureKey::new(&id.0).map(Self::Glb))
+    }
+
+    pub fn glb_id(&self) -> Option<&str> {
+        match self {
+            Self::Glb(key) => Some(key.as_str()),
+            _ => None,
+        }
+    }
+
+    fn legacy_from_id(id: &str) -> Option<Self> {
+        for category in Category::ALL {
+            for kind in category.items() {
+                if kind.legacy_id() == id || (kind == Self::AeroGlobe && id == "AeroGlobe") {
+                    return Some(kind);
+                }
+            }
+        }
+        None
+    }
+
+    fn legacy_id(self) -> String {
+        match self {
+            Self::Glb(_) => String::new(),
+            _ => format!("{:?}", self).chars().enumerate().fold(
+                String::new(),
+                |mut out, (index, ch)| {
+                    if ch.is_ascii_uppercase() && index > 0 {
+                        out.push('_');
+                    }
+                    out.push(ch.to_ascii_lowercase());
+                    out
+                },
+            ),
+        }
+    }
+
+    pub fn furniture_id(self) -> FurnitureId {
+        if let Self::Glb(key) = self {
+            return FurnitureId(key.as_str().to_owned());
+        }
+        FurnitureId(self.legacy_id())
+    }
+
+    pub fn footprint(self) -> (i32, i32) {
+        match self {
+            Self::Glb(key) => key.footprint(),
+            _ => {
+                let (_, _, width, depth) = self.info();
+                (width, depth)
+            }
+        }
+    }
+
     pub fn info(self) -> (&'static str, &'static str, i32, i32) {
         match self {
             Aquarium => ("生态鱼缸", "🐠", 5, 2),
@@ -524,6 +832,7 @@ impl Kind {
             BakeryOven => ("烘焙烤箱", "🥐", 3, 2),
             TeaCart => ("下午茶车", "🫖", 3, 2),
             MenuBoard => ("招牌黑板", "📋", 2, 2),
+            Glb(_) => ("家具", "🪑", 2, 2),
         }
     }
 
@@ -536,6 +845,12 @@ impl Kind {
             }
             CeilingLamp | Chandelier | PendantLamp | CeilingFan | PaperLantern | StarProjector
             | SkyMobile | DiscoBall => Ceiling,
+            Glb(key) => match key.mount {
+                1 => Wall,
+                2 => Ceiling,
+                3 => Tabletop,
+                _ => Floor,
+            },
             _ => Floor,
         }
     }
@@ -547,7 +862,68 @@ impl Kind {
 
 #[cfg(test)]
 mod tests {
-    use super::{Category, Kind, Mount};
+    use super::{Category, FurnitureCatalog, Kind, Mount};
+
+    #[test]
+    fn furniture_catalog_accepts_external_categories_and_rejects_unknown_values() {
+        let valid = r#"[{"id":"old_sofa","name":"Sofa","series":"warm","series_label":"Warm","category":"living","mount":"floor","model":"furniture/sofa.glb","thumb":"furniture/sofa.png","size":[2.0,1.0,1.0],"price":100,"interact":"sit"}]"#;
+        let catalog = FurnitureCatalog::from_json(valid).unwrap();
+        assert_eq!(catalog.items().len(), 1);
+        assert_eq!(catalog.items()[0].category, "living");
+        let external = FurnitureCatalog::from_json(&valid.replace("living", "unknown")).unwrap();
+        assert!(FurnitureCatalog::category_matches(
+            &external.items()[0],
+            Category::Decor
+        ));
+        assert!(FurnitureCatalog::from_json(&valid.replace("living", "")).is_err());
+        assert!(FurnitureCatalog::from_json(&valid.replace("floor", "roof")).is_err());
+        assert!(
+            FurnitureCatalog::from_json(&valid.replace("furniture/sofa.glb", "sofa.glb")).is_err()
+        );
+    }
+
+    #[test]
+    fn bundled_catalog_parses_all_pack_groups() {
+        let catalog =
+            FurnitureCatalog::from_json(include_str!("../../assets/furniture/catalog.json"))
+                .expect("bundled furniture catalog must remain loadable");
+        assert_eq!(catalog.items().len(), 1000);
+        assert_eq!(
+            catalog
+                .items()
+                .iter()
+                .filter(|entry| entry.series == "dreamy_cute")
+                .count(),
+            50
+        );
+        assert_eq!(
+            catalog
+                .items()
+                .iter()
+                .filter(|entry| entry.series == "nordic_rattan")
+                .count(),
+            50
+        );
+    }
+
+    #[test]
+    fn stable_furniture_ids_round_trip_legacy_kinds() {
+        for category in Category::ALL {
+            for kind in category.items() {
+                let id = kind.furniture_id();
+                assert_eq!(Kind::from_id(&id), Some(kind));
+                assert_eq!(serde_json::to_string(&kind).unwrap(), format!("\"{}\"", id));
+            }
+        }
+        assert_eq!(
+            Kind::from_id(&super::FurnitureId("AeroGlobe".into())),
+            Some(Kind::AeroGlobe)
+        );
+        assert!(matches!(
+            Kind::from_id(&super::FurnitureId("unknown".into())),
+            Some(Kind::Glb(_))
+        ));
+    }
 
     #[test]
     fn catalog_has_eighteen_groups_of_eight_unique_items() {

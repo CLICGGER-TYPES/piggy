@@ -1,0 +1,1713 @@
+{
+  "pack": "nordic_rattan",
+  "items": [
+    {
+      "id": "nordic_rattan_peacock",
+      "name": "孔雀扇藤编椅",
+      "category": "living",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "floor",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_peacock.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_peacock.png",
+      "size": [
+        1.1327,
+        0.86169,
+        1.39334
+      ],
+      "price": 1680,
+      "interact": "sit"
+    },
+    {
+      "id": "nordic_rattan_sofa",
+      "name": "奶油双人沙发",
+      "category": "living",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "floor",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_sofa.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_sofa.png",
+      "size": [
+        2.024,
+        0.92098,
+        1.0946
+      ],
+      "price": 3200,
+      "interact": "sit"
+    },
+    {
+      "id": "nordic_rattan_chaise",
+      "name": "鼠尾草午睡榻",
+      "category": "living",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "floor",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_chaise.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_chaise.png",
+      "size": [
+        1.98173,
+        0.8636,
+        1.06808
+      ],
+      "price": 2280,
+      "interact": "lie"
+    },
+    {
+      "id": "nordic_rattan_coffee_table",
+      "name": "藤格双层茶几",
+      "category": "living",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "floor",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_coffee_table.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_coffee_table.png",
+      "size": [
+        1.36,
+        0.73,
+        0.46533
+      ],
+      "price": 600,
+      "interact": "none",
+      "support_top_y": 0.46
+    },
+    {
+      "id": "nordic_rattan_oval_table",
+      "name": "橡木椭圆餐桌",
+      "category": "kitchen",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "floor",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_oval_table.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_oval_table.png",
+      "size": [
+        1.942,
+        1.08752,
+        0.77
+      ],
+      "price": 2180,
+      "interact": "none",
+      "support_top_y": 0.77
+    },
+    {
+      "id": "nordic_rattan_windsor",
+      "name": "温莎梳背餐椅",
+      "category": "kitchen",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "floor",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_windsor.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_windsor.png",
+      "size": [
+        0.74233,
+        0.57928,
+        1.03107
+      ],
+      "price": 600,
+      "interact": "sit"
+    },
+    {
+      "id": "nordic_rattan_bench",
+      "name": "苔绿软包换鞋凳",
+      "category": "living",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "floor",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_bench.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_bench.png",
+      "size": [
+        1.0,
+        0.48,
+        0.46728
+      ],
+      "price": 600,
+      "interact": "sit"
+    },
+    {
+      "id": "nordic_rattan_arch",
+      "name": "晨光拱门书柜",
+      "category": "study",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "floor",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_arch.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_arch.png",
+      "size": [
+        1.19,
+        0.47534,
+        1.93
+      ],
+      "price": 3680,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_credenza",
+      "name": "双扉藤编边柜",
+      "category": "living",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "floor",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_credenza.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_credenza.png",
+      "size": [
+        1.69,
+        0.59929,
+        0.8647
+      ],
+      "price": 2700,
+      "interact": "none",
+      "support_top_y": 0.856
+    },
+    {
+      "id": "nordic_rattan_steps",
+      "name": "拾级开放格架",
+      "category": "study",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "floor",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_steps.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_steps.png",
+      "size": [
+        1.348,
+        0.4,
+        1.4435
+      ],
+      "price": 1240,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_bed",
+      "name": "林间双枕木床",
+      "category": "bedroom",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "floor",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_bed.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_bed.png",
+      "size": [
+        1.7,
+        2.1115,
+        1.09646
+      ],
+      "price": 4120,
+      "interact": "lie"
+    },
+    {
+      "id": "nordic_rattan_nightstand",
+      "name": "圆角抽屉床头柜",
+      "category": "bedroom",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "floor",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_nightstand.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_nightstand.png",
+      "size": [
+        0.58,
+        0.55534,
+        0.55915
+      ],
+      "price": 600,
+      "interact": "none",
+      "support_top_y": 0.5545
+    },
+    {
+      "id": "nordic_rattan_desk",
+      "name": "斜脚原木写字桌",
+      "category": "study",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "floor",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_desk.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_desk.png",
+      "size": [
+        1.61,
+        0.84286,
+        0.8053
+      ],
+      "price": 1980,
+      "interact": "none",
+      "support_top_y": 0.797
+    },
+    {
+      "id": "nordic_rattan_study_chair",
+      "name": "曲木阅读椅",
+      "category": "study",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "floor",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_study_chair.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_study_chair.png",
+      "size": [
+        0.6694,
+        0.5721,
+        0.89292
+      ],
+      "price": 600,
+      "interact": "sit"
+    },
+    {
+      "id": "nordic_rattan_mirror",
+      "name": "拱顶落地试衣镜",
+      "category": "bedroom",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "floor",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_mirror.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_mirror.png",
+      "size": [
+        0.826,
+        0.62531,
+        1.83681
+      ],
+      "price": 1350,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_tripod",
+      "name": "三脚百褶落地灯",
+      "category": "living",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "floor",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_tripod.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_tripod.png",
+      "size": [
+        0.82,
+        0.85378,
+        1.75791
+      ],
+      "price": 1900,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "nordic_rattan_screen",
+      "name": "藤影三折屏风",
+      "category": "living",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "floor",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_screen.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_screen.png",
+      "size": [
+        1.64131,
+        0.3378,
+        1.77
+      ],
+      "price": 1750,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_coat_tree",
+      "name": "枝桠衣帽架",
+      "category": "bedroom",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "floor",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_coat_tree.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_coat_tree.png",
+      "size": [
+        0.67616,
+        0.68307,
+        1.825
+      ],
+      "price": 600,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_fig",
+      "name": "草篮琴叶榕",
+      "category": "plants",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "floor",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_fig.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_fig.png",
+      "size": [
+        0.80705,
+        0.88954,
+        1.88886
+      ],
+      "price": 940,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_bird",
+      "name": "陶盆天堂鸟",
+      "category": "plants",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "floor",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_bird.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_bird.png",
+      "size": [
+        1.4052,
+        1.5484,
+        2.26819
+      ],
+      "price": 940,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_rug",
+      "name": "麦穗流苏圆毯",
+      "category": "soft",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "floor",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_rug.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_rug.png",
+      "size": [
+        2.328,
+        2.328,
+        0.04185
+      ],
+      "price": 830,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_cart",
+      "name": "黄铜双层茶水车",
+      "category": "kitchen",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "floor",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_cart.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_cart.png",
+      "size": [
+        1.11,
+        0.528,
+        0.95385
+      ],
+      "price": 1250,
+      "interact": "none",
+      "support_top_y": 0.748
+    },
+    {
+      "id": "nordic_rattan_banker",
+      "name": "绿玻璃阅读灯",
+      "category": "study",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "tabletop",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_banker.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_banker.png",
+      "size": [
+        0.362,
+        0.34336,
+        0.46946
+      ],
+      "price": 820,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "nordic_rattan_mushroom",
+      "name": "藤编蘑菇夜灯",
+      "category": "bedroom",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "tabletop",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_mushroom.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_mushroom.png",
+      "size": [
+        0.43,
+        0.43,
+        0.42551
+      ],
+      "price": 760,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "nordic_rattan_pour_over",
+      "name": "鹅颈壶手冲咖啡组",
+      "category": "cafe",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "tabletop",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_pour_over.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_pour_over.png",
+      "size": [
+        0.6125,
+        0.291,
+        0.35965
+      ],
+      "price": 1200,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_grinder",
+      "name": "手摇胡桃木磨豆机",
+      "category": "cafe",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "tabletop",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_grinder.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_grinder.png",
+      "size": [
+        0.3238,
+        0.32084,
+        0.492
+      ],
+      "price": 740,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_tea_stand",
+      "name": "可颂马卡龙下午茶",
+      "category": "cafe",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "tabletop",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_tea_stand.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_tea_stand.png",
+      "size": [
+        0.436,
+        0.436,
+        0.54
+      ],
+      "price": 1350,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_tea_set",
+      "name": "白瓷双人茶盘",
+      "category": "kitchen",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "tabletop",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_tea_set.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_tea_set.png",
+      "size": [
+        0.636,
+        0.4681,
+        0.298
+      ],
+      "price": 620,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_bunny_grass",
+      "name": "兔尾草素烧花瓶",
+      "category": "decor",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "tabletop",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_bunny_grass.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_bunny_grass.png",
+      "size": [
+        0.50418,
+        0.258,
+        0.851
+      ],
+      "price": 520,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_tulip",
+      "name": "郁金香波纹花器",
+      "category": "decor",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "tabletop",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_tulip.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_tulip.png",
+      "size": [
+        0.42426,
+        0.25802,
+        0.59973
+      ],
+      "price": 590,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_garden_jar",
+      "name": "森林微景观瓶",
+      "category": "plants",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "tabletop",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_garden_jar.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_garden_jar.png",
+      "size": [
+        0.41,
+        0.41,
+        0.4385
+      ],
+      "price": 910,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_basket",
+      "name": "圆盖藤编收纳筐",
+      "category": "decor",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "tabletop",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_basket.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_basket.png",
+      "size": [
+        0.436,
+        0.436,
+        0.348
+      ],
+      "price": 380,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_wax",
+      "name": "香草融蜡灯",
+      "category": "decor",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "tabletop",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_wax.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_wax.png",
+      "size": [
+        0.332,
+        0.332,
+        0.49192
+      ],
+      "price": 660,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "nordic_rattan_flip_clock",
+      "name": "拱门翻页小钟",
+      "category": "study",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "tabletop",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_flip_clock.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_flip_clock.png",
+      "size": [
+        0.398,
+        0.17,
+        0.341
+      ],
+      "price": 790,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_speaker",
+      "name": "复古木箱小音响",
+      "category": "music",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "tabletop",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_speaker.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_speaker.png",
+      "size": [
+        0.466,
+        0.2405,
+        0.36687
+      ],
+      "price": 880,
+      "interact": "play"
+    },
+    {
+      "id": "nordic_rattan_books",
+      "name": "山林精装画册",
+      "category": "study",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "tabletop",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_books.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_books.png",
+      "size": [
+        0.62,
+        0.39105,
+        0.272
+      ],
+      "price": 480,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_fruit",
+      "name": "苹果与蜜橘果盘",
+      "category": "kitchen",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "tabletop",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_fruit.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_fruit.png",
+      "size": [
+        0.464,
+        0.464,
+        0.31859
+      ],
+      "price": 350,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_bread",
+      "name": "小麦香颂面包篮",
+      "category": "cafe",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "tabletop",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_bread.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_bread.png",
+      "size": [
+        0.52061,
+        0.37893,
+        0.41204
+      ],
+      "price": 480,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_easel",
+      "name": "远山水彩小画架",
+      "category": "study",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "tabletop",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_easel.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_easel.png",
+      "size": [
+        0.485,
+        0.36053,
+        0.59679
+      ],
+      "price": 450,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_pearls",
+      "name": "垂珠多肉陶盆",
+      "category": "plants",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "tabletop",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_pearls.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_pearls.png",
+      "size": [
+        0.37979,
+        0.37781,
+        0.32633
+      ],
+      "price": 370,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_sun_mirror",
+      "name": "太阳花辐射挂镜",
+      "category": "wall",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "wall",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_sun_mirror.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_sun_mirror.png",
+      "size": [
+        0.91,
+        0.10031,
+        0.91
+      ],
+      "price": 980,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_clock",
+      "name": "静音原木挂钟",
+      "category": "wall",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "wall",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_clock.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_clock.png",
+      "size": [
+        0.85,
+        0.16504,
+        0.85
+      ],
+      "price": 620,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_wall_shelf",
+      "name": "双层悬吊壁架",
+      "category": "wall",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "wall",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_wall_shelf.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_wall_shelf.png",
+      "size": [
+        0.72,
+        0.30878,
+        0.8025
+      ],
+      "price": 540,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_tapestry",
+      "name": "流苏波西米亚挂毯",
+      "category": "wall",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "wall",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_tapestry.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_tapestry.png",
+      "size": [
+        0.98,
+        0.072,
+        1.01473
+      ],
+      "price": 790,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_wreath",
+      "name": "麦穗尤加利花环",
+      "category": "wall",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "wall",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_wreath.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_wreath.png",
+      "size": [
+        1.07424,
+        0.15482,
+        0.93667
+      ],
+      "price": 480,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_postcard",
+      "name": "明信片画框组",
+      "category": "wall",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "wall",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_postcard.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_postcard.png",
+      "size": [
+        0.835,
+        0.147,
+        0.59
+      ],
+      "price": 740,
+      "interact": "none"
+    },
+    {
+      "id": "nordic_rattan_wall_lamp",
+      "name": "陶瓷壁灯",
+      "category": "wall",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "wall",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_wall_lamp.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_wall_lamp.png",
+      "size": [
+        0.36,
+        0.445,
+        0.57
+      ],
+      "price": 650,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "nordic_rattan_pendant",
+      "name": "百褶吊灯",
+      "category": "ceiling",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "ceiling",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_pendant.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_pendant.png",
+      "size": [
+        0.88,
+        0.88,
+        0.8525
+      ],
+      "price": 1150,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "nordic_rattan_rattan_lantern",
+      "name": "藤球吊灯",
+      "category": "ceiling",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "ceiling",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_rattan_lantern.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_rattan_lantern.png",
+      "size": [
+        0.912,
+        0.912,
+        1.2835
+      ],
+      "price": 1340,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "nordic_rattan_ivy_hanging",
+      "name": "常春藤吊篮",
+      "category": "ceiling",
+      "series": "nordic_rattan",
+      "series_label": "北欧藤编暖居",
+      "mount": "ceiling",
+      "model": "furniture/models/nordic_rattan/nordic_rattan_ivy_hanging.glb",
+      "thumb": "furniture/thumbs/nordic_rattan/nordic_rattan_ivy_hanging.png",
+      "size": [
+        0.99,
+        0.542,
+        1.32564
+      ],
+      "price": 720,
+      "interact": "none"
+    }
+  ],
+  "stats": {
+    "nordic_rattan_peacock": {
+      "vertices": 1651,
+      "triangles": 2160,
+      "bounds": [
+        [
+          -0.5663481950759888,
+          -0.4308455288410187,
+          0
+        ],
+        [
+          0.5663481950759888,
+          0.4308455288410187,
+          1.3933414220809937
+        ]
+      ],
+      "bytes": 56060
+    },
+    "nordic_rattan_sofa": {
+      "vertices": 1432,
+      "triangles": 2652,
+      "bounds": [
+        [
+          -1.0120000839233398,
+          -0.4604877829551697,
+          0
+        ],
+        [
+          1.0120000839233398,
+          0.4604877829551697,
+          1.0945963859558105
+        ]
+      ],
+      "bytes": 53384
+    },
+    "nordic_rattan_chaise": {
+      "vertices": 836,
+      "triangles": 1304,
+      "bounds": [
+        [
+          -0.9908652901649475,
+          -0.4317975342273712,
+          0
+        ],
+        [
+          0.9908652901649475,
+          0.4317975342273712,
+          1.0680768489837646
+        ]
+      ],
+      "bytes": 31340
+    },
+    "nordic_rattan_coffee_table": {
+      "vertices": 1126,
+      "triangles": 1084,
+      "bounds": [
+        [
+          -0.6800000071525574,
+          -0.36500000953674316,
+          0
+        ],
+        [
+          0.6800000071525574,
+          0.36500000953674316,
+          0.4653281569480896
+        ]
+      ],
+      "bytes": 37008
+    },
+    "nordic_rattan_oval_table": {
+      "vertices": 504,
+      "triangles": 792,
+      "bounds": [
+        [
+          -0.9710000157356262,
+          -0.5437600016593933,
+          0
+        ],
+        [
+          0.9710000157356262,
+          0.5437600016593933,
+          0.7699999809265137
+        ]
+      ],
+      "bytes": 18752
+    },
+    "nordic_rattan_windsor": {
+      "vertices": 752,
+      "triangles": 980,
+      "bounds": [
+        [
+          -0.37116676568984985,
+          -0.28964027762413025,
+          0
+        ],
+        [
+          0.37116676568984985,
+          0.28964027762413025,
+          1.0310704708099365
+        ]
+      ],
+      "bytes": 25832
+    },
+    "nordic_rattan_bench": {
+      "vertices": 660,
+      "triangles": 1264,
+      "bounds": [
+        [
+          -0.5,
+          -0.23999999463558197,
+          0
+        ],
+        [
+          0.5,
+          0.23999999463558197,
+          0.467282772064209
+        ]
+      ],
+      "bytes": 26076
+    },
+    "nordic_rattan_arch": {
+      "vertices": 1156,
+      "triangles": 1908,
+      "bounds": [
+        [
+          -0.5950000286102295,
+          -0.23766794800758362,
+          0
+        ],
+        [
+          0.5950000286102295,
+          0.23766794800758362,
+          1.9299999475479126
+        ]
+      ],
+      "bytes": 43464
+    },
+    "nordic_rattan_credenza": {
+      "vertices": 1448,
+      "triangles": 1224,
+      "bounds": [
+        [
+          -0.8450000286102295,
+          -0.29964351654052734,
+          0
+        ],
+        [
+          0.8450000286102295,
+          0.29964351654052734,
+          0.8647007942199707
+        ]
+      ],
+      "bytes": 47132
+    },
+    "nordic_rattan_steps": {
+      "vertices": 840,
+      "triangles": 1620,
+      "bounds": [
+        [
+          -0.6740000247955322,
+          -0.20000000298023224,
+          0
+        ],
+        [
+          0.6740000247955322,
+          0.20000000298023224,
+          1.4434999227523804
+        ]
+      ],
+      "bytes": 31780
+    },
+    "nordic_rattan_bed": {
+      "vertices": 1032,
+      "triangles": 1860,
+      "bounds": [
+        [
+          -0.8500000238418579,
+          -1.0557498931884766,
+          0
+        ],
+        [
+          0.8500000238418579,
+          1.0557498931884766,
+          1.0964568853378296
+        ]
+      ],
+      "bytes": 37064
+    },
+    "nordic_rattan_nightstand": {
+      "vertices": 458,
+      "triangles": 724,
+      "bounds": [
+        [
+          -0.28999999165534973,
+          -0.27766796946525574,
+          0
+        ],
+        [
+          0.28999999165534973,
+          0.27766796946525574,
+          0.5591453909873962
+        ]
+      ],
+      "bytes": 18012
+    },
+    "nordic_rattan_desk": {
+      "vertices": 418,
+      "triangles": 640,
+      "bounds": [
+        [
+          -0.8050000071525574,
+          -0.4214285612106323,
+          0
+        ],
+        [
+          0.8050000071525574,
+          0.4214285612106323,
+          0.8053001165390015
+        ]
+      ],
+      "bytes": 17308
+    },
+    "nordic_rattan_study_chair": {
+      "vertices": 752,
+      "triangles": 1128,
+      "bounds": [
+        [
+          -0.3346997797489166,
+          -0.2860482931137085,
+          0
+        ],
+        [
+          0.3346997797489166,
+          0.2860482931137085,
+          0.8929164409637451
+        ]
+      ],
+      "bytes": 27512
+    },
+    "nordic_rattan_mirror": {
+      "vertices": 296,
+      "triangles": 324,
+      "bounds": [
+        [
+          -0.4129999876022339,
+          -0.3126554489135742,
+          0
+        ],
+        [
+          0.4129999876022339,
+          0.3126554489135742,
+          1.836805820465088
+        ]
+      ],
+      "bytes": 11136
+    },
+    "nordic_rattan_tripod": {
+      "vertices": 978,
+      "triangles": 1220,
+      "bounds": [
+        [
+          -0.4099999964237213,
+          -0.4268884062767029,
+          0
+        ],
+        [
+          0.4099999964237213,
+          0.4268884062767029,
+          1.7579050064086914
+        ]
+      ],
+      "bytes": 34280
+    },
+    "nordic_rattan_screen": {
+      "vertices": 1506,
+      "triangles": 1500,
+      "bounds": [
+        [
+          -0.8206567764282227,
+          -0.16890139877796173,
+          0
+        ],
+        [
+          0.8206567764282227,
+          0.16890141367912292,
+          1.7699999809265137
+        ]
+      ],
+      "bytes": 48624
+    },
+    "nordic_rattan_coat_tree": {
+      "vertices": 698,
+      "triangles": 896,
+      "bounds": [
+        [
+          -0.3380816578865051,
+          -0.3415343463420868,
+          0
+        ],
+        [
+          0.3380816578865051,
+          0.3415343463420868,
+          1.8250000476837158
+        ]
+      ],
+      "bytes": 24028
+    },
+    "nordic_rattan_fig": {
+      "vertices": 2034,
+      "triangles": 2108,
+      "bounds": [
+        [
+          -0.40352731943130493,
+          -0.44477128982543945,
+          0
+        ],
+        [
+          0.40352731943130493,
+          0.44477128982543945,
+          1.8888553380966187
+        ]
+      ],
+      "bytes": 67332
+    },
+    "nordic_rattan_bird": {
+      "vertices": 1004,
+      "triangles": 1064,
+      "bounds": [
+        [
+          -0.7025997638702393,
+          -0.7741982936859131,
+          0
+        ],
+        [
+          0.7025997638702393,
+          0.7741982936859131,
+          2.2681851387023926
+        ]
+      ],
+      "bytes": 34748
+    },
+    "nordic_rattan_rug": {
+      "vertices": 2736,
+      "triangles": 2172,
+      "bounds": [
+        [
+          -1.1640000343322754,
+          -1.1640000343322754,
+          0
+        ],
+        [
+          1.1640000343322754,
+          1.1640000343322754,
+          0.04184649884700775
+        ]
+      ],
+      "bytes": 82160
+    },
+    "nordic_rattan_cart": {
+      "vertices": 1100,
+      "triangles": 1404,
+      "bounds": [
+        [
+          -0.5549999475479126,
+          -0.2639999985694885,
+          0
+        ],
+        [
+          0.5549999475479126,
+          0.2639999985694885,
+          0.9538482427597046
+        ]
+      ],
+      "bytes": 38280
+    },
+    "nordic_rattan_banker": {
+      "vertices": 572,
+      "triangles": 832,
+      "bounds": [
+        [
+          -0.1809999942779541,
+          -0.1716800034046173,
+          0
+        ],
+        [
+          0.1809999942779541,
+          0.1716800034046173,
+          0.4694617688655853
+        ]
+      ],
+      "bytes": 21448
+    },
+    "nordic_rattan_mushroom": {
+      "vertices": 1764,
+      "triangles": 2000,
+      "bounds": [
+        [
+          -0.2150000035762787,
+          -0.2150000035762787,
+          0
+        ],
+        [
+          0.2150000035762787,
+          0.2150000035762787,
+          0.42550936341285706
+        ]
+      ],
+      "bytes": 57096
+    },
+    "nordic_rattan_pour_over": {
+      "vertices": 886,
+      "triangles": 1084,
+      "bounds": [
+        [
+          -0.3062499165534973,
+          -0.14550000429153442,
+          0
+        ],
+        [
+          0.3062499165534973,
+          0.14550000429153442,
+          0.35965022444725037
+        ]
+      ],
+      "bytes": 32836
+    },
+    "nordic_rattan_grinder": {
+      "vertices": 512,
+      "triangles": 908,
+      "bounds": [
+        [
+          -0.16189900040626526,
+          -0.16041797399520874,
+          0
+        ],
+        [
+          0.16189900040626526,
+          0.16041797399520874,
+          0.4919999837875366
+        ]
+      ],
+      "bytes": 21212
+    },
+    "nordic_rattan_tea_stand": {
+      "vertices": 1996,
+      "triangles": 2632,
+      "bounds": [
+        [
+          -0.21799999475479126,
+          -0.21799999475479126,
+          0
+        ],
+        [
+          0.21799999475479126,
+          0.21799999475479126,
+          0.5399999618530273
+        ]
+      ],
+      "bytes": 69048
+    },
+    "nordic_rattan_tea_set": {
+      "vertices": 1323,
+      "triangles": 1780,
+      "bounds": [
+        [
+          -0.3179999887943268,
+          -0.234047994017601,
+          0
+        ],
+        [
+          0.3179999887943268,
+          0.234047994017601,
+          0.2980000078678131
+        ]
+      ],
+      "bytes": 46652
+    },
+    "nordic_rattan_bunny_grass": {
+      "vertices": 868,
+      "triangles": 1356,
+      "bounds": [
+        [
+          -0.2520880401134491,
+          -0.1289999932050705,
+          0
+        ],
+        [
+          0.2520880401134491,
+          0.1289999932050705,
+          0.8509999513626099
+        ]
+      ],
+      "bytes": 32436
+    },
+    "nordic_rattan_tulip": {
+      "vertices": 1278,
+      "triangles": 1892,
+      "bounds": [
+        [
+          -0.2121313214302063,
+          -0.12900981307029724,
+          0
+        ],
+        [
+          0.2121313214302063,
+          0.12900981307029724,
+          0.5997274518013
+        ]
+      ],
+      "bytes": 41624
+    },
+    "nordic_rattan_garden_jar": {
+      "vertices": 1368,
+      "triangles": 2072,
+      "bounds": [
+        [
+          -0.20499999821186066,
+          -0.20499999821186066,
+          0
+        ],
+        [
+          0.20499999821186066,
+          0.20499999821186066,
+          0.43849998712539673
+        ]
+      ],
+      "bytes": 47776
+    },
+    "nordic_rattan_basket": {
+      "vertices": 1760,
+      "triangles": 1860,
+      "bounds": [
+        [
+          -0.21799999475479126,
+          -0.21799999475479126,
+          0
+        ],
+        [
+          0.21799999475479126,
+          0.21799999475479126,
+          0.3479999899864197
+        ]
+      ],
+      "bytes": 57692
+    },
+    "nordic_rattan_wax": {
+      "vertices": 536,
+      "triangles": 680,
+      "bounds": [
+        [
+          -0.16599999368190765,
+          -0.16599999368190765,
+          0
+        ],
+        [
+          0.16599999368190765,
+          0.16599999368190765,
+          0.49192488193511963
+        ]
+      ],
+      "bytes": 21484
+    },
+    "nordic_rattan_flip_clock": {
+      "vertices": 776,
+      "triangles": 660,
+      "bounds": [
+        [
+          -0.19900000095367432,
+          -0.08500000089406967,
+          0
+        ],
+        [
+          0.19900000095367432,
+          0.08500000089406967,
+          0.3409999907016754
+        ]
+      ],
+      "bytes": 26052
+    },
+    "nordic_rattan_speaker": {
+      "vertices": 727,
+      "triangles": 1188,
+      "bounds": [
+        [
+          -0.2329999953508377,
+          -0.12025000154972076,
+          0
+        ],
+        [
+          0.2329999953508377,
+          0.12025000154972076,
+          0.3668651282787323
+        ]
+      ],
+      "bytes": 28836
+    },
+    "nordic_rattan_books": {
+      "vertices": 560,
+      "triangles": 1080,
+      "bounds": [
+        [
+          -0.3100000023841858,
+          -0.19552598893642426,
+          0
+        ],
+        [
+          0.3100000023841858,
+          0.19552598893642426,
+          0.2720000147819519
+        ]
+      ],
+      "bytes": 21948
+    },
+    "nordic_rattan_fruit": {
+      "vertices": 1134,
+      "triangles": 1664,
+      "bounds": [
+        [
+          -0.23199999332427979,
+          -0.23199999332427979,
+          0
+        ],
+        [
+          0.23199999332427979,
+          0.23199999332427979,
+          0.3185920715332031
+        ]
+      ],
+      "bytes": 41468
+    },
+    "nordic_rattan_bread": {
+      "vertices": 1268,
+      "triangles": 1652,
+      "bounds": [
+        [
+          -0.26030468940734863,
+          -0.1894645392894745,
+          0
+        ],
+        [
+          0.26030468940734863,
+          0.1894645392894745,
+          0.4120393395423889
+        ]
+      ],
+      "bytes": 43808
+    },
+    "nordic_rattan_easel": {
+      "vertices": 412,
+      "triangles": 452,
+      "bounds": [
+        [
+          -0.24250000715255737,
+          -0.18026413023471832,
+          0
+        ],
+        [
+          0.24250000715255737,
+          0.18026413023471832,
+          0.5967915058135986
+        ]
+      ],
+      "bytes": 18968
+    },
+    "nordic_rattan_pearls": {
+      "vertices": 1888,
+      "triangles": 2344,
+      "bounds": [
+        [
+          -0.1898963451385498,
+          -0.1889035850763321,
+          0
+        ],
+        [
+          0.1898963451385498,
+          0.1889035850763321,
+          0.3263264000415802
+        ]
+      ],
+      "bytes": 62860
+    },
+    "nordic_rattan_sun_mirror": {
+      "vertices": 928,
+      "triangles": 1052,
+      "bounds": [
+        [
+          -0.45500001311302185,
+          0,
+          0
+        ],
+        [
+          0.45500001311302185,
+          0.10031091421842575,
+          0.9100000262260437
+        ]
+      ],
+      "bytes": 31288
+    },
+    "nordic_rattan_clock": {
+      "vertices": 898,
+      "triangles": 1060,
+      "bounds": [
+        [
+          -0.42500001192092896,
+          0,
+          0
+        ],
+        [
+          0.42500001192092896,
+          0.16503837704658508,
+          0.8500000238418579
+        ]
+      ],
+      "bytes": 31332
+    },
+    "nordic_rattan_wall_shelf": {
+      "vertices": 664,
+      "triangles": 824,
+      "bounds": [
+        [
+          -0.36000001430511475,
+          0,
+          0
+        ],
+        [
+          0.36000001430511475,
+          0.3087764382362366,
+          0.8025000095367432
+        ]
+      ],
+      "bytes": 25440
+    },
+    "nordic_rattan_tapestry": {
+      "vertices": 534,
+      "triangles": 448,
+      "bounds": [
+        [
+          -0.4899999499320984,
+          0,
+          0
+        ],
+        [
+          0.4899999499320984,
+          0.07199999690055847,
+          1.0147275924682617
+        ]
+      ],
+      "bytes": 20324
+    },
+    "nordic_rattan_wreath": {
+      "vertices": 1092,
+      "triangles": 1512,
+      "bounds": [
+        [
+          -0.5371189713478088,
+          0,
+          0
+        ],
+        [
+          0.5371189713478088,
+          0.15482261776924133,
+          0.9366664290428162
+        ]
+      ],
+      "bytes": 39520
+    },
+    "nordic_rattan_postcard": {
+      "vertices": 1224,
+      "triangles": 1484,
+      "bounds": [
+        [
+          -0.41750001907348633,
+          0,
+          0
+        ],
+        [
+          0.41750001907348633,
+          0.1469999998807907,
+          0.5900000333786011
+        ]
+      ],
+      "bytes": 43312
+    },
+    "nordic_rattan_wall_lamp": {
+      "vertices": 250,
+      "triangles": 392,
+      "bounds": [
+        [
+          -0.18000000715255737,
+          0,
+          0
+        ],
+        [
+          0.18000000715255737,
+          0.4449999928474426,
+          0.5699999928474426
+        ]
+      ],
+      "bytes": 11016
+    },
+    "nordic_rattan_pendant": {
+      "vertices": 832,
+      "triangles": 1116,
+      "bounds": [
+        [
+          -0.4399999976158142,
+          -0.4399999976158142,
+          -0.8525000214576721
+        ],
+        [
+          0.4399999976158142,
+          0.4399999976158142,
+          0
+        ]
+      ],
+      "bytes": 30160
+    },
+    "nordic_rattan_rattan_lantern": {
+      "vertices": 1750,
+      "triangles": 1780,
+      "bounds": [
+        [
+          -0.4560000002384186,
+          -0.4560000002384186,
+          -1.283500075340271
+        ],
+        [
+          0.4560000002384186,
+          0.4560000002384186,
+          0
+        ]
+      ],
+      "bytes": 56236
+    },
+    "nordic_rattan_ivy_hanging": {
+      "vertices": 2072,
+      "triangles": 2244,
+      "bounds": [
+        [
+          -0.4950000047683716,
+          -0.2709999978542328,
+          -1.325641393661499
+        ],
+        [
+          0.4950000047683716,
+          0.2709999978542328,
+          0
+        ]
+      ],
+      "bytes": 69060
+    }
+  }
+}

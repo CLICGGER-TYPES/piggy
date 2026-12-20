@@ -1,0 +1,1713 @@
+{
+  "pack": "diner_arcade",
+  "items": [
+    {
+      "id": "diner_arcade_diner_booth_sofa",
+      "name": "红白条纹复古卡座沙发",
+      "category": "living",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "floor",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_booth_sofa.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_booth_sofa.png",
+      "size": [
+        1.72,
+        0.86,
+        1.11
+      ],
+      "price": 1800,
+      "interact": "sit"
+    },
+    {
+      "id": "diner_arcade_diner_corner_booth",
+      "name": "弧形角落红皮卡座",
+      "category": "living",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "floor",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_corner_booth.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_corner_booth.png",
+      "size": [
+        1.62004,
+        1.26417,
+        1.18
+      ],
+      "price": 2050,
+      "interact": "sit"
+    },
+    {
+      "id": "diner_arcade_diner_chrome_table",
+      "name": "镀铬圆边美式餐桌",
+      "category": "table",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "floor",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_chrome_table.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_chrome_table.png",
+      "size": [
+        1.15,
+        1.15,
+        0.65031
+      ],
+      "price": 980,
+      "interact": "none",
+      "support_top_y": 0.61
+    },
+    {
+      "id": "diner_arcade_diner_bar_stool",
+      "name": "红皮旋转高脚吧凳",
+      "category": "seating",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "floor",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_bar_stool.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_bar_stool.png",
+      "size": [
+        0.58,
+        0.58,
+        0.88
+      ],
+      "price": 620,
+      "interact": "sit"
+    },
+    {
+      "id": "diner_arcade_diner_bar_counter",
+      "name": "长条复古镀铬吧台柜",
+      "category": "storage",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "floor",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_bar_counter.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_bar_counter.png",
+      "size": [
+        2.3,
+        1.03,
+        1.26
+      ],
+      "price": 2300,
+      "interact": "none",
+      "support_top_y": 1.26
+    },
+    {
+      "id": "diner_arcade_diner_jukebox",
+      "name": "经典拱顶霓虹点唱机",
+      "category": "music",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "floor",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_jukebox.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_jukebox.png",
+      "size": [
+        0.72,
+        0.45559,
+        1.69
+      ],
+      "price": 1980,
+      "interact": "play_music"
+    },
+    {
+      "id": "diner_arcade_diner_arcade_cabinet",
+      "name": "立式复古像素街机",
+      "category": "arcade",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "floor",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_arcade_cabinet.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_arcade_cabinet.png",
+      "size": [
+        0.74,
+        0.75,
+        1.62
+      ],
+      "price": 1700,
+      "interact": "play_game"
+    },
+    {
+      "id": "diner_arcade_diner_pinball_machine",
+      "name": "复古霓虹弹珠机台",
+      "category": "arcade",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "floor",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_pinball_machine.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_pinball_machine.png",
+      "size": [
+        1.08,
+        0.80391,
+        1.27543
+      ],
+      "price": 1850,
+      "interact": "play_game"
+    },
+    {
+      "id": "diner_arcade_diner_pool_table",
+      "name": "绿绒美式台球桌",
+      "category": "arcade",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "floor",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_pool_table.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_pool_table.png",
+      "size": [
+        1.72,
+        1.376,
+        1.13799
+      ],
+      "price": 2200,
+      "interact": "none",
+      "support_top_y": 0.94
+    },
+    {
+      "id": "diner_arcade_diner_foosball_table",
+      "name": "双人桌上足球机",
+      "category": "arcade",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "floor",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_foosball_table.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_foosball_table.png",
+      "size": [
+        1.55,
+        0.96,
+        1.375
+      ],
+      "price": 1680,
+      "interact": "play_game"
+    },
+    {
+      "id": "diner_arcade_diner_retro_fridge",
+      "name": "薄荷圆角双门复古冰箱",
+      "category": "kitchen",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "floor",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_retro_fridge.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_retro_fridge.png",
+      "size": [
+        0.82,
+        0.798,
+        1.76
+      ],
+      "price": 1460,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_soda_vending",
+      "name": "投币复古可乐贩卖机",
+      "category": "kitchen",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "floor",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_soda_vending.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_soda_vending.png",
+      "size": [
+        0.72,
+        0.6225,
+        1.64
+      ],
+      "price": 1320,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_popcorn_cart",
+      "name": "红白顶棚爆米花推车",
+      "category": "kitchen",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "floor",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_popcorn_cart.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_popcorn_cart.png",
+      "size": [
+        1.18,
+        0.57,
+        1.54
+      ],
+      "price": 1280,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_gas_pump",
+      "name": "复古红色加油泵立摆",
+      "category": "display",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "floor",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_gas_pump.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_gas_pump.png",
+      "size": [
+        0.73744,
+        0.635,
+        1.6
+      ],
+      "price": 890,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_bowling_rack",
+      "name": "美式保龄球瓶展示架",
+      "category": "display",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "floor",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_bowling_rack.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_bowling_rack.png",
+      "size": [
+        1.28,
+        0.725,
+        1.24
+      ],
+      "price": 1120,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_vinyl_console",
+      "name": "复古黑胶唱盘立柜",
+      "category": "music",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "floor",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_vinyl_console.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_vinyl_console.png",
+      "size": [
+        1.34,
+        0.68,
+        1.42
+      ],
+      "price": 1680,
+      "interact": "none",
+      "support_top_y": 1.38
+    },
+    {
+      "id": "diner_arcade_diner_tool_cabinet",
+      "name": "红色滚轮工具边柜",
+      "category": "storage",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "floor",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_tool_cabinet.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_tool_cabinet.png",
+      "size": [
+        1.0,
+        0.684,
+        1.44848
+      ],
+      "price": 1240,
+      "interact": "none",
+      "support_top_y": 1.43
+    },
+    {
+      "id": "diner_arcade_diner_neon_mirror",
+      "name": "霓虹边框立式全身镜",
+      "category": "decor",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "floor",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_neon_mirror.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_neon_mirror.png",
+      "size": [
+        0.74,
+        0.24559,
+        2.2
+      ],
+      "price": 1180,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_checker_rug",
+      "name": "黑白棋盘格编织地毯",
+      "category": "soft",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "floor",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_checker_rug.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_checker_rug.png",
+      "size": [
+        1.75,
+        1.1,
+        0.07
+      ],
+      "price": 480,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_club_armchair",
+      "name": "焦糖皮质单人俱乐部椅",
+      "category": "seating",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "floor",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_club_armchair.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_club_armchair.png",
+      "size": [
+        1.01666,
+        0.77,
+        0.935
+      ],
+      "price": 970,
+      "interact": "sit"
+    },
+    {
+      "id": "diner_arcade_diner_barrel_table",
+      "name": "橡木酒桶吧台高桌",
+      "category": "table",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "floor",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_barrel_table.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_barrel_table.png",
+      "size": [
+        1.2,
+        1.2,
+        1.12165
+      ],
+      "price": 1060,
+      "interact": "none",
+      "support_top_y": 0.93
+    },
+    {
+      "id": "diner_arcade_diner_brick_fireplace",
+      "name": "地下室红砖复古小壁炉",
+      "category": "living",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "floor",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_brick_fireplace.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_brick_fireplace.png",
+      "size": [
+        1.28,
+        0.68812,
+        1.59
+      ],
+      "price": 1550,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_cherry_milkshake",
+      "name": "樱桃奶油奶昔高脚杯",
+      "category": "food",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "tabletop",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_cherry_milkshake.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_cherry_milkshake.png",
+      "size": [
+        0.34,
+        0.34,
+        0.75
+      ],
+      "price": 260,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_burger_fries",
+      "name": "芝士汉堡与炸薯条红篮",
+      "category": "food",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "tabletop",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_burger_fries.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_burger_fries.png",
+      "size": [
+        0.68,
+        0.68,
+        0.79
+      ],
+      "price": 390,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_condiment_caddy",
+      "name": "镀铬餐巾盒与番茄酱瓶组",
+      "category": "table",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "tabletop",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_condiment_caddy.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_condiment_caddy.png",
+      "size": [
+        0.46,
+        0.24,
+        0.48
+      ],
+      "price": 280,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_gramophone",
+      "name": "大喇叭复古黑胶留声机",
+      "category": "music",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "tabletop",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_gramophone.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_gramophone.png",
+      "size": [
+        0.74,
+        0.463,
+        1.12
+      ],
+      "price": 780,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_rotary_phone",
+      "name": "红壳复古拨盘台式电话",
+      "category": "desk",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "tabletop",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_rotary_phone.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_rotary_phone.png",
+      "size": [
+        0.58699,
+        0.4425,
+        0.71041
+      ],
+      "price": 410,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_retro_radio",
+      "name": "青绿复古桌面收音机",
+      "category": "music",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "tabletop",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_retro_radio.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_retro_radio.png",
+      "size": [
+        0.62,
+        0.335,
+        0.528
+      ],
+      "price": 350,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_crt_mini_tv",
+      "name": "老式弧面 CRT 小电视",
+      "category": "arcade",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "tabletop",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_crt_mini_tv.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_crt_mini_tv.png",
+      "size": [
+        0.62,
+        0.4725,
+        0.66573
+      ],
+      "price": 460,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_gamepad_carts",
+      "name": "红白游戏手柄与卡带堆",
+      "category": "arcade",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "tabletop",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_gamepad_carts.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_gamepad_carts.png",
+      "size": [
+        0.68,
+        0.42,
+        0.418
+      ],
+      "price": 320,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_gumball_mini",
+      "name": "投币迷你糖果扭蛋球",
+      "category": "toy",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "tabletop",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_gumball_mini.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_gumball_mini.png",
+      "size": [
+        0.376,
+        0.376,
+        0.59559
+      ],
+      "price": 290,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_neon_lamp",
+      "name": "霓虹圆环复古小台灯",
+      "category": "light",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "tabletop",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_neon_lamp.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_neon_lamp.png",
+      "size": [
+        0.51,
+        0.51,
+        0.52031
+      ],
+      "price": 520,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "diner_arcade_diner_milkshake_mixer",
+      "name": "镀铬三头奶昔搅拌机",
+      "category": "kitchen",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "tabletop",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_milkshake_mixer.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_milkshake_mixer.png",
+      "size": [
+        0.616,
+        0.38,
+        0.62559
+      ],
+      "price": 670,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_club_sandwich",
+      "name": "三明治铁盘配酸黄瓜",
+      "category": "food",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "tabletop",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_club_sandwich.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_club_sandwich.png",
+      "size": [
+        0.59,
+        0.49,
+        0.375
+      ],
+      "price": 360,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_chrome_clock",
+      "name": "复古半圆镀铬桌面钟",
+      "category": "decor",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "tabletop",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_chrome_clock.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_chrome_clock.png",
+      "size": [
+        0.48,
+        0.48,
+        0.45
+      ],
+      "price": 300,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_tin_car_model",
+      "name": "复古红色铁皮敞篷车模",
+      "category": "toy",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "tabletop",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_tin_car_model.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_tin_car_model.png",
+      "size": [
+        0.72,
+        0.412,
+        0.35848
+      ],
+      "price": 330,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_cassette_player",
+      "name": "怀旧磁带堆与随身听",
+      "category": "music",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "tabletop",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_cassette_player.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_cassette_player.png",
+      "size": [
+        0.62,
+        0.41799,
+        0.375
+      ],
+      "price": 360,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_soda_tray",
+      "name": "复古金属托盘汽水杯组",
+      "category": "food",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "tabletop",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_soda_tray.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_soda_tray.png",
+      "size": [
+        0.86,
+        0.56,
+        0.65185
+      ],
+      "price": 410,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_pool_balls_rack",
+      "name": "台球三角架与彩球盒",
+      "category": "arcade",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "tabletop",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_pool_balls_rack.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_pool_balls_rack.png",
+      "size": [
+        0.68,
+        0.4085,
+        0.3
+      ],
+      "price": 300,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_lollipop_jar",
+      "name": "玻璃罐装彩虹棒棒糖",
+      "category": "food",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "tabletop",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_lollipop_jar.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_lollipop_jar.png",
+      "size": [
+        0.416,
+        0.416,
+        0.69559
+      ],
+      "price": 330,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_open_neon_sign",
+      "name": "OPEN 发光霓虹灯牌",
+      "category": "sign",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "wall",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_open_neon_sign.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_open_neon_sign.png",
+      "size": [
+        1.3,
+        0.202,
+        0.66
+      ],
+      "price": 650,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_arrow_marquee",
+      "name": "复古美式餐厅箭头灯牌",
+      "category": "sign",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "wall",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_arrow_marquee.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_arrow_marquee.png",
+      "size": [
+        1.24,
+        0.4,
+        0.175
+      ],
+      "price": 580,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_vinyl_wall_trio",
+      "name": "黑胶唱片三联墙饰",
+      "category": "music",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "wall",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_vinyl_wall_trio.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_vinyl_wall_trio.png",
+      "size": [
+        1.45,
+        0.11839,
+        0.61
+      ],
+      "price": 470,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_license_plates",
+      "name": "复古车牌拼贴装饰板",
+      "category": "decor",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "wall",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_license_plates.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_license_plates.png",
+      "size": [
+        1.12,
+        0.186,
+        0.62
+      ],
+      "price": 520,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_wall_clock",
+      "name": "红框圆形霓虹餐厅挂钟",
+      "category": "decor",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "wall",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_wall_clock.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_wall_clock.png",
+      "size": [
+        0.88,
+        0.21889,
+        0.88
+      ],
+      "price": 590,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_dartboard",
+      "name": "经典飞镖靶盘与飞镖",
+      "category": "game",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "wall",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_dartboard.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_dartboard.png",
+      "size": [
+        0.84,
+        0.245,
+        0.84
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "diner_arcade_diner_lightning_sconce",
+      "name": "霓虹闪电造型发光壁灯",
+      "category": "light",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "wall",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_lightning_sconce.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_lightning_sconce.png",
+      "size": [
+        0.872,
+        0.84,
+        0.60833
+      ],
+      "price": 610,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "diner_arcade_diner_tiffany_pendant",
+      "name": "蒂芙尼彩色玻璃圆吊灯",
+      "category": "light",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "ceiling",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_tiffany_pendant.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_tiffany_pendant.png",
+      "size": [
+        1.0,
+        1.0,
+        0.92
+      ],
+      "price": 920,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "diner_arcade_diner_pool_bar_lamp",
+      "name": "台球桌三头绿罩长吊灯",
+      "category": "light",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "ceiling",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_pool_bar_lamp.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_pool_bar_lamp.png",
+      "size": [
+        1.54,
+        0.5,
+        0.57732
+      ],
+      "price": 980,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "diner_arcade_diner_enamel_pendant",
+      "name": "复古红白金属圆罩工业吊灯",
+      "category": "light",
+      "series": "diner_arcade",
+      "series_label": "美式复古餐厅与地下室街机",
+      "mount": "ceiling",
+      "model": "furniture/models/diner_arcade/diner_arcade_diner_enamel_pendant.glb",
+      "thumb": "furniture/thumbs/diner_arcade/diner_arcade_diner_enamel_pendant.png",
+      "size": [
+        0.96,
+        0.96,
+        0.98
+      ],
+      "price": 760,
+      "interact": "toggle_light"
+    }
+  ],
+  "stats": {
+    "diner_arcade_diner_booth_sofa": {
+      "vertices": 544,
+      "triangles": 1008,
+      "bounds": [
+        [
+          -0.8600000143051147,
+          -0.4300000071525574,
+          0
+        ],
+        [
+          0.8600000143051147,
+          0.4300000071525574,
+          1.1100000143051147
+        ]
+      ],
+      "bytes": 21772
+    },
+    "diner_arcade_diner_corner_booth": {
+      "vertices": 400,
+      "triangles": 744,
+      "bounds": [
+        [
+          -0.8100200891494751,
+          -0.632087230682373,
+          0
+        ],
+        [
+          0.8100200891494751,
+          0.632087230682373,
+          1.1800000667572021
+        ]
+      ],
+      "bytes": 16736
+    },
+    "diner_arcade_diner_chrome_table": {
+      "vertices": 608,
+      "triangles": 836,
+      "bounds": [
+        [
+          -0.574999988079071,
+          -0.574999988079071,
+          0
+        ],
+        [
+          0.574999988079071,
+          0.574999988079071,
+          0.6503108739852905
+        ]
+      ],
+      "bytes": 22260
+    },
+    "diner_arcade_diner_bar_stool": {
+      "vertices": 578,
+      "triangles": 808,
+      "bounds": [
+        [
+          -0.28999999165534973,
+          -0.28999999165534973,
+          0
+        ],
+        [
+          0.28999999165534973,
+          0.28999999165534973,
+          0.8799999952316284
+        ]
+      ],
+      "bytes": 20628
+    },
+    "diner_arcade_diner_bar_counter": {
+      "vertices": 976,
+      "triangles": 1404,
+      "bounds": [
+        [
+          -1.149999976158142,
+          -0.5149999856948853,
+          0
+        ],
+        [
+          1.149999976158142,
+          0.5149999856948853,
+          1.2599999904632568
+        ]
+      ],
+      "bytes": 34512
+    },
+    "diner_arcade_diner_jukebox": {
+      "vertices": 888,
+      "triangles": 1008,
+      "bounds": [
+        [
+          -0.36000001430511475,
+          -0.22779422998428345,
+          0
+        ],
+        [
+          0.36000001430511475,
+          0.22779422998428345,
+          1.6899999380111694
+        ]
+      ],
+      "bytes": 29836
+    },
+    "diner_arcade_diner_arcade_cabinet": {
+      "vertices": 440,
+      "triangles": 676,
+      "bounds": [
+        [
+          -0.3700000047683716,
+          -0.375,
+          0
+        ],
+        [
+          0.3700000047683716,
+          0.375,
+          1.6200000047683716
+        ]
+      ],
+      "bytes": 17376
+    },
+    "diner_arcade_diner_pinball_machine": {
+      "vertices": 604,
+      "triangles": 776,
+      "bounds": [
+        [
+          -0.5400000214576721,
+          -0.4019542932510376,
+          0
+        ],
+        [
+          0.5400000214576721,
+          0.4019542932510376,
+          1.275428295135498
+        ]
+      ],
+      "bytes": 23524
+    },
+    "diner_arcade_diner_pool_table": {
+      "vertices": 1164,
+      "triangles": 1852,
+      "bounds": [
+        [
+          -0.8600000143051147,
+          -0.6880000233650208,
+          0
+        ],
+        [
+          0.8600000143051147,
+          0.6880000233650208,
+          1.1379884481430054
+        ]
+      ],
+      "bytes": 42524
+    },
+    "diner_arcade_diner_foosball_table": {
+      "vertices": 986,
+      "triangles": 1812,
+      "bounds": [
+        [
+          -0.7749999761581421,
+          -0.47999995946884155,
+          0
+        ],
+        [
+          0.7749999761581421,
+          0.47999995946884155,
+          1.375
+        ]
+      ],
+      "bytes": 37972
+    },
+    "diner_arcade_diner_retro_fridge": {
+      "vertices": 412,
+      "triangles": 596,
+      "bounds": [
+        [
+          -0.4099999964237213,
+          -0.39899998903274536,
+          0
+        ],
+        [
+          0.4099999964237213,
+          0.39899998903274536,
+          1.7599999904632568
+        ]
+      ],
+      "bytes": 16988
+    },
+    "diner_arcade_diner_soda_vending": {
+      "vertices": 816,
+      "triangles": 1088,
+      "bounds": [
+        [
+          -0.36000001430511475,
+          -0.3112500011920929,
+          0
+        ],
+        [
+          0.36000001430511475,
+          0.3112500011920929,
+          1.6399999856948853
+        ]
+      ],
+      "bytes": 30428
+    },
+    "diner_arcade_diner_popcorn_cart": {
+      "vertices": 648,
+      "triangles": 996,
+      "bounds": [
+        [
+          -0.5899999737739563,
+          -0.2849999964237213,
+          0
+        ],
+        [
+          0.5899999737739563,
+          0.2849999964237213,
+          1.5399999618530273
+        ]
+      ],
+      "bytes": 25800
+    },
+    "diner_arcade_diner_gas_pump": {
+      "vertices": 600,
+      "triangles": 708,
+      "bounds": [
+        [
+          -0.36871856451034546,
+          -0.3174999952316284,
+          0
+        ],
+        [
+          0.36871856451034546,
+          0.3174999952316284,
+          1.5999999046325684
+        ]
+      ],
+      "bytes": 22888
+    },
+    "diner_arcade_diner_bowling_rack": {
+      "vertices": 1180,
+      "triangles": 1880,
+      "bounds": [
+        [
+          -0.6399999856948853,
+          -0.36250001192092896,
+          0
+        ],
+        [
+          0.6399999856948853,
+          0.36250001192092896,
+          1.2400000095367432
+        ]
+      ],
+      "bytes": 43052
+    },
+    "diner_arcade_diner_vinyl_console": {
+      "vertices": 740,
+      "triangles": 1000,
+      "bounds": [
+        [
+          -0.6700000166893005,
+          -0.3400000035762787,
+          0
+        ],
+        [
+          0.6700000166893005,
+          0.3400000035762787,
+          1.4200000762939453
+        ]
+      ],
+      "bytes": 25616
+    },
+    "diner_arcade_diner_tool_cabinet": {
+      "vertices": 608,
+      "triangles": 896,
+      "bounds": [
+        [
+          -0.5,
+          -0.34200000762939453,
+          0
+        ],
+        [
+          0.5,
+          0.34200000762939453,
+          1.4484807252883911
+        ]
+      ],
+      "bytes": 22616
+    },
+    "diner_arcade_diner_neon_mirror": {
+      "vertices": 512,
+      "triangles": 652,
+      "bounds": [
+        [
+          -0.3700000047683716,
+          -0.1227942407131195,
+          0
+        ],
+        [
+          0.3700000047683716,
+          0.1227942407131195,
+          2.200000047683716
+        ]
+      ],
+      "bytes": 18928
+    },
+    "diner_arcade_diner_checker_rug": {
+      "vertices": 904,
+      "triangles": 1676,
+      "bounds": [
+        [
+          -0.875,
+          -0.550000011920929,
+          0
+        ],
+        [
+          0.875,
+          0.550000011920929,
+          0.07000003755092621
+        ]
+      ],
+      "bytes": 34428
+    },
+    "diner_arcade_diner_club_armchair": {
+      "vertices": 640,
+      "triangles": 1156,
+      "bounds": [
+        [
+          -0.5083288550376892,
+          -0.38499999046325684,
+          0
+        ],
+        [
+          0.5083288550376892,
+          0.38499999046325684,
+          0.9350000023841858
+        ]
+      ],
+      "bytes": 24988
+    },
+    "diner_arcade_diner_barrel_table": {
+      "vertices": 952,
+      "triangles": 1292,
+      "bounds": [
+        [
+          -0.6000000238418579,
+          -0.6000000238418579,
+          0
+        ],
+        [
+          0.6000000238418579,
+          0.6000000238418579,
+          1.1216506958007812
+        ]
+      ],
+      "bytes": 34068
+    },
+    "diner_arcade_diner_brick_fireplace": {
+      "vertices": 774,
+      "triangles": 1336,
+      "bounds": [
+        [
+          -0.6399999856948853,
+          -0.3440598249435425,
+          0
+        ],
+        [
+          0.6399999856948853,
+          0.3440598249435425,
+          1.590000033378601
+        ]
+      ],
+      "bytes": 29300
+    },
+    "diner_arcade_diner_cherry_milkshake": {
+      "vertices": 456,
+      "triangles": 684,
+      "bounds": [
+        [
+          -0.17000000178813934,
+          -0.17000000178813934,
+          0
+        ],
+        [
+          0.17000000178813934,
+          0.17000000178813934,
+          0.75
+        ]
+      ],
+      "bytes": 18576
+    },
+    "diner_arcade_diner_burger_fries": {
+      "vertices": 764,
+      "triangles": 1396,
+      "bounds": [
+        [
+          -0.3400000035762787,
+          -0.3400000035762787,
+          0
+        ],
+        [
+          0.3400000035762787,
+          0.3400000035762787,
+          0.7899999618530273
+        ]
+      ],
+      "bytes": 30200
+    },
+    "diner_arcade_diner_condiment_caddy": {
+      "vertices": 558,
+      "triangles": 800,
+      "bounds": [
+        [
+          -0.23000000417232513,
+          -0.11999999731779099,
+          0
+        ],
+        [
+          0.23000000417232513,
+          0.11999999731779099,
+          0.47999998927116394
+        ]
+      ],
+      "bytes": 21380
+    },
+    "diner_arcade_diner_gramophone": {
+      "vertices": 560,
+      "triangles": 748,
+      "bounds": [
+        [
+          -0.3700000047683716,
+          -0.23149999976158142,
+          0
+        ],
+        [
+          0.3700000047683716,
+          0.23149999976158142,
+          1.1200000047683716
+        ]
+      ],
+      "bytes": 21400
+    },
+    "diner_arcade_diner_rotary_phone": {
+      "vertices": 788,
+      "triangles": 1016,
+      "bounds": [
+        [
+          -0.29349589347839355,
+          -0.2212499976158142,
+          0
+        ],
+        [
+          0.29349589347839355,
+          0.2212499976158142,
+          0.710413932800293
+        ]
+      ],
+      "bytes": 28484
+    },
+    "diner_arcade_diner_retro_radio": {
+      "vertices": 624,
+      "triangles": 772,
+      "bounds": [
+        [
+          -0.3100000023841858,
+          -0.16750000417232513,
+          0
+        ],
+        [
+          0.3100000023841858,
+          0.16750000417232513,
+          0.5280000567436218
+        ]
+      ],
+      "bytes": 22340
+    },
+    "diner_arcade_diner_crt_mini_tv": {
+      "vertices": 312,
+      "triangles": 452,
+      "bounds": [
+        [
+          -0.3100000023841858,
+          -0.23624998331069946,
+          0
+        ],
+        [
+          0.3100000023841858,
+          0.23624998331069946,
+          0.665733814239502
+        ]
+      ],
+      "bytes": 13316
+    },
+    "diner_arcade_diner_gamepad_carts": {
+      "vertices": 584,
+      "triangles": 924,
+      "bounds": [
+        [
+          -0.3400000035762787,
+          -0.20999999344348907,
+          0
+        ],
+        [
+          0.3400000035762787,
+          0.20999999344348907,
+          0.4180000126361847
+        ]
+      ],
+      "bytes": 23076
+    },
+    "diner_arcade_diner_gumball_mini": {
+      "vertices": 1086,
+      "triangles": 1900,
+      "bounds": [
+        [
+          -0.18799999356269836,
+          -0.18799999356269836,
+          0
+        ],
+        [
+          0.18799999356269836,
+          0.18799999356269836,
+          0.5955884456634521
+        ]
+      ],
+      "bytes": 38916
+    },
+    "diner_arcade_diner_neon_lamp": {
+      "vertices": 568,
+      "triangles": 772,
+      "bounds": [
+        [
+          -0.2549999952316284,
+          -0.2549999952316284,
+          0
+        ],
+        [
+          0.2549999952316284,
+          0.2549999952316284,
+          0.5203108787536621
+        ]
+      ],
+      "bytes": 21788
+    },
+    "diner_arcade_diner_milkshake_mixer": {
+      "vertices": 940,
+      "triangles": 1072,
+      "bounds": [
+        [
+          -0.30799999833106995,
+          -0.1899999976158142,
+          0
+        ],
+        [
+          0.30799999833106995,
+          0.1899999976158142,
+          0.6255884766578674
+        ]
+      ],
+      "bytes": 32480
+    },
+    "diner_arcade_diner_club_sandwich": {
+      "vertices": 424,
+      "triangles": 672,
+      "bounds": [
+        [
+          -0.29499998688697815,
+          -0.24500000476837158,
+          0
+        ],
+        [
+          0.29499998688697815,
+          0.24500000476837158,
+          0.375
+        ]
+      ],
+      "bytes": 16908
+    },
+    "diner_arcade_diner_chrome_clock": {
+      "vertices": 904,
+      "triangles": 1296,
+      "bounds": [
+        [
+          -0.23999999463558197,
+          -0.23999999463558197,
+          0
+        ],
+        [
+          0.23999999463558197,
+          0.23999999463558197,
+          0.44999998807907104
+        ]
+      ],
+      "bytes": 32956
+    },
+    "diner_arcade_diner_tin_car_model": {
+      "vertices": 344,
+      "triangles": 488,
+      "bounds": [
+        [
+          -0.36000001430511475,
+          -0.20600000023841858,
+          0
+        ],
+        [
+          0.36000001430511475,
+          0.20600000023841858,
+          0.3584807813167572
+        ]
+      ],
+      "bytes": 13884
+    },
+    "diner_arcade_diner_cassette_player": {
+      "vertices": 544,
+      "triangles": 700,
+      "bounds": [
+        [
+          -0.3100000023841858,
+          -0.20899519324302673,
+          0
+        ],
+        [
+          0.3100000023841858,
+          0.20899519324302673,
+          0.375
+        ]
+      ],
+      "bytes": 20740
+    },
+    "diner_arcade_diner_soda_tray": {
+      "vertices": 1100,
+      "triangles": 1224,
+      "bounds": [
+        [
+          -0.4300000071525574,
+          -0.2800000011920929,
+          0
+        ],
+        [
+          0.4300000071525574,
+          0.2800000011920929,
+          0.6518542766571045
+        ]
+      ],
+      "bytes": 35888
+    },
+    "diner_arcade_diner_pool_balls_rack": {
+      "vertices": 468,
+      "triangles": 876,
+      "bounds": [
+        [
+          -0.3400000035762787,
+          -0.20424784719944,
+          0
+        ],
+        [
+          0.3400000035762787,
+          0.2042478322982788,
+          0.30000001192092896
+        ]
+      ],
+      "bytes": 18560
+    },
+    "diner_arcade_diner_lollipop_jar": {
+      "vertices": 1384,
+      "triangles": 2232,
+      "bounds": [
+        [
+          -0.20800000429153442,
+          -0.20800000429153442,
+          0
+        ],
+        [
+          0.20800000429153442,
+          0.20800000429153442,
+          0.6955884695053101
+        ]
+      ],
+      "bytes": 47100
+    },
+    "diner_arcade_diner_open_neon_sign": {
+      "vertices": 502,
+      "triangles": 616,
+      "bounds": [
+        [
+          -0.6499999761581421,
+          0,
+          0
+        ],
+        [
+          0.6499999761581421,
+          0.2019999921321869,
+          0.6600000262260437
+        ]
+      ],
+      "bytes": 20044
+    },
+    "diner_arcade_diner_arrow_marquee": {
+      "vertices": 370,
+      "triangles": 652,
+      "bounds": [
+        [
+          -0.6200000047683716,
+          0,
+          0
+        ],
+        [
+          0.6200000047683716,
+          0.4000000059604645,
+          0.17500001192092896
+        ]
+      ],
+      "bytes": 15464
+    },
+    "diner_arcade_diner_vinyl_wall_trio": {
+      "vertices": 1580,
+      "triangles": 1816,
+      "bounds": [
+        [
+          -0.7250000238418579,
+          0,
+          0
+        ],
+        [
+          0.7250000238418579,
+          0.11839230358600616,
+          0.6100000143051147
+        ]
+      ],
+      "bytes": 52508
+    },
+    "diner_arcade_diner_license_plates": {
+      "vertices": 776,
+      "triangles": 1028,
+      "bounds": [
+        [
+          -0.5600000023841858,
+          0,
+          0
+        ],
+        [
+          0.5600000023841858,
+          0.18599998950958252,
+          0.6200000047683716
+        ]
+      ],
+      "bytes": 27520
+    },
+    "diner_arcade_diner_wall_clock": {
+      "vertices": 836,
+      "triangles": 1004,
+      "bounds": [
+        [
+          -0.4399999976158142,
+          0,
+          0
+        ],
+        [
+          0.4399999976158142,
+          0.2188897430896759,
+          0.8799999952316284
+        ]
+      ],
+      "bytes": 30400
+    },
+    "diner_arcade_diner_dartboard": {
+      "vertices": 830,
+      "triangles": 976,
+      "bounds": [
+        [
+          -0.41999998688697815,
+          0,
+          0
+        ],
+        [
+          0.41999998688697815,
+          0.24500000476837158,
+          0.8399999737739563
+        ]
+      ],
+      "bytes": 31296
+    },
+    "diner_arcade_diner_lightning_sconce": {
+      "vertices": 520,
+      "triangles": 644,
+      "bounds": [
+        [
+          -0.4359999895095825,
+          0,
+          0
+        ],
+        [
+          0.4359999895095825,
+          0.8399999737739563,
+          0.6083271503448486
+        ]
+      ],
+      "bytes": 20644
+    },
+    "diner_arcade_diner_tiffany_pendant": {
+      "vertices": 504,
+      "triangles": 660,
+      "bounds": [
+        [
+          -0.5,
+          -0.5,
+          -0.9200000166893005
+        ],
+        [
+          0.5,
+          0.5,
+          0
+        ]
+      ],
+      "bytes": 20508
+    },
+    "diner_arcade_diner_pool_bar_lamp": {
+      "vertices": 1000,
+      "triangles": 1328,
+      "bounds": [
+        [
+          -0.7699999809265137,
+          -0.25,
+          -0.5773205757141113
+        ],
+        [
+          0.7699999809265137,
+          0.25,
+          0
+        ]
+      ],
+      "bytes": 34612
+    },
+    "diner_arcade_diner_enamel_pendant": {
+      "vertices": 440,
+      "triangles": 720,
+      "bounds": [
+        [
+          -0.47999998927116394,
+          -0.47999998927116394,
+          -0.9800000190734863
+        ],
+        [
+          0.47999998927116394,
+          0.47999998927116394,
+          0
+        ]
+      ],
+      "bytes": 18344
+    }
+  }
+}

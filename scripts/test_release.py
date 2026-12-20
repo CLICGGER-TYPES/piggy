@@ -122,14 +122,28 @@ class WardrobePackaging(unittest.TestCase):
                 binary.write_bytes(image(b"KERNEL32.dll") if suffix else b"test fixture")
                 binary.chmod(0o755)
                 files = dict.fromkeys(release.binaries(platform), binary)
+                copytree = release.shutil.copytree
+
+                def copytree_with_crlf(source, destination, *args, **kwargs):
+                    result = copytree(source, destination, *args, **kwargs)
+                    furniture = release.ROOT / "apps/piggy-scene/assets"
+                    if source == furniture:
+                        metadata = destination / "furniture/meta/dreamy_cute.json"
+                        metadata.write_bytes(metadata.read_bytes().replace(b"\n", b"\r\n"))
+                    return result
+
                 with patch.object(release, "DIST", root / "dist"), \
                         patch.object(release, "PUBLIC", "ac" * 32), \
+                        patch.object(release.shutil, "copytree", side_effect=copytree_with_crlf), \
                         patch.object(release, "binaries", return_value=files):
                     release.package(platform)
                     release.verify_package(platform, release.sha(binary))
                     folder, archive, _ = release.paths(platform)
                     source_root = release.ROOT / "assets/extensions"
                     expected = sorted(path.relative_to(source_root) for path in source_root.rglob("*.webp"))
+                    furniture_root = release.ROOT / "apps/piggy-scene/assets/furniture"
+                    furniture_files = (sorted(path.relative_to(furniture_root) for path in furniture_root.rglob("*") if path.is_file())
+                                       if furniture_root.is_dir() else [])
                     if archive.suffix == ".zip":
                         with zipfile.ZipFile(archive) as bundle:
                             members = {Path(name).relative_to(folder) for name in bundle.namelist()}
@@ -137,6 +151,14 @@ class WardrobePackaging(unittest.TestCase):
                                 member = Path("assets/extensions") / path
                                 self.assertIn(member, members)
                                 self.assertEqual(bundle.read(f"{folder}/{member.as_posix()}"), (source_root / path).read_bytes())
+                            for path in furniture_files:
+                                member = Path("libexec/assets/furniture") / path
+                                self.assertIn(member, members)
+                                actual = bundle.read(f"{folder}/{member.as_posix()}")
+                                expected_bytes = (furniture_root / path).read_bytes()
+                                if path.suffix.lower() == ".json":
+                                    expected_bytes = expected_bytes.replace(b"\r\n", b"\n")
+                                self.assertEqual(actual, expected_bytes)
                     else:
                         with tarfile.open(archive) as bundle:
                             members = {Path(item.name).relative_to(folder) for item in bundle.getmembers()}
@@ -144,3 +166,11 @@ class WardrobePackaging(unittest.TestCase):
                                 member = Path("assets/extensions") / path
                                 self.assertIn(member, members)
                                 self.assertEqual(bundle.extractfile(f"{folder}/{member.as_posix()}").read(), (source_root / path).read_bytes())
+                            for path in furniture_files:
+                                member = Path("libexec/assets/furniture") / path
+                                self.assertIn(member, members)
+                                actual = bundle.extractfile(f"{folder}/{member.as_posix()}").read()
+                                expected_bytes = (furniture_root / path).read_bytes()
+                                if path.suffix.lower() == ".json":
+                                    expected_bytes = expected_bytes.replace(b"\r\n", b"\n")
+                                self.assertEqual(actual, expected_bytes)

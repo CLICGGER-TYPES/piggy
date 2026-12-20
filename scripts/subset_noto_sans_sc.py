@@ -50,6 +50,9 @@ layout = (REPO / "apps/piggy-scene/src/extension/layout.rs").read_text(encoding=
 room_names = re.findall(r'\b(?:title|aero_title):\s*"([^"]*)"', layout)
 source_files = list((REPO / "apps/piggy-scene/src").rglob("*.rs"))
 source_files.extend((REPO / "crates/piggy-core/src").rglob("*.rs"))
+catalog_path = ASSETS / "furniture/catalog.json"
+if catalog_path.is_file():
+    source_files.append(catalog_path)
 static_text = [literal for path in source_files for literal in text_literals(path)]
 ui_cjk = {
     ord(character)

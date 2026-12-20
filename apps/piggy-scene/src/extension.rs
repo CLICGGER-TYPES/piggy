@@ -6,6 +6,7 @@ mod chat;
 mod effects;
 mod environment;
 mod furniture;
+mod glb;
 mod house;
 mod hud;
 mod interactions;
@@ -19,6 +20,7 @@ mod surface;
 mod transit;
 
 use bevy::{
+    asset::AssetPlugin,
     camera::ScalingMode,
     prelude::*,
     render::{
@@ -103,6 +105,84 @@ impl Default for Game {
     }
 }
 const LOCK: &str = "有小伙伴在串门，送客后再装修哦～";
+
+fn resolve_asset_dir_from(
+    piggy_asset_dir: Option<&str>,
+    bevy_asset_root: Option<&str>,
+    exe_dir: Option<&std::path::Path>,
+    manifest_dir: &str,
+) -> String {
+    if let Some(dir) = piggy_asset_dir.filter(|dir| !dir.is_empty()) {
+        return dir.to_owned();
+    }
+    if let Some(root) = bevy_asset_root.filter(|root| !root.is_empty()) {
+        let root_path = std::path::Path::new(root);
+        let nested = root_path.join("assets");
+        if nested.is_dir() {
+            return nested.to_string_lossy().into_owned();
+        }
+        return root.to_owned();
+    }
+    if let Some(dir) = exe_dir {
+        for candidate in [dir.join("assets"), dir.join("libexec").join("assets")] {
+            if candidate.is_dir() {
+                return candidate.to_string_lossy().into_owned();
+            }
+        }
+    }
+    let manifest_assets = std::path::Path::new(manifest_dir).join("assets");
+    if manifest_assets.is_dir() {
+        return manifest_assets.to_string_lossy().into_owned();
+    }
+    "assets".to_owned()
+}
+
+fn resolve_asset_dir() -> String {
+    let piggy_asset_dir = std::env::var("PIGGY_ASSET_DIR").ok();
+    let bevy_asset_root = std::env::var("BEVY_ASSET_ROOT").ok();
+    let exe_path = std::env::current_exe().ok();
+    let exe_dir = exe_path.as_deref().and_then(std::path::Path::parent);
+    resolve_asset_dir_from(
+        piggy_asset_dir.as_deref(),
+        bevy_asset_root.as_deref(),
+        exe_dir,
+        env!("CARGO_MANIFEST_DIR"),
+    )
+}
+
+fn load_furniture_catalog(mut catalog: ResMut<catalog::FurnitureCatalog>) {
+    let json = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/assets/furniture/catalog.json"
+    ));
+    if let Ok(loaded) = catalog::FurnitureCatalog::from_json(json) {
+        *catalog = loaded;
+    }
+}
+
+fn hydrate_furniture_layouts(catalog: Res<catalog::FurnitureCatalog>, mut game: ResMut<Game>) {
+    let mut changed = false;
+    for items in game.layouts.values_mut() {
+        for item in items {
+            let Some(id) = item.kind.glb_id() else {
+                continue;
+            };
+            let Some(entry) = catalog.items().iter().find(|entry| entry.id.as_str() == id) else {
+                continue;
+            };
+            if let Some(kind) = catalog.kind(entry)
+                && item.kind != kind
+            {
+                item.kind = kind;
+                changed = true;
+            }
+        }
+    }
+    if changed {
+        game.grid = Grid::in_scene(game.scene, game.items());
+        game.revision += 1;
+    }
+}
 
 impl Game {
     fn items(&self) -> &[Item] {
@@ -323,13 +403,16 @@ pub(crate) fn run() -> io::Result<()> {
             satiety: 82,
             ..default()
         };
-        if session.captures.is_none() {
-            snap.save_dir = super::save_root().and_then(|p| p.into_os_string().into_string().ok());
-            if session.demo {
-                visit(&mut snap);
-            }
+        snap.save_dir = super::save_root().and_then(|p| p.into_os_string().into_string().ok());
+        if session.captures.is_none() && session.demo {
+            visit(&mut snap);
         }
         game.sync(snap);
+    }
+    // Standalone QA and launchers can request the decoration surface at
+    // startup. The dock button remains the normal interaction path.
+    if std::env::var_os("PIGGY_OPEN_DECOR_HUD").is_some() && !game.editor.locked {
+        game.editor.toggle();
     }
     let resolution = if session.captures.is_some() {
         (1680, 1080)
@@ -345,6 +428,13 @@ pub(crate) fn run() -> io::Result<()> {
         .init_resource::<hud::Hud>()
         .add_plugins(
             DefaultPlugins
+                .set(AssetPlugin {
+                    // Prefer packaged sibling `assets` (e.g. `libexec/assets`) on
+                    // end-user installs, while still resolving crate assets in dev
+                    // builds launched from `target/debug` or another cwd.
+                    file_path: resolve_asset_dir(),
+                    ..default()
+                })
                 .set(RenderPlugin {
                     render_creation: RenderCreation::Automatic(Box::new(WgpuSettings {
                         power_preference: if piggy_core::gpu::integrated_requested() {
@@ -377,8 +467,18 @@ pub(crate) fn run() -> io::Result<()> {
         .insert_resource(session)
         .insert_resource(game)
         .init_resource::<model::Library>()
+        .init_resource::<catalog::FurnitureCatalog>()
         .init_resource::<play::Rig>()
-        .add_systems(Startup, (camera, hud::setup))
+        .add_systems(
+            Startup,
+            (
+                load_furniture_catalog,
+                camera,
+                hud::setup,
+                hydrate_furniture_layouts,
+            )
+                .chain(),
+        )
         .add_systems(
             Update,
             (
@@ -390,7 +490,15 @@ pub(crate) fn run() -> io::Result<()> {
                 play::walk,
                 transit::overlay,
                 play::speech,
+                hydrate_furniture_layouts,
                 model::rebuild,
+                (glb::attach, glb::materials).chain(),
+            )
+                .chain(),
+        )
+        .add_systems(
+            Update,
+            (
                 model::preview,
                 model::shimmer,
                 effects::animate,
@@ -784,6 +892,25 @@ mod tests {
             );
             assert_eq!(quality.present_mode(true, None), PresentMode::Fifo);
         }
+    }
+
+    #[test]
+    fn packaged_sibling_assets_override_compile_time_manifest_dir() {
+        let temp =
+            std::env::temp_dir().join(format!("piggy-scene-assets-test-{}", std::process::id()));
+        let sibling_assets = temp.join("assets");
+        let _ = std::fs::remove_dir_all(&temp);
+        std::fs::create_dir_all(&sibling_assets).unwrap();
+
+        let resolved = resolve_asset_dir_from(
+            None,
+            None,
+            Some(&temp),
+            "/nonexistent/github/runner/apps/piggy-scene",
+        );
+        assert_eq!(resolved, sibling_assets.to_string_lossy());
+
+        let _ = std::fs::remove_dir_all(&temp);
     }
 
     #[test]

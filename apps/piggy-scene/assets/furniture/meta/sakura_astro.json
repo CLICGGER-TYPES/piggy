@@ -1,0 +1,1711 @@
+{
+  "pack": "sakura_astro",
+  "items": [
+    {
+      "id": "sakura_astro_crescent_moon_chair",
+      "name": "发光新月湾沙发椅",
+      "category": "living",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "floor",
+      "model": "furniture/models/sakura_astro/sakura_astro_crescent_moon_chair.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_crescent_moon_chair.png",
+      "size": [
+        1.2624,
+        1.26,
+        1.266
+      ],
+      "price": 2480,
+      "interact": "sit"
+    },
+    {
+      "id": "sakura_astro_glowing_full_moon",
+      "name": "悬浮发光奶油满月大球灯",
+      "category": "lighting",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "floor",
+      "model": "furniture/models/sakura_astro/sakura_astro_glowing_full_moon.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_glowing_full_moon.png",
+      "size": [
+        1.33,
+        1.33,
+        1.2
+      ],
+      "price": 1680,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_blossom_branches",
+      "name": "粉色樱花枝条大瓷瓶落地花艺",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "floor",
+      "model": "furniture/models/sakura_astro/sakura_astro_blossom_branches.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_blossom_branches.png",
+      "size": [
+        1.02624,
+        0.66,
+        1.57903
+      ],
+      "price": 1320,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_blossom_pond_stone",
+      "name": "樱花飘落青石庭院赏花水盆",
+      "category": "garden",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "floor",
+      "model": "furniture/models/sakura_astro/sakura_astro_blossom_pond_stone.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_blossom_pond_stone.png",
+      "size": [
+        1.86,
+        1.86,
+        0.285
+      ],
+      "price": 1140,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_picnic_set",
+      "name": "赏花格子布艺樱花野餐垫组",
+      "category": "living",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "floor",
+      "model": "furniture/models/sakura_astro/sakura_astro_picnic_set.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_picnic_set.png",
+      "size": [
+        1.56,
+        1.25,
+        0.43
+      ],
+      "price": 860,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_viewing_lantern",
+      "name": "粉色六角和纸樱花落地灯笼",
+      "category": "lighting",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "floor",
+      "model": "furniture/models/sakura_astro/sakura_astro_viewing_lantern.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_viewing_lantern.png",
+      "size": [
+        0.89,
+        0.89,
+        1.01
+      ],
+      "price": 920,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_astro_telescope",
+      "name": "黄铜三脚架大型天文折射望远镜",
+      "category": "study",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "floor",
+      "model": "furniture/models/sakura_astro/sakura_astro_astro_telescope.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_astro_telescope.png",
+      "size": [
+        1.31,
+        0.8893,
+        1.15
+      ],
+      "price": 1980,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_flying_saucer",
+      "name": "悬浮光束银色外星飞碟 UFO",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "floor",
+      "model": "furniture/models/sakura_astro/sakura_astro_flying_saucer.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_flying_saucer.png",
+      "size": [
+        1.8,
+        1.464,
+        0.425
+      ],
+      "price": 1760,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_armillary_stand",
+      "name": "黄金环绕大型星象浑天仪立座",
+      "category": "study",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "floor",
+      "model": "furniture/models/sakura_astro/sakura_astro_armillary_stand.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_armillary_stand.png",
+      "size": [
+        0.9,
+        0.9,
+        1.1243
+      ],
+      "price": 2120,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_starlight_bed",
+      "name": "星空午夜蓝绒面星座双人床",
+      "category": "bedroom",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "floor",
+      "model": "furniture/models/sakura_astro/sakura_astro_starlight_bed.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_starlight_bed.png",
+      "size": [
+        1.65,
+        2.15,
+        1.32043
+      ],
+      "price": 2380,
+      "interact": "lie"
+    },
+    {
+      "id": "sakura_astro_petal_coffee_table",
+      "name": "樱花瓣造型粉金低矮圆茶几",
+      "category": "living",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "floor",
+      "model": "furniture/models/sakura_astro/sakura_astro_petal_coffee_table.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_petal_coffee_table.png",
+      "size": [
+        1.24,
+        0.83033,
+        0.56512
+      ],
+      "price": 980,
+      "interact": "none",
+      "support_top_y": 0.54
+    },
+    {
+      "id": "sakura_astro_astro_bookcase",
+      "name": "星座星图鎏金拱门高大书柜",
+      "category": "study",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "floor",
+      "model": "furniture/models/sakura_astro/sakura_astro_astro_bookcase.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_astro_bookcase.png",
+      "size": [
+        1.35,
+        0.5475,
+        2.1
+      ],
+      "price": 2180,
+      "interact": "none",
+      "support_top_y": 2.1
+    },
+    {
+      "id": "sakura_astro_stargazer_lounger",
+      "name": "满天星斗圆弧形观星躺椅",
+      "category": "living",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "floor",
+      "model": "furniture/models/sakura_astro/sakura_astro_stargazer_lounger.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_stargazer_lounger.png",
+      "size": [
+        1.45,
+        1.17639,
+        0.8811
+      ],
+      "price": 1760,
+      "interact": "sit"
+    },
+    {
+      "id": "sakura_astro_indoor_tree",
+      "name": "樱花树干与粉云花冠室内赏花树",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "floor",
+      "model": "furniture/models/sakura_astro/sakura_astro_indoor_tree.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_indoor_tree.png",
+      "size": [
+        1.41085,
+        0.84,
+        1.637
+      ],
+      "price": 1520,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_planetarium_pillar",
+      "name": "十二星座星象投影仪落地柱",
+      "category": "lighting",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "floor",
+      "model": "furniture/models/sakura_astro/sakura_astro_planetarium_pillar.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_planetarium_pillar.png",
+      "size": [
+        0.73,
+        0.73,
+        1.32
+      ],
+      "price": 1740,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_astronaut_suit",
+      "name": "航天员登月白色宇航服立像",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "floor",
+      "model": "furniture/models/sakura_astro/sakura_astro_astronaut_suit.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_astronaut_suit.png",
+      "size": [
+        0.84332,
+        0.72,
+        1.65
+      ],
+      "price": 1550,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_lunar_rover_stool",
+      "name": "发光陨石坑月球表面装饰圆凳",
+      "category": "living",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "floor",
+      "model": "furniture/models/sakura_astro/sakura_astro_lunar_rover_stool.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_lunar_rover_stool.png",
+      "size": [
+        1.14,
+        1.14,
+        0.45059
+      ],
+      "price": 820,
+      "interact": "sit"
+    },
+    {
+      "id": "sakura_astro_zodiac_rug",
+      "name": "樱花瓣渐变星空圆织地毯",
+      "category": "living",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "floor",
+      "model": "furniture/models/sakura_astro/sakura_astro_zodiac_rug.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_zodiac_rug.png",
+      "size": [
+        1.64,
+        1.64,
+        0.115
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_moon_floor_mirror",
+      "name": "新月金框星空落地全身穿衣镜",
+      "category": "bedroom",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "floor",
+      "model": "furniture/models/sakura_astro/sakura_astro_moon_floor_mirror.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_moon_floor_mirror.png",
+      "size": [
+        1.25,
+        1.25,
+        1.524
+      ],
+      "price": 1440,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_observatory_desk",
+      "name": "观星学者深蓝实木天文写字桌",
+      "category": "study",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "floor",
+      "model": "furniture/models/sakura_astro/sakura_astro_observatory_desk.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_observatory_desk.png",
+      "size": [
+        1.45,
+        0.74,
+        1.15296
+      ],
+      "price": 1880,
+      "interact": "none",
+      "support_top_y": 0.795
+    },
+    {
+      "id": "sakura_astro_petal_pile",
+      "name": "落樱纷飞粉色花瓣蓬松落地堆",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "floor",
+      "model": "furniture/models/sakura_astro/sakura_astro_petal_pile.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_petal_pile.png",
+      "size": [
+        1.09,
+        0.85404,
+        0.2778
+      ],
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_celestial_pedestal",
+      "name": "星座圆桌与星象罗盘展示台",
+      "category": "study",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "floor",
+      "model": "furniture/models/sakura_astro/sakura_astro_celestial_pedestal.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_celestial_pedestal.png",
+      "size": [
+        1.0,
+        1.0,
+        1.09
+      ],
+      "price": 1280,
+      "interact": "none",
+      "support_top_y": 0.77
+    },
+    {
+      "id": "sakura_astro_nova_light",
+      "name": "经典发光五角星星星灯",
+      "category": "lighting",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "tabletop",
+      "model": "furniture/models/sakura_astro/sakura_astro_nova_light.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_nova_light.png",
+      "size": [
+        0.776,
+        0.776,
+        0.64
+      ],
+      "price": 520,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_blossom_bonsai",
+      "name": "迷你樱花树紫砂盆景",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "tabletop",
+      "model": "furniture/models/sakura_astro/sakura_astro_blossom_bonsai.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_blossom_bonsai.png",
+      "size": [
+        0.80169,
+        0.64,
+        0.72753
+      ],
+      "price": 480,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_orrery_model",
+      "name": "黄铜齿轮太阳系行星运行仪",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "tabletop",
+      "model": "furniture/models/sakura_astro/sakura_astro_orrery_model.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_orrery_model.png",
+      "size": [
+        0.7737,
+        0.89917,
+        0.76275
+      ],
+      "price": 720,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_celestial_globe",
+      "name": "午夜蓝金星象天球仪桌摆",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "tabletop",
+      "model": "furniture/models/sakura_astro/sakura_astro_celestial_globe.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_celestial_globe.png",
+      "size": [
+        0.584,
+        0.641,
+        0.86141
+      ],
+      "price": 640,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_glass_teapot",
+      "name": "樱花瓣玻璃透明赏花茶壶杯组",
+      "category": "kitchen",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "tabletop",
+      "model": "furniture/models/sakura_astro/sakura_astro_glass_teapot.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_glass_teapot.png",
+      "size": [
+        1.46,
+        0.45,
+        0.5037
+      ],
+      "price": 580,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_mochi_plate",
+      "name": "粉色樱饼与抹茶大福和果子盘",
+      "category": "kitchen",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "tabletop",
+      "model": "furniture/models/sakura_astro/sakura_astro_mochi_plate.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_mochi_plate.png",
+      "size": [
+        0.9,
+        0.9,
+        0.2
+      ],
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_aries_figurine",
+      "name": "白羊座鎏金双角星座雕像",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "tabletop",
+      "model": "furniture/models/sakura_astro/sakura_astro_aries_figurine.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_aries_figurine.png",
+      "size": [
+        0.73,
+        0.56,
+        0.99165
+      ],
+      "price": 490,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_libra_scale",
+      "name": "天秤座鎏金双盘星象天平",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "tabletop",
+      "model": "furniture/models/sakura_astro/sakura_astro_libra_scale.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_libra_scale.png",
+      "size": [
+        1.1,
+        0.519,
+        1.005
+      ],
+      "price": 520,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_aquarius_urn",
+      "name": "水瓶座星空彩釉流水宝瓶",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "tabletop",
+      "model": "furniture/models/sakura_astro/sakura_astro_aquarius_urn.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_aquarius_urn.png",
+      "size": [
+        0.6,
+        0.6,
+        0.47
+      ],
+      "price": 540,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_star_fragment_jar",
+      "name": "发光玻璃瓶装许愿星碎片",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "tabletop",
+      "model": "furniture/models/sakura_astro/sakura_astro_star_fragment_jar.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_star_fragment_jar.png",
+      "size": [
+        0.5,
+        0.5,
+        0.4
+      ],
+      "price": 460,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_astrolabe_kit",
+      "name": "复古黄铜迷你星盘与羽毛笔",
+      "category": "study",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "tabletop",
+      "model": "furniture/models/sakura_astro/sakura_astro_astrolabe_kit.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_astrolabe_kit.png",
+      "size": [
+        0.7,
+        0.16774,
+        0.62
+      ],
+      "price": 620,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_snowglobe",
+      "name": "粉色樱花雪花球水晶音乐盒",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "tabletop",
+      "model": "furniture/models/sakura_astro/sakura_astro_snowglobe.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_snowglobe.png",
+      "size": [
+        0.54,
+        0.54,
+        0.7
+      ],
+      "price": 680,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_rocket_model",
+      "name": "迷你航天火箭发射模型摆件",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "tabletop",
+      "model": "furniture/models/sakura_astro/sakura_astro_rocket_model.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_rocket_model.png",
+      "size": [
+        0.54,
+        0.44,
+        0.88236
+      ],
+      "price": 430,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_saturn_lamp",
+      "name": "土星光环悬浮夜光小台灯",
+      "category": "lighting",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "tabletop",
+      "model": "furniture/models/sakura_astro/sakura_astro_saturn_lamp.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_saturn_lamp.png",
+      "size": [
+        0.89,
+        0.80186,
+        0.65716
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_amethyst_cluster",
+      "name": "星空紫蓝渐变水晶晶簇摆件",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "tabletop",
+      "model": "furniture/models/sakura_astro/sakura_astro_amethyst_cluster.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_amethyst_cluster.png",
+      "size": [
+        0.64,
+        0.54,
+        0.995
+      ],
+      "price": 510,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_petal_trinket_tray",
+      "name": "樱花造型木质小首饰托盘",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "tabletop",
+      "model": "furniture/models/sakura_astro/sakura_astro_petal_trinket_tray.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_petal_trinket_tray.png",
+      "size": [
+        0.82,
+        0.64641,
+        0.142
+      ],
+      "price": 350,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_mini_projector",
+      "name": "银河投影半球桌面星空仪",
+      "category": "lighting",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "tabletop",
+      "model": "furniture/models/sakura_astro/sakura_astro_mini_projector.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_mini_projector.png",
+      "size": [
+        0.516,
+        0.516,
+        0.46348
+      ],
+      "price": 590,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_blossom_desk_clock",
+      "name": "粉金樱花陶瓷小摆钟",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "tabletop",
+      "model": "furniture/models/sakura_astro/sakura_astro_blossom_desk_clock.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_blossom_desk_clock.png",
+      "size": [
+        0.6434,
+        0.5,
+        0.6543
+      ],
+      "price": 450,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_blossom_clock",
+      "name": "五瓣粉嫩樱花挂墙钟",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "wall",
+      "model": "furniture/models/sakura_astro/sakura_astro_blossom_clock.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_blossom_clock.png",
+      "size": [
+        0.92,
+        0.20654,
+        0.92
+      ],
+      "price": 650,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_star_chart_frame",
+      "name": "午夜蓝烫金星象图鉴大挂画",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "wall",
+      "model": "furniture/models/sakura_astro/sakura_astro_star_chart_frame.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_star_chart_frame.png",
+      "size": [
+        1.18,
+        0.169,
+        0.86
+      ],
+      "price": 720,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_blossom_wreath",
+      "name": "樱花枝条与粉色花瓣圆门环",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "wall",
+      "model": "furniture/models/sakura_astro/sakura_astro_blossom_wreath.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_blossom_wreath.png",
+      "size": [
+        1.1509,
+        0.29327,
+        1.12
+      ],
+      "price": 680,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_crescent_wall_sconce",
+      "name": "鎏金弯月与垂星发光壁灯",
+      "category": "lighting",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "wall",
+      "model": "furniture/models/sakura_astro/sakura_astro_crescent_wall_sconce.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_crescent_wall_sconce.png",
+      "size": [
+        0.82475,
+        0.189,
+        0.6615
+      ],
+      "price": 760,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_moon_phase_garland",
+      "name": "月相盈亏七连金环装饰挂串",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "wall",
+      "model": "furniture/models/sakura_astro/sakura_astro_moon_phase_garland.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_moon_phase_garland.png",
+      "size": [
+        1.4122,
+        0.124,
+        0.37903
+      ],
+      "price": 620,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_starry_wall_mirror",
+      "name": "星空拱窗造型蓝色发光壁镜",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "wall",
+      "model": "furniture/models/sakura_astro/sakura_astro_starry_wall_mirror.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_starry_wall_mirror.png",
+      "size": [
+        1.12,
+        0.144,
+        1.305
+      ],
+      "price": 740,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_star_wall_shelf",
+      "name": "樱花和风折扇与星辰壁挂架",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "wall",
+      "model": "furniture/models/sakura_astro/sakura_astro_star_wall_shelf.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_star_wall_shelf.png",
+      "size": [
+        1.18,
+        0.36,
+        0.61
+      ],
+      "price": 590,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_starry_garland_ceiling",
+      "name": "五彩发光星星垂吊串",
+      "category": "lighting",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "ceiling",
+      "model": "furniture/models/sakura_astro/sakura_astro_starry_garland_ceiling.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_starry_garland_ceiling.png",
+      "size": [
+        1.00763,
+        0.91,
+        0.6409
+      ],
+      "price": 780,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_solar_system_mobile",
+      "name": "迷你太阳系九大行星旋转吊饰",
+      "category": "decor",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "ceiling",
+      "model": "furniture/models/sakura_astro/sakura_astro_solar_system_mobile.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_solar_system_mobile.png",
+      "size": [
+        0.90566,
+        0.97253,
+        0.73
+      ],
+      "price": 840,
+      "interact": "none"
+    },
+    {
+      "id": "sakura_astro_blossom_halo_lamp",
+      "name": "樱花枝环与粉色和纸球浪漫吊灯",
+      "category": "lighting",
+      "series": "sakura_astro",
+      "series_label": "樱花星空与奇幻天文",
+      "mount": "ceiling",
+      "model": "furniture/models/sakura_astro/sakura_astro_blossom_halo_lamp.glb",
+      "thumb": "furniture/thumbs/sakura_astro/sakura_astro_blossom_halo_lamp.png",
+      "size": [
+        1.30531,
+        1.29065,
+        0.55
+      ],
+      "price": 920,
+      "interact": "none"
+    }
+  ],
+  "stats": {
+    "sakura_astro_crescent_moon_chair": {
+      "vertices": 776,
+      "triangles": 1040,
+      "bounds": [
+        [
+          -0.6312000155448914,
+          -0.6299999952316284,
+          0
+        ],
+        [
+          0.6312000155448914,
+          0.6299999952316284,
+          1.2660000324249268
+        ]
+      ],
+      "bytes": 29132
+    },
+    "sakura_astro_glowing_full_moon": {
+      "vertices": 714,
+      "triangles": 1280,
+      "bounds": [
+        [
+          -0.6650000214576721,
+          -0.6650000214576721,
+          0
+        ],
+        [
+          0.6650000214576721,
+          0.6650000214576721,
+          1.2000000476837158
+        ]
+      ],
+      "bytes": 28328
+    },
+    "sakura_astro_blossom_branches": {
+      "vertices": 1794,
+      "triangles": 2536,
+      "bounds": [
+        [
+          -0.5131196975708008,
+          -0.33000001311302185,
+          0
+        ],
+        [
+          0.5131196975708008,
+          0.33000001311302185,
+          1.579032063484192
+        ]
+      ],
+      "bytes": 62532
+    },
+    "sakura_astro_blossom_pond_stone": {
+      "vertices": 1374,
+      "triangles": 2236,
+      "bounds": [
+        [
+          -0.9300000071525574,
+          -0.9300000071525574,
+          0
+        ],
+        [
+          0.9300000071525574,
+          0.9300000071525574,
+          0.2849999666213989
+        ]
+      ],
+      "bytes": 49916
+    },
+    "sakura_astro_picnic_set": {
+      "vertices": 1417,
+      "triangles": 2316,
+      "bounds": [
+        [
+          -0.7799999713897705,
+          -0.625,
+          0
+        ],
+        [
+          0.7799999713897705,
+          0.625,
+          0.4300000071525574
+        ]
+      ],
+      "bytes": 52856
+    },
+    "sakura_astro_viewing_lantern": {
+      "vertices": 730,
+      "triangles": 780,
+      "bounds": [
+        [
+          -0.4449999928474426,
+          -0.4449999928474426,
+          0
+        ],
+        [
+          0.4449999928474426,
+          0.4449999928474426,
+          1.0099999904632568
+        ]
+      ],
+      "bytes": 25688
+    },
+    "sakura_astro_astro_telescope": {
+      "vertices": 882,
+      "triangles": 928,
+      "bounds": [
+        [
+          -0.6549999713897705,
+          -0.4446509778499603,
+          0
+        ],
+        [
+          0.6549999713897705,
+          0.4446509778499603,
+          1.149999976158142
+        ]
+      ],
+      "bytes": 30184
+    },
+    "sakura_astro_flying_saucer": {
+      "vertices": 794,
+      "triangles": 1484,
+      "bounds": [
+        [
+          -0.8999999761581421,
+          -0.7319999933242798,
+          0
+        ],
+        [
+          0.8999999761581421,
+          0.7319999933242798,
+          0.42500001192092896
+        ]
+      ],
+      "bytes": 31544
+    },
+    "sakura_astro_armillary_stand": {
+      "vertices": 1064,
+      "triangles": 1788,
+      "bounds": [
+        [
+          -0.44999998807907104,
+          -0.44999998807907104,
+          0
+        ],
+        [
+          0.44999998807907104,
+          0.44999998807907104,
+          1.1243000030517578
+        ]
+      ],
+      "bytes": 39748
+    },
+    "sakura_astro_starlight_bed": {
+      "vertices": 488,
+      "triangles": 576,
+      "bounds": [
+        [
+          -0.824999988079071,
+          -1.0750000476837158,
+          0
+        ],
+        [
+          0.824999988079071,
+          1.0750000476837158,
+          1.3204340934753418
+        ]
+      ],
+      "bytes": 17852
+    },
+    "sakura_astro_petal_coffee_table": {
+      "vertices": 940,
+      "triangles": 1244,
+      "bounds": [
+        [
+          -0.6200000047683716,
+          -0.41516661643981934,
+          0
+        ],
+        [
+          0.6200000047683716,
+          0.41516661643981934,
+          0.5651223659515381
+        ]
+      ],
+      "bytes": 32752
+    },
+    "sakura_astro_astro_bookcase": {
+      "vertices": 720,
+      "triangles": 900,
+      "bounds": [
+        [
+          -0.675000011920929,
+          -0.2737500071525574,
+          0
+        ],
+        [
+          0.675000011920929,
+          0.2737500071525574,
+          2.0999999046325684
+        ]
+      ],
+      "bytes": 25332
+    },
+    "sakura_astro_stargazer_lounger": {
+      "vertices": 628,
+      "triangles": 872,
+      "bounds": [
+        [
+          -0.7250000238418579,
+          -0.5881959199905396,
+          0
+        ],
+        [
+          0.7250000238418579,
+          0.5881959199905396,
+          0.8811014294624329
+        ]
+      ],
+      "bytes": 24560
+    },
+    "sakura_astro_indoor_tree": {
+      "vertices": 1560,
+      "triangles": 2270,
+      "bounds": [
+        [
+          -0.7054257392883301,
+          -0.41999998688697815,
+          0
+        ],
+        [
+          0.7054257392883301,
+          0.41999998688697815,
+          1.6369999647140503
+        ]
+      ],
+      "bytes": 54516
+    },
+    "sakura_astro_planetarium_pillar": {
+      "vertices": 1340,
+      "triangles": 1424,
+      "bounds": [
+        [
+          -0.36500000953674316,
+          -0.36500000953674316,
+          0
+        ],
+        [
+          0.36500000953674316,
+          0.36500000953674316,
+          1.3200000524520874
+        ]
+      ],
+      "bytes": 44260
+    },
+    "sakura_astro_astronaut_suit": {
+      "vertices": 954,
+      "triangles": 1316,
+      "bounds": [
+        [
+          -0.4216585159301758,
+          -0.36000001430511475,
+          0
+        ],
+        [
+          0.4216585159301758,
+          0.36000001430511475,
+          1.6500000953674316
+        ]
+      ],
+      "bytes": 35016
+    },
+    "sakura_astro_lunar_rover_stool": {
+      "vertices": 800,
+      "triangles": 1332,
+      "bounds": [
+        [
+          -0.5699999928474426,
+          -0.5699999928474426,
+          0
+        ],
+        [
+          0.5699999928474426,
+          0.5699999928474426,
+          0.4505884647369385
+        ]
+      ],
+      "bytes": 29980
+    },
+    "sakura_astro_zodiac_rug": {
+      "vertices": 1112,
+      "triangles": 1324,
+      "bounds": [
+        [
+          -0.8199999928474426,
+          -0.8199999928474426,
+          0
+        ],
+        [
+          0.8199999928474426,
+          0.8199999928474426,
+          0.11499999463558197
+        ]
+      ],
+      "bytes": 35660
+    },
+    "sakura_astro_moon_floor_mirror": {
+      "vertices": 804,
+      "triangles": 1408,
+      "bounds": [
+        [
+          -0.625,
+          -0.625,
+          0
+        ],
+        [
+          0.625,
+          0.625,
+          1.5240000486373901
+        ]
+      ],
+      "bytes": 31224
+    },
+    "sakura_astro_observatory_desk": {
+      "vertices": 576,
+      "triangles": 688,
+      "bounds": [
+        [
+          -0.7250000238418579,
+          -0.3700000047683716,
+          0
+        ],
+        [
+          0.7250000238418579,
+          0.3700000047683716,
+          1.152961254119873
+        ]
+      ],
+      "bytes": 22204
+    },
+    "sakura_astro_petal_pile": {
+      "vertices": 1119,
+      "triangles": 1932,
+      "bounds": [
+        [
+          -0.5449999570846558,
+          -0.4270191192626953,
+          0
+        ],
+        [
+          0.5449999570846558,
+          0.4270191192626953,
+          0.2778000235557556
+        ]
+      ],
+      "bytes": 40324
+    },
+    "sakura_astro_celestial_pedestal": {
+      "vertices": 890,
+      "triangles": 892,
+      "bounds": [
+        [
+          -0.5,
+          -0.5,
+          0
+        ],
+        [
+          0.5,
+          0.5,
+          1.0899999141693115
+        ]
+      ],
+      "bytes": 29348
+    },
+    "sakura_astro_nova_light": {
+      "vertices": 404,
+      "triangles": 420,
+      "bounds": [
+        [
+          -0.3880000114440918,
+          -0.3880000114440918,
+          0
+        ],
+        [
+          0.3880000114440918,
+          0.3880000114440918,
+          0.6399999856948853
+        ]
+      ],
+      "bytes": 14588
+    },
+    "sakura_astro_blossom_bonsai": {
+      "vertices": 612,
+      "triangles": 884,
+      "bounds": [
+        [
+          -0.40084409713745117,
+          -0.3199999928474426,
+          0
+        ],
+        [
+          0.40084409713745117,
+          0.3199999928474426,
+          0.727534830570221
+        ]
+      ],
+      "bytes": 23464
+    },
+    "sakura_astro_orrery_model": {
+      "vertices": 1070,
+      "triangles": 1420,
+      "bounds": [
+        [
+          -0.38684844970703125,
+          -0.44958651065826416,
+          0
+        ],
+        [
+          0.38684844970703125,
+          0.44958651065826416,
+          0.7627508640289307
+        ]
+      ],
+      "bytes": 37028
+    },
+    "sakura_astro_celestial_globe": {
+      "vertices": 1408,
+      "triangles": 1532,
+      "bounds": [
+        [
+          -0.2919999957084656,
+          -0.3205000162124634,
+          0
+        ],
+        [
+          0.2919999957084656,
+          0.3205000162124634,
+          0.8614127039909363
+        ]
+      ],
+      "bytes": 46456
+    },
+    "sakura_astro_glass_teapot": {
+      "vertices": 1004,
+      "triangles": 1388,
+      "bounds": [
+        [
+          -0.7300000190734863,
+          -0.22499999403953552,
+          0
+        ],
+        [
+          0.7300000190734863,
+          0.22499999403953552,
+          0.5036984086036682
+        ]
+      ],
+      "bytes": 36704
+    },
+    "sakura_astro_mochi_plate": {
+      "vertices": 755,
+      "triangles": 1328,
+      "bounds": [
+        [
+          -0.44999998807907104,
+          -0.44999998807907104,
+          0
+        ],
+        [
+          0.44999998807907104,
+          0.44999998807907104,
+          0.19999998807907104
+        ]
+      ],
+      "bytes": 29800
+    },
+    "sakura_astro_aries_figurine": {
+      "vertices": 660,
+      "triangles": 824,
+      "bounds": [
+        [
+          -0.36500000953674316,
+          -0.2800000011920929,
+          0
+        ],
+        [
+          0.36500000953674316,
+          0.2800000011920929,
+          0.9916507005691528
+        ]
+      ],
+      "bytes": 23424
+    },
+    "sakura_astro_libra_scale": {
+      "vertices": 714,
+      "triangles": 664,
+      "bounds": [
+        [
+          -0.550000011920929,
+          -0.25949999690055847,
+          0
+        ],
+        [
+          0.550000011920929,
+          0.25949999690055847,
+          1.0049999952316284
+        ]
+      ],
+      "bytes": 23772
+    },
+    "sakura_astro_aquarius_urn": {
+      "vertices": 682,
+      "triangles": 740,
+      "bounds": [
+        [
+          -0.30000001192092896,
+          -0.30000001192092896,
+          0
+        ],
+        [
+          0.30000001192092896,
+          0.30000001192092896,
+          0.4699999690055847
+        ]
+      ],
+      "bytes": 24324
+    },
+    "sakura_astro_star_fragment_jar": {
+      "vertices": 640,
+      "triangles": 664,
+      "bounds": [
+        [
+          -0.25,
+          -0.25,
+          0
+        ],
+        [
+          0.25,
+          0.25,
+          0.4000000059604645
+        ]
+      ],
+      "bytes": 22092
+    },
+    "sakura_astro_astrolabe_kit": {
+      "vertices": 526,
+      "triangles": 800,
+      "bounds": [
+        [
+          -0.34999996423721313,
+          -0.0838717594742775,
+          0
+        ],
+        [
+          0.34999996423721313,
+          0.0838717594742775,
+          0.6200000047683716
+        ]
+      ],
+      "bytes": 20884
+    },
+    "sakura_astro_snowglobe": {
+      "vertices": 665,
+      "triangles": 912,
+      "bounds": [
+        [
+          -0.27000001072883606,
+          -0.27000001072883606,
+          0
+        ],
+        [
+          0.27000001072883606,
+          0.27000001072883606,
+          0.699999988079071
+        ]
+      ],
+      "bytes": 26576
+    },
+    "sakura_astro_rocket_model": {
+      "vertices": 390,
+      "triangles": 464,
+      "bounds": [
+        [
+          -0.26999998092651367,
+          -0.2199999988079071,
+          0
+        ],
+        [
+          0.26999998092651367,
+          0.2199999988079071,
+          0.8823606967926025
+        ]
+      ],
+      "bytes": 16508
+    },
+    "sakura_astro_saturn_lamp": {
+      "vertices": 658,
+      "triangles": 944,
+      "bounds": [
+        [
+          -0.4449999928474426,
+          -0.40093111991882324,
+          0
+        ],
+        [
+          0.4449999928474426,
+          0.40093111991882324,
+          0.657161295413971
+        ]
+      ],
+      "bytes": 24996
+    },
+    "sakura_astro_amethyst_cluster": {
+      "vertices": 560,
+      "triangles": 664,
+      "bounds": [
+        [
+          -0.3199999928474426,
+          -0.27000001072883606,
+          0
+        ],
+        [
+          0.3199999928474426,
+          0.27000001072883606,
+          0.9950000047683716
+        ]
+      ],
+      "bytes": 20120
+    },
+    "sakura_astro_petal_trinket_tray": {
+      "vertices": 697,
+      "triangles": 1048,
+      "bounds": [
+        [
+          -0.4099999964237213,
+          -0.3232050836086273,
+          0
+        ],
+        [
+          0.4099999964237213,
+          0.3232050836086273,
+          0.1419999897480011
+        ]
+      ],
+      "bytes": 26480
+    },
+    "sakura_astro_mini_projector": {
+      "vertices": 916,
+      "triangles": 976,
+      "bounds": [
+        [
+          -0.257999986410141,
+          -0.257999986410141,
+          0
+        ],
+        [
+          0.257999986410141,
+          0.257999986410141,
+          0.46348077058792114
+        ]
+      ],
+      "bytes": 31368
+    },
+    "sakura_astro_blossom_desk_clock": {
+      "vertices": 1391,
+      "triangles": 1984,
+      "bounds": [
+        [
+          -0.32169800996780396,
+          -0.25,
+          0
+        ],
+        [
+          0.32169800996780396,
+          0.25,
+          0.6542958617210388
+        ]
+      ],
+      "bytes": 49476
+    },
+    "sakura_astro_blossom_clock": {
+      "vertices": 1253,
+      "triangles": 1832,
+      "bounds": [
+        [
+          -0.46000000834465027,
+          0,
+          0
+        ],
+        [
+          0.46000000834465027,
+          0.20654137432575226,
+          0.9200000166893005
+        ]
+      ],
+      "bytes": 44516
+    },
+    "sakura_astro_star_chart_frame": {
+      "vertices": 558,
+      "triangles": 548,
+      "bounds": [
+        [
+          -0.5899999737739563,
+          0,
+          0
+        ],
+        [
+          0.5899999737739563,
+          0.16899999976158142,
+          0.8600000143051147
+        ]
+      ],
+      "bytes": 20088
+    },
+    "sakura_astro_blossom_wreath": {
+      "vertices": 1781,
+      "triangles": 2716,
+      "bounds": [
+        [
+          -0.5754500031471252,
+          0,
+          0
+        ],
+        [
+          0.5754500031471252,
+          0.29327070713043213,
+          1.1200000047683716
+        ]
+      ],
+      "bytes": 61708
+    },
+    "sakura_astro_crescent_wall_sconce": {
+      "vertices": 524,
+      "triangles": 736,
+      "bounds": [
+        [
+          -0.41237694025039673,
+          0,
+          0
+        ],
+        [
+          0.41237694025039673,
+          0.18900001049041748,
+          0.6615000367164612
+        ]
+      ],
+      "bytes": 19752
+    },
+    "sakura_astro_moon_phase_garland": {
+      "vertices": 1636,
+      "triangles": 2640,
+      "bounds": [
+        [
+          -0.7060999870300293,
+          0,
+          0
+        ],
+        [
+          0.7060999870300293,
+          0.12400000542402267,
+          0.3790265619754791
+        ]
+      ],
+      "bytes": 57780
+    },
+    "sakura_astro_starry_wall_mirror": {
+      "vertices": 576,
+      "triangles": 612,
+      "bounds": [
+        [
+          -0.5600000023841858,
+          0,
+          0
+        ],
+        [
+          0.5600000023841858,
+          0.14399999380111694,
+          1.3050000667572021
+        ]
+      ],
+      "bytes": 21056
+    },
+    "sakura_astro_star_wall_shelf": {
+      "vertices": 382,
+      "triangles": 432,
+      "bounds": [
+        [
+          -0.5899999737739563,
+          0,
+          0
+        ],
+        [
+          0.5899999737739563,
+          0.36000001430511475,
+          0.6100000143051147
+        ]
+      ],
+      "bytes": 14404
+    },
+    "sakura_astro_starry_garland_ceiling": {
+      "vertices": 910,
+      "triangles": 828,
+      "bounds": [
+        [
+          -0.5038139820098877,
+          -0.45500001311302185,
+          -0.6409016847610474
+        ],
+        [
+          0.5038139820098877,
+          0.45500001311302185,
+          0
+        ]
+      ],
+      "bytes": 29788
+    },
+    "sakura_astro_solar_system_mobile": {
+      "vertices": 1090,
+      "triangles": 1508,
+      "bounds": [
+        [
+          -0.45282870531082153,
+          -0.4862658381462097,
+          -0.7299999594688416
+        ],
+        [
+          0.45282870531082153,
+          0.4862658381462097,
+          0
+        ]
+      ],
+      "bytes": 37596
+    },
+    "sakura_astro_blossom_halo_lamp": {
+      "vertices": 1922,
+      "triangles": 2868,
+      "bounds": [
+        [
+          -0.6526534557342529,
+          -0.6453267931938171,
+          -0.550000011920929
+        ],
+        [
+          0.6526534557342529,
+          0.6453267931938171,
+          0
+        ]
+      ],
+      "bytes": 67676
+    }
+  }
+}

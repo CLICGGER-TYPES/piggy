@@ -43,6 +43,12 @@ def sha(path):
         return digest(stream)
 
 
+def normalize_json_files(root):
+    """Make copied JSON assets deterministic across checkout platforms."""
+    for path in root.rglob("*.json"):
+        path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
+
+
 def paths(platform):
     suffix = PLATFORMS[platform]
     folder = f"piggy-{VERSION}-{platform}"
@@ -148,6 +154,7 @@ def package(platform):
         shutil.copytree(ROOT / "assets/extensions", stage / "assets/extensions")
         shutil.copytree(ROOT / "docs/screenshots", stage / "docs/screenshots")
         shutil.copytree(ROOT / "apps/piggy-scene/assets", stage / "libexec/assets")
+        normalize_json_files(stage / "libexec/assets/furniture")
         if PUBLIC:
             (stage / "piggy.update.pub").write_text(PUBLIC + "\n", encoding="ascii")
         shutil.copyfile(stage / ("piggy" + PLATFORMS[platform]), payload)
@@ -207,6 +214,19 @@ def verify_package(platform, expected):
             with read(f"{folder}/assets/extensions/{asset}") as stream:
                 if digest(stream) != sha(source):
                     raise SystemExit(f"Extension asset mismatch: {asset}")
+        furniture_source = ROOT / "apps/piggy-scene/assets/furniture"
+        if furniture_source.is_dir():
+            for source in sorted(path for path in furniture_source.rglob("*") if path.is_file()):
+                relative = source.relative_to(furniture_source)
+                member = f"{folder}/libexec/assets/furniture/{relative.as_posix()}"
+                with read(member) as stream:
+                    if relative.suffix.lower() == ".json":
+                        actual = stream.read().replace(b"\r\n", b"\n")
+                        expected_catalog = source.read_bytes().replace(b"\r\n", b"\n")
+                        if actual != expected_catalog:
+                            raise SystemExit(f"Furniture catalog mismatch: {relative}")
+                    elif digest(stream) != sha(source):
+                        raise SystemExit(f"Furniture asset mismatch: {relative}")
         for name in [*binaries(platform), "README.md", "LICENSE", "LICENSE-NOTO-COLOR-EMOJI",
                      "libexec/assets/NotoSansSC-subset.ttf", "piggy.update.pub"]:
             with read(f"{folder}/{name}") as stream:
