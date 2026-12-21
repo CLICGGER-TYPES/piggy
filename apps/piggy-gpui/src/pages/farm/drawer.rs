@@ -56,7 +56,7 @@ fn counter(count: u32) -> String {
 impl PiggyPanel {
     pub(super) fn farm_drawer(&self, farm: &Farm, big: bool, cx: &mut Context<Self>) -> AnyElement {
         let (w, h, pad) = if big {
-            (692., 490., 35.)
+            (720., 500., 28.)
         } else {
             (280., 408., 18.)
         };
@@ -81,23 +81,22 @@ impl PiggyPanel {
                 )),
             );
         }
-        let header = line()
-            .w_full()
-            .justify_between()
-            .child(tabs)
-            .when(big, |d| d.child(money(self.view.coins)))
-            .child(
-                div()
-                    .id("drawer-close")
-                    .cursor_pointer()
-                    .child(farm_art("btn-close.webp", 27.))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.farm_ui.tab = Tab::Plots;
-                        this.farm_ui.drawer_page = 0;
-                        this.notice = None;
-                        cx.notify()
-                    })),
-            );
+        let close = div()
+            .id("drawer-close")
+            .cursor_pointer()
+            .child(farm_art("btn-close.webp", 27.))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.farm_ui.tab = Tab::Plots;
+                this.farm_ui.drawer_page = 0;
+                this.notice = None;
+                cx.notify()
+            }));
+        let mut right = line();
+        if big {
+            right = right.child(money(self.view.coins));
+        }
+        right = right.child(close);
+        let header = line().w_full().justify_between().child(tabs).child(right);
         let body = if tab == Tab::Tools {
             self.tool_cards(farm, big, cx)
         } else {
@@ -117,11 +116,11 @@ impl PiggyPanel {
                     .absolute()
                     .inset_0()
                     .px(px(pad))
-                    .py(px(if big { 24. } else { 22. }))
+                    .py(px(if big { 20. } else { 22. }))
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap(px(if big { 12. } else { 7. }))
+                    .gap(px(if big { 10. } else { 7. }))
                     .text_size(px(if big { 14. } else { 12. }))
                     .line_height(px(17.))
                     .text_color(rgb(0x603717))
@@ -214,7 +213,7 @@ impl PiggyPanel {
         let mut body = div()
             .flex()
             .flex_col()
-            .gap(px(6.))
+            .gap(px(if big { 8. } else { 6. }))
             .flex_none()
             .w_full()
             .child(controls);
@@ -226,9 +225,12 @@ impl PiggyPanel {
                     .child("收获的作物会放在这里"),
             );
         }
-        let (w, h) = if big { (151., 146.) } else { (119., 121.) };
+        let (w, h) = if big { (160., 150.) } else { (119., 121.) };
         for group in items[page * page_size..].chunks(cols).take(2) {
-            let mut row = line();
+            let mut row = line()
+                .w_full()
+                .justify_center()
+                .gap(px(if big { 8. } else { 5. }));
             for &i in group {
                 let c = &CROPS[i];
                 let count = if seeds {
@@ -338,9 +340,9 @@ impl PiggyPanel {
                 .w_full()
                 .justify_between()
                 .bg(gpui::rgba(0xf7dab688))
-                .rounded_md()
-                .px(px(6.))
-                .py(px(3.))
+                .rounded(px(if big { 12. } else { 8. }))
+                .px(px(if big { 12. } else { 6. }))
+                .py(px(if big { 7. } else { 3. }))
                 .child(
                     line()
                         .child(farm_art(
