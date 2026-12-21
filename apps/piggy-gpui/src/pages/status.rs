@@ -273,7 +273,28 @@ impl PiggyPanel {
 
         let extra_rewards =
             self.view.daily.unclaimed > 0 || (self.view.birthday_today && !self.view.cake_taken);
-        let memories = self.view.memories.iter().rev().take(3);
+        let memories = self.view.memories.iter().rev().take(1);
+        let offline_summary = self.offline_report.as_ref().and_then(|report| {
+            let minutes = report.elapsed_minutes();
+            if minutes <= 0 {
+                return None;
+            }
+            let span = if minutes >= 60 {
+                format!("{}h{}m", minutes / 60, minutes % 60)
+            } else {
+                format!("{minutes}m")
+            };
+            let care = if report.care_summary.is_empty() {
+                "自动照顾完成"
+            } else {
+                report.care_summary.as_str()
+            };
+            Some(format!("⏱ 离线 {span} · {care}"))
+        });
+        // Keep the helper available for callers and tests while the visual card
+        // uses the compact meter treatment instead of repeating these hints.
+        let _status_hints = self.status_hints();
+        let _legacy_offline_text = self.offline_status_text();
         content
             .child(labelled_bar(
                 format!("⭐ Lv.{} {emoji}{title}", progress.level),
@@ -328,32 +349,35 @@ impl PiggyPanel {
             .when(extra_rewards, |content| {
                 content.child(self.daily_rewards(cx))
             })
-            .children(self.status_hints().into_iter().map(|hint| {
-                div()
-                    .h(px(16.))
-                    .text_size(px(9.5))
-                    .text_color(rgb(theme::TEXT_2))
-                    .child(inline_label(hint, 9.5))
-            }))
-            .when_some(self.offline_status_text(), |content, text| {
+            .when_some(offline_summary, |content, text| {
                 content.child(
                     div()
-                        .h(px(20.))
+                        .h(px(24.))
+                        .w_full()
+                        .px(px(8.))
+                        .rounded_full()
+                        .bg(rgb(0xfff3de))
+                        .border_1()
+                        .border_color(rgb(0xe7dac0))
+                        .flex()
+                        .items_center()
                         .text_size(px(9.5))
                         .text_color(rgb(theme::TEXT_2))
+                        .truncate()
                         .child(inline_label(text, 9.5)),
                 )
             })
-            .child(actions)
+            .child(actions.mt(px(2.)))
             .when(!self.view.memories.is_empty(), |content| {
                 content.child(
                     div()
-                        .mt(px(8.))
-                        .pt(px(5.))
+                        .mt(px(6.))
+                        .pt(px(4.))
                         .border_t(px(2.))
                         .border_color(rgb(theme::BORDER_LIGHT))
                         .text_size(px(10.))
-                        .line_height(px(15.))
+                        .h(px(20.))
+                        .truncate()
                         .text_color(rgb(theme::TEXT_MUTED))
                         .children(memories.map(|memory| div().truncate().child(memory.clone()))),
                 )

@@ -33,11 +33,15 @@ pub(crate) fn open_extension_game(game: crate::types::AppKey, cx: &mut App) {
         cx.global_mut::<Desktop>().extension_game_key = None;
         cx.global_mut::<Desktop>().extension_game_id = None;
     }
+    let window_size = match game {
+        crate::types::AppKey::Mine => size(px(308.), px(536.)),
+        _ => size(px(900.), px(600.)),
+    };
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::centered(size(px(900.), px(600.)), cx)),
+        window_bounds: Some(WindowBounds::centered(window_size, cx)),
         focus: true,
         is_resizable: false,
-        window_background: WindowBackgroundAppearance::Opaque,
+        window_background: WindowBackgroundAppearance::Transparent,
         window_decorations: Some(WindowDecorations::Client),
         ..Default::default()
     };

@@ -304,7 +304,12 @@ impl PiggyPanel {
 
     pub(crate) fn panel_size(&self) -> gpui::Size<gpui::Pixels> {
         let scaled = |value: f32| px((value * self.panel_zoom()).ceil());
-        size(scaled(theme::PANEL_WIDTH), scaled(self.height_for()))
+        let width = if self.route == Route::App(AppKey::Mine) {
+            420.
+        } else {
+            theme::PANEL_WIDTH
+        };
+        size(scaled(width), scaled(self.height_for()))
     }
 
     pub(crate) fn height_for(&self) -> f32 {
@@ -324,7 +329,8 @@ impl PiggyPanel {
             Route::App(AppKey::Status) => STATUS_HEIGHT,
             Route::App(AppKey::Settings) if self.settings_section.is_some() => theme::PANEL_HEIGHT,
             Route::App(AppKey::Card) => CARD_HEIGHT + self.crown_extra_height(),
-            Route::App(AppKey::Farm | AppKey::Mine) => theme::PANEL_HEIGHT,
+            Route::App(AppKey::Farm) => theme::PANEL_HEIGHT,
+            Route::App(AppKey::Mine) => 560.,
             Route::App(AppKey::Extensions) => {
                 NINE_GRID_HEIGHT + 32. + if self.ext_selected.is_some() { 52. } else { 0. }
             }

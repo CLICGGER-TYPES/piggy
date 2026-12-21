@@ -126,21 +126,21 @@ impl PiggyPanel {
             .bg(rgb(0xfcf8ee))
             .when(!big, |d| d.rounded(px(18.)));
         let stage = if big {
-            at(16., 94., 868., 342.).rounded(px(18.)).child(sprite(
-                "paper-garden-wide.png",
-                0.,
-                0.,
-                868.,
-                342.,
-            ))
+            at(16., 94., 868., 342.)
+                .rounded(px(18.))
+                .overflow_hidden()
+                .border_1()
+                .border_color(rgb(0xe5d9bf))
+                .bg(rgb(0xfaf3e3))
+                .child(sprite("paper-garden-wide.png", 0., 0., 868., 342.))
         } else {
-            at(14., 73., 264., 177.).rounded(px(18.)).child(sprite(
-                "paper-garden-background.png",
-                0.,
-                0.,
-                264.,
-                177.,
-            ))
+            at(14., 73., 264., 177.)
+                .rounded(px(18.))
+                .overflow_hidden()
+                .border_1()
+                .border_color(rgb(0xe5d9bf))
+                .bg(rgb(0xfaf3e3))
+                .child(sprite("paper-garden-background.png", 0., 0., 264., 177.))
         };
         canvas = canvas.child(stage);
         if big {
@@ -222,10 +222,15 @@ impl PiggyPanel {
         let y = if big { 447. } else { 255. };
         let w = if big { 760. } else { 262. };
         let x = if big { 130. } else { 15. };
-        at(x, y, w, if big { 100. } else { 91. })
+        at(x, y, w, if big { 82. } else { 91. })
             .flex()
             .flex_col()
             .gap(px(4.))
+            .p(px(if big { 10. } else { 9. }))
+            .rounded(px(16.))
+            .bg(rgb(0xfaf3e3))
+            .border_1()
+            .border_color(rgb(0xe7dac0))
             .child(
                 row()
                     .w_full()

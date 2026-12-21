@@ -1,4 +1,4 @@
-use crate::pages::catalog_ui::{PAGE_SIZE, catalog_tile, pagination, segment};
+use crate::pages::catalog_ui::{PAGE_SIZE, catalog_tile, pagination};
 use crate::pages::skins::catalog;
 use crate::*;
 use gpui::prelude::*;
@@ -102,19 +102,40 @@ impl PiggyPanel {
     }
 
     fn wardrobe_tabs(&self, cx: &mut Context<Self>) -> Div {
-        let mut tabs = div().grid().grid_cols(3).gap(px(5.));
-        for (index, title) in [(0, "自由穿搭"), (1, "套装库"), (2, "经典与自定")] {
+        let mut tabs = div()
+            .flex()
+            .gap(px(3.))
+            .p(px(3.))
+            .rounded_full()
+            .bg(rgb(0xefe7d6));
+        for (index, title) in [(0, "自由搭"), (1, "套装"), (2, "经典皮肤")] {
+            let selected = self.wardrobe_tab == index;
             tabs = tabs.child(
-                segment(
-                    format!("wardrobe-tab-{index}"),
-                    title,
-                    self.wardrobe_tab == index,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.wardrobe_tab = index;
-                    this.change_wardrobe_page(0);
-                    cx.notify();
-                })),
+                div()
+                    .id(("wardrobe-tab", index as usize))
+                    .flex_1()
+                    .h(px(28.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .when(selected, |item| {
+                        item.bg(rgb(0xfffbf0)).shadow(vec![theme::tile_shadow(2.)])
+                    })
+                    .text_size(px(10.5))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(if selected {
+                        rgb(theme::TEXT)
+                    } else {
+                        rgb(theme::TEXT_MUTED)
+                    })
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.wardrobe_tab = index;
+                        this.change_wardrobe_page(0);
+                        cx.notify();
+                    }))
+                    .child(title),
             );
         }
         tabs
@@ -233,19 +254,38 @@ impl PiggyPanel {
     }
 
     fn wardrobe_free_tab(&self, cx: &mut Context<Self>) -> Div {
-        let mut slots = div().grid().grid_cols(3).gap(px(5.));
+        let mut slots = div()
+            .flex()
+            .gap(px(2.))
+            .px(px(2.))
+            .h(px(28.))
+            .items_center();
         for (slot, label) in SLOTS {
             slots = slots.child(
-                segment(
-                    format!("wardrobe-slot-{slot:?}"),
-                    label,
-                    self.wardrobe_slot == slot,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.wardrobe_slot = slot;
-                    this.change_wardrobe_page(0);
-                    cx.notify();
-                })),
+                div()
+                    .id(("wardrobe-slot", slot as usize))
+                    .flex_1()
+                    .h(px(26.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(10.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(if self.wardrobe_slot == slot {
+                        rgb(theme::PRIMARY_ACTIVE)
+                    } else {
+                        rgb(theme::TEXT_MUTED)
+                    })
+                    .when(self.wardrobe_slot == slot, |item| {
+                        item.bg(rgb(0xf5eee1)).rounded_full()
+                    })
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.wardrobe_slot = slot;
+                        this.change_wardrobe_page(0);
+                        cx.notify();
+                    }))
+                    .child(label),
             );
         }
         let slot = self.wardrobe_slot;
@@ -307,13 +347,8 @@ impl PiggyPanel {
             .child(slots)
             .child(grid)
             .child(pagination(page, pages, Self::change_wardrobe_page, cx))
-            .child(match locked {
-                Some(part) => self.locked_part_card(part, cx),
-                None => div()
-                    .text_center()
-                    .text_size(px(11.))
-                    .text_color(rgb(theme::TEXT_MUTED))
-                    .child("点选穿戴，再点一次卸下 · 肤色始终保留"),
+            .when_some(locked, |body, part| {
+                body.child(self.locked_part_card(part, cx))
             })
     }
 

@@ -90,7 +90,27 @@ impl PiggyPanel {
         self.panel_frame(cx).child(content)
     }
     pub(crate) fn render_mine_window(&self, cx: &mut Context<Self>) -> AnyElement {
-        self.mine_content(cx)
+        // Keep the standalone mine inside a rounded wood shell on a transparent
+        // window so the background art never lands raw on square window edges.
+        div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .relative()
+                    .w(px(308.))
+                    .h(px(536.))
+                    .rounded(px(24.))
+                    .border_2()
+                    .border_color(rgb(0xb98957))
+                    .bg(rgb(0x4e3526))
+                    .p(px(7.))
+                    .overflow_hidden()
+                    .child(self.mine_content(cx)),
+            )
+            .into_any_element()
     }
     fn mine_content(&self, cx: &mut Context<Self>) -> AnyElement {
         let Some(save) = &self.save else {
@@ -104,6 +124,8 @@ impl PiggyPanel {
             .w(px(292.))
             .h(px(520.))
             .rounded(px(18.))
+            .border_1()
+            .border_color(rgb(0x9a683d))
             .overflow_hidden();
         root = root.child(
             crate::pages::ext_art::load("mine/bg.webp")
@@ -185,24 +207,25 @@ impl PiggyPanel {
                                 .text_color(rgb(0x5b3d29))
                                 .child(self.view.coins.to_string()),
                         ),
-                ),
-        );
-
-        root = root.child(
-            div()
-                .absolute()
-                .left(px(52.))
-                .top(px(57.))
-                .w(px(109.))
-                .h(px(5.))
-                .rounded_full()
-                .bg(rgb(0xad7943))
+                )
+                // Keep the stamina meter in the same paper card as its label.
+                // This avoids a floating bar crossing the wooden frame seam.
                 .child(
                     div()
-                        .w(px(109. * stamina as f32 / MAX_STAMINA as f32))
+                        .absolute()
+                        .left(px(52.))
+                        .top(px(54.))
+                        .w(px(109.))
                         .h(px(5.))
                         .rounded_full()
-                        .bg(rgb(0x77a633)),
+                        .bg(rgb(0xad7943))
+                        .child(
+                            div()
+                                .w(px(109. * stamina as f32 / MAX_STAMINA as f32))
+                                .h(px(5.))
+                                .rounded_full()
+                                .bg(rgb(0x77a633)),
+                        ),
                 ),
         );
         // 6 x 8 cells are fixed at 41 px with 3 px gaps; none can shrink.
@@ -452,10 +475,12 @@ impl PiggyPanel {
             div()
                 .id("mine-exit")
                 .absolute()
-                .right(px(7.))
-                .top(px(6.))
+                .right(px(11.))
+                .top(px(12.))
                 .rounded_full()
                 .bg(rgb(0xfff2d2))
+                .border_1()
+                .border_color(rgb(0xd6ac76))
                 .px(px(7.))
                 .py(px(3.))
                 .text_size(px(10.))
@@ -605,7 +630,7 @@ impl PiggyPanel {
                 || (kind == "bomb" && self.mine_ui.bombing);
             // pickaxe, bomb and lift flank the proportional main action, with
             // the bag pinned to the right edge.
-            let x = [250., 8., 54., 212.][i];
+            let x = [252., 8., 54., 212.][i];
             let key = kind;
             let icon = art;
             tray = tray.child(
@@ -676,11 +701,12 @@ impl PiggyPanel {
         tray = tray.child(
             div()
                 .absolute()
-                .left(px(80.))
+                .left(px(67.))
                 .top(px(4.))
+                .w(px(17.))
                 .rounded_full()
                 .bg(rgb(0xc75032))
-                .px(px(4.))
+                .text_center()
                 .text_size(px(8.))
                 .text_color(rgb(0xffffff))
                 .child(mine.bombs.to_string()),
@@ -690,11 +716,12 @@ impl PiggyPanel {
             tray = tray.child(
                 div()
                     .absolute()
-                    .left(px(248.))
+                    .right(px(3.))
                     .top(px(0.))
+                    .w(px(22.))
                     .rounded_full()
                     .bg(rgb(0xc75032))
-                    .px(px(4.))
+                    .text_center()
                     .text_size(px(8.))
                     .text_color(rgb(0xffffff))
                     .child(bag_count.to_string()),

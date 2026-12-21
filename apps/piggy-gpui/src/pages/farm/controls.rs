@@ -102,8 +102,9 @@ impl PiggyPanel {
                 );
             bar = bar
                 .child(header)
-                .child(at(126., 11., 52., 30.).child(self.launch_big(cx)))
-                .child(at(181., 11., 105., 30.).child(wallet))
+                // Keep the two pills optically separate so the header can breathe.
+                .child(at(124., 11., 60., 30.).child(self.launch_big(cx)))
+                .child(at(192., 11., 94., 30.).child(wallet))
                 .child(
                     at(18., 49., 260., 20.)
                         .font_weight(FontWeight::BOLD)
@@ -115,30 +116,35 @@ impl PiggyPanel {
     }
 
     pub(super) fn toolbar(&self, _f: &Farm, _now: i64, big: bool, cx: &mut Context<Self>) -> Div {
-        let y = if big { 505. } else { 355. };
+        // Keep the 900x600 large farm canvas fully visible. The detail card
+        // ends above this rail, leaving the three actions inside the canvas.
+        let y = if big { 522. } else { 355. };
         let width = if big { 400. } else { 264. };
         let icon_size = if big { 82. } else { 78. };
-        at(if big { 250. } else { 14. }, y, width, 90.)
-            .border_t_1()
-            .border_color(rgb(0xe6dcc6))
-            .flex()
-            .items_center()
-            .justify_between()
-            .child(
-                small_action("farm-tools", "工具", "paper-glove", icon_size).on_click(
-                    cx.listener(move |this, _, _, cx| this.show_store(Tab::Tools, big, cx)),
-                ),
-            )
-            .child(
-                small_action("farm-bag", "背包", "paper-backpack", icon_size).on_click(
-                    cx.listener(move |this, _, _, cx| this.show_store(Tab::Barn, big, cx)),
-                ),
-            )
-            .child(
-                small_action("farm-shop", "商店", "paper-shop", icon_size).on_click(
-                    cx.listener(move |this, _, _, cx| this.show_store(Tab::Seeds, big, cx)),
-                ),
-            )
+        at(
+            if big { 250. } else { 14. },
+            y,
+            width,
+            if big { 78. } else { 90. },
+        )
+        .border_t_1()
+        .border_color(rgb(0xe7dac0))
+        .pt(px(if big { 5. } else { 7. }))
+        .flex()
+        .items_center()
+        .justify_between()
+        .child(
+            small_action("farm-tools", "工具", "paper-glove", icon_size)
+                .on_click(cx.listener(move |this, _, _, cx| this.show_store(Tab::Tools, big, cx))),
+        )
+        .child(
+            small_action("farm-bag", "背包", "paper-backpack", icon_size)
+                .on_click(cx.listener(move |this, _, _, cx| this.show_store(Tab::Barn, big, cx))),
+        )
+        .child(
+            small_action("farm-shop", "商店", "paper-shop", icon_size)
+                .on_click(cx.listener(move |this, _, _, cx| this.show_store(Tab::Seeds, big, cx))),
+        )
     }
 }
 fn small_action(
@@ -170,10 +176,11 @@ fn small_action(
         .items_center()
         .justify_center()
         .gap(px(1.))
-        .rounded(px(22.))
-        .border_2()
-        .border_color(rgb(0xcbbd9d))
-        .bg(rgb(0xfff6e5))
+        .rounded(px(18.))
+        .border_1()
+        .border_color(rgb(0xe2d5bc))
+        .bg(rgb(0xfffbf1))
+        .shadow(vec![theme::tile_shadow(2.)])
         .text_color(rgb(if main { 0xffffff } else { 0x6b4a2b }))
         .text_size(px(14.))
         .cursor_pointer()
