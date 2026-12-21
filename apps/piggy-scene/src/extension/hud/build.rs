@@ -1,17 +1,17 @@
 //! Sims 4 style Build/Buy chrome: top build bar, status strip and the
-//! bottom docked two-row catalog drawer.
+//! bottom docked left-category / right-grid catalog drawer.
 use super::super::catalog::{FurnitureCatalog, PACK_SERIES, series_short_label};
 use super::*;
 use bevy::{
     input::mouse::AccumulatedMouseScroll, ui::widget::NodeImageMode, window::PrimaryWindow,
 };
 
-pub(super) const GRID_COLS: usize = 7;
 pub(super) const GRID_ROWS: usize = 2;
-pub(super) const PAGE_SIZE: usize = GRID_COLS * GRID_ROWS;
-const CARD_WIDTH: f32 = 112.;
-const CARD_GAP: f32 = 8.;
-const CARD_HEIGHT: f32 = 86.;
+pub(super) const GRID_COLS_MIN: usize = 8;
+pub(super) const GRID_COLS_MAX: usize = 9;
+const CARD_GAP: f32 = 5.;
+const LEFT_WIDTH: f32 = 224.;
+const PANEL_HEIGHT: f32 = 188.;
 
 pub(super) const UI_CATEGORIES: [(Category, &str); 8] = [
     (Category::All, "全部"),
@@ -24,20 +24,33 @@ pub(super) const UI_CATEGORIES: [(Category, &str); 8] = [
     (Category::Decor, "小物"),
 ];
 
-pub(super) fn page_count(total: usize) -> usize {
-    total.div_ceil(PAGE_SIZE).max(1)
+pub(super) fn page_size(cols: usize) -> usize {
+    cols * GRID_ROWS
+}
+
+pub(super) fn page_count(total: usize, cols: usize) -> usize {
+    total.div_ceil(page_size(cols)).max(1)
 }
 
 pub(super) fn clamp_page(page: usize, pages: usize) -> usize {
     page.min(pages.saturating_sub(1))
 }
 
-pub(super) fn page_bounds(total: usize, page: usize) -> (usize, usize, usize) {
-    let pages = page_count(total);
+pub(super) fn page_bounds(total: usize, page: usize, cols: usize) -> (usize, usize, usize) {
+    let pages = page_count(total, cols);
     let page = clamp_page(page, pages);
-    let start = (page * PAGE_SIZE).min(total);
-    let end = (start + PAGE_SIZE).min(total);
+    let size = page_size(cols);
+    let start = (page * size).min(total);
+    let end = (start + size).min(total);
     (page, start, end)
+}
+
+pub(super) fn grid_cols(window_width: f32) -> usize {
+    if window_width >= 1600. {
+        GRID_COLS_MAX
+    } else {
+        GRID_COLS_MIN
+    }
 }
 
 fn entry_total(
@@ -109,7 +122,7 @@ impl Painter<'_, '_, '_> {
                     left: percent(50),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
-                    row_gap: px(5),
+                    row_gap: px(4),
                     ..default()
                 },
                 UiTransform::from_xy(percent(-50), px(0)),
@@ -151,13 +164,13 @@ impl Painter<'_, '_, '_> {
             .spawn((
                 ChildOf(root),
                 Node {
-                    padding: UiRect::axes(px(14), px(5)),
+                    padding: UiRect::axes(px(13), px(4)),
                     border: UiRect::all(px(1)),
                     border_radius: BorderRadius::MAX,
                     ..row()
                 },
-                BackgroundColor(rgb(CREAM).with_alpha(0.80)),
-                BorderColor::all(rgb(SAND).with_alpha(0.75)),
+                BackgroundColor(rgb(CREAM).with_alpha(0.72)),
+                BorderColor::all(rgb(SAND).with_alpha(0.6)),
                 Button {
                     action: Action::Panel,
                     base: CREAM,
@@ -168,18 +181,21 @@ impl Painter<'_, '_, '_> {
         self.text(
             hint,
             &build_status_line(game, inventory, collapsed),
-            13.,
-            INK,
+            12.,
+            MUTED,
         );
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn catalog(
         &mut self,
         active: Category,
         _style: Style,
         series_filter: &'static str,
         page: usize,
+        cols: usize,
         collapsed: bool,
+        filter_open: bool,
         inventory: Option<&FurnitureCatalog>,
     ) {
         let drawer = self
@@ -188,44 +204,32 @@ impl Painter<'_, '_, '_> {
                 Root::Catalog,
                 Node {
                     position_type: PositionType::Absolute,
-                    left: px(10),
-                    right: px(10),
+                    left: px(8),
+                    right: px(8),
                     bottom: px(8),
                     ..default()
                 },
                 GlobalZIndex(9),
             ))
             .id();
-        let panel = self.panel(
-            drawer,
-            Node {
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Stretch,
-                width: percent(100),
-                padding: UiRect::axes(px(10), px(if collapsed { 5 } else { 8 })),
-                row_gap: px(if collapsed { 0 } else { 6 }),
-                border_radius: BorderRadius::all(px(if collapsed { 16 } else { 20 })),
-                overflow: Overflow::clip(),
-                ..default()
-            },
-            CREAM,
-        );
-        self.c
-            .entity(panel)
-            .insert((UiJuice::new(Cue::Catalog, false), CatalogPanel));
 
         if collapsed {
-            let bar = self
-                .c
-                .spawn((
-                    ChildOf(panel),
-                    Node {
-                        width: percent(100),
-                        justify_content: JustifyContent::SpaceBetween,
-                        ..row()
-                    },
-                ))
-                .id();
+            let bar = self.panel(
+                drawer,
+                Node {
+                    width: percent(100),
+                    height: px(46),
+                    padding: UiRect::horizontal(px(14)),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    border_radius: BorderRadius::all(px(16)),
+                    ..row()
+                },
+                CREAM,
+            );
+            self.c
+                .entity(bar)
+                .insert((UiJuice::new(Cue::Catalog, false), CatalogPanel));
             let label = self.c.spawn((ChildOf(bar), row())).id();
             self.text(label, "建造目录", 13., INK);
             self.text(label, "已收起", 12., MUTED);
@@ -235,6 +239,25 @@ impl Painter<'_, '_, '_> {
                 .insert(UiJuice::new(Cue::Catalog, false));
             return;
         }
+
+        let panel = self.panel(
+            drawer,
+            Node {
+                width: percent(100),
+                height: px(PANEL_HEIGHT),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Stretch,
+                padding: UiRect::axes(px(8), px(8)),
+                column_gap: px(8),
+                border_radius: BorderRadius::all(px(20)),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            CREAM,
+        );
+        self.c
+            .entity(panel)
+            .insert((UiJuice::new(Cue::Catalog, false), CatalogPanel));
 
         let entries = inventory.map(|catalog| {
             catalog
@@ -249,75 +272,140 @@ impl Painter<'_, '_, '_> {
         let total = entries
             .as_ref()
             .map_or_else(|| entry_total(inventory, active, series_filter), Vec::len);
-        let pages = page_count(total);
+        let pages = page_count(total, cols);
         let page = clamp_page(page, pages);
 
-        let filters = self
-            .c
-            .spawn((
-                ChildOf(panel),
-                Node {
-                    width: percent(100),
-                    justify_content: JustifyContent::SpaceBetween,
-                    column_gap: px(8),
-                    ..row()
-                },
-            ))
-            .id();
-        let tabs = self
-            .c
-            .spawn((
-                ChildOf(filters),
-                Node {
-                    column_gap: px(5),
-                    ..row()
-                },
-            ))
-            .id();
-        for &(category, label) in &UI_CATEGORIES {
-            let button = self.button(tabs, Action::Category(category), PAPER, "", label);
-            self.c
-                .entity(button)
-                .insert(UiJuice::new(Cue::Catalog, false));
-        }
-        let right = self
-            .c
-            .spawn((
-                ChildOf(filters),
-                Node {
-                    column_gap: px(5),
-                    ..row()
-                },
-            ))
-            .id();
-        let all = self.button(right, Action::Series("all"), PAPER, "", "全部");
-        self.c.entity(all).insert(UiJuice::new(Cue::Catalog, false));
-        for (key, _) in PACK_SERIES {
-            let button = self.button(
-                right,
-                Action::Series(key),
-                PAPER,
-                "",
-                series_short_label(key),
-            );
-            self.c
-                .entity(button)
-                .insert(UiJuice::new(Cue::Catalog, false));
-        }
-        self.text(right, &format!("{} / {}", page + 1, pages), 12., MUTED);
-        let collapse = self.button(right, Action::CatalogToggle, MINT, "", "收起目录");
+        // Floating ear tab attached above the top-right edge of the drawer.
+        let ear = self.panel(
+            drawer,
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(-32),
+                right: px(0),
+                padding: UiRect::axes(px(5), px(1)),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: px(5),
+                border_radius: BorderRadius::all(px(12)),
+                ..default()
+            },
+            CREAM,
+        );
+        let series_label = if series_filter == "all" {
+            "全部"
+        } else {
+            series_short_label(series_filter)
+        };
+        let filter_label = format!(
+            "筛选风格：{series_label} {}",
+            if filter_open { "^" } else { "v" }
+        );
+        let filter = self.button(ear, Action::FilterToggle, PAPER, "", &filter_label);
+        self.c
+            .entity(filter)
+            .insert(UiJuice::new(Cue::Catalog, false));
+        self.text(ear, &format!("{}/{}", page + 1, pages), 12., MUTED);
+        let collapse = self.button(ear, Action::CatalogToggle, MINT, "", "收起");
         self.c
             .entity(collapse)
             .insert(UiJuice::new(Cue::Catalog, false));
 
+        if filter_open {
+            let popup = self.panel(
+                ear,
+                Node {
+                    position_type: PositionType::Absolute,
+                    bottom: px(34),
+                    right: px(0),
+                    width: px(168),
+                    padding: UiRect::all(px(8)),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Stretch,
+                    row_gap: px(5),
+                    border_radius: BorderRadius::all(px(14)),
+                    ..default()
+                },
+                CREAM,
+            );
+            self.text(popup, "筛选风格", 12., MUTED);
+            let choices = self
+                .c
+                .spawn((
+                    ChildOf(popup),
+                    Node {
+                        width: px(148),
+                        flex_direction: FlexDirection::Row,
+                        flex_wrap: FlexWrap::Wrap,
+                        column_gap: px(4),
+                        row_gap: px(4),
+                        ..default()
+                    },
+                ))
+                .id();
+            let options = std::iter::once(("all", "全部")).chain(
+                PACK_SERIES
+                    .iter()
+                    .map(|(key, _)| (*key, series_short_label(key))),
+            );
+            for (key, label) in options {
+                let choice = self.button(choices, Action::Series(key), PAPER, "", label);
+                self.c
+                    .entity(choice)
+                    .insert(UiJuice::new(Cue::Catalog, false));
+            }
+        }
+
+        // Left column: clean 2 x 4 category matrix.
+        let left = self
+            .c
+            .spawn((
+                ChildOf(panel),
+                Node {
+                    width: px(LEFT_WIDTH),
+                    height: percent(100),
+                    flex_direction: FlexDirection::Row,
+                    flex_wrap: FlexWrap::Wrap,
+                    align_items: AlignItems::Center,
+                    align_content: AlignContent::Center,
+                    justify_content: JustifyContent::Center,
+                    padding: UiRect::axes(px(8), px(1)),
+                    column_gap: px(6),
+                    row_gap: px(5),
+                    ..default()
+                },
+            ))
+            .id();
+        for &(category, label) in &UI_CATEGORIES {
+            let button = self.button(left, Action::Category(category), PAPER, "", label);
+            self.c
+                .entity(button)
+                .insert(UiJuice::new(Cue::Catalog, false));
+        }
+
+        self.c.spawn((
+            ChildOf(panel),
+            Node {
+                width: px(1),
+                height: percent(100),
+                flex_shrink: 0.,
+                ..default()
+            },
+            BackgroundColor(rgb(SAND).with_alpha(0.9)),
+        ));
+
+        // Right column: dense two-row item catalog filling the rest.
         let body = self
             .c
             .spawn((
                 ChildOf(panel),
                 Node {
-                    width: percent(100),
-                    column_gap: px(8),
-                    ..row()
+                    flex_grow: 1.,
+                    flex_basis: px(0),
+                    height: percent(100),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Stretch,
+                    column_gap: px(6),
+                    ..default()
                 },
             ))
             .id();
@@ -337,14 +425,17 @@ impl Painter<'_, '_, '_> {
             .spawn((
                 ChildOf(body),
                 Node {
-                    width: px(GRID_COLS as f32 * CARD_WIDTH
-                        + (GRID_COLS.saturating_sub(1)) as f32 * CARD_GAP),
+                    flex_grow: 1.,
+                    flex_basis: px(0),
+                    height: percent(100),
                     flex_direction: FlexDirection::Row,
                     flex_wrap: FlexWrap::Wrap,
                     align_items: AlignItems::Center,
+                    align_content: AlignContent::Center,
                     justify_content: JustifyContent::Center,
                     column_gap: px(CARD_GAP),
                     row_gap: px(6),
+                    overflow: Overflow::clip(),
                     ..default()
                 },
             ))
@@ -352,11 +443,16 @@ impl Painter<'_, '_, '_> {
 
         if let Some(entries) = entries {
             let catalog = inventory.expect("entries require a catalog");
-            let (_, start, _) = page_bounds(total, page);
+            let (_, start, _) = page_bounds(total, page, cols);
             if total == 0 {
                 self.text(grid, "这个分类暂时没有家具", 12., MUTED);
             }
-            for (i, entry) in entries.into_iter().skip(start).take(PAGE_SIZE).enumerate() {
+            for (i, entry) in entries
+                .into_iter()
+                .skip(start)
+                .take(page_size(cols))
+                .enumerate()
+            {
                 let Some(kind) = catalog.kind(entry) else {
                     continue;
                 };
@@ -372,11 +468,12 @@ impl Painter<'_, '_, '_> {
                         .spawn((
                             Node {
                                 width: percent(100),
-                                height: px(54),
+                                height: px(55),
                                 flex_shrink: 0.,
                                 align_items: AlignItems::Center,
                                 justify_content: JustifyContent::Center,
-                                border_radius: BorderRadius::all(px(9)),
+                                border_radius: BorderRadius::all(px(7)),
+                                overflow: Overflow::clip(),
                                 ..default()
                             },
                             BackgroundColor(rgb(0xf1e7d6)),
@@ -384,33 +481,44 @@ impl Painter<'_, '_, '_> {
                         .with_children(|plate| {
                             plate.spawn((
                                 Node {
-                                    height: px(CARD_HEIGHT - 38.),
+                                    height: px(47),
                                     max_width: percent(100),
                                     ..default()
                                 },
                                 ImageNode::new(image).with_mode(NodeImageMode::Auto),
                             ));
                         });
-                    children.spawn((
-                        Text::new(name),
-                        TextFont {
-                            font,
-                            font_size: FontSize::Px(12.),
+                    children
+                        .spawn((Node {
+                            width: percent(100),
+                            height: px(15),
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            overflow: Overflow::clip(),
                             ..default()
-                        },
-                        TextLayout::no_wrap(),
-                        TextColor(rgb(INK)),
-                    ));
+                        },))
+                        .with_children(|label| {
+                            label.spawn((
+                                Text::new(name),
+                                TextFont {
+                                    font,
+                                    font_size: FontSize::Px(11.),
+                                    ..default()
+                                },
+                                TextLayout::no_wrap(),
+                                TextColor(rgb(INK)),
+                            ));
+                        });
                 });
             }
         } else {
             // Built-in fallback when the pack catalog has not loaded yet.
-            let (_, start, _) = page_bounds(total, page);
+            let (_, start, _) = page_bounds(total, page, cols);
             for (i, kind) in active
                 .items()
                 .into_iter()
                 .skip(start)
-                .take(PAGE_SIZE)
+                .take(page_size(cols))
                 .enumerate()
             {
                 let (label, icon, _, _) = kind.info();
@@ -458,13 +566,14 @@ pub fn catalog_wheel(
     {
         return;
     }
+    let cols = grid_cols(window.width());
     let series_filter = if hud.series.is_empty() {
         "all"
     } else {
         hud.series
     };
     let total = entry_total(inventory.as_deref(), hud.category, series_filter);
-    let pages = page_count(total);
+    let pages = page_count(total, cols);
     let current = clamp_page(hud.catalog_page, pages);
     let next = if dy > 0. {
         current.saturating_sub(1)
@@ -481,17 +590,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn grid_is_two_rows_of_seven_and_pages_fourteen() {
-        assert_eq!((GRID_COLS, GRID_ROWS, PAGE_SIZE), (7, 2, 14));
-        assert_eq!(page_count(250), 18);
-        assert_eq!(page_count(98), 7);
-        assert_eq!(page_count(0), 1);
-        assert_eq!(page_count(14), 1);
-        assert_eq!(page_count(15), 2);
-        assert_eq!(clamp_page(99, page_count(250)), 17);
-        assert_eq!(page_bounds(250, 17), (17, 238, 250));
-        assert_eq!(page_bounds(250, 0), (0, 0, 14));
-        assert_eq!(page_bounds(0, 4), (0, 0, 0));
+    fn grid_is_two_rows_of_eight_or_nine_and_pages_sixteen_or_eighteen() {
+        assert_eq!(GRID_ROWS, 2);
+        assert_eq!((GRID_COLS_MIN, GRID_COLS_MAX), (8, 9));
+        assert_eq!(page_size(8), 16);
+        assert_eq!(page_size(9), 18);
+        assert_eq!(grid_cols(1152.), 8);
+        assert_eq!(grid_cols(1680.), 9);
+        assert_eq!(page_count(250, 8), 16);
+        assert_eq!(page_count(250, 9), 14);
+        assert_eq!(page_count(98, 8), 7);
+        assert_eq!(page_count(0, 8), 1);
+        assert_eq!(page_count(16, 8), 1);
+        assert_eq!(page_count(17, 8), 2);
+        assert_eq!(page_count(18, 9), 1);
+        assert_eq!(page_count(19, 9), 2);
+        assert_eq!(clamp_page(99, page_count(250, 8)), 15);
+        assert_eq!(page_bounds(250, 15, 8), (15, 240, 250));
+        assert_eq!(page_bounds(250, 0, 9), (0, 0, 18));
+        assert_eq!(page_bounds(0, 4, 8), (0, 0, 0));
     }
 
     #[test]
@@ -502,6 +619,22 @@ mod tests {
             [
                 "全部", "座椅", "桌台", "床柜", "灯具", "绿植", "墙饰", "小物"
             ]
+        );
+    }
+
+    #[test]
+    fn filter_choices_keep_the_requested_order() {
+        let options: Vec<_> = std::iter::once(("all", "全部"))
+            .chain(
+                PACK_SERIES
+                    .iter()
+                    .map(|(key, _)| (*key, series_short_label(key))),
+            )
+            .map(|(_, label)| label)
+            .collect();
+        assert_eq!(
+            options,
+            ["全部", "居家", "客厅", "厨房", "甜点", "花园", "暖灯"]
         );
     }
 }

@@ -374,6 +374,7 @@ pub struct Hud {
     pub(super) series: &'static str,
     pub(super) catalog_page: usize,
     pub(super) build_collapsed: bool,
+    pub(super) filter_open: bool,
     pub(super) portal_hint: Option<&'static str>,
     pub(super) hovered: Option<Action>,
     pub(super) pressed: Option<Action>,
@@ -396,6 +397,7 @@ impl Default for Hud {
             series,
             catalog_page: 0,
             build_collapsed: false,
+            filter_open: false,
             portal_hint: None,
             hovered: None,
             pressed: None,
@@ -407,11 +409,15 @@ impl Hud {
     pub fn blur(&mut self) {
         self.menu = false;
         self.chat.set_open(false);
+        self.filter_open = false;
         self.hovered = None;
         self.pressed = None;
     }
     pub fn toggle_catalog(&mut self) {
         self.build_collapsed = !self.build_collapsed;
+        if self.build_collapsed {
+            self.filter_open = false;
+        }
     }
 }
 
@@ -423,6 +429,7 @@ pub enum Action {
     Style(Style),
     Category(Category),
     Series(&'static str),
+    FilterToggle,
     CatalogPage(usize),
     CatalogToggle,
     Breeze(bool),
@@ -489,7 +496,7 @@ impl Button {
             };
             return (rgb(fill), rgb(edge), rgb(INK));
         }
-        if matches!(self.action, Action::Series(_)) {
+        if matches!(self.action, Action::Series(_) | Action::FilterToggle) {
             let fill = match (selected, down, hot) {
                 (_, true, _) => 0xc9eadf,
                 (true, _, _) => 0xbfe7da,
@@ -565,6 +572,7 @@ impl Action {
             Self::Scene(scene) => game.scene == scene,
             Self::Style(style) => game.style == style,
             Self::Category(category) => hud.category == category,
+            Self::FilterToggle => hud.filter_open,
             Self::Series(series) => {
                 let current = if hud.series.is_empty() {
                     "all"
@@ -624,11 +632,14 @@ impl Action {
             Self::Category(category) => {
                 hud.category = category;
                 hud.catalog_page = 0;
+                hud.filter_open = false;
             }
             Self::Series(series) => {
-                hud.series = series;
+                hud.series = if series == "all" { "" } else { series };
                 hud.catalog_page = 0;
+                hud.filter_open = false;
             }
+            Self::FilterToggle => hud.filter_open = !hud.filter_open,
             Self::CatalogPage(page) => hud.catalog_page = page,
             Self::CatalogToggle => hud.toggle_catalog(),
             Self::Breeze(breeze) => {
@@ -879,22 +890,25 @@ impl Painter<'_, '_, '_> {
         let series = matches!(action, Action::Series(_));
         let pager = matches!(action, Action::CatalogPage(_));
         let toggle = matches!(action, Action::CatalogToggle);
+        let filter_toggle = matches!(action, Action::FilterToggle);
         let build_action = matches!(action, Action::Build(_)) && !catalog;
         let small = action.in_menu() || action.in_chat();
         let node = if category {
             Node {
-                height: px(30),
-                padding: UiRect::horizontal(px(10)),
-                border_radius: BorderRadius::MAX,
+                width: px(96),
+                height: px(35),
+                padding: UiRect::horizontal(px(6)),
+                border_radius: BorderRadius::all(px(10)),
                 column_gap: px(2),
                 ..row()
             }
         } else if catalog {
             Node {
-                width: px(112),
-                height: px(86),
-                padding: UiRect::all(px(4)),
-                border_radius: BorderRadius::all(px(12)),
+                width: px(96),
+                height: px(78),
+                padding: UiRect::all(px(3)),
+                border_radius: BorderRadius::all(px(10)),
+                column_gap: px(0),
                 flex_direction: FlexDirection::Column,
                 row_gap: px(1),
                 overflow: Overflow::clip(),
@@ -902,23 +916,24 @@ impl Painter<'_, '_, '_> {
             }
         } else if series {
             Node {
-                height: px(28),
-                padding: UiRect::horizontal(px(9)),
-                border_radius: BorderRadius::MAX,
+                width: px(72),
+                height: px(26),
+                padding: UiRect::all(px(0)),
+                border_radius: BorderRadius::all(px(9)),
                 ..row()
             }
         } else if pager {
             Node {
-                width: px(34),
-                height: px(46),
+                width: px(22),
+                height: px(162),
                 padding: UiRect::all(px(0)),
-                border_radius: BorderRadius::MAX,
+                border_radius: BorderRadius::all(px(10)),
                 ..row()
             }
-        } else if toggle {
+        } else if toggle || filter_toggle {
             Node {
-                height: px(28),
-                padding: UiRect::horizontal(px(11)),
+                height: px(24),
+                padding: UiRect::horizontal(px(8)),
                 border_radius: BorderRadius::MAX,
                 ..row()
             }
@@ -969,9 +984,9 @@ impl Painter<'_, '_, '_> {
                 e,
                 icon,
                 if catalog {
-                    22.
+                    20.
                 } else if pager {
-                    18.
+                    14.
                 } else if build_action {
                     22.
                 } else if small {
@@ -985,10 +1000,14 @@ impl Painter<'_, '_, '_> {
             self.text(
                 e,
                 label,
-                if catalog || category || series || toggle {
+                if catalog {
+                    11.
+                } else if category {
+                    13.
+                } else if series || toggle || filter_toggle {
                     12.
                 } else if pager {
-                    20.
+                    14.
                 } else if build_action {
                     15.
                 } else if small {
@@ -1566,6 +1585,8 @@ pub struct Cache {
     series: Option<&'static str>,
     catalog_page: Option<usize>,
     build_collapsed: Option<bool>,
+    filter_open: Option<bool>,
+    grid_cols: Option<usize>,
     build_bar: Option<BuildBarKey>,
     portal_hint: Option<Option<&'static str>>,
 }
@@ -1593,6 +1614,7 @@ pub fn render(
     server: Res<AssetServer>,
     inventory: Option<Res<FurnitureCatalog>>,
     hud: Res<Hud>,
+    window: Single<&Window, With<PrimaryWindow>>,
     roots: Query<(Entity, &Root)>,
     mut cache: Local<Cache>,
 ) {
@@ -1625,11 +1647,14 @@ pub fn render(
     } else {
         hud.series
     };
+    let grid_cols = build::grid_cols(window.width());
     let category_changed = style_changed
         || cache.category != Some(hud.category)
         || cache.series != Some(hud.series)
         || cache.catalog_page != Some(hud.catalog_page)
-        || cache.build_collapsed != Some(hud.build_collapsed);
+        || cache.build_collapsed != Some(hud.build_collapsed)
+        || cache.filter_open != Some(hud.filter_open)
+        || cache.grid_cols != Some(grid_cols);
     let build_bar = BuildBarKey {
         active: game.editor.active,
         selection: game.editor.selection.map(|(id, t)| (id, t.kind)),
@@ -1687,13 +1712,17 @@ pub fn render(
             game.style,
             series_filter,
             hud.catalog_page,
+            grid_cols,
             hud.build_collapsed,
+            hud.filter_open,
             inventory.as_deref(),
         );
         cache.category = Some(hud.category);
         cache.series = Some(hud.series);
         cache.catalog_page = Some(hud.catalog_page);
         cache.build_collapsed = Some(hud.build_collapsed);
+        cache.filter_open = Some(hud.filter_open);
+        cache.grid_cols = Some(grid_cols);
     }
     if build_bar_changed {
         if game.editor.active {
@@ -1839,6 +1868,32 @@ mod tests {
         assert!(hud.build_collapsed);
         Action::CatalogToggle.apply(&mut game, &mut rig, &mut hud, None);
         assert!(!hud.build_collapsed);
+    }
+
+    #[test]
+    fn filter_popup_toggles_and_closes_after_choosing_a_style() {
+        let mut hud = Hud::default();
+        let mut game = Game::default();
+        let mut rig = Rig::default();
+        assert!(!hud.filter_open);
+        Action::FilterToggle.apply(&mut game, &mut rig, &mut hud, None);
+        assert!(hud.filter_open);
+        assert!(Action::FilterToggle.selected(&game, &hud));
+        Action::Series("sweet_bakery").apply(&mut game, &mut rig, &mut hud, None);
+        assert!(!hud.filter_open);
+        assert_eq!(hud.series, "sweet_bakery");
+        assert_eq!(hud.catalog_page, 0);
+        assert!(Action::Series("sweet_bakery").selected(&game, &hud));
+        Action::FilterToggle.apply(&mut game, &mut rig, &mut hud, None);
+        assert!(hud.filter_open);
+        Action::Series("all").apply(&mut game, &mut rig, &mut hud, None);
+        assert!(!hud.filter_open);
+        assert_eq!(hud.series, "");
+        assert!(Action::Series("all").selected(&game, &hud));
+        Action::FilterToggle.apply(&mut game, &mut rig, &mut hud, None);
+        Action::CatalogToggle.apply(&mut game, &mut rig, &mut hud, None);
+        assert!(hud.build_collapsed);
+        assert!(!hud.filter_open);
     }
 
     #[test]

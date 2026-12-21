@@ -711,13 +711,21 @@ fn capture(
             hud_state.series = "";
             hud_state.catalog_page = 0;
             hud_state.build_collapsed = false;
+            hud_state.filter_open = false;
             game.editor.selection = None;
             game.revision += 1;
-        } else if tick == 80 {
+        } else if tick == 90 {
             commands
                 .spawn(Screenshot::primary_window())
-                .observe(save_to_disk(shots.join("sims_01_open_grid.png")));
-        } else if tick == 90 {
+                .observe(save_to_disk(shots.join("sims_v2_01_leftright.png")));
+        } else if tick == 100 {
+            hud_state.filter_open = true;
+        } else if tick == 135 {
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk(shots.join("sims_v2_02_filter_open.png")));
+        } else if tick == 145 {
+            hud_state.filter_open = false;
             let kind = gameplay_catalog
                 .items()
                 .iter()
@@ -745,18 +753,18 @@ fn capture(
             if let Some((_, placed)) = best {
                 game.editor.selection = Some((None, placed));
             }
-        } else if tick == 150 {
+        } else if tick == 200 {
             commands
                 .spawn(Screenshot::primary_window())
-                .observe(save_to_disk(shots.join("sims_02_placing_ghost.png")));
-        } else if tick == 160 {
+                .observe(save_to_disk(shots.join("sims_v2_03_placing.png")));
+        } else if tick == 210 {
             game.edit(play::Edit::Cancel);
             hud_state.toggle_catalog();
-        } else if tick == 215 {
+        } else if tick == 260 {
             commands
                 .spawn(Screenshot::primary_window())
-                .observe(save_to_disk(shots.join("sims_03_collapsed.png")));
-        } else if tick == 225 {
+                .observe(save_to_disk(shots.join("sims_v2_04_collapsed.png")));
+        } else if tick == 270 {
             exit.write(AppExit::Success);
         }
         return;
