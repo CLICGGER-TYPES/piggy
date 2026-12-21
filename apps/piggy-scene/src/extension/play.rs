@@ -413,7 +413,9 @@ impl Game {
                         } else {
                             next.push(t)
                         }
-                        self.commit(next);
+                        // New catalog items stay in hand for rapid Sims-style
+                        // repeat placement; picked-up furniture is released.
+                        self.commit_keeping(next, id.is_none());
                     } else {
                         self.hint("这里放不下，换个位置吧");
                     }
@@ -790,6 +792,9 @@ pub fn controls(
             if keys.just_pressed(Delete) || keys.just_pressed(Backspace) {
                 game.edit(Edit::Stash);
             }
+            if keys.just_pressed(KeyC) || keys.just_pressed(Tab) {
+                hud.toggle_catalog();
+            }
             if keys.just_pressed(Escape) {
                 let command = if game.editor.selection.is_some() {
                     Edit::Cancel
@@ -799,6 +804,12 @@ pub fn controls(
                 game.edit(command);
             }
         }
+        let cancel_preview = game.editor.active
+            && game.editor.selection.is_some()
+            && mouse.just_pressed(MouseButton::Right);
+        if cancel_preview {
+            game.edit(Edit::Cancel);
+        }
         game.steer(&keys, &mut rig, dt, time.elapsed_secs());
         let cursor = window.cursor_position();
         if rig.drag.as_ref().is_some_and(|d| !mouse.pressed(d.button)) {
@@ -806,6 +817,7 @@ pub fn controls(
         }
         if rig.drag.is_none()
             && !rig.over_ui
+            && !cancel_preview
             && let Some(button) = [MouseButton::Middle, MouseButton::Right]
                 .into_iter()
                 .find(|b| mouse.just_pressed(*b) && mouse.pressed(*b))
@@ -859,10 +871,16 @@ pub fn controls(
     }
     let mut goal = rig.goal;
     if game.editor.active {
-        // Leave the front row of tiles above the catalog without changing
-        // the player's saved camera target.
-        goal.scale *= 1.13;
-        goal.focus.y -= 0.85;
+        // Leave the front row of tiles above the docked catalog without
+        // changing the player's saved camera target. Collapsing the drawer
+        // gives the room a wider, unobstructed build view.
+        if hud.build_collapsed {
+            goal.scale *= 1.04;
+            goal.focus.y -= 0.30;
+        } else {
+            goal.scale *= 1.12;
+            goal.focus.y -= 0.78;
+        }
     }
     let following = rig.drag.as_ref().is_some_and(|d| d.active);
     let cur = &mut rig.current;
@@ -2285,6 +2303,135 @@ mod tests {
             assert_eq!(rig.goal.focus != baseline.focus, active);
             assert_eq!(game.actors[0].pos, origin);
         }
+    }
+
+    #[test]
+    fn repeat_placement_keeps_the_new_furniture_preview_in_hand() {
+        let (mut game, _) = room();
+        game.layouts.insert(SceneId::Loft, Vec::new());
+        game.grid = Grid::in_scene(SceneId::Loft, &[]);
+        game.edit(Edit::Toggle);
+        let kind = Kind::Pouf;
+        game.edit(Edit::New(kind));
+        let Some((None, _)) = game.editor.selection else {
+            panic!("new catalog selection must hold a placement preview");
+        };
+        let mut first = None;
+        'find: for x in 0..14 {
+            for z in 0..14 {
+                let candidate = item(kind, x, z, 0);
+                if game.allowed(None, candidate) {
+                    first = Some(candidate);
+                    break 'find;
+                }
+            }
+        }
+        let first = first.expect("room must have a free tile for the preview");
+        game.editor.selection = Some((None, first));
+        game.edit(Edit::Place);
+        assert_eq!(game.items().len(), 1);
+        assert!(
+            matches!(game.editor.selection, Some((None, t)) if t.kind == kind),
+            "placing a new catalog item must keep the same preview in hand"
+        );
+
+        let second = game.items().to_vec();
+        let mut next = None;
+        'next: for x in 0..14 {
+            for z in 0..14 {
+                let candidate = item(kind, x, z, 0);
+                if game.allowed(None, candidate) {
+                    next = Some(candidate);
+                    break 'next;
+                }
+            }
+        }
+        let next = next.expect("room must have a second free tile");
+        assert_ne!(first, next);
+        assert_eq!(second.len(), 1);
+        game.editor.selection = Some((None, next));
+        game.edit(Edit::Place);
+        assert_eq!(game.items().len(), 2);
+        assert!(matches!(game.editor.selection, Some((None, _))));
+    }
+
+    #[test]
+    fn moving_existing_furniture_releases_selection_after_placement() {
+        let (mut game, _) = room();
+        let kind = Kind::Pouf;
+        game.layouts.insert(SceneId::Loft, Vec::new());
+        game.grid = Grid::in_scene(SceneId::Loft, &[]);
+        game.edit(Edit::Toggle);
+        game.editor.selection = Some((None, item(kind, 4, 4, 0)));
+        game.edit(Edit::Place);
+        assert_eq!(game.items().len(), 1);
+        game.edit(Edit::Cancel);
+        game.edit(Edit::Select(0));
+        let mut moved = game.items()[0];
+        moved.x += 4;
+        game.editor.selection = Some((Some(0), moved));
+        game.edit(Edit::Place);
+        assert_eq!(game.items().len(), 1);
+        assert!(game.editor.selection.is_none());
+    }
+
+    #[test]
+    fn right_click_and_escape_drop_a_placement_preview_first() {
+        let mut app = input_app(true);
+        app.world_mut().resource_mut::<Game>().edit(Edit::Toggle);
+        app.world_mut()
+            .resource_mut::<Game>()
+            .edit(Edit::New(Kind::Pouf));
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Right);
+        app.update();
+        let game = app.world().resource::<Game>();
+        assert!(game.editor.active && game.editor.selection.is_none());
+        assert!(app.world().resource::<Rig>().drag.is_none());
+
+        let mut app = input_app(true);
+        app.world_mut().resource_mut::<Game>().edit(Edit::Toggle);
+        app.world_mut()
+            .resource_mut::<Game>()
+            .edit(Edit::New(Kind::Pouf));
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Escape);
+        app.update();
+        let game = app.world().resource::<Game>();
+        assert!(game.editor.active && game.editor.selection.is_none());
+
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .reset(KeyCode::Escape);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Escape);
+        app.update();
+        assert!(!app.world().resource::<Game>().editor.active);
+    }
+
+    #[test]
+    fn c_collapses_the_catalog_only_while_building() {
+        let mut app = input_app(true);
+        app.world_mut().resource_mut::<Game>().edit(Edit::Toggle);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyC);
+        app.update();
+        let hud = app.world().resource::<hud::Hud>();
+        assert!(hud.build_collapsed);
+        assert!(app.world().resource::<Game>().editor.active);
+
+        let mut app = input_app(true);
+        let before = app.world().resource::<Game>().mode;
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyC);
+        app.update();
+        assert!(!app.world().resource::<hud::Hud>().build_collapsed);
+        assert_eq!(app.world().resource::<Game>().mode, before);
     }
 
     #[test]

@@ -1,7 +1,10 @@
 //! Header, dock and labels
 //! are retained independently. Only an actual content change replaces a tree.
+mod build;
+pub use build::catalog_wheel;
+
 use super::{
-    catalog::{FurnitureCatalog, PACK_SERIES, series_short_label},
+    catalog::{FurnitureCatalog, PACK_SERIES},
     juice::{Cue, UiJuice},
     play::{ControlMode, Edit, Rig},
     surface::rgb,
@@ -10,7 +13,6 @@ use super::{
 use bevy::{
     image::{CompressedImageFormats, ImageSampler, ImageType},
     text::{FontCx, FontSize, FontSource},
-    ui::widget::NodeImageMode,
     window::PrimaryWindow,
 };
 
@@ -371,6 +373,7 @@ pub struct Hud {
     pub(super) category: Category,
     pub(super) series: &'static str,
     pub(super) catalog_page: usize,
+    pub(super) build_collapsed: bool,
     pub(super) portal_hint: Option<&'static str>,
     pub(super) hovered: Option<Action>,
     pub(super) pressed: Option<Action>,
@@ -392,6 +395,7 @@ impl Default for Hud {
             category: Category::All,
             series,
             catalog_page: 0,
+            build_collapsed: false,
             portal_hint: None,
             hovered: None,
             pressed: None,
@@ -406,6 +410,9 @@ impl Hud {
         self.hovered = None;
         self.pressed = None;
     }
+    pub fn toggle_catalog(&mut self) {
+        self.build_collapsed = !self.build_collapsed;
+    }
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -417,6 +424,7 @@ pub enum Action {
     Category(Category),
     Series(&'static str),
     CatalogPage(usize),
+    CatalogToggle,
     Breeze(bool),
     Chat,
     Input,
@@ -539,6 +547,7 @@ pub enum Root {
     Chat,
     Menu,
     Catalog,
+    BuildBar,
     PortalHint,
 }
 #[derive(Component)]
@@ -621,6 +630,7 @@ impl Action {
                 hud.catalog_page = 0;
             }
             Self::CatalogPage(page) => hud.catalog_page = page,
+            Self::CatalogToggle => hud.toggle_catalog(),
             Self::Breeze(breeze) => {
                 if game.breeze != breeze {
                     game.breeze = breeze;
@@ -866,32 +876,58 @@ impl Painter<'_, '_, '_> {
     ) -> Entity {
         let catalog = matches!(action, Action::Build(Edit::New(_)));
         let category = matches!(action, Action::Category(_));
-        let compact = matches!(action, Action::Series(_) | Action::CatalogPage(_));
+        let series = matches!(action, Action::Series(_));
+        let pager = matches!(action, Action::CatalogPage(_));
+        let toggle = matches!(action, Action::CatalogToggle);
+        let build_action = matches!(action, Action::Build(_)) && !catalog;
         let small = action.in_menu() || action.in_chat();
         let node = if category {
             Node {
-                width: px(88),
-                height: px(36),
-                padding: UiRect::horizontal(px(4)),
+                height: px(30),
+                padding: UiRect::horizontal(px(10)),
                 border_radius: BorderRadius::MAX,
                 column_gap: px(2),
                 ..row()
             }
         } else if catalog {
             Node {
-                width: px(160),
-                height: px(114),
+                width: px(112),
+                height: px(86),
                 padding: UiRect::all(px(4)),
-                border_radius: BorderRadius::all(px(18)),
+                border_radius: BorderRadius::all(px(12)),
                 flex_direction: FlexDirection::Column,
-                row_gap: px(2),
+                row_gap: px(1),
+                overflow: Overflow::clip(),
                 ..row()
             }
-        } else if compact {
+        } else if series {
             Node {
-                height: px(32),
-                padding: UiRect::horizontal(px(12)),
+                height: px(28),
+                padding: UiRect::horizontal(px(9)),
                 border_radius: BorderRadius::MAX,
+                ..row()
+            }
+        } else if pager {
+            Node {
+                width: px(34),
+                height: px(46),
+                padding: UiRect::all(px(0)),
+                border_radius: BorderRadius::MAX,
+                ..row()
+            }
+        } else if toggle {
+            Node {
+                height: px(28),
+                padding: UiRect::horizontal(px(11)),
+                border_radius: BorderRadius::MAX,
+                ..row()
+            }
+        } else if build_action {
+            Node {
+                height: px(42),
+                padding: UiRect::horizontal(px(13)),
+                border_radius: BorderRadius::MAX,
+                column_gap: px(5),
                 ..row()
             }
         } else {
@@ -933,7 +969,11 @@ impl Painter<'_, '_, '_> {
                 e,
                 icon,
                 if catalog {
-                    31.
+                    22.
+                } else if pager {
+                    18.
+                } else if build_action {
+                    22.
                 } else if small {
                     23.
                 } else {
@@ -945,8 +985,12 @@ impl Painter<'_, '_, '_> {
             self.text(
                 e,
                 label,
-                if category || catalog || compact {
-                    13.
+                if catalog || category || series || toggle {
+                    12.
+                } else if pager {
+                    20.
+                } else if build_action {
+                    15.
                 } else if small {
                     16.
                 } else {
@@ -1111,234 +1155,6 @@ impl Painter<'_, '_, '_> {
         }
     }
 
-    fn catalog(
-        &mut self,
-        active: Category,
-        _style: Style,
-        series_filter: &'static str,
-        page: usize,
-        inventory: Option<&FurnitureCatalog>,
-    ) {
-        // Keep the catalog as one warm-white adaptive panel. Its width follows
-        // the viewport while the card row wraps inside the panel.
-        let drawer = self.strip(Root::Catalog, AlignSelf::Center, 14.);
-        let catalog = self.panel(
-            drawer,
-            Node {
-                flex_direction: FlexDirection::Column,
-                width: px(940),
-                max_width: percent(92),
-                overflow: Overflow::clip(),
-                row_gap: px(8),
-                border_radius: BorderRadius::all(px(24)),
-                padding: UiRect::all(px(10)),
-                ..default()
-            },
-            CREAM,
-        );
-        self.c
-            .entity(catalog)
-            .insert(UiJuice::new(Cue::Catalog, false));
-
-        // The two filter rows stay at the top of the panel. Labels are kept in
-        // the bundled CJK face so missing platform glyphs cannot produce tofu.
-        const UI_CATEGORIES: [(Category, &str); 8] = [
-            (Category::All, "全部"),
-            (Category::Living, "座椅"),
-            (Category::Kitchen, "桌台"),
-            (Category::Bedroom, "床柜"),
-            (Category::Ceiling, "灯具"),
-            (Category::Plants, "绿植"),
-            (Category::WallDecor, "墙饰"),
-            (Category::Decor, "小物"),
-        ];
-        let tabs = self
-            .c
-            .spawn((
-                ChildOf(catalog),
-                Node {
-                    width: percent(100),
-                    justify_content: JustifyContent::SpaceBetween,
-                    ..row()
-                },
-            ))
-            .id();
-        for &(category, label) in &UI_CATEGORIES {
-            let button = self.button(tabs, Action::Category(category), PAPER, "", label);
-            self.c
-                .entity(button)
-                .insert(UiJuice::new(Cue::Catalog, false));
-        }
-
-        let entries = inventory.map(|catalog| {
-            catalog
-                .items()
-                .iter()
-                .filter(|entry| {
-                    FurnitureCatalog::category_matches(entry, active)
-                        && (series_filter == "all" || entry.series == series_filter)
-                })
-                .collect::<Vec<_>>()
-        });
-        if let Some(entries) = entries {
-            let series_line = self
-                .c
-                .spawn((
-                    ChildOf(catalog),
-                    Node {
-                        width: percent(100),
-                        justify_content: JustifyContent::Center,
-                        column_gap: px(8),
-                        ..row()
-                    },
-                ))
-                .id();
-            let all = self.button(series_line, Action::Series("all"), PAPER, "", "全部");
-            self.c.entity(all).insert(UiJuice::new(Cue::Catalog, false));
-            for (key, _) in PACK_SERIES {
-                let button = self.button(
-                    series_line,
-                    Action::Series(key),
-                    PAPER,
-                    "",
-                    series_short_label(key),
-                );
-                self.c
-                    .entity(button)
-                    .insert(UiJuice::new(Cue::Catalog, false));
-            }
-
-            // Five large cards fit in one compact row so the bottom drawer
-            // stays low and leaves the loft and pig unobstructed.
-            let cards = self
-                .c
-                .spawn((
-                    ChildOf(catalog),
-                    Node {
-                        width: percent(100),
-                        max_width: percent(100),
-                        flex_wrap: FlexWrap::Wrap,
-                        justify_content: JustifyContent::Center,
-                        column_gap: px(8),
-                        row_gap: px(8),
-                        ..row()
-                    },
-                ))
-                .id();
-            let page_size = 5usize;
-            let total = entries.len();
-            let pages = total.div_ceil(page_size).max(1);
-            let page = page.min(pages.saturating_sub(1));
-            for (i, entry) in entries
-                .into_iter()
-                .skip(page * page_size)
-                .take(page_size)
-                .enumerate()
-            {
-                let Some(kind) = inventory.unwrap().kind(entry) else {
-                    continue;
-                };
-                let card = self.button(cards, Action::Build(Edit::New(kind)), PAPER, "", "");
-                self.c
-                    .entity(card)
-                    .insert(UiJuice::new(Cue::Card(i), false));
-                let image = self.server.load(entry.thumb.clone());
-                let font = self.assets.font.clone();
-                let name = entry.name.clone();
-                self.c.entity(card).with_children(|children| {
-                    children
-                        .spawn((
-                            Node {
-                                width: percent(100),
-                                height: px(82),
-                                flex_shrink: 0.,
-                                align_items: AlignItems::Center,
-                                justify_content: JustifyContent::Center,
-                                border_radius: BorderRadius::all(px(12)),
-                                ..default()
-                            },
-                            BackgroundColor(rgb(0xf1e7d6)),
-                        ))
-                        .with_children(|plate| {
-                            plate.spawn((
-                                Node {
-                                    width: px(78),
-                                    height: px(78),
-                                    ..default()
-                                },
-                                ImageNode::new(image).with_mode(NodeImageMode::Stretch),
-                            ));
-                        });
-                    children.spawn((
-                        Text::new(name),
-                        TextFont {
-                            font,
-                            font_size: FontSize::Px(13.),
-                            ..default()
-                        },
-                        TextLayout::no_wrap(),
-                        TextColor(rgb(INK)),
-                    ));
-                });
-            }
-            let pager = self.c.spawn((ChildOf(catalog), row())).id();
-            let prev = self.button(
-                pager,
-                Action::CatalogPage(page.saturating_sub(1)),
-                if page == 0 { DISABLED } else { PAPER },
-                "",
-                "上一页",
-            );
-            self.c
-                .entity(prev)
-                .insert(UiJuice::new(Cue::Catalog, false));
-            self.text(
-                pager,
-                &format!("第 {} / {} 页", page + 1, pages),
-                13.,
-                MUTED,
-            );
-            let next = self.button(
-                pager,
-                Action::CatalogPage((page + 1).min(pages.saturating_sub(1))),
-                if page + 1 >= pages { DISABLED } else { PAPER },
-                "",
-                "下一页",
-            );
-            self.c
-                .entity(next)
-                .insert(UiJuice::new(Cue::Catalog, false));
-            return;
-        }
-
-        let cards = self
-            .c
-            .spawn((
-                ChildOf(catalog),
-                Node {
-                    width: percent(100),
-                    flex_wrap: FlexWrap::Wrap,
-                    justify_content: JustifyContent::Center,
-                    column_gap: px(8),
-                    row_gap: px(8),
-                    ..row()
-                },
-            ))
-            .id();
-        for (i, kind) in active.items().into_iter().enumerate() {
-            let (label, icon, _, _) = kind.info();
-            let (label, icon) = if _style == Style::Aero && kind == Kind::AeroGlobe {
-                ("云眼灯", "☁")
-            } else {
-                (label, icon)
-            };
-            let card = self.button(cards, Action::Build(Edit::New(kind)), PAPER, icon, label);
-            self.c
-                .entity(card)
-                .insert(UiJuice::new(Cue::Card(i), false));
-        }
-    }
-
     fn portal_hint(&mut self, line: &str) {
         let root = self
             .c
@@ -1373,29 +1189,16 @@ impl Painter<'_, '_, '_> {
     }
 
     fn footer(&mut self, game: &Game, dock: &Dock, old: Option<&Dock>) {
-        let building = game.editor.active;
-        if building {
-            // A single floating capsule sits ten pixels above the catalog.
-            // Decoration mode keeps only the four actions needed to place an item.
-            let bar = self.strip(Root::Dock, AlignSelf::Center, 288.);
-            self.button(bar, Action::Build(Edit::Rotate), CREAM, "", "旋转");
-            self.button(bar, Action::Build(Edit::Stash), CREAM, "", "收回");
-            self.button(bar, Action::Build(Edit::Reset), CREAM, "", "重置");
-            self.button(bar, Action::Build(Edit::Toggle), TEAL, "", "完成");
+        if game.editor.active {
+            // Build mode owns the top bar and bottom catalog; keep the
+            // ordinary dock out of the room's way.
             return;
         }
-        // Keep the editing dock immediately above the expanded catalog.
-        // The catalog is bottom-anchored, so this leaves a clear gap above
-        // its hint, category, series, and card rows.
-        // The expanded catalog occupies the lower center. Keep the editing
-        // toolbar above its top edge instead of letting the two layers overlap.
         let bottom = 24.;
         let right = self.strip(Root::Dock, AlignSelf::End, bottom);
         self.button(right, Action::Home, CREAM, "⌂", "回家");
         let (icon, label, fill) = if game.editor.locked {
             ("🔒", "锁定", DISABLED)
-        } else if building {
-            ("✅", "完成", TEAL)
         } else {
             ("🛋", "装修", TEAL)
         };
@@ -1426,42 +1229,40 @@ impl Painter<'_, '_, '_> {
                 UiJuice::still(),
             ));
         }
-        if !building {
-            let stats = self.panel(
-                left,
-                Node {
-                    height: px(50),
-                    padding: UiRect::horizontal(px(15)),
-                    ..row()
-                },
-                CREAM,
-            );
-            self.c
-                .entity(stats)
-                .insert(UiJuice::changed(old.is_some_and(|o| o.stats != dock.stats)));
-            self.icon(stats, "💗", 25.);
-            self.text(stats, &format!("{}%", dock.stats.0), 19., INK);
-            self.c.spawn((
-                ChildOf(stats),
-                Node {
-                    width: px(2),
-                    height: px(18),
-                    margin: UiRect::horizontal(px(4)),
-                    ..default()
-                },
-                BackgroundColor(rgb(SAND)),
-            ));
-            self.icon(stats, "🍎", 25.);
-            self.text(stats, &format!("{}%", dock.stats.1), 19., INK);
-            let (icon, label) = match game.mode {
-                ControlMode::Pig => ("🐷", "控猪"),
-                ControlMode::Camera => ("📷", "镜头"),
-            };
-            let mode = self.button(left, Action::Mode, MINT, icon, label);
-            self.c
-                .entity(mode)
-                .insert(UiJuice::changed(old.is_some_and(|o| o.mode != dock.mode)));
-        }
+        let stats = self.panel(
+            left,
+            Node {
+                height: px(50),
+                padding: UiRect::horizontal(px(15)),
+                ..row()
+            },
+            CREAM,
+        );
+        self.c
+            .entity(stats)
+            .insert(UiJuice::changed(old.is_some_and(|o| o.stats != dock.stats)));
+        self.icon(stats, "💗", 25.);
+        self.text(stats, &format!("{}%", dock.stats.0), 19., INK);
+        self.c.spawn((
+            ChildOf(stats),
+            Node {
+                width: px(2),
+                height: px(18),
+                margin: UiRect::horizontal(px(4)),
+                ..default()
+            },
+            BackgroundColor(rgb(SAND)),
+        ));
+        self.icon(stats, "🍎", 25.);
+        self.text(stats, &format!("{}%", dock.stats.1), 19., INK);
+        let (icon, label) = match game.mode {
+            ControlMode::Pig => ("🐷", "控猪"),
+            ControlMode::Camera => ("📷", "镜头"),
+        };
+        let mode = self.button(left, Action::Mode, MINT, icon, label);
+        self.c
+            .entity(mode)
+            .insert(UiJuice::changed(old.is_some_and(|o| o.mode != dock.mode)));
         if let Some((icon, label)) = dock.secondary {
             let center = self.strip(Root::Dock, AlignSelf::Center, bottom);
             self.button(center, Action::Stand, PAPER, icon, label);
@@ -1485,7 +1286,7 @@ impl Painter<'_, '_, '_> {
         let panel = self.drawer(
             Root::Chat,
             None,
-            Some(if game.editor.active { 194 } else { 88 }),
+            Some(if game.editor.active { 252 } else { 88 }),
             426,
         );
         self.c.entity(panel).insert((
@@ -1764,7 +1565,16 @@ pub struct Cache {
     category: Option<Category>,
     series: Option<&'static str>,
     catalog_page: Option<usize>,
+    build_collapsed: Option<bool>,
+    build_bar: Option<BuildBarKey>,
     portal_hint: Option<Option<&'static str>>,
+}
+
+#[derive(PartialEq, Eq)]
+struct BuildBarKey {
+    active: bool,
+    selection: Option<(Option<usize>, Kind)>,
+    collapsed: bool,
 }
 
 #[derive(PartialEq, Eq)]
@@ -1818,7 +1628,14 @@ pub fn render(
     let category_changed = style_changed
         || cache.category != Some(hud.category)
         || cache.series != Some(hud.series)
-        || cache.catalog_page != Some(hud.catalog_page);
+        || cache.catalog_page != Some(hud.catalog_page)
+        || cache.build_collapsed != Some(hud.build_collapsed);
+    let build_bar = BuildBarKey {
+        active: game.editor.active,
+        selection: game.editor.selection.map(|(id, t)| (id, t.kind)),
+        collapsed: hud.build_collapsed,
+    };
+    let build_bar_changed = cache.build_bar.as_ref() != Some(&build_bar);
     let portal_hint_changed = cache.portal_hint != Some(hud.portal_hint);
     let dock_changed = cache.dock.as_ref() != Some(&dock) || cache.message.as_deref() != message;
     let labels_changed = !cache
@@ -1837,6 +1654,7 @@ pub fn render(
         && !dock_changed
         && !labels_changed
         && !category_changed
+        && !build_bar_changed
         && !portal_hint_changed
     {
         return;
@@ -1848,6 +1666,7 @@ pub fn render(
             Root::Labels => labels_changed,
             Root::Chat => chat_changed,
             Root::Catalog => category_changed,
+            Root::BuildBar => build_bar_changed,
             Root::PortalHint => portal_hint_changed,
             Root::Menu => style_changed,
         } {
@@ -1868,11 +1687,19 @@ pub fn render(
             game.style,
             series_filter,
             hud.catalog_page,
+            hud.build_collapsed,
             inventory.as_deref(),
         );
         cache.category = Some(hud.category);
         cache.series = Some(hud.series);
         cache.catalog_page = Some(hud.catalog_page);
+        cache.build_collapsed = Some(hud.build_collapsed);
+    }
+    if build_bar_changed {
+        if game.editor.active {
+            paint.build_bar(&game, inventory.as_deref(), hud.build_collapsed);
+        }
+        cache.build_bar = Some(build_bar);
     }
     if portal_hint_changed {
         if let Some(line) = hud.portal_hint {
@@ -2000,6 +1827,18 @@ mod tests {
 
         game.editor.active = true;
         assert!(tabs.interactive(&hud, &game));
+    }
+
+    #[test]
+    fn catalog_toggle_flips_the_collapsed_drawer_state() {
+        let mut hud = Hud::default();
+        let mut game = Game::default();
+        let mut rig = Rig::default();
+        assert!(!hud.build_collapsed);
+        Action::CatalogToggle.apply(&mut game, &mut rig, &mut hud, None);
+        assert!(hud.build_collapsed);
+        Action::CatalogToggle.apply(&mut game, &mut rig, &mut hud, None);
+        assert!(!hud.build_collapsed);
     }
 
     #[test]

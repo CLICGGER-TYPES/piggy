@@ -53,6 +53,7 @@ struct Session {
     home_rooms: bool,
     home_room_matrix: bool,
     dream_rooms: bool,
+    sims_hud_qa: bool,
     demo: bool,
 }
 
@@ -268,6 +269,9 @@ impl Game {
                 || !self.actors.iter().any(|a| t.contains(tile(a.pos))))
     }
     fn commit(&mut self, items: Vec<Item>) {
+        self.commit_keeping(items, false);
+    }
+    fn commit_keeping(&mut self, items: Vec<Item>, keep_selection: bool) {
         if !self.ready || !self.editor.active || self.editor.locked || !valid_in(self.scene, &items)
         {
             return;
@@ -293,7 +297,9 @@ impl Game {
         }
         self.layouts = next;
         self.grid = Grid::in_scene(self.scene, self.items());
-        self.editor.selection = None;
+        if !keep_selection {
+            self.editor.selection = None;
+        }
         self.effects.clear();
         for actor in &mut self.actors {
             actor.reset(&self.grid);
@@ -367,6 +373,7 @@ pub(crate) fn run() -> io::Result<()> {
     }
     let mut session = Session {
         demo: args.iter().any(|s| s == "--demo-visitors"),
+        sims_hud_qa: std::env::var_os("PIGGY_SIMS_HUD_QA").is_some(),
         ..default()
     };
     if extension {
@@ -497,6 +504,7 @@ pub(crate) fn run() -> io::Result<()> {
             (
                 chat::input,
                 hud::buttons,
+                hud::catalog_wheel,
                 play::controls,
                 lighting,
                 play::picking,
@@ -662,10 +670,14 @@ fn camera(
     ));
 }
 
+#[allow(clippy::too_many_arguments)]
 fn capture(
     time: Res<Time>,
     mut commands: Commands,
     mut game: ResMut<Game>,
+    gameplay_catalog: Res<catalog::FurnitureCatalog>,
+    mut hud_state: ResMut<hud::Hud>,
+    mut windows: Query<&mut Window, With<bevy::window::PrimaryWindow>>,
     session: Res<Session>,
     mut frame: Local<u32>,
     mut exit: MessageWriter<AppExit>,
@@ -680,6 +692,75 @@ fn capture(
         "07-aero-visitors-locked",
         "08-warm-style-toggle",
     ];
+    if session.sims_hud_qa {
+        *frame += 1;
+        let tick = *frame;
+        let shots = session.captures.as_ref().unwrap();
+        // A bare Xvnc server has no window manager to grant focus; keep the
+        // build preview alive so the scripted QA frames match real play.
+        if let Ok(mut window) = windows.single_mut() {
+            window.focused = true;
+        }
+        if tick == 1 {
+            game.set_style(Style::Warm);
+            game.mood = Mood::Day;
+            if !game.editor.active {
+                game.edit(play::Edit::Toggle);
+            }
+            hud_state.category = Category::All;
+            hud_state.series = "";
+            hud_state.catalog_page = 0;
+            hud_state.build_collapsed = false;
+            game.editor.selection = None;
+            game.revision += 1;
+        } else if tick == 80 {
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk(shots.join("sims_01_open_grid.png")));
+        } else if tick == 90 {
+            let kind = gameplay_catalog
+                .items()
+                .iter()
+                .find(|entry| entry.id.as_str() == "cozy_home_couch")
+                .and_then(|entry| gameplay_catalog.kind(entry))
+                .unwrap_or(Kind::Sofa);
+            game.edit(play::Edit::New(kind));
+            let mut best: Option<(i32, Item)> = None;
+            for rotation in [1u8, 0, 3, 2] {
+                for x in -4..22 {
+                    for z in -4..20 {
+                        let candidate = item(kind, x, z, rotation);
+                        if game.allowed(None, candidate) {
+                            let distance = (x - 9).abs() + (z - 8).abs();
+                            if best.as_ref().is_none_or(|(old, _)| distance < *old) {
+                                best = Some((distance, candidate));
+                            }
+                        }
+                    }
+                }
+                if best.is_some() {
+                    break;
+                }
+            }
+            if let Some((_, placed)) = best {
+                game.editor.selection = Some((None, placed));
+            }
+        } else if tick == 150 {
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk(shots.join("sims_02_placing_ghost.png")));
+        } else if tick == 160 {
+            game.edit(play::Edit::Cancel);
+            hud_state.toggle_catalog();
+        } else if tick == 215 {
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk(shots.join("sims_03_collapsed.png")));
+        } else if tick == 225 {
+            exit.write(AppExit::Success);
+        }
+        return;
+    }
     *frame += 1;
     // --screenshot-dir DIR --home-rooms uses the real room renderer and HUD
     // without loading an existing player's room_layout.json.
