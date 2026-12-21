@@ -506,6 +506,7 @@ pub(crate) fn run() -> io::Result<()> {
                 hud::buttons,
                 hud::catalog_wheel,
                 play::controls,
+                hud::reset_filter,
                 lighting,
                 play::picking,
                 play::walk,
@@ -513,13 +514,20 @@ pub(crate) fn run() -> io::Result<()> {
                 play::speech,
                 hydrate_furniture_layouts,
                 model::rebuild,
-                (glb::attach, glb::cleanup_pending, glb::materials).chain(),
+                (
+                    glb::attach,
+                    glb::cleanup_pending,
+                    glb::materials,
+                    glb::ghost_tint,
+                )
+                    .chain(),
             )
                 .chain(),
         )
         .add_systems(
             Update,
             (
+                model::pad,
                 model::preview,
                 model::shimmer,
                 effects::animate,

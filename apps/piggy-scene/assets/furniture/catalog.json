@@ -4292,5 +4292,2605 @@
     ],
     "price": 120,
     "interact": "none"
+  },
+  {
+    "id": "winter_festival_bench",
+    "name": "冬日长椅",
+    "category": "seating",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_bench.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_bench.png",
+    "size": [
+      1.121,
+      0.632,
+      0.731
+    ],
+    "price": 480,
+    "interact": "sit"
+  },
+  {
+    "id": "winter_festival_bench_short",
+    "name": "双人木凳",
+    "category": "seating",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_bench_short.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_bench_short.png",
+    "size": [
+      0.59,
+      0.601,
+      0.694
+    ],
+    "price": 480,
+    "interact": "sit"
+  },
+  {
+    "id": "winter_festival_lantern",
+    "name": "冬日街灯",
+    "category": "lighting",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_lantern.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_lantern.png",
+    "size": [
+      0.525,
+      0.455,
+      1.737
+    ],
+    "price": 260,
+    "interact": "toggle_light"
+  },
+  {
+    "id": "winter_festival_lantern_hanging",
+    "name": "雪夜挂灯",
+    "category": "lighting",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "ceiling",
+    "model": "furniture/models/winter_festival/winter_festival_lantern_hanging.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_lantern_hanging.png",
+    "size": [
+      0.383,
+      0.375,
+      0.6
+    ],
+    "price": 260,
+    "interact": "toggle_light"
+  },
+  {
+    "id": "winter_festival_lights_colored",
+    "name": "彩灯拉花",
+    "category": "lighting",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "wall",
+    "model": "furniture/models/winter_festival/winter_festival_lights_colored.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_lights_colored.png",
+    "size": [
+      0.909,
+      0.057,
+      0.285
+    ],
+    "price": 260,
+    "interact": "toggle_light"
+  },
+  {
+    "id": "winter_festival_lights_green",
+    "name": "青松灯串",
+    "category": "lighting",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "wall",
+    "model": "furniture/models/winter_festival/winter_festival_lights_green.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_lights_green.png",
+    "size": [
+      0.909,
+      0.057,
+      0.285
+    ],
+    "price": 260,
+    "interact": "toggle_light"
+  },
+  {
+    "id": "winter_festival_lights_red",
+    "name": "红果灯串",
+    "category": "lighting",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "wall",
+    "model": "furniture/models/winter_festival/winter_festival_lights_red.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_lights_red.png",
+    "size": [
+      0.909,
+      0.057,
+      0.285
+    ],
+    "price": 260,
+    "interact": "toggle_light"
+  },
+  {
+    "id": "winter_festival_tree_decorated",
+    "name": "彩球圣诞树",
+    "category": "plants",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_tree_decorated.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_tree_decorated.png",
+    "size": [
+      1.131,
+      1.131,
+      2.175
+    ],
+    "price": 180,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_tree_decorated_snow",
+    "name": "雪顶圣诞树",
+    "category": "plants",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_tree_decorated_snow.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_tree_decorated_snow.png",
+    "size": [
+      1.187,
+      1.187,
+      2.175
+    ],
+    "price": 180,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_tree",
+    "name": "青翠松树",
+    "category": "plants",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_tree.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_tree.png",
+    "size": [
+      1.131,
+      1.131,
+      1.824
+    ],
+    "price": 180,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_tree_snow_a",
+    "name": "初雪青松",
+    "category": "plants",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_tree_snow_a.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_tree_snow_a.png",
+    "size": [
+      1.131,
+      1.131,
+      1.824
+    ],
+    "price": 180,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_tree_snow_b",
+    "name": "积雪青松",
+    "category": "plants",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_tree_snow_b.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_tree_snow_b.png",
+    "size": [
+      1.187,
+      1.187,
+      1.872
+    ],
+    "price": 180,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_tree_snow_c",
+    "name": "雪绒松树",
+    "category": "plants",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_tree_snow_c.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_tree_snow_c.png",
+    "size": [
+      1.131,
+      1.131,
+      1.824
+    ],
+    "price": 180,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_wreath_decorated",
+    "name": "彩球花环",
+    "category": "wall",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "wall",
+    "model": "furniture/models/winter_festival/winter_festival_wreath_decorated.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_wreath_decorated.png",
+    "size": [
+      0.604,
+      0.233,
+      0.686
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_wreath",
+    "name": "蝴蝶结花环",
+    "category": "wall",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "wall",
+    "model": "furniture/models/winter_festival/winter_festival_wreath.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_wreath.png",
+    "size": [
+      0.604,
+      0.233,
+      0.686
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_snowflake_a",
+    "name": "冰蓝雪花",
+    "category": "wall",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "wall",
+    "model": "furniture/models/winter_festival/winter_festival_snowflake_a.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_snowflake_a.png",
+    "size": [
+      0.416,
+      0.105,
+      0.48
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_snowflake_c",
+    "name": "雪白晶花",
+    "category": "wall",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "wall",
+    "model": "furniture/models/winter_festival/winter_festival_snowflake_c.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_snowflake_c.png",
+    "size": [
+      0.416,
+      0.105,
+      0.48
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_sock_red",
+    "name": "红袜挂饰",
+    "category": "wall",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "wall",
+    "model": "furniture/models/winter_festival/winter_festival_sock_red.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_sock_red.png",
+    "size": [
+      0.275,
+      0.18,
+      0.561
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_sock_red_cane",
+    "name": "拐杖红袜",
+    "category": "wall",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "wall",
+    "model": "furniture/models/winter_festival/winter_festival_sock_red_cane.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_sock_red_cane.png",
+    "size": [
+      0.378,
+      0.221,
+      0.657
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_sock_green",
+    "name": "绿袜挂饰",
+    "category": "wall",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "wall",
+    "model": "furniture/models/winter_festival/winter_festival_sock_green.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_sock_green.png",
+    "size": [
+      0.275,
+      0.18,
+      0.561
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_sock_green_cane",
+    "name": "拐杖绿袜",
+    "category": "wall",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "wall",
+    "model": "furniture/models/winter_festival/winter_festival_sock_green_cane.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_sock_green_cane.png",
+    "size": [
+      0.378,
+      0.221,
+      0.657
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_menorah_candles",
+    "name": "九枝烛台",
+    "category": "decor",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_menorah_candles.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_menorah_candles.png",
+    "size": [
+      0.509,
+      0.17,
+      0.782
+    ],
+    "price": 120,
+    "interact": "toggle_light"
+  },
+  {
+    "id": "winter_festival_candy_cane_red",
+    "name": "草莓拐杖糖",
+    "category": "decor",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_candy_cane_red.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_candy_cane_red.png",
+    "size": [
+      0.269,
+      0.09,
+      0.407
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_candy_cane_green",
+    "name": "薄荷拐杖糖",
+    "category": "decor",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_candy_cane_green.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_candy_cane_green.png",
+    "size": [
+      0.269,
+      0.09,
+      0.407
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_gingerbread_man",
+    "name": "姜饼男孩",
+    "category": "decor",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "tabletop",
+    "model": "furniture/models/winter_festival/winter_festival_gingerbread_man.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_gingerbread_man.png",
+    "size": [
+      0.305,
+      0.072,
+      0.339
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_gingerbread_woman",
+    "name": "姜饼女孩",
+    "category": "decor",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "tabletop",
+    "model": "furniture/models/winter_festival/winter_festival_gingerbread_woman.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_gingerbread_woman.png",
+    "size": [
+      0.305,
+      0.111,
+      0.357
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_nutcracker",
+    "name": "胡桃夹子",
+    "category": "decor",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_nutcracker.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_nutcracker.png",
+    "size": [
+      0.494,
+      0.313,
+      0.97
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_present_a_cube",
+    "name": "红缎礼盒",
+    "category": "decor",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_present_a_cube.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_present_a_cube.png",
+    "size": [
+      0.405,
+      0.405,
+      0.514
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_present_a_rectangle",
+    "name": "长方红礼盒",
+    "category": "decor",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_present_a_rectangle.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_present_a_rectangle.png",
+    "size": [
+      0.585,
+      0.405,
+      0.379
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_present_a_round",
+    "name": "圆顶红礼盒",
+    "category": "decor",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_present_a_round.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_present_a_round.png",
+    "size": [
+      0.494,
+      0.494,
+      0.514
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_present_b_cube",
+    "name": "松绿礼盒",
+    "category": "decor",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_present_b_cube.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_present_b_cube.png",
+    "size": [
+      0.405,
+      0.405,
+      0.424
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_present_b_rectangle",
+    "name": "长方绿礼盒",
+    "category": "decor",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_present_b_rectangle.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_present_b_rectangle.png",
+    "size": [
+      0.585,
+      0.405,
+      0.424
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_present_b_round",
+    "name": "圆顶绿礼盒",
+    "category": "decor",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_present_b_round.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_present_b_round.png",
+    "size": [
+      0.494,
+      0.494,
+      0.424
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_reindeer",
+    "name": "小驯鹿",
+    "category": "decor",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_reindeer.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_reindeer.png",
+    "size": [
+      0.563,
+      0.964,
+      1.01
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_sled",
+    "name": "原木小雪橇",
+    "category": "decor",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_sled.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_sled.png",
+    "size": [
+      0.562,
+      0.9,
+      0.338
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_sled_long",
+    "name": "原木长雪橇",
+    "category": "decor",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_sled_long.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_sled_long.png",
+    "size": [
+      0.562,
+      0.9,
+      0.338
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_snowman",
+    "name": "微笑雪人",
+    "category": "decor",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_snowman.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_snowman.png",
+    "size": [
+      0.993,
+      0.619,
+      0.958
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_snowman_hat",
+    "name": "礼帽雪人",
+    "category": "decor",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_snowman_hat.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_snowman_hat.png",
+    "size": [
+      0.97,
+      0.619,
+      1.228
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_train_locomotive",
+    "name": "红黑小火车",
+    "category": "decor",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_train_locomotive.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_train_locomotive.png",
+    "size": [
+      0.603,
+      0.239,
+      0.385
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_train_tender",
+    "name": "煤水小车",
+    "category": "decor",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_train_tender.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_train_tender.png",
+    "size": [
+      0.311,
+      0.175,
+      0.164
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_train_wagon",
+    "name": "小火车车厢",
+    "category": "decor",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_train_wagon.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_train_wagon.png",
+    "size": [
+      0.644,
+      0.186,
+      0.282
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_train_wagon_logs",
+    "name": "运木小车厢",
+    "category": "decor",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_train_wagon_logs.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_train_wagon_logs.png",
+    "size": [
+      0.622,
+      0.175,
+      0.195
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "winter_festival_train_wagon_short",
+    "name": "迷你短车厢",
+    "category": "decor",
+    "series": "winter_festival",
+    "series_label": "冬日庆典",
+    "mount": "floor",
+    "model": "furniture/models/winter_festival/winter_festival_train_wagon_short.glb",
+    "thumb": "furniture/thumbs/winter_festival/winter_festival_train_wagon_short.png",
+    "size": [
+      0.333,
+      0.186,
+      0.282
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_stall_bench",
+    "name": "摆摊长凳",
+    "category": "seating",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_stall_bench.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_stall_bench.png",
+    "size": [
+      0.52,
+      1.88,
+      0.451
+    ],
+    "price": 480,
+    "interact": "sit"
+  },
+  {
+    "id": "cozy_market_stall_stool",
+    "name": "原木方墩",
+    "category": "seating",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_stall_stool.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_stall_stool.png",
+    "size": [
+      0.52,
+      0.52,
+      0.451
+    ],
+    "price": 480,
+    "interact": "sit"
+  },
+  {
+    "id": "cozy_market_clothing_table",
+    "name": "叠衣展示桌",
+    "category": "table",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_clothing_table.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_clothing_table.png",
+    "size": [
+      1.32,
+      0.87,
+      0.893
+    ],
+    "support_top_y": 0.893,
+    "price": 420,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_cash_register_self",
+    "name": "自助收银台",
+    "category": "table",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_cash_register_self.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_cash_register_self.png",
+    "size": [
+      1.35,
+      0.825,
+      1.039
+    ],
+    "support_top_y": 1.039,
+    "price": 420,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_stall",
+    "name": "原木摊桌",
+    "category": "table",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_stall.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_stall.png",
+    "size": [
+      1.3,
+      2.0,
+      0.731
+    ],
+    "support_top_y": 0.731,
+    "price": 420,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_display_bread",
+    "name": "面包陈列架",
+    "category": "storage",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_display_bread.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_display_bread.png",
+    "size": [
+      1.05,
+      0.9,
+      0.75
+    ],
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_display_cans",
+    "name": "罐头小货架",
+    "category": "storage",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_display_cans.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_display_cans.png",
+    "size": [
+      1.2,
+      1.2,
+      1.35
+    ],
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_shelf_bags",
+    "name": "零食小货架",
+    "category": "storage",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_shelf_bags.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_shelf_bags.png",
+    "size": [
+      1.2,
+      1.05,
+      1.295
+    ],
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_shelf_boxes",
+    "name": "礼盒小货架",
+    "category": "storage",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_shelf_boxes.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_shelf_boxes.png",
+    "size": [
+      1.2,
+      1.05,
+      1.275
+    ],
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_shelf_end",
+    "name": "端头展示架",
+    "category": "storage",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_shelf_end.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_shelf_end.png",
+    "size": [
+      1.2,
+      0.6,
+      1.575
+    ],
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_clothing_rack",
+    "name": "彩衣挂架",
+    "category": "storage",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_clothing_rack.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_clothing_rack.png",
+    "size": [
+      1.2,
+      0.753,
+      1.242
+    ],
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_freezers_standing",
+    "name": "双门冰柜",
+    "category": "storage",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_freezers_standing.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_freezers_standing.png",
+    "size": [
+      1.4,
+      0.672,
+      1.26
+    ],
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_lantern",
+    "name": "童话街灯",
+    "category": "lighting",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_lantern.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_lantern.png",
+    "size": [
+      0.303,
+      0.314,
+      2.178
+    ],
+    "price": 260,
+    "interact": "toggle_light"
+  },
+  {
+    "id": "cozy_market_display_flowers",
+    "name": "鲜花展示台",
+    "category": "plants",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_display_flowers.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_display_flowers.png",
+    "size": [
+      1.2,
+      1.2,
+      0.948
+    ],
+    "price": 180,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_tree",
+    "name": "绿意小松",
+    "category": "plants",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_tree.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_tree.png",
+    "size": [
+      0.87,
+      0.87,
+      2.051
+    ],
+    "price": 180,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_tree_crooked",
+    "name": "歪脖小松",
+    "category": "plants",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_tree_crooked.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_tree_crooked.png",
+    "size": [
+      0.87,
+      0.87,
+      2.051
+    ],
+    "price": 180,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_tree_high",
+    "name": "高个青松",
+    "category": "plants",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_tree_high.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_tree_high.png",
+    "size": [
+      0.87,
+      0.87,
+      2.527
+    ],
+    "price": 180,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_tree_high_crooked",
+    "name": "歪脖高松",
+    "category": "plants",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_tree_high_crooked.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_tree_high_crooked.png",
+    "size": [
+      0.87,
+      0.87,
+      2.527
+    ],
+    "price": 180,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_tree_high_round",
+    "name": "圆冠小树",
+    "category": "plants",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_tree_high_round.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_tree_high_round.png",
+    "size": [
+      0.917,
+      0.917,
+      2.476
+    ],
+    "price": 180,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_hedge",
+    "name": "整齐绿篱",
+    "category": "plants",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_hedge.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_hedge.png",
+    "size": [
+      0.5,
+      2.0,
+      0.5
+    ],
+    "price": 180,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_hedge_curved",
+    "name": "弯弯绿篱",
+    "category": "plants",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_hedge_curved.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_hedge_curved.png",
+    "size": [
+      2.0,
+      2.0,
+      0.5
+    ],
+    "price": 180,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_hedge_large_curved",
+    "name": "转角高绿篱",
+    "category": "plants",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_hedge_large_curved.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_hedge_large_curved.png",
+    "size": [
+      1.8,
+      1.8,
+      1.08
+    ],
+    "price": 180,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_banner_green",
+    "name": "青绿挂旗",
+    "category": "wall",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "wall",
+    "model": "furniture/models/cozy_market/cozy_market_banner_green.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_banner_green.png",
+    "size": [
+      0.1,
+      1.0,
+      1.679
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_banner_red",
+    "name": "暖红挂旗",
+    "category": "wall",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "wall",
+    "model": "furniture/models/cozy_market/cozy_market_banner_red.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_banner_red.png",
+    "size": [
+      0.1,
+      1.0,
+      1.679
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_display_fruit",
+    "name": "红苹果木盆",
+    "category": "decor",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_display_fruit.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_display_fruit.png",
+    "size": [
+      0.84,
+      0.84,
+      0.722
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_cash_register",
+    "name": "萌趣收银机",
+    "category": "decor",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "tabletop",
+    "model": "furniture/models/cozy_market/cozy_market_cash_register.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_cash_register.png",
+    "size": [
+      1.35,
+      1.275,
+      0.886
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_shopping_basket",
+    "name": "薄荷提篮",
+    "category": "decor",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "tabletop",
+    "model": "furniture/models/cozy_market/cozy_market_shopping_basket.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_shopping_basket.png",
+    "size": [
+      0.525,
+      0.525,
+      0.375
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_shopping_cart",
+    "name": "迷你购物车",
+    "category": "decor",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_shopping_cart.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_shopping_cart.png",
+    "size": [
+      0.525,
+      0.799,
+      0.579
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_gacha_machine",
+    "name": "扭蛋机",
+    "category": "decor",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_gacha_machine.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_gacha_machine.png",
+    "size": [
+      0.65,
+      0.671,
+      1.466
+    ],
+    "price": 120,
+    "interact": "play"
+  },
+  {
+    "id": "cozy_market_hand_truck",
+    "name": "搬货小推车",
+    "category": "decor",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_hand_truck.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_hand_truck.png",
+    "size": [
+      0.56,
+      0.552,
+      0.82
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_stall_green",
+    "name": "绿棚市集摊",
+    "category": "decor",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_stall_green.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_stall_green.png",
+    "size": [
+      1.7,
+      1.7,
+      2.103
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_stall_red",
+    "name": "红棚市集摊",
+    "category": "decor",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_stall_red.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_stall_red.png",
+    "size": [
+      1.7,
+      1.7,
+      2.103
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_cart",
+    "name": "木轮手推车",
+    "category": "decor",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_cart.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_cart.png",
+    "size": [
+      1.429,
+      2.144,
+      0.857
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_cart_high",
+    "name": "草垛木推车",
+    "category": "decor",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_cart_high.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_cart_high.png",
+    "size": [
+      1.429,
+      2.224,
+      1.377
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_fountain_round",
+    "name": "圆池小喷泉",
+    "category": "decor",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_fountain_round.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_fountain_round.png",
+    "size": [
+      2.0,
+      2.0,
+      0.28
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_fountain_round_detail",
+    "name": "双层圆喷泉",
+    "category": "decor",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_fountain_round_detail.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_fountain_round_detail.png",
+    "size": [
+      2.0,
+      2.0,
+      0.48
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_fountain_square",
+    "name": "方池小喷泉",
+    "category": "decor",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_fountain_square.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_fountain_square.png",
+    "size": [
+      2.0,
+      2.0,
+      0.455
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_fountain_square_detail",
+    "name": "雅致方喷泉",
+    "category": "decor",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_fountain_square_detail.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_fountain_square_detail.png",
+    "size": [
+      2.0,
+      2.0,
+      0.48
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_fence",
+    "name": "童话木栅栏",
+    "category": "decor",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_fence.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_fence.png",
+    "size": [
+      0.15,
+      2.0,
+      0.76
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_fence_curved",
+    "name": "转角木栅栏",
+    "category": "decor",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_fence_curved.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_fence_curved.png",
+    "size": [
+      2.0,
+      2.0,
+      0.76
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "cozy_market_fence_gate",
+    "name": "木栅小院门",
+    "category": "decor",
+    "series": "cozy_market",
+    "series_label": "萌系市集",
+    "mount": "floor",
+    "model": "furniture/models/cozy_market/cozy_market_fence_gate.glb",
+    "thumb": "furniture/thumbs/cozy_market/cozy_market_fence_gate.png",
+    "size": [
+      0.15,
+      2.0,
+      0.76
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_chair",
+    "name": "古典木椅",
+    "category": "seating",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_chair.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_chair.png",
+    "size": [
+      0.45,
+      0.45,
+      0.736
+    ],
+    "price": 480,
+    "interact": "sit"
+  },
+  {
+    "id": "storybook_study_stool",
+    "name": "小木方凳",
+    "category": "seating",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_stool.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_stool.png",
+    "size": [
+      0.45,
+      0.45,
+      0.3
+    ],
+    "price": 480,
+    "interact": "sit"
+  },
+  {
+    "id": "storybook_study_table_long_tablecloth_decorated_a",
+    "name": "盛宴长桌",
+    "category": "table",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_table_long_tablecloth_decorated_a.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_table_long_tablecloth_decorated_a.png",
+    "size": [
+      1.235,
+      2.4,
+      1.131
+    ],
+    "support_top_y": 1.131,
+    "price": 420,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_table_long_tablecloth",
+    "name": "素布长桌",
+    "category": "table",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_table_long_tablecloth.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_table_long_tablecloth.png",
+    "size": [
+      1.2,
+      2.4,
+      0.6
+    ],
+    "support_top_y": 0.6,
+    "price": 420,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_table_long_decorated_a",
+    "name": "酒香长桌",
+    "category": "table",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_table_long_decorated_a.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_table_long_decorated_a.png",
+    "size": [
+      1.235,
+      2.4,
+      1.131
+    ],
+    "support_top_y": 1.131,
+    "price": 420,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_table_long",
+    "name": "原木长桌",
+    "category": "table",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_table_long.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_table_long.png",
+    "size": [
+      1.2,
+      2.4,
+      0.6
+    ],
+    "support_top_y": 0.6,
+    "price": 420,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_table_medium_tablecloth_decorated_b",
+    "name": "布巾餐方桌",
+    "category": "table",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_table_medium_tablecloth_decorated_b.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_table_medium_tablecloth_decorated_b.png",
+    "size": [
+      1.2,
+      1.2,
+      1.131
+    ],
+    "support_top_y": 1.131,
+    "price": 420,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_table_medium_decorated_a",
+    "name": "酒瓶方桌",
+    "category": "table",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_table_medium_decorated_a.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_table_medium_decorated_a.png",
+    "size": [
+      1.2,
+      1.2,
+      1.131
+    ],
+    "support_top_y": 1.131,
+    "price": 420,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_table_medium",
+    "name": "古朴方桌",
+    "category": "table",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_table_medium.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_table_medium.png",
+    "size": [
+      1.2,
+      1.2,
+      0.6
+    ],
+    "support_top_y": 0.6,
+    "price": 420,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_table_small",
+    "name": "小巧方桌",
+    "category": "table",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_table_small.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_table_small.png",
+    "size": [
+      0.6,
+      0.6,
+      0.6
+    ],
+    "support_top_y": 0.6,
+    "price": 420,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_keg_decorated",
+    "name": "原木桶桌",
+    "category": "table",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_keg_decorated.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_keg_decorated.png",
+    "size": [
+      2.112,
+      1.2,
+      1.23
+    ],
+    "support_top_y": 1.23,
+    "price": 420,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_bed_decorated",
+    "name": "童话木床",
+    "category": "storage",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_bed_decorated.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_bed_decorated.png",
+    "size": [
+      1.564,
+      1.834,
+      1.02
+    ],
+    "price": 560,
+    "interact": "lie"
+  },
+  {
+    "id": "storybook_study_chest",
+    "name": "原木宝箱",
+    "category": "storage",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_chest.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_chest.png",
+    "size": [
+      1.02,
+      0.868,
+      0.78
+    ],
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_chest_gold",
+    "name": "金币宝箱",
+    "category": "storage",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_chest_gold.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_chest_gold.png",
+    "size": [
+      1.02,
+      0.868,
+      0.78
+    ],
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_trunk_large_a",
+    "name": "大号储物箱",
+    "category": "storage",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_trunk_large_a.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_trunk_large_a.png",
+    "size": [
+      0.9,
+      0.78,
+      0.6
+    ],
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_trunk_medium_c",
+    "name": "中号储物箱",
+    "category": "storage",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_trunk_medium_c.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_trunk_medium_c.png",
+    "size": [
+      0.572,
+      0.525,
+      0.436
+    ],
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_trunk_small_a",
+    "name": "迷你储物箱",
+    "category": "storage",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_trunk_small_a.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_trunk_small_a.png",
+    "size": [
+      0.405,
+      0.35,
+      0.291
+    ],
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_barrel_large_decorated",
+    "name": "酒香大木桶",
+    "category": "storage",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_barrel_large_decorated.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_barrel_large_decorated.png",
+    "size": [
+      1.163,
+      1.113,
+      1.534
+    ],
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_barrel_small_stack",
+    "name": "三桶小酒垛",
+    "category": "storage",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_barrel_small_stack.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_barrel_small_stack.png",
+    "size": [
+      1.11,
+      0.6,
+      1.062
+    ],
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_barrel_large",
+    "name": "原木大酒桶",
+    "category": "storage",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_barrel_large.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_barrel_large.png",
+    "size": [
+      1.08,
+      1.08,
+      1.2
+    ],
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_crates_stacked",
+    "name": "叠放小木箱",
+    "category": "storage",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_crates_stacked.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_crates_stacked.png",
+    "size": [
+      1.254,
+      1.35,
+      1.285
+    ],
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_candle_lit",
+    "name": "书房暖烛",
+    "category": "lighting",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "tabletop",
+    "model": "furniture/models/storybook_study/storybook_study_candle_lit.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_candle_lit.png",
+    "size": [
+      0.201,
+      0.198,
+      0.631
+    ],
+    "price": 260,
+    "interact": "toggle_light"
+  },
+  {
+    "id": "storybook_study_candle_thin_lit",
+    "name": "细杆暖烛",
+    "category": "lighting",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "tabletop",
+    "model": "furniture/models/storybook_study/storybook_study_candle_thin_lit.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_candle_thin_lit.png",
+    "size": [
+      0.116,
+      0.114,
+      0.631
+    ],
+    "price": 260,
+    "interact": "toggle_light"
+  },
+  {
+    "id": "storybook_study_candle_triple",
+    "name": "三支烛台",
+    "category": "lighting",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "tabletop",
+    "model": "furniture/models/storybook_study/storybook_study_candle_triple.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_candle_triple.png",
+    "size": [
+      0.301,
+      0.234,
+      0.524
+    ],
+    "price": 260,
+    "interact": "toggle_light"
+  },
+  {
+    "id": "storybook_study_banner_red",
+    "name": "暖红挂毯",
+    "category": "wall",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "wall",
+    "model": "furniture/models/storybook_study/storybook_study_banner_red.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_banner_red.png",
+    "size": [
+      0.9,
+      0.187,
+      1.918
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_banner_green",
+    "name": "森绿挂毯",
+    "category": "wall",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "wall",
+    "model": "furniture/models/storybook_study/storybook_study_banner_green.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_banner_green.png",
+    "size": [
+      0.9,
+      0.187,
+      1.918
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_banner_brown",
+    "name": "琥珀挂毯",
+    "category": "wall",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "wall",
+    "model": "furniture/models/storybook_study/storybook_study_banner_brown.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_banner_brown.png",
+    "size": [
+      0.9,
+      0.187,
+      1.918
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_banner_patterna_red",
+    "name": "格纹红挂毯",
+    "category": "wall",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "wall",
+    "model": "furniture/models/storybook_study/storybook_study_banner_patterna_red.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_banner_patterna_red.png",
+    "size": [
+      0.9,
+      0.187,
+      1.918
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_banner_patterna_green",
+    "name": "格纹绿挂毯",
+    "category": "wall",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "wall",
+    "model": "furniture/models/storybook_study/storybook_study_banner_patterna_green.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_banner_patterna_green.png",
+    "size": [
+      0.9,
+      0.187,
+      1.918
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_banner_patternc_red",
+    "name": "双色红挂毯",
+    "category": "wall",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "wall",
+    "model": "furniture/models/storybook_study/storybook_study_banner_patternc_red.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_banner_patternc_red.png",
+    "size": [
+      0.9,
+      0.187,
+      1.918
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_banner_triple_green",
+    "name": "三联绿挂旗",
+    "category": "wall",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "wall",
+    "model": "furniture/models/storybook_study/storybook_study_banner_triple_green.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_banner_triple_green.png",
+    "size": [
+      2.035,
+      0.199,
+      1.758
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_banner_triple_red",
+    "name": "三联红挂旗",
+    "category": "wall",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "wall",
+    "model": "furniture/models/storybook_study/storybook_study_banner_triple_red.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_banner_triple_red.png",
+    "size": [
+      2.035,
+      0.199,
+      1.758
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_shelf_large",
+    "name": "长条木壁架",
+    "category": "wall",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "wall",
+    "model": "furniture/models/storybook_study/storybook_study_shelf_large.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_shelf_large.png",
+    "size": [
+      1.2,
+      0.3,
+      0.27
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_shelf_small_candles",
+    "name": "烛台壁架",
+    "category": "wall",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "wall",
+    "model": "furniture/models/storybook_study/storybook_study_shelf_small_candles.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_shelf_small_candles.png",
+    "size": [
+      0.6,
+      0.3,
+      0.597
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_wall_shelves",
+    "name": "复古大书架",
+    "category": "wall",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "wall",
+    "model": "furniture/models/storybook_study/storybook_study_wall_shelves.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_wall_shelves.png",
+    "size": [
+      2.0,
+      0.684,
+      2.0
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_shelves",
+    "name": "双层壁挂架",
+    "category": "wall",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "wall",
+    "model": "furniture/models/storybook_study/storybook_study_shelves.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_shelves.png",
+    "size": [
+      1.2,
+      0.3,
+      1.17
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_shelf_small",
+    "name": "短款壁挂架",
+    "category": "wall",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "wall",
+    "model": "furniture/models/storybook_study/storybook_study_shelf_small.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_shelf_small.png",
+    "size": [
+      0.6,
+      0.3,
+      0.24
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_keyring_hanging",
+    "name": "钥匙挂架",
+    "category": "wall",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "wall",
+    "model": "furniture/models/storybook_study/storybook_study_keyring_hanging.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_keyring_hanging.png",
+    "size": [
+      0.408,
+      0.23,
+      0.732
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_bottle_a_labeled_brown",
+    "name": "琥珀药水瓶",
+    "category": "decor",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "tabletop",
+    "model": "furniture/models/storybook_study/storybook_study_bottle_a_labeled_brown.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_bottle_a_labeled_brown.png",
+    "size": [
+      0.221,
+      0.221,
+      0.531
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_bottle_a_labeled_green",
+    "name": "翡翠药水瓶",
+    "category": "decor",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "tabletop",
+    "model": "furniture/models/storybook_study/storybook_study_bottle_a_labeled_green.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_bottle_a_labeled_green.png",
+    "size": [
+      0.221,
+      0.221,
+      0.531
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_bottle_b_brown",
+    "name": "琥珀圆肚瓶",
+    "category": "decor",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "tabletop",
+    "model": "furniture/models/storybook_study/storybook_study_bottle_b_brown.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_bottle_b_brown.png",
+    "size": [
+      0.332,
+      0.332,
+      0.531
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_bottle_b_green",
+    "name": "翡翠圆肚瓶",
+    "category": "decor",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "tabletop",
+    "model": "furniture/models/storybook_study/storybook_study_bottle_b_green.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_bottle_b_green.png",
+    "size": [
+      0.332,
+      0.332,
+      0.531
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_bottle_c_brown",
+    "name": "琥珀胖药瓶",
+    "category": "decor",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "tabletop",
+    "model": "furniture/models/storybook_study/storybook_study_bottle_c_brown.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_bottle_c_brown.png",
+    "size": [
+      0.442,
+      0.442,
+      0.544
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_bottle_c_green",
+    "name": "翡翠胖药瓶",
+    "category": "decor",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "tabletop",
+    "model": "furniture/models/storybook_study/storybook_study_bottle_c_green.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_bottle_c_green.png",
+    "size": [
+      0.442,
+      0.442,
+      0.544
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_box_small_decorated",
+    "name": "金币小宝箱",
+    "category": "decor",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_box_small_decorated.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_box_small_decorated.png",
+    "size": [
+      0.894,
+      0.892,
+      0.89
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_coin_stack_large",
+    "name": "金币小金山",
+    "category": "decor",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_coin_stack_large.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_coin_stack_large.png",
+    "size": [
+      0.862,
+      0.995,
+      0.694
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "storybook_study_coin_stack_small",
+    "name": "金币小堆",
+    "category": "decor",
+    "series": "storybook_study",
+    "series_label": "魔法书房",
+    "mount": "floor",
+    "model": "furniture/models/storybook_study/storybook_study_coin_stack_small.glb",
+    "thumb": "furniture/thumbs/storybook_study/storybook_study_coin_stack_small.png",
+    "size": [
+      0.576,
+      0.538,
+      0.287
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "spa_bath_bathroom_sink",
+    "name": "立柱洗手台",
+    "category": "storage",
+    "series": "spa_bath",
+    "series_label": "暖汤卫浴",
+    "mount": "floor",
+    "model": "furniture/models/spa_bath/spa_bath_bathroom_sink.glb",
+    "thumb": "furniture/thumbs/spa_bath/spa_bath_bathroom_sink.png",
+    "size": [
+      0.68,
+      0.58,
+      1.12
+    ],
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "spa_bath_bathroom_sink_square",
+    "name": "方盆洗手台",
+    "category": "storage",
+    "series": "spa_bath",
+    "series_label": "暖汤卫浴",
+    "mount": "floor",
+    "model": "furniture/models/spa_bath/spa_bath_bathroom_sink_square.glb",
+    "thumb": "furniture/thumbs/spa_bath/spa_bath_bathroom_sink_square.png",
+    "size": [
+      0.86,
+      0.6,
+      1.16
+    ],
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "spa_bath_bathroom_cabinet_drawer",
+    "name": "原木洗手柜",
+    "category": "storage",
+    "series": "spa_bath",
+    "series_label": "暖汤卫浴",
+    "mount": "floor",
+    "model": "furniture/models/spa_bath/spa_bath_bathroom_cabinet_drawer.glb",
+    "thumb": "furniture/thumbs/spa_bath/spa_bath_bathroom_cabinet_drawer.png",
+    "size": [
+      0.86,
+      0.64,
+      0.944
+    ],
+    "support_top_y": 0.944,
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "spa_bath_washer",
+    "name": "滚筒洗衣机",
+    "category": "storage",
+    "series": "spa_bath",
+    "series_label": "暖汤卫浴",
+    "mount": "floor",
+    "model": "furniture/models/spa_bath/spa_bath_washer.glb",
+    "thumb": "furniture/thumbs/spa_bath/spa_bath_washer.png",
+    "size": [
+      0.78,
+      0.78,
+      0.94
+    ],
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "spa_bath_dryer",
+    "name": "滚筒烘干机",
+    "category": "storage",
+    "series": "spa_bath",
+    "series_label": "暖汤卫浴",
+    "mount": "floor",
+    "model": "furniture/models/spa_bath/spa_bath_dryer.glb",
+    "thumb": "furniture/thumbs/spa_bath/spa_bath_dryer.png",
+    "size": [
+      0.78,
+      0.76,
+      0.94
+    ],
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "spa_bath_washer_dryer_stacked",
+    "name": "洗烘叠叠机",
+    "category": "storage",
+    "series": "spa_bath",
+    "series_label": "暖汤卫浴",
+    "mount": "floor",
+    "model": "furniture/models/spa_bath/spa_bath_washer_dryer_stacked.glb",
+    "thumb": "furniture/thumbs/spa_bath/spa_bath_washer_dryer_stacked.png",
+    "size": [
+      0.78,
+      0.78,
+      1.88
+    ],
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "spa_bath_bathroom_cabinet",
+    "name": "镜面小吊柜",
+    "category": "wall",
+    "series": "spa_bath",
+    "series_label": "暖汤卫浴",
+    "mount": "wall",
+    "model": "furniture/models/spa_bath/spa_bath_bathroom_cabinet.glb",
+    "thumb": "furniture/thumbs/spa_bath/spa_bath_bathroom_cabinet.png",
+    "size": [
+      0.46,
+      0.26,
+      0.78
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "spa_bath_bathroom_mirror",
+    "name": "原木梳妆镜",
+    "category": "wall",
+    "series": "spa_bath",
+    "series_label": "暖汤卫浴",
+    "mount": "wall",
+    "model": "furniture/models/spa_bath/spa_bath_bathroom_mirror.glb",
+    "thumb": "furniture/thumbs/spa_bath/spa_bath_bathroom_mirror.png",
+    "size": [
+      0.603,
+      0.289,
+      0.869
+    ],
+    "price": 220,
+    "interact": "none"
+  },
+  {
+    "id": "spa_bath_bathtub",
+    "name": "奶油浴缸",
+    "category": "decor",
+    "series": "spa_bath",
+    "series_label": "暖汤卫浴",
+    "mount": "floor",
+    "model": "furniture/models/spa_bath/spa_bath_bathtub.glb",
+    "thumb": "furniture/thumbs/spa_bath/spa_bath_bathtub.png",
+    "size": [
+      2.023,
+      0.952,
+      0.714
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "spa_bath_shower",
+    "name": "玻璃淋浴间",
+    "category": "decor",
+    "series": "spa_bath",
+    "series_label": "暖汤卫浴",
+    "mount": "floor",
+    "model": "furniture/models/spa_bath/spa_bath_shower.glb",
+    "thumb": "furniture/thumbs/spa_bath/spa_bath_shower.png",
+    "size": [
+      1.011,
+      1.047,
+      1.969
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "spa_bath_shower_round",
+    "name": "圆弧淋浴间",
+    "category": "decor",
+    "series": "spa_bath",
+    "series_label": "暖汤卫浴",
+    "mount": "floor",
+    "model": "furniture/models/spa_bath/spa_bath_shower_round.glb",
+    "thumb": "furniture/thumbs/spa_bath/spa_bath_shower_round.png",
+    "size": [
+      1.011,
+      1.011,
+      1.969
+    ],
+    "price": 120,
+    "interact": "none"
+  },
+  {
+    "id": "retro_den_desk_corner",
+    "name": "转角电脑桌",
+    "category": "table",
+    "series": "retro_den",
+    "series_label": "复古娱乐",
+    "mount": "floor",
+    "model": "furniture/models/retro_den/retro_den_desk_corner.glb",
+    "thumb": "furniture/thumbs/retro_den/retro_den_desk_corner.png",
+    "size": [
+      1.949,
+      1.949,
+      0.769
+    ],
+    "support_top_y": 0.769,
+    "price": 420,
+    "interact": "none"
+  },
+  {
+    "id": "retro_den_cabinet_television",
+    "name": "开放电视柜",
+    "category": "storage",
+    "series": "retro_den",
+    "series_label": "复古娱乐",
+    "mount": "floor",
+    "model": "furniture/models/retro_den/retro_den_cabinet_television.glb",
+    "thumb": "furniture/thumbs/retro_den/retro_den_cabinet_television.png",
+    "size": [
+      1.6,
+      0.5,
+      0.62
+    ],
+    "support_top_y": 0.62,
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "retro_den_cabinet_television_doors",
+    "name": "双门电视柜",
+    "category": "storage",
+    "series": "retro_den",
+    "series_label": "复古娱乐",
+    "mount": "floor",
+    "model": "furniture/models/retro_den/retro_den_cabinet_television_doors.glb",
+    "thumb": "furniture/thumbs/retro_den/retro_den_cabinet_television_doors.png",
+    "size": [
+      1.6,
+      0.52,
+      0.62
+    ],
+    "support_top_y": 0.62,
+    "price": 560,
+    "interact": "none"
+  },
+  {
+    "id": "retro_den_computer_screen",
+    "name": "液晶显示器",
+    "category": "decor",
+    "series": "retro_den",
+    "series_label": "复古娱乐",
+    "mount": "tabletop",
+    "model": "furniture/models/retro_den/retro_den_computer_screen.glb",
+    "thumb": "furniture/thumbs/retro_den/retro_den_computer_screen.png",
+    "size": [
+      0.785,
+      0.208,
+      0.589
+    ],
+    "price": 120,
+    "interact": "play"
+  },
+  {
+    "id": "retro_den_computer_keyboard",
+    "name": "雾蓝键盘",
+    "category": "decor",
+    "series": "retro_den",
+    "series_label": "复古娱乐",
+    "mount": "tabletop",
+    "model": "furniture/models/retro_den/retro_den_computer_keyboard.glb",
+    "thumb": "furniture/thumbs/retro_den/retro_den_computer_keyboard.png",
+    "size": [
+      0.564,
+      0.236,
+      0.055
+    ],
+    "price": 120,
+    "interact": "play"
+  },
+  {
+    "id": "retro_den_laptop",
+    "name": "翻盖小电脑",
+    "category": "decor",
+    "series": "retro_den",
+    "series_label": "复古娱乐",
+    "mount": "tabletop",
+    "model": "furniture/models/retro_den/retro_den_laptop.glb",
+    "thumb": "furniture/thumbs/retro_den/retro_den_laptop.png",
+    "size": [
+      0.528,
+      0.48,
+      0.324
+    ],
+    "price": 120,
+    "interact": "play"
+  },
+  {
+    "id": "retro_den_speaker",
+    "name": "立式大音箱",
+    "category": "decor",
+    "series": "retro_den",
+    "series_label": "复古娱乐",
+    "mount": "floor",
+    "model": "furniture/models/retro_den/retro_den_speaker.glb",
+    "thumb": "furniture/thumbs/retro_den/retro_den_speaker.png",
+    "size": [
+      0.296,
+      0.296,
+      1.273
+    ],
+    "price": 120,
+    "interact": "play"
+  },
+  {
+    "id": "retro_den_speaker_small",
+    "name": "原木小音箱",
+    "category": "decor",
+    "series": "retro_den",
+    "series_label": "复古娱乐",
+    "mount": "tabletop",
+    "model": "furniture/models/retro_den/retro_den_speaker_small.glb",
+    "thumb": "furniture/thumbs/retro_den/retro_den_speaker_small.png",
+    "size": [
+      0.296,
+      0.266,
+      0.596
+    ],
+    "price": 120,
+    "interact": "play"
+  },
+  {
+    "id": "retro_den_television_modern",
+    "name": "平板大电视",
+    "category": "decor",
+    "series": "retro_den",
+    "series_label": "复古娱乐",
+    "mount": "tabletop",
+    "model": "furniture/models/retro_den/retro_den_television_modern.glb",
+    "thumb": "furniture/thumbs/retro_den/retro_den_television_modern.png",
+    "size": [
+      1.37,
+      0.257,
+      0.909
+    ],
+    "price": 120,
+    "interact": "play"
+  },
+  {
+    "id": "retro_den_ceiling_fan",
+    "name": "木叶小吊扇",
+    "category": "decor",
+    "series": "retro_den",
+    "series_label": "复古娱乐",
+    "mount": "ceiling",
+    "model": "furniture/models/retro_den/retro_den_ceiling_fan.glb",
+    "thumb": "furniture/thumbs/retro_den/retro_den_ceiling_fan.png",
+    "size": [
+      0.909,
+      1.05,
+      0.267
+    ],
+    "price": 120,
+    "interact": "play"
   }
 ]

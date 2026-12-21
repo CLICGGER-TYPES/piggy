@@ -110,23 +110,34 @@ pub struct FurnitureCatalog {
     items: Vec<FurnitureEntry>,
 }
 
-pub const PACK_SERIES: [(&str, &str); 6] = [
+pub const PACK_SERIES: [(&str, &str); 11] = [
     ("cozy_home", "暖木居家"),
     ("pastel_living", "奶油客厅"),
     ("bistro_kitchen", "小馆厨房"),
     ("sweet_bakery", "甜点茶歇"),
     ("garden_flora", "花园绿植"),
     ("autumn_lantern", "暖灯秋日"),
+    ("winter_festival", "冬日庆典"),
+    ("cozy_market", "萌系市集"),
+    ("storybook_study", "魔法书房"),
+    ("spa_bath", "暖汤卫浴"),
+    ("retro_den", "复古娱乐"),
 ];
 
 pub fn series_short_label(key: &str) -> &'static str {
     match key {
+        "classic" => "经典",
         "cozy_home" => "居家",
         "pastel_living" => "客厅",
         "bistro_kitchen" => "厨房",
         "sweet_bakery" => "甜点",
         "garden_flora" => "花园",
         "autumn_lantern" => "暖灯",
+        "winter_festival" => "冬庆",
+        "cozy_market" => "市集",
+        "storybook_study" => "书房",
+        "spa_bath" => "卫浴",
+        "retro_den" => "娱乐",
         _ => "全部",
     }
 }
@@ -860,7 +871,15 @@ impl Kind {
 mod tests {
     use super::{
         Category, FurnitureCatalog, FurnitureEntry, FurnitureInteract, Kind, Mount, PACK_SERIES,
+        series_short_label,
     };
+
+    #[test]
+    fn classic_series_keeps_its_chinese_short_label() {
+        assert_eq!(series_short_label("classic"), "经典");
+        assert_eq!(series_short_label("cozy_home"), "居家");
+        assert_eq!(series_short_label("unknown"), "全部");
+    }
 
     #[test]
     fn furniture_catalog_accepts_external_categories_and_rejects_unknown_values() {
@@ -932,7 +951,7 @@ mod tests {
         let catalog =
             FurnitureCatalog::from_json(include_str!("../../assets/furniture/catalog.json"))
                 .expect("bundled furniture catalog must remain loadable");
-        assert_eq!(catalog.items().len(), 250);
+        assert_eq!(catalog.items().len(), 402);
         let expected = [
             ("cozy_home", 53),
             ("pastel_living", 66),
@@ -940,6 +959,11 @@ mod tests {
             ("sweet_bakery", 40),
             ("garden_flora", 22),
             ("autumn_lantern", 15),
+            ("winter_festival", 43),
+            ("cozy_market", 41),
+            ("storybook_study", 47),
+            ("spa_bath", 11),
+            ("retro_den", 10),
         ];
         for (series, count) in expected {
             assert_eq!(
@@ -970,7 +994,7 @@ mod tests {
                 entry.name
             );
         }
-        assert_eq!(PACK_SERIES.len(), 6);
+        assert_eq!(PACK_SERIES.len(), 11);
     }
 
     #[test]

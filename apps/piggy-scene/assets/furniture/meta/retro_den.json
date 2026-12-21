@@ -1,0 +1,194 @@
+{
+  "pack": "retro_den",
+  "series_label": "复古娱乐",
+  "short_label": "娱乐",
+  "sources": [
+    {
+      "pack": "kenney_furniture",
+      "author": "Kenney.nl",
+      "source": "https://kenney.nl/assets/furniture-kit",
+      "license": "CC0 1.0 Universal"
+    }
+  ],
+  "stats": {
+    "count": 10,
+    "triangles": 1520,
+    "glb_bytes": 108572,
+    "thumb_bytes": 480584
+  },
+  "items": [
+    {
+      "id": "retro_den_desk_corner",
+      "name": "转角电脑桌",
+      "category": "table",
+      "series": "retro_den",
+      "series_label": "复古娱乐",
+      "mount": "floor",
+      "model": "furniture/models/retro_den/retro_den_desk_corner.glb",
+      "thumb": "furniture/thumbs/retro_den/retro_den_desk_corner.png",
+      "size": [
+        1.949,
+        1.949,
+        0.769
+      ],
+      "support_top_y": 0.769,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "retro_den_cabinet_television",
+      "name": "开放电视柜",
+      "category": "storage",
+      "series": "retro_den",
+      "series_label": "复古娱乐",
+      "mount": "floor",
+      "model": "furniture/models/retro_den/retro_den_cabinet_television.glb",
+      "thumb": "furniture/thumbs/retro_den/retro_den_cabinet_television.png",
+      "size": [
+        1.6,
+        0.5,
+        0.62
+      ],
+      "support_top_y": 0.62,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "retro_den_cabinet_television_doors",
+      "name": "双门电视柜",
+      "category": "storage",
+      "series": "retro_den",
+      "series_label": "复古娱乐",
+      "mount": "floor",
+      "model": "furniture/models/retro_den/retro_den_cabinet_television_doors.glb",
+      "thumb": "furniture/thumbs/retro_den/retro_den_cabinet_television_doors.png",
+      "size": [
+        1.6,
+        0.52,
+        0.62
+      ],
+      "support_top_y": 0.62,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "retro_den_computer_screen",
+      "name": "液晶显示器",
+      "category": "decor",
+      "series": "retro_den",
+      "series_label": "复古娱乐",
+      "mount": "tabletop",
+      "model": "furniture/models/retro_den/retro_den_computer_screen.glb",
+      "thumb": "furniture/thumbs/retro_den/retro_den_computer_screen.png",
+      "size": [
+        0.785,
+        0.208,
+        0.589
+      ],
+      "price": 120,
+      "interact": "play"
+    },
+    {
+      "id": "retro_den_computer_keyboard",
+      "name": "雾蓝键盘",
+      "category": "decor",
+      "series": "retro_den",
+      "series_label": "复古娱乐",
+      "mount": "tabletop",
+      "model": "furniture/models/retro_den/retro_den_computer_keyboard.glb",
+      "thumb": "furniture/thumbs/retro_den/retro_den_computer_keyboard.png",
+      "size": [
+        0.564,
+        0.236,
+        0.055
+      ],
+      "price": 120,
+      "interact": "play"
+    },
+    {
+      "id": "retro_den_laptop",
+      "name": "翻盖小电脑",
+      "category": "decor",
+      "series": "retro_den",
+      "series_label": "复古娱乐",
+      "mount": "tabletop",
+      "model": "furniture/models/retro_den/retro_den_laptop.glb",
+      "thumb": "furniture/thumbs/retro_den/retro_den_laptop.png",
+      "size": [
+        0.528,
+        0.48,
+        0.324
+      ],
+      "price": 120,
+      "interact": "play"
+    },
+    {
+      "id": "retro_den_speaker",
+      "name": "立式大音箱",
+      "category": "decor",
+      "series": "retro_den",
+      "series_label": "复古娱乐",
+      "mount": "floor",
+      "model": "furniture/models/retro_den/retro_den_speaker.glb",
+      "thumb": "furniture/thumbs/retro_den/retro_den_speaker.png",
+      "size": [
+        0.296,
+        0.296,
+        1.273
+      ],
+      "price": 120,
+      "interact": "play"
+    },
+    {
+      "id": "retro_den_speaker_small",
+      "name": "原木小音箱",
+      "category": "decor",
+      "series": "retro_den",
+      "series_label": "复古娱乐",
+      "mount": "tabletop",
+      "model": "furniture/models/retro_den/retro_den_speaker_small.glb",
+      "thumb": "furniture/thumbs/retro_den/retro_den_speaker_small.png",
+      "size": [
+        0.296,
+        0.266,
+        0.596
+      ],
+      "price": 120,
+      "interact": "play"
+    },
+    {
+      "id": "retro_den_television_modern",
+      "name": "平板大电视",
+      "category": "decor",
+      "series": "retro_den",
+      "series_label": "复古娱乐",
+      "mount": "tabletop",
+      "model": "furniture/models/retro_den/retro_den_television_modern.glb",
+      "thumb": "furniture/thumbs/retro_den/retro_den_television_modern.png",
+      "size": [
+        1.37,
+        0.257,
+        0.909
+      ],
+      "price": 120,
+      "interact": "play"
+    },
+    {
+      "id": "retro_den_ceiling_fan",
+      "name": "木叶小吊扇",
+      "category": "decor",
+      "series": "retro_den",
+      "series_label": "复古娱乐",
+      "mount": "ceiling",
+      "model": "furniture/models/retro_den/retro_den_ceiling_fan.glb",
+      "thumb": "furniture/thumbs/retro_den/retro_den_ceiling_fan.png",
+      "size": [
+        0.909,
+        1.05,
+        0.267
+      ],
+      "price": 120,
+      "interact": "play"
+    }
+  ]
+}

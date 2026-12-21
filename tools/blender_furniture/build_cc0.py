@@ -11,6 +11,7 @@ import colorsys
 import json
 import math
 import os
+import struct
 import sys
 import time
 from pathlib import Path
@@ -115,7 +116,7 @@ def kenney_pastel(rgb, name=""):
     return (r, g, b)
 
 
-def tune_materials(hue_fix: bool, kenney_tune: bool = False):
+def tune_materials(hue_fix: bool, kenney_tune: bool = False, roughness: float = 0.75):
     for mat in bpy.data.materials:
         if not mat.use_nodes:
             continue
@@ -123,7 +124,7 @@ def tune_materials(hue_fix: bool, kenney_tune: bool = False):
         if bsdf is None:
             continue
         bsdf.inputs["Metallic"].default_value = 0.0
-        bsdf.inputs["Roughness"].default_value = 0.75
+        bsdf.inputs["Roughness"].default_value = min(0.82, max(0.72, roughness))
         base_color = bsdf.inputs["Base Color"]
         if base_color.is_linked:
             continue
@@ -141,14 +142,38 @@ def tune_materials(hue_fix: bool, kenney_tune: bool = False):
 
 
 def downscale_images(max_side: int = 512):
+    """Shrink oversized atlases and pack every image so GLBs stay self-contained."""
     for image in bpy.data.images:
         width, height = image.size[:]
+        if width <= 0 or height <= 0:
+            continue
         if max(width, height) > max_side:
-            image.scale(max_side, max_side)
-            try:
-                image.pack()
-            except RuntimeError:
-                pass
+            ratio = max_side / max(width, height)
+            image.scale(
+                max(1, round(width * ratio)),
+                max(1, round(height * ratio)),
+            )
+        try:
+            image.pack()
+        except RuntimeError:
+            pass
+
+
+def verify_glb(path: Path):
+    data = path.read_bytes()
+    assert data[:4] == b"glTF", f"invalid GLB header: {path}"
+    json_len = struct.unpack("<I", data[12:16])[0]
+    doc = json.loads(data[20 : 20 + json_len])
+    for buffer in doc.get("buffers", []):
+        assert "uri" not in buffer, f"external buffer in {path}"
+    for image in doc.get("images", []):
+        assert "uri" not in image, f"external image in {path}"
+    for material in doc.get("materials", []):
+        pbr = material.get("pbrMetallicRoughness", {})
+        metallic = pbr.get("metallicFactor", 1.0)
+        roughness = pbr.get("roughnessFactor", 1.0)
+        assert metallic <= 0.15, f"metallic {metallic} in {path}"
+        assert 0.62 <= roughness <= 0.85, f"roughness {roughness} in {path}"
 
 
 def normalize_meshes(meshes, mount: str, scale: float):
@@ -335,11 +360,19 @@ def render_thumb(meshes, mn, mx, mount, path: Path):
     bpy.ops.render.render(write_still=True)
 
 
+def resolve_source(pack, item):
+    raw_root = pack.get("raw_root", manifest.RAW)
+    base = Path(raw_root) / pack["dir"]
+    for ext in pack.get("exts", [pack["ext"]]):
+        candidate = base / (item["src"] + ext)
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError(base / (item["src"] + pack["ext"]))
+
+
 def process_item(args, series, item):
     pack = manifest.PACKS[item["pack"]]
-    src = Path(manifest.RAW) / pack["dir"] / (item["src"] + pack["ext"])
-    if not src.is_file():
-        raise FileNotFoundError(src)
+    src = resolve_source(pack, item)
     item_id = f"{series}_{item['slug']}"
     model_rel = f"furniture/models/{series}/{item_id}.glb"
     thumb_rel = f"furniture/thumbs/{series}/{item_id}.png"
@@ -359,6 +392,7 @@ def process_item(args, series, item):
     tune_materials(
         pack.get("texture_hue_fix", False),
         pack.get("material_tune", False),
+        pack.get("roughness", 0.75),
     )
     raw_height = mx0.z - mn0.z
     if item.get("target_height"):
@@ -368,6 +402,7 @@ def process_item(args, series, item):
     mn, mx, glb_min, glb_max = normalize_meshes(meshes, item["mount"], scale)
     tris = sum(len(p.vertices) - 2 for obj in meshes for p in obj.data.polygons)
     export_glb(meshes, model_path)
+    verify_glb(model_path)
     render_thumb(meshes, mn, mx, item["mount"], thumb_path)
     gltf_size = [round(glb_max[i] - glb_min[i], 4) for i in range(3)]
     return {

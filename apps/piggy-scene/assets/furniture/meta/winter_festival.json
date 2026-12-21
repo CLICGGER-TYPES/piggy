@@ -1,0 +1,752 @@
+{
+  "pack": "winter_festival",
+  "series_label": "冬日庆典",
+  "short_label": "冬庆",
+  "sources": [
+    {
+      "pack": "kenney_holiday",
+      "author": "Kenney.nl",
+      "source": "https://kenney.nl/assets/holiday-kit",
+      "license": "CC0 1.0 Universal"
+    }
+  ],
+  "stats": {
+    "count": 43,
+    "triangles": 17569,
+    "glb_bytes": 1717180,
+    "thumb_bytes": 2300658
+  },
+  "items": [
+    {
+      "id": "winter_festival_bench",
+      "name": "冬日长椅",
+      "category": "seating",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_bench.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_bench.png",
+      "size": [
+        1.121,
+        0.632,
+        0.731
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "winter_festival_bench_short",
+      "name": "双人木凳",
+      "category": "seating",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_bench_short.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_bench_short.png",
+      "size": [
+        0.59,
+        0.601,
+        0.694
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "winter_festival_lantern",
+      "name": "冬日街灯",
+      "category": "lighting",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_lantern.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_lantern.png",
+      "size": [
+        0.525,
+        0.455,
+        1.737
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "winter_festival_lantern_hanging",
+      "name": "雪夜挂灯",
+      "category": "lighting",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "ceiling",
+      "model": "furniture/models/winter_festival/winter_festival_lantern_hanging.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_lantern_hanging.png",
+      "size": [
+        0.383,
+        0.375,
+        0.6
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "winter_festival_lights_colored",
+      "name": "彩灯拉花",
+      "category": "lighting",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "wall",
+      "model": "furniture/models/winter_festival/winter_festival_lights_colored.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_lights_colored.png",
+      "size": [
+        0.909,
+        0.057,
+        0.285
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "winter_festival_lights_green",
+      "name": "青松灯串",
+      "category": "lighting",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "wall",
+      "model": "furniture/models/winter_festival/winter_festival_lights_green.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_lights_green.png",
+      "size": [
+        0.909,
+        0.057,
+        0.285
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "winter_festival_lights_red",
+      "name": "红果灯串",
+      "category": "lighting",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "wall",
+      "model": "furniture/models/winter_festival/winter_festival_lights_red.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_lights_red.png",
+      "size": [
+        0.909,
+        0.057,
+        0.285
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "winter_festival_tree_decorated",
+      "name": "彩球圣诞树",
+      "category": "plants",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_tree_decorated.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_tree_decorated.png",
+      "size": [
+        1.131,
+        1.131,
+        2.175
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_tree_decorated_snow",
+      "name": "雪顶圣诞树",
+      "category": "plants",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_tree_decorated_snow.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_tree_decorated_snow.png",
+      "size": [
+        1.187,
+        1.187,
+        2.175
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_tree",
+      "name": "青翠松树",
+      "category": "plants",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_tree.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_tree.png",
+      "size": [
+        1.131,
+        1.131,
+        1.824
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_tree_snow_a",
+      "name": "初雪青松",
+      "category": "plants",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_tree_snow_a.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_tree_snow_a.png",
+      "size": [
+        1.131,
+        1.131,
+        1.824
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_tree_snow_b",
+      "name": "积雪青松",
+      "category": "plants",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_tree_snow_b.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_tree_snow_b.png",
+      "size": [
+        1.187,
+        1.187,
+        1.872
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_tree_snow_c",
+      "name": "雪绒松树",
+      "category": "plants",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_tree_snow_c.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_tree_snow_c.png",
+      "size": [
+        1.131,
+        1.131,
+        1.824
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_wreath_decorated",
+      "name": "彩球花环",
+      "category": "wall",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "wall",
+      "model": "furniture/models/winter_festival/winter_festival_wreath_decorated.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_wreath_decorated.png",
+      "size": [
+        0.604,
+        0.233,
+        0.686
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_wreath",
+      "name": "蝴蝶结花环",
+      "category": "wall",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "wall",
+      "model": "furniture/models/winter_festival/winter_festival_wreath.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_wreath.png",
+      "size": [
+        0.604,
+        0.233,
+        0.686
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_snowflake_a",
+      "name": "冰蓝雪花",
+      "category": "wall",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "wall",
+      "model": "furniture/models/winter_festival/winter_festival_snowflake_a.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_snowflake_a.png",
+      "size": [
+        0.416,
+        0.105,
+        0.48
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_snowflake_c",
+      "name": "雪白晶花",
+      "category": "wall",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "wall",
+      "model": "furniture/models/winter_festival/winter_festival_snowflake_c.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_snowflake_c.png",
+      "size": [
+        0.416,
+        0.105,
+        0.48
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_sock_red",
+      "name": "红袜挂饰",
+      "category": "wall",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "wall",
+      "model": "furniture/models/winter_festival/winter_festival_sock_red.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_sock_red.png",
+      "size": [
+        0.275,
+        0.18,
+        0.561
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_sock_red_cane",
+      "name": "拐杖红袜",
+      "category": "wall",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "wall",
+      "model": "furniture/models/winter_festival/winter_festival_sock_red_cane.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_sock_red_cane.png",
+      "size": [
+        0.378,
+        0.221,
+        0.657
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_sock_green",
+      "name": "绿袜挂饰",
+      "category": "wall",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "wall",
+      "model": "furniture/models/winter_festival/winter_festival_sock_green.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_sock_green.png",
+      "size": [
+        0.275,
+        0.18,
+        0.561
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_sock_green_cane",
+      "name": "拐杖绿袜",
+      "category": "wall",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "wall",
+      "model": "furniture/models/winter_festival/winter_festival_sock_green_cane.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_sock_green_cane.png",
+      "size": [
+        0.378,
+        0.221,
+        0.657
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_menorah_candles",
+      "name": "九枝烛台",
+      "category": "decor",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_menorah_candles.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_menorah_candles.png",
+      "size": [
+        0.509,
+        0.17,
+        0.782
+      ],
+      "price": 120,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "winter_festival_candy_cane_red",
+      "name": "草莓拐杖糖",
+      "category": "decor",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_candy_cane_red.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_candy_cane_red.png",
+      "size": [
+        0.269,
+        0.09,
+        0.407
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_candy_cane_green",
+      "name": "薄荷拐杖糖",
+      "category": "decor",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_candy_cane_green.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_candy_cane_green.png",
+      "size": [
+        0.269,
+        0.09,
+        0.407
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_gingerbread_man",
+      "name": "姜饼男孩",
+      "category": "decor",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "tabletop",
+      "model": "furniture/models/winter_festival/winter_festival_gingerbread_man.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_gingerbread_man.png",
+      "size": [
+        0.305,
+        0.072,
+        0.339
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_gingerbread_woman",
+      "name": "姜饼女孩",
+      "category": "decor",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "tabletop",
+      "model": "furniture/models/winter_festival/winter_festival_gingerbread_woman.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_gingerbread_woman.png",
+      "size": [
+        0.305,
+        0.111,
+        0.357
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_nutcracker",
+      "name": "胡桃夹子",
+      "category": "decor",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_nutcracker.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_nutcracker.png",
+      "size": [
+        0.494,
+        0.313,
+        0.97
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_present_a_cube",
+      "name": "红缎礼盒",
+      "category": "decor",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_present_a_cube.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_present_a_cube.png",
+      "size": [
+        0.405,
+        0.405,
+        0.514
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_present_a_rectangle",
+      "name": "长方红礼盒",
+      "category": "decor",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_present_a_rectangle.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_present_a_rectangle.png",
+      "size": [
+        0.585,
+        0.405,
+        0.379
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_present_a_round",
+      "name": "圆顶红礼盒",
+      "category": "decor",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_present_a_round.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_present_a_round.png",
+      "size": [
+        0.494,
+        0.494,
+        0.514
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_present_b_cube",
+      "name": "松绿礼盒",
+      "category": "decor",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_present_b_cube.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_present_b_cube.png",
+      "size": [
+        0.405,
+        0.405,
+        0.424
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_present_b_rectangle",
+      "name": "长方绿礼盒",
+      "category": "decor",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_present_b_rectangle.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_present_b_rectangle.png",
+      "size": [
+        0.585,
+        0.405,
+        0.424
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_present_b_round",
+      "name": "圆顶绿礼盒",
+      "category": "decor",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_present_b_round.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_present_b_round.png",
+      "size": [
+        0.494,
+        0.494,
+        0.424
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_reindeer",
+      "name": "小驯鹿",
+      "category": "decor",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_reindeer.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_reindeer.png",
+      "size": [
+        0.563,
+        0.964,
+        1.01
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_sled",
+      "name": "原木小雪橇",
+      "category": "decor",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_sled.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_sled.png",
+      "size": [
+        0.562,
+        0.9,
+        0.338
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_sled_long",
+      "name": "原木长雪橇",
+      "category": "decor",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_sled_long.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_sled_long.png",
+      "size": [
+        0.562,
+        0.9,
+        0.338
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_snowman",
+      "name": "微笑雪人",
+      "category": "decor",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_snowman.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_snowman.png",
+      "size": [
+        0.993,
+        0.619,
+        0.958
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_snowman_hat",
+      "name": "礼帽雪人",
+      "category": "decor",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_snowman_hat.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_snowman_hat.png",
+      "size": [
+        0.97,
+        0.619,
+        1.228
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_train_locomotive",
+      "name": "红黑小火车",
+      "category": "decor",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_train_locomotive.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_train_locomotive.png",
+      "size": [
+        0.603,
+        0.239,
+        0.385
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_train_tender",
+      "name": "煤水小车",
+      "category": "decor",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_train_tender.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_train_tender.png",
+      "size": [
+        0.311,
+        0.175,
+        0.164
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_train_wagon",
+      "name": "小火车车厢",
+      "category": "decor",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_train_wagon.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_train_wagon.png",
+      "size": [
+        0.644,
+        0.186,
+        0.282
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_train_wagon_logs",
+      "name": "运木小车厢",
+      "category": "decor",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_train_wagon_logs.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_train_wagon_logs.png",
+      "size": [
+        0.622,
+        0.175,
+        0.195
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "winter_festival_train_wagon_short",
+      "name": "迷你短车厢",
+      "category": "decor",
+      "series": "winter_festival",
+      "series_label": "冬日庆典",
+      "mount": "floor",
+      "model": "furniture/models/winter_festival/winter_festival_train_wagon_short.glb",
+      "thumb": "furniture/thumbs/winter_festival/winter_festival_train_wagon_short.png",
+      "size": [
+        0.333,
+        0.186,
+        0.282
+      ],
+      "price": 120,
+      "interact": "none"
+    }
+  ]
+}

@@ -1,0 +1,209 @@
+{
+  "pack": "spa_bath",
+  "series_label": "暖汤卫浴",
+  "short_label": "卫浴",
+  "sources": [
+    {
+      "pack": "kenney_furniture",
+      "author": "Kenney.nl",
+      "source": "https://kenney.nl/assets/furniture-kit",
+      "license": "CC0 1.0 Universal"
+    }
+  ],
+  "stats": {
+    "count": 11,
+    "triangles": 5540,
+    "glb_bytes": 364488,
+    "thumb_bytes": 524741
+  },
+  "items": [
+    {
+      "id": "spa_bath_bathroom_sink",
+      "name": "立柱洗手台",
+      "category": "storage",
+      "series": "spa_bath",
+      "series_label": "暖汤卫浴",
+      "mount": "floor",
+      "model": "furniture/models/spa_bath/spa_bath_bathroom_sink.glb",
+      "thumb": "furniture/thumbs/spa_bath/spa_bath_bathroom_sink.png",
+      "size": [
+        0.68,
+        0.58,
+        1.12
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "spa_bath_bathroom_sink_square",
+      "name": "方盆洗手台",
+      "category": "storage",
+      "series": "spa_bath",
+      "series_label": "暖汤卫浴",
+      "mount": "floor",
+      "model": "furniture/models/spa_bath/spa_bath_bathroom_sink_square.glb",
+      "thumb": "furniture/thumbs/spa_bath/spa_bath_bathroom_sink_square.png",
+      "size": [
+        0.86,
+        0.6,
+        1.16
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "spa_bath_bathroom_cabinet_drawer",
+      "name": "原木洗手柜",
+      "category": "storage",
+      "series": "spa_bath",
+      "series_label": "暖汤卫浴",
+      "mount": "floor",
+      "model": "furniture/models/spa_bath/spa_bath_bathroom_cabinet_drawer.glb",
+      "thumb": "furniture/thumbs/spa_bath/spa_bath_bathroom_cabinet_drawer.png",
+      "size": [
+        0.86,
+        0.64,
+        0.944
+      ],
+      "support_top_y": 0.944,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "spa_bath_washer",
+      "name": "滚筒洗衣机",
+      "category": "storage",
+      "series": "spa_bath",
+      "series_label": "暖汤卫浴",
+      "mount": "floor",
+      "model": "furniture/models/spa_bath/spa_bath_washer.glb",
+      "thumb": "furniture/thumbs/spa_bath/spa_bath_washer.png",
+      "size": [
+        0.78,
+        0.78,
+        0.94
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "spa_bath_dryer",
+      "name": "滚筒烘干机",
+      "category": "storage",
+      "series": "spa_bath",
+      "series_label": "暖汤卫浴",
+      "mount": "floor",
+      "model": "furniture/models/spa_bath/spa_bath_dryer.glb",
+      "thumb": "furniture/thumbs/spa_bath/spa_bath_dryer.png",
+      "size": [
+        0.78,
+        0.76,
+        0.94
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "spa_bath_washer_dryer_stacked",
+      "name": "洗烘叠叠机",
+      "category": "storage",
+      "series": "spa_bath",
+      "series_label": "暖汤卫浴",
+      "mount": "floor",
+      "model": "furniture/models/spa_bath/spa_bath_washer_dryer_stacked.glb",
+      "thumb": "furniture/thumbs/spa_bath/spa_bath_washer_dryer_stacked.png",
+      "size": [
+        0.78,
+        0.78,
+        1.88
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "spa_bath_bathroom_cabinet",
+      "name": "镜面小吊柜",
+      "category": "wall",
+      "series": "spa_bath",
+      "series_label": "暖汤卫浴",
+      "mount": "wall",
+      "model": "furniture/models/spa_bath/spa_bath_bathroom_cabinet.glb",
+      "thumb": "furniture/thumbs/spa_bath/spa_bath_bathroom_cabinet.png",
+      "size": [
+        0.46,
+        0.26,
+        0.78
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "spa_bath_bathroom_mirror",
+      "name": "原木梳妆镜",
+      "category": "wall",
+      "series": "spa_bath",
+      "series_label": "暖汤卫浴",
+      "mount": "wall",
+      "model": "furniture/models/spa_bath/spa_bath_bathroom_mirror.glb",
+      "thumb": "furniture/thumbs/spa_bath/spa_bath_bathroom_mirror.png",
+      "size": [
+        0.603,
+        0.289,
+        0.869
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "spa_bath_bathtub",
+      "name": "奶油浴缸",
+      "category": "decor",
+      "series": "spa_bath",
+      "series_label": "暖汤卫浴",
+      "mount": "floor",
+      "model": "furniture/models/spa_bath/spa_bath_bathtub.glb",
+      "thumb": "furniture/thumbs/spa_bath/spa_bath_bathtub.png",
+      "size": [
+        2.023,
+        0.952,
+        0.714
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "spa_bath_shower",
+      "name": "玻璃淋浴间",
+      "category": "decor",
+      "series": "spa_bath",
+      "series_label": "暖汤卫浴",
+      "mount": "floor",
+      "model": "furniture/models/spa_bath/spa_bath_shower.glb",
+      "thumb": "furniture/thumbs/spa_bath/spa_bath_shower.png",
+      "size": [
+        1.011,
+        1.047,
+        1.969
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "spa_bath_shower_round",
+      "name": "圆弧淋浴间",
+      "category": "decor",
+      "series": "spa_bath",
+      "series_label": "暖汤卫浴",
+      "mount": "floor",
+      "model": "furniture/models/spa_bath/spa_bath_shower_round.glb",
+      "thumb": "furniture/thumbs/spa_bath/spa_bath_shower_round.png",
+      "size": [
+        1.011,
+        1.011,
+        1.969
+      ],
+      "price": 120,
+      "interact": "none"
+    }
+  ]
+}

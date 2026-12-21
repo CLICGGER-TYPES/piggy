@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Publish the built CC0 furniture library into piggy-scene and QA sheets.
 
-Reads the report emitted by build_cc0.py, clears the legacy 1,000-item library,
-copies the new GLBs/thumbs, writes catalog.json + per-series meta files, and
-renders the six Chinese-labelled contact sheets outside the repository.
+Reads the report emitted by build_cc0.py, rebuilds the 402-item library,
+copies the GLBs/thumbs, writes catalog.json + per-series meta files, and
+renders the Chinese-labelled contact sheets outside the repository.
 """
 from __future__ import annotations
 
@@ -20,7 +20,19 @@ import cc0_manifest as manifest  # noqa: E402
 
 FONT_PATH = "/usr/share/fonts/noto-cjk/NotoSansCJK-Medium.ttc"
 FONT_INDEX = 2
-SERIES_ORDER = ["cozy_home", "pastel_living", "bistro_kitchen", "sweet_bakery", "garden_flora", "autumn_lantern"]
+SERIES_ORDER = [
+    "cozy_home",
+    "pastel_living",
+    "bistro_kitchen",
+    "sweet_bakery",
+    "garden_flora",
+    "autumn_lantern",
+    "winter_festival",
+    "cozy_market",
+    "storybook_study",
+    "spa_bath",
+    "retro_den",
+]
 CATEGORY_PRICE = {
     "seating": 480,
     "table": 420,
@@ -34,9 +46,13 @@ SOURCE_LINES = {
     "kaykit_furniture": "KayKit Furniture Bits 1.0 · Kay Lousberg · CC0 1.0",
     "kaykit_restaurant": "KayKit Restaurant Bits 1.0 · Kay Lousberg · CC0 1.0",
     "kaykit_halloween": "KayKit Halloween Bits 1.0 · Kay Lousberg · CC0 1.0",
-    "kenney_furniture": "Kenney Furniture Kit · Kenney.nl · CC0 1.0",
-    "kenney_food": "Kenney Food Kit · Kenney.nl · CC0 1.0",
-    "kenney_nature": "Kenney Nature Kit · Kenney.nl · CC0 1.0",
+    "kaykit_dungeon": "KayKit Dungeon Remastered 1.0 · Kay Lousberg · CC0 1.0",
+    "kenney_furniture": "Kenney Furniture Kit 2.0 · Kenney.nl · CC0 1.0",
+    "kenney_food": "Kenney Food Kit 2.0 · Kenney.nl · CC0 1.0",
+    "kenney_nature": "Kenney Nature Kit 2.1 · Kenney.nl · CC0 1.0",
+    "kenney_holiday": "Kenney Holiday Kit 2.0 · Kenney.nl · CC0 1.0",
+    "kenney_market": "Kenney Mini Market 2.1 · Kenney.nl · CC0 1.0",
+    "kenney_town": "Kenney Fantasy Town Kit 2.0 · Kenney.nl · CC0 1.0",
 }
 
 

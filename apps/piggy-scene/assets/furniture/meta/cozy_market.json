@@ -1,0 +1,727 @@
+{
+  "pack": "cozy_market",
+  "series_label": "萌系市集",
+  "short_label": "市集",
+  "sources": [
+    {
+      "pack": "kenney_town",
+      "author": "Kenney.nl",
+      "source": "https://kenney.nl/assets/fantasy-town-kit",
+      "license": "CC0 1.0 Universal"
+    },
+    {
+      "pack": "kenney_market",
+      "author": "Kenney.nl",
+      "source": "https://kenney.nl/assets/mini-market",
+      "license": "CC0 1.0 Universal"
+    }
+  ],
+  "stats": {
+    "count": 41,
+    "triangles": 19059,
+    "glb_bytes": 2101920,
+    "thumb_bytes": 2167807
+  },
+  "items": [
+    {
+      "id": "cozy_market_stall_bench",
+      "name": "摆摊长凳",
+      "category": "seating",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_stall_bench.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_stall_bench.png",
+      "size": [
+        0.52,
+        1.88,
+        0.451
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "cozy_market_stall_stool",
+      "name": "原木方墩",
+      "category": "seating",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_stall_stool.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_stall_stool.png",
+      "size": [
+        0.52,
+        0.52,
+        0.451
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "cozy_market_clothing_table",
+      "name": "叠衣展示桌",
+      "category": "table",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_clothing_table.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_clothing_table.png",
+      "size": [
+        1.32,
+        0.87,
+        0.893
+      ],
+      "support_top_y": 0.893,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_cash_register_self",
+      "name": "自助收银台",
+      "category": "table",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_cash_register_self.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_cash_register_self.png",
+      "size": [
+        1.35,
+        0.825,
+        1.039
+      ],
+      "support_top_y": 1.039,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_stall",
+      "name": "原木摊桌",
+      "category": "table",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_stall.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_stall.png",
+      "size": [
+        1.3,
+        2.0,
+        0.731
+      ],
+      "support_top_y": 0.731,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_display_bread",
+      "name": "面包陈列架",
+      "category": "storage",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_display_bread.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_display_bread.png",
+      "size": [
+        1.05,
+        0.9,
+        0.75
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_display_cans",
+      "name": "罐头小货架",
+      "category": "storage",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_display_cans.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_display_cans.png",
+      "size": [
+        1.2,
+        1.2,
+        1.35
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_shelf_bags",
+      "name": "零食小货架",
+      "category": "storage",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_shelf_bags.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_shelf_bags.png",
+      "size": [
+        1.2,
+        1.05,
+        1.295
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_shelf_boxes",
+      "name": "礼盒小货架",
+      "category": "storage",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_shelf_boxes.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_shelf_boxes.png",
+      "size": [
+        1.2,
+        1.05,
+        1.275
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_shelf_end",
+      "name": "端头展示架",
+      "category": "storage",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_shelf_end.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_shelf_end.png",
+      "size": [
+        1.2,
+        0.6,
+        1.575
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_clothing_rack",
+      "name": "彩衣挂架",
+      "category": "storage",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_clothing_rack.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_clothing_rack.png",
+      "size": [
+        1.2,
+        0.753,
+        1.242
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_freezers_standing",
+      "name": "双门冰柜",
+      "category": "storage",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_freezers_standing.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_freezers_standing.png",
+      "size": [
+        1.4,
+        0.672,
+        1.26
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_lantern",
+      "name": "童话街灯",
+      "category": "lighting",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_lantern.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_lantern.png",
+      "size": [
+        0.303,
+        0.314,
+        2.178
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "cozy_market_display_flowers",
+      "name": "鲜花展示台",
+      "category": "plants",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_display_flowers.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_display_flowers.png",
+      "size": [
+        1.2,
+        1.2,
+        0.948
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_tree",
+      "name": "绿意小松",
+      "category": "plants",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_tree.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_tree.png",
+      "size": [
+        0.87,
+        0.87,
+        2.051
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_tree_crooked",
+      "name": "歪脖小松",
+      "category": "plants",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_tree_crooked.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_tree_crooked.png",
+      "size": [
+        0.87,
+        0.87,
+        2.051
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_tree_high",
+      "name": "高个青松",
+      "category": "plants",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_tree_high.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_tree_high.png",
+      "size": [
+        0.87,
+        0.87,
+        2.527
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_tree_high_crooked",
+      "name": "歪脖高松",
+      "category": "plants",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_tree_high_crooked.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_tree_high_crooked.png",
+      "size": [
+        0.87,
+        0.87,
+        2.527
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_tree_high_round",
+      "name": "圆冠小树",
+      "category": "plants",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_tree_high_round.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_tree_high_round.png",
+      "size": [
+        0.917,
+        0.917,
+        2.476
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_hedge",
+      "name": "整齐绿篱",
+      "category": "plants",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_hedge.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_hedge.png",
+      "size": [
+        0.5,
+        2.0,
+        0.5
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_hedge_curved",
+      "name": "弯弯绿篱",
+      "category": "plants",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_hedge_curved.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_hedge_curved.png",
+      "size": [
+        2.0,
+        2.0,
+        0.5
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_hedge_large_curved",
+      "name": "转角高绿篱",
+      "category": "plants",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_hedge_large_curved.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_hedge_large_curved.png",
+      "size": [
+        1.8,
+        1.8,
+        1.08
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_banner_green",
+      "name": "青绿挂旗",
+      "category": "wall",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "wall",
+      "model": "furniture/models/cozy_market/cozy_market_banner_green.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_banner_green.png",
+      "size": [
+        0.1,
+        1.0,
+        1.679
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_banner_red",
+      "name": "暖红挂旗",
+      "category": "wall",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "wall",
+      "model": "furniture/models/cozy_market/cozy_market_banner_red.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_banner_red.png",
+      "size": [
+        0.1,
+        1.0,
+        1.679
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_display_fruit",
+      "name": "红苹果木盆",
+      "category": "decor",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_display_fruit.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_display_fruit.png",
+      "size": [
+        0.84,
+        0.84,
+        0.722
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_cash_register",
+      "name": "萌趣收银机",
+      "category": "decor",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "tabletop",
+      "model": "furniture/models/cozy_market/cozy_market_cash_register.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_cash_register.png",
+      "size": [
+        1.35,
+        1.275,
+        0.886
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_shopping_basket",
+      "name": "薄荷提篮",
+      "category": "decor",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "tabletop",
+      "model": "furniture/models/cozy_market/cozy_market_shopping_basket.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_shopping_basket.png",
+      "size": [
+        0.525,
+        0.525,
+        0.375
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_shopping_cart",
+      "name": "迷你购物车",
+      "category": "decor",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_shopping_cart.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_shopping_cart.png",
+      "size": [
+        0.525,
+        0.799,
+        0.579
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_gacha_machine",
+      "name": "扭蛋机",
+      "category": "decor",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_gacha_machine.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_gacha_machine.png",
+      "size": [
+        0.65,
+        0.671,
+        1.466
+      ],
+      "price": 120,
+      "interact": "play"
+    },
+    {
+      "id": "cozy_market_hand_truck",
+      "name": "搬货小推车",
+      "category": "decor",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_hand_truck.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_hand_truck.png",
+      "size": [
+        0.56,
+        0.552,
+        0.82
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_stall_green",
+      "name": "绿棚市集摊",
+      "category": "decor",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_stall_green.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_stall_green.png",
+      "size": [
+        1.7,
+        1.7,
+        2.103
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_stall_red",
+      "name": "红棚市集摊",
+      "category": "decor",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_stall_red.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_stall_red.png",
+      "size": [
+        1.7,
+        1.7,
+        2.103
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_cart",
+      "name": "木轮手推车",
+      "category": "decor",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_cart.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_cart.png",
+      "size": [
+        1.429,
+        2.144,
+        0.857
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_cart_high",
+      "name": "草垛木推车",
+      "category": "decor",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_cart_high.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_cart_high.png",
+      "size": [
+        1.429,
+        2.224,
+        1.377
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_fountain_round",
+      "name": "圆池小喷泉",
+      "category": "decor",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_fountain_round.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_fountain_round.png",
+      "size": [
+        2.0,
+        2.0,
+        0.28
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_fountain_round_detail",
+      "name": "双层圆喷泉",
+      "category": "decor",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_fountain_round_detail.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_fountain_round_detail.png",
+      "size": [
+        2.0,
+        2.0,
+        0.48
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_fountain_square",
+      "name": "方池小喷泉",
+      "category": "decor",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_fountain_square.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_fountain_square.png",
+      "size": [
+        2.0,
+        2.0,
+        0.455
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_fountain_square_detail",
+      "name": "雅致方喷泉",
+      "category": "decor",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_fountain_square_detail.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_fountain_square_detail.png",
+      "size": [
+        2.0,
+        2.0,
+        0.48
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_fence",
+      "name": "童话木栅栏",
+      "category": "decor",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_fence.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_fence.png",
+      "size": [
+        0.15,
+        2.0,
+        0.76
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_fence_curved",
+      "name": "转角木栅栏",
+      "category": "decor",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_fence_curved.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_fence_curved.png",
+      "size": [
+        2.0,
+        2.0,
+        0.76
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_market_fence_gate",
+      "name": "木栅小院门",
+      "category": "decor",
+      "series": "cozy_market",
+      "series_label": "萌系市集",
+      "mount": "floor",
+      "model": "furniture/models/cozy_market/cozy_market_fence_gate.glb",
+      "thumb": "furniture/thumbs/cozy_market/cozy_market_fence_gate.png",
+      "size": [
+        0.15,
+        2.0,
+        0.76
+      ],
+      "price": 120,
+      "interact": "none"
+    }
+  ]
+}

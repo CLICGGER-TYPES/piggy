@@ -1,6 +1,6 @@
 //! Sims 4 style Build/Buy chrome: top build bar, status strip and the
 //! bottom docked left-category / right-grid catalog drawer.
-use super::super::catalog::{FurnitureCatalog, PACK_SERIES, series_short_label};
+use super::super::catalog::{FurnitureCatalog, FurnitureEntry, PACK_SERIES, series_short_label};
 use super::*;
 use bevy::{
     input::mouse::AccumulatedMouseScroll, ui::widget::NodeImageMode, window::PrimaryWindow,
@@ -9,6 +9,9 @@ use bevy::{
 pub(super) const GRID_ROWS: usize = 2;
 pub(super) const GRID_COLS_MIN: usize = 8;
 pub(super) const GRID_COLS_MAX: usize = 9;
+/// The legacy hand-built furniture series: 144 classic pieces that live
+/// outside the photographed CC0 pack catalog.
+pub(super) const CLASSIC_SERIES: &str = "classic";
 const CARD_GAP: f32 = 5.;
 const LEFT_WIDTH: f32 = 224.;
 const PANEL_HEIGHT: f32 = 188.;
@@ -58,6 +61,9 @@ fn entry_total(
     active: Category,
     series_filter: &str,
 ) -> usize {
+    if series_filter == CLASSIC_SERIES {
+        return classic_items(active).len();
+    }
     match inventory {
         Some(catalog) => catalog
             .items()
@@ -68,6 +74,25 @@ fn entry_total(
             })
             .count(),
         None => active.items().len(),
+    }
+}
+
+/// The eight tabs keep working under the classic filter, with the All tab
+/// paging through every legacy kind. A few kinds repeat across the legacy
+/// category lists, so All deduplicates to exactly 144 pieces.
+fn classic_items(active: Category) -> Vec<Kind> {
+    if active == Category::All {
+        let mut kinds = Vec::with_capacity(144);
+        for category in Category::ALL {
+            for kind in category.items() {
+                if !kinds.contains(&kind) {
+                    kinds.push(kind);
+                }
+            }
+        }
+        kinds
+    } else {
+        active.items().to_vec()
     }
 }
 
@@ -184,6 +209,93 @@ impl Painter<'_, '_, '_> {
             12.,
             MUTED,
         );
+    }
+
+    /// One explicit card row of the two-row grid. Rows are filled with
+    /// exactly `cols` cards on a full page so both lines always stay flush.
+    fn card_row(&mut self, parent: Entity) -> Entity {
+        self.c
+            .spawn((
+                ChildOf(parent),
+                Node {
+                    width: percent(100),
+                    height: percent(50),
+                    flex_direction: FlexDirection::Row,
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    column_gap: px(CARD_GAP),
+                    ..default()
+                },
+            ))
+            .id()
+    }
+
+    /// Photographed pack card with its thumbnail plate and name strip.
+    fn photo_card(&mut self, parent: Entity, entry: &FurnitureEntry, kind: Kind, index: usize) {
+        let card = self.button(parent, Action::Build(Edit::New(kind)), PAPER, "", "");
+        self.c
+            .entity(card)
+            .insert(UiJuice::new(Cue::Card(index), false));
+        let image = self.server.load(entry.thumb.clone());
+        let font = self.assets.font.clone();
+        let name = entry.name.clone();
+        self.c.entity(card).with_children(|children| {
+            children
+                .spawn((
+                    Node {
+                        width: percent(100),
+                        height: px(55),
+                        flex_shrink: 0.,
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        border_radius: BorderRadius::all(px(7)),
+                        overflow: Overflow::clip(),
+                        ..default()
+                    },
+                    BackgroundColor(rgb(0xf1e7d6)),
+                ))
+                .with_children(|plate| {
+                    plate.spawn((
+                        Node {
+                            height: px(47),
+                            max_width: percent(100),
+                            ..default()
+                        },
+                        ImageNode::new(image).with_mode(NodeImageMode::Auto),
+                    ));
+                });
+            children
+                .spawn((Node {
+                    width: percent(100),
+                    height: px(15),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    overflow: Overflow::clip(),
+                    ..default()
+                },))
+                .with_children(|label| {
+                    label.spawn((
+                        Text::new(name),
+                        TextFont {
+                            font,
+                            font_size: FontSize::Px(11.),
+                            ..default()
+                        },
+                        TextLayout::no_wrap(),
+                        TextColor(rgb(INK)),
+                    ));
+                });
+        });
+    }
+
+    /// Icon-style card for the classic legacy series, kept separate from the
+    /// photographed pack cards so the two visual languages never mix.
+    fn icon_card(&mut self, parent: Entity, kind: Kind, index: usize) {
+        let (label, icon, _, _) = kind.info();
+        let card = self.button(parent, Action::Build(Edit::New(kind)), PAPER, icon, label);
+        self.c
+            .entity(card)
+            .insert(UiJuice::new(Cue::Card(index), false));
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -317,7 +429,7 @@ impl Painter<'_, '_, '_> {
                     position_type: PositionType::Absolute,
                     bottom: px(34),
                     right: px(0),
-                    width: px(168),
+                    width: px(188),
                     padding: UiRect::all(px(8)),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Stretch,
@@ -333,7 +445,7 @@ impl Painter<'_, '_, '_> {
                 .spawn((
                     ChildOf(popup),
                     Node {
-                        width: px(148),
+                        width: px(170),
                         flex_direction: FlexDirection::Row,
                         flex_wrap: FlexWrap::Wrap,
                         column_gap: px(4),
@@ -342,11 +454,13 @@ impl Painter<'_, '_, '_> {
                     },
                 ))
                 .id();
-            let options = std::iter::once(("all", "全部")).chain(
-                PACK_SERIES
-                    .iter()
-                    .map(|(key, _)| (*key, series_short_label(key))),
-            );
+            let options = std::iter::once(("all", "全部"))
+                .chain(std::iter::once((CLASSIC_SERIES, "经典")))
+                .chain(
+                    PACK_SERIES
+                        .iter()
+                        .map(|(key, _)| (*key, series_short_label(key))),
+                );
             for (key, label) in options {
                 let choice = self.button(choices, Action::Series(key), PAPER, "", label);
                 self.c
@@ -420,6 +534,9 @@ impl Painter<'_, '_, '_> {
             .entity(prev)
             .insert(UiJuice::new(Cue::Catalog, false));
 
+        // Right column: two explicit card rows so a full page always lays
+        // out as exactly cols per row. Flex wrap used to fit an extra card
+        // on wide windows, leaving the second row short and ragged.
         let grid = self
             .c
             .spawn((
@@ -428,20 +545,31 @@ impl Painter<'_, '_, '_> {
                     flex_grow: 1.,
                     flex_basis: px(0),
                     height: percent(100),
-                    flex_direction: FlexDirection::Row,
-                    flex_wrap: FlexWrap::Wrap,
-                    align_items: AlignItems::Center,
-                    align_content: AlignContent::Center,
+                    flex_direction: FlexDirection::Column,
                     justify_content: JustifyContent::Center,
-                    column_gap: px(CARD_GAP),
                     row_gap: px(6),
                     overflow: Overflow::clip(),
                     ..default()
                 },
             ))
             .id();
+        let rows = [self.card_row(grid), self.card_row(grid)];
 
-        if let Some(entries) = entries {
+        if series_filter == CLASSIC_SERIES {
+            let kinds = classic_items(active);
+            let (_, start, _) = page_bounds(kinds.len(), page, cols);
+            if kinds.is_empty() {
+                self.text(grid, "这个分类暂时没有家具", 12., MUTED);
+            }
+            for (i, kind) in kinds
+                .into_iter()
+                .skip(start)
+                .take(page_size(cols))
+                .enumerate()
+            {
+                self.icon_card(rows[i / cols], kind, i);
+            }
+        } else if let Some(entries) = entries {
             let catalog = inventory.expect("entries require a catalog");
             let (_, start, _) = page_bounds(total, page, cols);
             if total == 0 {
@@ -456,60 +584,7 @@ impl Painter<'_, '_, '_> {
                 let Some(kind) = catalog.kind(entry) else {
                     continue;
                 };
-                let card = self.button(grid, Action::Build(Edit::New(kind)), PAPER, "", "");
-                self.c
-                    .entity(card)
-                    .insert(UiJuice::new(Cue::Card(i), false));
-                let image = self.server.load(entry.thumb.clone());
-                let font = self.assets.font.clone();
-                let name = entry.name.clone();
-                self.c.entity(card).with_children(|children| {
-                    children
-                        .spawn((
-                            Node {
-                                width: percent(100),
-                                height: px(55),
-                                flex_shrink: 0.,
-                                align_items: AlignItems::Center,
-                                justify_content: JustifyContent::Center,
-                                border_radius: BorderRadius::all(px(7)),
-                                overflow: Overflow::clip(),
-                                ..default()
-                            },
-                            BackgroundColor(rgb(0xf1e7d6)),
-                        ))
-                        .with_children(|plate| {
-                            plate.spawn((
-                                Node {
-                                    height: px(47),
-                                    max_width: percent(100),
-                                    ..default()
-                                },
-                                ImageNode::new(image).with_mode(NodeImageMode::Auto),
-                            ));
-                        });
-                    children
-                        .spawn((Node {
-                            width: percent(100),
-                            height: px(15),
-                            align_items: AlignItems::Center,
-                            justify_content: JustifyContent::Center,
-                            overflow: Overflow::clip(),
-                            ..default()
-                        },))
-                        .with_children(|label| {
-                            label.spawn((
-                                Text::new(name),
-                                TextFont {
-                                    font,
-                                    font_size: FontSize::Px(11.),
-                                    ..default()
-                                },
-                                TextLayout::no_wrap(),
-                                TextColor(rgb(INK)),
-                            ));
-                        });
-                });
+                self.photo_card(rows[i / cols], entry, kind, i);
             }
         } else {
             // Built-in fallback when the pack catalog has not loaded yet.
@@ -521,11 +596,7 @@ impl Painter<'_, '_, '_> {
                 .take(page_size(cols))
                 .enumerate()
             {
-                let (label, icon, _, _) = kind.info();
-                let card = self.button(grid, Action::Build(Edit::New(kind)), PAPER, icon, label);
-                self.c
-                    .entity(card)
-                    .insert(UiJuice::new(Cue::Card(i), false));
+                self.icon_card(rows[i / cols], kind, i);
             }
         }
 
@@ -625,6 +696,7 @@ mod tests {
     #[test]
     fn filter_choices_keep_the_requested_order() {
         let options: Vec<_> = std::iter::once(("all", "全部"))
+            .chain(std::iter::once((CLASSIC_SERIES, "经典")))
             .chain(
                 PACK_SERIES
                     .iter()
@@ -634,7 +706,33 @@ mod tests {
             .collect();
         assert_eq!(
             options,
-            ["全部", "居家", "客厅", "厨房", "甜点", "花园", "暖灯"]
+            [
+                "全部", "经典", "居家", "客厅", "厨房", "甜点", "花园", "暖灯", "冬庆", "市集",
+                "书房", "卫浴", "娱乐"
+            ]
         );
+    }
+
+    #[test]
+    fn classic_series_pages_all_144_legacy_kinds_and_keeps_category_tabs() {
+        assert_eq!(classic_items(Category::All).len(), 144);
+        assert_eq!(classic_items(Category::Living).len(), 8);
+        assert_eq!(
+            classic_items(Category::Decor),
+            Category::Decor.items().to_vec()
+        );
+        assert_eq!(entry_total(None, Category::All, CLASSIC_SERIES), 144);
+        assert_eq!(entry_total(None, Category::Plants, CLASSIC_SERIES), 8);
+        assert_eq!(page_count(144, 8), 9);
+        assert_eq!(page_bounds(144, 8, 8), (8, 128, 144));
+        // The pack catalog never hides the classic series.
+        let catalog =
+            FurnitureCatalog::from_json(include_str!("../../../assets/furniture/catalog.json"))
+                .expect("bundled furniture catalog must remain loadable");
+        assert_eq!(
+            entry_total(Some(&catalog), Category::All, CLASSIC_SERIES),
+            144
+        );
+        assert_eq!(entry_total(Some(&catalog), Category::All, "all"), 402);
     }
 }

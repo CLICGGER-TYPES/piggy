@@ -375,6 +375,9 @@ pub struct Hud {
     pub(super) catalog_page: usize,
     pub(super) build_collapsed: bool,
     pub(super) filter_open: bool,
+    /// A catalog card was pressed and dragged into the room; the next left
+    /// release drops the in-hand item where the ghost is standing.
+    pub(super) drag_place: bool,
     pub(super) portal_hint: Option<&'static str>,
     pub(super) hovered: Option<Action>,
     pub(super) pressed: Option<Action>,
@@ -398,6 +401,7 @@ impl Default for Hud {
             catalog_page: 0,
             build_collapsed: false,
             filter_open: false,
+            drag_place: false,
             portal_hint: None,
             hovered: None,
             pressed: None,
@@ -410,6 +414,7 @@ impl Hud {
         self.menu = false;
         self.chat.set_open(false);
         self.filter_open = false;
+        self.drag_place = false;
         self.hovered = None;
         self.pressed = None;
     }
@@ -687,7 +692,13 @@ pub fn buttons(
     mouse: Res<ButtonInput<MouseButton>>,
     mut game: ResMut<Game>,
     mut hud: ResMut<Hud>,
-    query: Query<(&Button, &ComputedNode, &UiGlobalTransform, &UiJuice)>,
+    query: Query<(
+        &Button,
+        &ComputedNode,
+        &UiGlobalTransform,
+        &UiJuice,
+        &InheritedVisibility,
+    )>,
     mut link: Option<ResMut<Connection>>,
 ) {
     let factor = (window.width() / 1300.)
@@ -711,9 +722,15 @@ pub fn buttons(
     let mut target = None;
     let mut over = false;
     let mut inside_chat = false;
-    for (button, node, global, juice) in &query {
+    for (button, node, global, juice, inherited) in &query {
         let action = button.action;
-        if (action.in_chat() && !hud.chat.open) || !juice.interactive(&hud, &game) {
+        // Hidden drawers (closed menu, catalog, chat) must not claim the
+        // cursor: their panels stay hit-testable otherwise and block room
+        // picking with invisible full-width chrome.
+        if !inherited.get()
+            || (action.in_chat() && !hud.chat.open)
+            || !juice.interactive(&hud, &game)
+        {
             continue;
         }
         if action == Action::Input {
@@ -756,9 +773,36 @@ pub fn buttons(
         }
         action.apply(&mut game, &mut rig, &mut hud, link.as_deref_mut());
     }
+    // Sims 4 style drag: a pressed catalog card that leaves the UI and
+    // enters the room immediately puts the item in hand, so releasing the
+    // button drops it right where the ghost is standing.
+    if hud.drag_place && mouse.just_released(MouseButton::Left) && over {
+        hud.drag_place = false;
+    }
+    if mouse.pressed(MouseButton::Left)
+        && let Some(Action::Build(Edit::New(kind))) = hud.pressed
+        && !over
+    {
+        game.edit(Edit::New(kind));
+        hud.pressed = None;
+        hud.drag_place = true;
+    }
     if window.ime_enabled != hud.chat.open {
         window.ime_enabled = hud.chat.open;
     }
+}
+
+/// Leaving build mode tears down the floating catalog chrome: the filter
+/// popup must not reopen on the next entry, and an unfinished card drag or
+/// a cancelled selection never leaks a stale placement gesture.
+pub fn reset_filter(mut hud: ResMut<Hud>, game: Res<Game>, mut was_active: Local<bool>) {
+    if game.editor.selection.is_none() {
+        hud.drag_place = false;
+    }
+    if *was_active && !game.editor.active {
+        hud.filter_open = false;
+    }
+    *was_active = game.editor.active;
 }
 fn shade() -> BoxShadow {
     BoxShadow::new(rgb(0x3d3428).with_alpha(0.16), px(0), px(3), px(0), px(6))
@@ -916,7 +960,7 @@ impl Painter<'_, '_, '_> {
             }
         } else if series {
             Node {
-                width: px(72),
+                width: px(54),
                 height: px(26),
                 padding: UiRect::all(px(0)),
                 border_radius: BorderRadius::all(px(9)),
@@ -1586,6 +1630,7 @@ pub struct Cache {
     catalog_page: Option<usize>,
     build_collapsed: Option<bool>,
     filter_open: Option<bool>,
+    catalog_active: Option<bool>,
     grid_cols: Option<usize>,
     build_bar: Option<BuildBarKey>,
     portal_hint: Option<Option<&'static str>>,
@@ -1648,12 +1693,16 @@ pub fn render(
         hud.series
     };
     let grid_cols = build::grid_cols(window.width());
+    // Build mode owns the catalog drawer; toggling the editor must both
+    // despawn the drawer (and its ear tab, page text and filter popup) and
+    // keep it from being painted while the editor is closed.
     let category_changed = style_changed
         || cache.category != Some(hud.category)
         || cache.series != Some(hud.series)
         || cache.catalog_page != Some(hud.catalog_page)
         || cache.build_collapsed != Some(hud.build_collapsed)
         || cache.filter_open != Some(hud.filter_open)
+        || cache.catalog_active != Some(game.editor.active)
         || cache.grid_cols != Some(grid_cols);
     let build_bar = BuildBarKey {
         active: game.editor.active,
@@ -1707,21 +1756,24 @@ pub fn render(
         paint.menu(game.style);
     }
     if category_changed {
-        paint.catalog(
-            hud.category,
-            game.style,
-            series_filter,
-            hud.catalog_page,
-            grid_cols,
-            hud.build_collapsed,
-            hud.filter_open,
-            inventory.as_deref(),
-        );
+        if game.editor.active {
+            paint.catalog(
+                hud.category,
+                game.style,
+                series_filter,
+                hud.catalog_page,
+                grid_cols,
+                hud.build_collapsed,
+                hud.filter_open,
+                inventory.as_deref(),
+            );
+        }
         cache.category = Some(hud.category);
         cache.series = Some(hud.series);
         cache.catalog_page = Some(hud.catalog_page);
         cache.build_collapsed = Some(hud.build_collapsed);
         cache.filter_open = Some(hud.filter_open);
+        cache.catalog_active = Some(game.editor.active);
         cache.grid_cols = Some(grid_cols);
     }
     if build_bar_changed {
@@ -1930,5 +1982,90 @@ mod tests {
             (game.scene, game.style, game.mood, game.breeze),
             (SceneId::Riverside, Style::Warm, Mood::Sunset, false)
         );
+    }
+
+    #[test]
+    fn entering_and_exiting_build_mode_spawns_then_fully_removes_catalog_chrome() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins(AssetPlugin::default())
+            .init_asset::<Image>()
+            .init_asset::<Font>();
+        let mut fonts = Assets::<Font>::default();
+        let font = fonts.add(Font::from_bytes(Vec::new()));
+        let mut images = Assets::<Image>::default();
+        let icons = images.add(Image::default());
+        app.insert_resource(fonts);
+        app.insert_resource(images);
+        app.insert_resource(Type {
+            font: FontSource::Handle(font.clone()),
+            chat_font: FontSource::Handle(font),
+            icons,
+        });
+        app.insert_resource(
+            FurnitureCatalog::from_json(include_str!("../../assets/furniture/catalog.json"))
+                .expect("bundled furniture catalog must remain loadable"),
+        );
+        let mut game = Game::default();
+        game.sync(Snapshot::default());
+        app.insert_resource(game);
+        app.insert_resource(Hud::default());
+        app.world_mut().spawn((Window::default(), PrimaryWindow));
+        app.add_systems(Update, (render, reset_filter));
+        app.update();
+
+        let count = |app: &mut App, root: Root| {
+            let mut state = app.world_mut().query::<&Root>();
+            state.iter(app.world()).filter(|r| **r == root).count()
+        };
+        let series_buttons = |app: &mut App| {
+            let mut state = app.world_mut().query::<&Button>();
+            state
+                .iter(app.world())
+                .filter(|b| matches!(b.action, Action::Series("classic")))
+                .count()
+        };
+        // Normal play: no catalog chrome at all.
+        assert_eq!(count(&mut app, Root::Catalog), 0);
+        assert_eq!(count(&mut app, Root::BuildBar), 0);
+        assert_eq!(series_buttons(&mut app), 0);
+
+        // Enter build mode and open the filter popup: the drawer, the ear
+        // tab, the popup series choices and the top build bar all exist.
+        app.world_mut().resource_mut::<Game>().edit(Edit::Toggle);
+        app.world_mut().resource_mut::<Hud>().filter_open = true;
+        app.update();
+        assert_eq!(count(&mut app, Root::Catalog), 1);
+        assert_eq!(count(&mut app, Root::BuildBar), 1);
+        assert_eq!(series_buttons(&mut app), 1);
+
+        // Exit build mode: every catalog and build bar entity is gone and
+        // the filter popup is reset so it cannot leak into the next entry.
+        app.world_mut().resource_mut::<Game>().edit(Edit::Toggle);
+        app.update();
+        assert_eq!(count(&mut app, Root::Catalog), 0);
+        assert_eq!(count(&mut app, Root::BuildBar), 0);
+        assert_eq!(series_buttons(&mut app), 0);
+        assert!(!app.world().resource::<Hud>().filter_open);
+
+        // Re-entering paints a fresh drawer instead of resurrecting old UI.
+        app.world_mut().resource_mut::<Game>().edit(Edit::Toggle);
+        app.update();
+        assert_eq!(count(&mut app, Root::Catalog), 1);
+        assert_eq!(count(&mut app, Root::BuildBar), 1);
+    }
+
+    #[test]
+    fn classic_series_selects_and_pages_independently_of_the_pack_filter() {
+        let mut hud = Hud::default();
+        let mut game = Game::default();
+        let mut rig = Rig::default();
+        Action::Series("classic").apply(&mut game, &mut rig, &mut hud, None);
+        assert_eq!(hud.series, "classic");
+        assert!(Action::Series("classic").selected(&game, &hud));
+        assert!(!Action::Series("all").selected(&game, &hud));
+        Action::Series("cozy_home").apply(&mut game, &mut rig, &mut hud, None);
+        assert!(!Action::Series("classic").selected(&game, &hud));
+        assert_eq!(hud.catalog_page, 0);
     }
 }

@@ -157,6 +157,44 @@ pub fn model_path<'a>(catalog: &'a FurnitureCatalog, id: &str) -> Option<&'a str
         .map(|entry| entry.model.as_str())
 }
 
+/// GLB ghost previews materialise their child meshes asynchronously, long
+/// after the ghost root was spawned. Paint every mesh under a ghost root
+/// with the shared translucent emerald/coral tint the moment it appears,
+/// and refresh it whenever the valid/invalid edge flips. Keeping the style
+/// marker aligned stops the theme system from re-colouring ghosts.
+#[allow(clippy::too_many_arguments)]
+pub fn ghost_tint(
+    game: Res<Game>,
+    mut lib: ResMut<super::model::Library>,
+    roots: Query<&Children, (With<super::model::Ghost>, With<GlbInstance>)>,
+    child_nodes: Query<&Children>,
+    mut meshes: Query<(&mut MeshMaterial3d<StandardMaterial>, Option<&mut GlbMesh>)>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let valid = game
+        .editor
+        .selection
+        .is_some_and(|(id, item)| game.allowed(id, item));
+    let tint = lib.tint_material(valid, &mut materials, &mut images);
+    for root in &roots {
+        let mut stack: Vec<Entity> = root.iter().collect();
+        while let Some(entity) = stack.pop() {
+            if let Ok((mut handle, mut marker)) = meshes.get_mut(entity) {
+                if handle.0 != tint {
+                    handle.0 = tint.clone();
+                }
+                if let Some(marker) = marker.as_deref_mut() {
+                    marker.style = game.style;
+                }
+            }
+            if let Ok(list) = child_nodes.get(entity) {
+                stack.extend(list.iter());
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

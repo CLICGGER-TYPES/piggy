@@ -941,6 +941,7 @@ pub fn picking(
     rig: Res<Rig>,
     session: Res<Session>,
     catalog: Res<super::catalog::FurnitureCatalog>,
+    mut hud: ResMut<hud::Hud>,
     mut game: ResMut<Game>,
     mut raycast: MeshRayCast,
     props: Query<&Prop>,
@@ -957,8 +958,15 @@ pub fn picking(
     {
         return;
     }
+    // A cancelled or consumed selection ends any pending card-drag gesture.
+    if game.editor.selection.is_none() {
+        hud.drag_place = false;
+    }
     let click = mouse.just_pressed(MouseButton::Left);
-    if !click && game.editor.selection.is_none() {
+    // Releasing after dragging a catalog card into the room drops the item
+    // exactly where the ghost has been following the cursor.
+    let release = mouse.just_released(MouseButton::Left) && hud.drag_place;
+    if !click && !release && game.editor.selection.is_none() {
         return;
     }
     let Some(cursor) = window.cursor_position() else {
@@ -979,10 +987,12 @@ pub fn picking(
             }
             t.x = point.x - w / 2;
             t.z = point.z - d / 2;
-            if click {
+            if click || release {
+                hud.drag_place = false;
                 game.edit(Edit::Place);
             }
-        } else if click {
+        } else if click || release {
+            hud.drag_place = false;
             game.hint("把家具对准可安装的墙面或地面");
         }
         return;

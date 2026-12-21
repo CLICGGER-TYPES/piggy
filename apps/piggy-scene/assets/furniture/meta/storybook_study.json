@@ -1,0 +1,829 @@
+{
+  "pack": "storybook_study",
+  "series_label": "魔法书房",
+  "short_label": "书房",
+  "sources": [
+    {
+      "pack": "kaykit_dungeon",
+      "author": "Kay Lousberg",
+      "source": "https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0",
+      "license": "CC0 1.0 Universal"
+    }
+  ],
+  "stats": {
+    "count": 47,
+    "triangles": 26723,
+    "glb_bytes": 2188172,
+    "thumb_bytes": 2377074
+  },
+  "items": [
+    {
+      "id": "storybook_study_chair",
+      "name": "古典木椅",
+      "category": "seating",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_chair.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_chair.png",
+      "size": [
+        0.45,
+        0.45,
+        0.736
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "storybook_study_stool",
+      "name": "小木方凳",
+      "category": "seating",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_stool.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_stool.png",
+      "size": [
+        0.45,
+        0.45,
+        0.3
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "storybook_study_table_long_tablecloth_decorated_a",
+      "name": "盛宴长桌",
+      "category": "table",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_table_long_tablecloth_decorated_a.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_table_long_tablecloth_decorated_a.png",
+      "size": [
+        1.235,
+        2.4,
+        1.131
+      ],
+      "support_top_y": 1.131,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_table_long_tablecloth",
+      "name": "素布长桌",
+      "category": "table",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_table_long_tablecloth.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_table_long_tablecloth.png",
+      "size": [
+        1.2,
+        2.4,
+        0.6
+      ],
+      "support_top_y": 0.6,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_table_long_decorated_a",
+      "name": "酒香长桌",
+      "category": "table",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_table_long_decorated_a.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_table_long_decorated_a.png",
+      "size": [
+        1.235,
+        2.4,
+        1.131
+      ],
+      "support_top_y": 1.131,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_table_long",
+      "name": "原木长桌",
+      "category": "table",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_table_long.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_table_long.png",
+      "size": [
+        1.2,
+        2.4,
+        0.6
+      ],
+      "support_top_y": 0.6,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_table_medium_tablecloth_decorated_b",
+      "name": "布巾餐方桌",
+      "category": "table",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_table_medium_tablecloth_decorated_b.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_table_medium_tablecloth_decorated_b.png",
+      "size": [
+        1.2,
+        1.2,
+        1.131
+      ],
+      "support_top_y": 1.131,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_table_medium_decorated_a",
+      "name": "酒瓶方桌",
+      "category": "table",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_table_medium_decorated_a.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_table_medium_decorated_a.png",
+      "size": [
+        1.2,
+        1.2,
+        1.131
+      ],
+      "support_top_y": 1.131,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_table_medium",
+      "name": "古朴方桌",
+      "category": "table",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_table_medium.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_table_medium.png",
+      "size": [
+        1.2,
+        1.2,
+        0.6
+      ],
+      "support_top_y": 0.6,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_table_small",
+      "name": "小巧方桌",
+      "category": "table",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_table_small.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_table_small.png",
+      "size": [
+        0.6,
+        0.6,
+        0.6
+      ],
+      "support_top_y": 0.6,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_keg_decorated",
+      "name": "原木桶桌",
+      "category": "table",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_keg_decorated.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_keg_decorated.png",
+      "size": [
+        2.112,
+        1.2,
+        1.23
+      ],
+      "support_top_y": 1.23,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_bed_decorated",
+      "name": "童话木床",
+      "category": "storage",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_bed_decorated.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_bed_decorated.png",
+      "size": [
+        1.564,
+        1.834,
+        1.02
+      ],
+      "price": 560,
+      "interact": "lie"
+    },
+    {
+      "id": "storybook_study_chest",
+      "name": "原木宝箱",
+      "category": "storage",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_chest.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_chest.png",
+      "size": [
+        1.02,
+        0.868,
+        0.78
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_chest_gold",
+      "name": "金币宝箱",
+      "category": "storage",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_chest_gold.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_chest_gold.png",
+      "size": [
+        1.02,
+        0.868,
+        0.78
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_trunk_large_a",
+      "name": "大号储物箱",
+      "category": "storage",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_trunk_large_a.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_trunk_large_a.png",
+      "size": [
+        0.9,
+        0.78,
+        0.6
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_trunk_medium_c",
+      "name": "中号储物箱",
+      "category": "storage",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_trunk_medium_c.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_trunk_medium_c.png",
+      "size": [
+        0.572,
+        0.525,
+        0.436
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_trunk_small_a",
+      "name": "迷你储物箱",
+      "category": "storage",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_trunk_small_a.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_trunk_small_a.png",
+      "size": [
+        0.405,
+        0.35,
+        0.291
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_barrel_large_decorated",
+      "name": "酒香大木桶",
+      "category": "storage",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_barrel_large_decorated.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_barrel_large_decorated.png",
+      "size": [
+        1.163,
+        1.113,
+        1.534
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_barrel_small_stack",
+      "name": "三桶小酒垛",
+      "category": "storage",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_barrel_small_stack.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_barrel_small_stack.png",
+      "size": [
+        1.11,
+        0.6,
+        1.062
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_barrel_large",
+      "name": "原木大酒桶",
+      "category": "storage",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_barrel_large.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_barrel_large.png",
+      "size": [
+        1.08,
+        1.08,
+        1.2
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_crates_stacked",
+      "name": "叠放小木箱",
+      "category": "storage",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_crates_stacked.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_crates_stacked.png",
+      "size": [
+        1.254,
+        1.35,
+        1.285
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_candle_lit",
+      "name": "书房暖烛",
+      "category": "lighting",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "tabletop",
+      "model": "furniture/models/storybook_study/storybook_study_candle_lit.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_candle_lit.png",
+      "size": [
+        0.201,
+        0.198,
+        0.631
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "storybook_study_candle_thin_lit",
+      "name": "细杆暖烛",
+      "category": "lighting",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "tabletop",
+      "model": "furniture/models/storybook_study/storybook_study_candle_thin_lit.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_candle_thin_lit.png",
+      "size": [
+        0.116,
+        0.114,
+        0.631
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "storybook_study_candle_triple",
+      "name": "三支烛台",
+      "category": "lighting",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "tabletop",
+      "model": "furniture/models/storybook_study/storybook_study_candle_triple.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_candle_triple.png",
+      "size": [
+        0.301,
+        0.234,
+        0.524
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "storybook_study_banner_red",
+      "name": "暖红挂毯",
+      "category": "wall",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "wall",
+      "model": "furniture/models/storybook_study/storybook_study_banner_red.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_banner_red.png",
+      "size": [
+        0.9,
+        0.187,
+        1.918
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_banner_green",
+      "name": "森绿挂毯",
+      "category": "wall",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "wall",
+      "model": "furniture/models/storybook_study/storybook_study_banner_green.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_banner_green.png",
+      "size": [
+        0.9,
+        0.187,
+        1.918
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_banner_brown",
+      "name": "琥珀挂毯",
+      "category": "wall",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "wall",
+      "model": "furniture/models/storybook_study/storybook_study_banner_brown.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_banner_brown.png",
+      "size": [
+        0.9,
+        0.187,
+        1.918
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_banner_patterna_red",
+      "name": "格纹红挂毯",
+      "category": "wall",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "wall",
+      "model": "furniture/models/storybook_study/storybook_study_banner_patterna_red.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_banner_patterna_red.png",
+      "size": [
+        0.9,
+        0.187,
+        1.918
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_banner_patterna_green",
+      "name": "格纹绿挂毯",
+      "category": "wall",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "wall",
+      "model": "furniture/models/storybook_study/storybook_study_banner_patterna_green.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_banner_patterna_green.png",
+      "size": [
+        0.9,
+        0.187,
+        1.918
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_banner_patternc_red",
+      "name": "双色红挂毯",
+      "category": "wall",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "wall",
+      "model": "furniture/models/storybook_study/storybook_study_banner_patternc_red.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_banner_patternc_red.png",
+      "size": [
+        0.9,
+        0.187,
+        1.918
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_banner_triple_green",
+      "name": "三联绿挂旗",
+      "category": "wall",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "wall",
+      "model": "furniture/models/storybook_study/storybook_study_banner_triple_green.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_banner_triple_green.png",
+      "size": [
+        2.035,
+        0.199,
+        1.758
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_banner_triple_red",
+      "name": "三联红挂旗",
+      "category": "wall",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "wall",
+      "model": "furniture/models/storybook_study/storybook_study_banner_triple_red.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_banner_triple_red.png",
+      "size": [
+        2.035,
+        0.199,
+        1.758
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_shelf_large",
+      "name": "长条木壁架",
+      "category": "wall",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "wall",
+      "model": "furniture/models/storybook_study/storybook_study_shelf_large.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_shelf_large.png",
+      "size": [
+        1.2,
+        0.3,
+        0.27
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_shelf_small_candles",
+      "name": "烛台壁架",
+      "category": "wall",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "wall",
+      "model": "furniture/models/storybook_study/storybook_study_shelf_small_candles.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_shelf_small_candles.png",
+      "size": [
+        0.6,
+        0.3,
+        0.597
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_wall_shelves",
+      "name": "复古大书架",
+      "category": "wall",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "wall",
+      "model": "furniture/models/storybook_study/storybook_study_wall_shelves.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_wall_shelves.png",
+      "size": [
+        2.0,
+        0.684,
+        2.0
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_shelves",
+      "name": "双层壁挂架",
+      "category": "wall",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "wall",
+      "model": "furniture/models/storybook_study/storybook_study_shelves.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_shelves.png",
+      "size": [
+        1.2,
+        0.3,
+        1.17
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_shelf_small",
+      "name": "短款壁挂架",
+      "category": "wall",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "wall",
+      "model": "furniture/models/storybook_study/storybook_study_shelf_small.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_shelf_small.png",
+      "size": [
+        0.6,
+        0.3,
+        0.24
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_keyring_hanging",
+      "name": "钥匙挂架",
+      "category": "wall",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "wall",
+      "model": "furniture/models/storybook_study/storybook_study_keyring_hanging.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_keyring_hanging.png",
+      "size": [
+        0.408,
+        0.23,
+        0.732
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_bottle_a_labeled_brown",
+      "name": "琥珀药水瓶",
+      "category": "decor",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "tabletop",
+      "model": "furniture/models/storybook_study/storybook_study_bottle_a_labeled_brown.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_bottle_a_labeled_brown.png",
+      "size": [
+        0.221,
+        0.221,
+        0.531
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_bottle_a_labeled_green",
+      "name": "翡翠药水瓶",
+      "category": "decor",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "tabletop",
+      "model": "furniture/models/storybook_study/storybook_study_bottle_a_labeled_green.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_bottle_a_labeled_green.png",
+      "size": [
+        0.221,
+        0.221,
+        0.531
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_bottle_b_brown",
+      "name": "琥珀圆肚瓶",
+      "category": "decor",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "tabletop",
+      "model": "furniture/models/storybook_study/storybook_study_bottle_b_brown.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_bottle_b_brown.png",
+      "size": [
+        0.332,
+        0.332,
+        0.531
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_bottle_b_green",
+      "name": "翡翠圆肚瓶",
+      "category": "decor",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "tabletop",
+      "model": "furniture/models/storybook_study/storybook_study_bottle_b_green.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_bottle_b_green.png",
+      "size": [
+        0.332,
+        0.332,
+        0.531
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_bottle_c_brown",
+      "name": "琥珀胖药瓶",
+      "category": "decor",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "tabletop",
+      "model": "furniture/models/storybook_study/storybook_study_bottle_c_brown.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_bottle_c_brown.png",
+      "size": [
+        0.442,
+        0.442,
+        0.544
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_bottle_c_green",
+      "name": "翡翠胖药瓶",
+      "category": "decor",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "tabletop",
+      "model": "furniture/models/storybook_study/storybook_study_bottle_c_green.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_bottle_c_green.png",
+      "size": [
+        0.442,
+        0.442,
+        0.544
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_box_small_decorated",
+      "name": "金币小宝箱",
+      "category": "decor",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_box_small_decorated.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_box_small_decorated.png",
+      "size": [
+        0.894,
+        0.892,
+        0.89
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_coin_stack_large",
+      "name": "金币小金山",
+      "category": "decor",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_coin_stack_large.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_coin_stack_large.png",
+      "size": [
+        0.862,
+        0.995,
+        0.694
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "storybook_study_coin_stack_small",
+      "name": "金币小堆",
+      "category": "decor",
+      "series": "storybook_study",
+      "series_label": "魔法书房",
+      "mount": "floor",
+      "model": "furniture/models/storybook_study/storybook_study_coin_stack_small.glb",
+      "thumb": "furniture/thumbs/storybook_study/storybook_study_coin_stack_small.png",
+      "size": [
+        0.576,
+        0.538,
+        0.287
+      ],
+      "price": 120,
+      "interact": "none"
+    }
+  ]
+}

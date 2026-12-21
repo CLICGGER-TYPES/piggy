@@ -88,6 +88,18 @@ impl Library {
         material
     }
 
+    /// Shared translucent emerald/coral material for placement previews, so
+    /// asynchronous GLB ghost meshes and the footprint pad can reuse the
+    /// exact tint the hand-built preview path paints with.
+    pub fn tint_material(
+        &mut self,
+        valid: bool,
+        materials: &mut Assets<StandardMaterial>,
+        images: &mut Assets<Image>,
+    ) -> Handle<StandardMaterial> {
+        self.material(Tint(valid), materials, images)
+    }
+
     // The desktop on a monitor is only about 65 pixels wide. Cache its
     // animated UV offsets once instead of re-preparing a GPU material every tick.
     fn prepare_screens(
@@ -590,6 +602,8 @@ pub struct HouseSun;
 #[derive(Component)]
 pub struct Ghost;
 #[derive(Component)]
+pub struct FootprintPad;
+#[derive(Component)]
 pub struct Glint(pub Vec3);
 #[derive(Component)]
 pub struct Water;
@@ -801,7 +815,10 @@ pub fn rebuild(
             Option<&mut super::glb::GlbInstance>,
             Option<&mut Visibility>,
         ),
-        With<Scenery>,
+        // The in-hand ghost carries Scenery and GlbInstance for its
+        // asynchronous meshes; rebuild must never retire it, or every
+        // placement would despawn the preview the editor owns.
+        (With<Scenery>, Without<Ghost>),
     >,
     mut last: Local<Option<u64>>,
 ) {
@@ -951,6 +968,7 @@ impl Kind {
         (w as f32 * CELL, d as f32 * CELL)
     }
 }
+#[allow(clippy::type_complexity)]
 pub fn preview(
     mut art: Atelier,
     game: Res<Game>,
@@ -959,8 +977,8 @@ pub fn preview(
         (
             Entity,
             &mut Transform,
-            &Children,
-            Option<&super::glb::GlbInstance>,
+            Option<&Children>,
+            Option<&mut super::glb::GlbInstance>,
         ),
         With<Ghost>,
     >,
@@ -989,14 +1007,18 @@ pub fn preview(
     let previous = std::mem::replace(&mut *last, next);
     for (entity, mut transform, children, glb) in &mut old {
         // Cursor movement and rotation only change the root pose. Keep the
-        // preview meshes and swap their shared tint only at a valid/invalid edge.
+        // preview meshes and swap their shared tint only at a valid/invalid
+        // edge. A GLB root whose scene has not materialised yet matches too,
+        // so it keeps receiving the pose instead of piling up duplicates.
         if let Some((item, valid, style)) = next
             && let Some((prior, was_valid, old_style)) = previous
             && item.kind == prior.kind
             && style == old_style
         {
             transform.set_if_neq(pose(game.scene, item));
-            if valid != was_valid {
+            if valid != was_valid
+                && let Some(children) = children
+            {
                 let tint = &art.lib.materials[&Tint(valid)];
                 for child in children.iter() {
                     if let Ok(mut material) = parts.get_mut(child) {
@@ -1006,10 +1028,14 @@ pub fn preview(
             }
             return;
         }
-        // Loaded GLB roots are retired by the guarded cleanup system. This
-        // avoids queuing a second despawn for the same entity.
-        let _ = glb;
-        art.commands.entity(entity).despawn();
+        // A GLB root whose scene has not materialised yet retires through
+        // the guarded cleanup system, so the asset queue cannot attach
+        // meshes to an already-despawned ghost.
+        if let Some(mut glb) = glb {
+            glb.pending_despawn = true;
+        } else {
+            art.commands.entity(entity).despawn();
+        }
     }
     if let Some((t, valid, _)) = next {
         if let Some(id) = t.kind.glb_id() {
@@ -1033,11 +1059,78 @@ pub fn preview(
         }
         let mut model = Model::for_scene(game.scene, game.style);
         model.furniture(t.kind, PropState::default(), game.mood);
-        let (w, d) = t.kind.info_size();
-        if t.surface == super::house::Surface::Floor {
-            model.block(Vec3::Y * 0.059, vec3(w, 0.015, d), 0.006, Matte(0));
-        }
         art.draw(model, pose(game.scene, t), None, Some(valid), game.mood);
+    }
+}
+
+/// Floor footprint pad under the current selection: a soft emerald or coral
+/// slab with a brighter outline at the snapped cells, so the landing spot
+/// and orientation read instantly while the ghost follows the cursor. The
+/// pad covers both freshly chosen catalog items and picked-up furniture,
+/// including GLB previews whose meshes load asynchronously.
+#[allow(clippy::too_many_arguments)]
+pub fn pad(
+    mut commands: Commands,
+    game: Res<Game>,
+    mut lib: ResMut<Library>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+    pads: Query<Entity, With<FootprintPad>>,
+) {
+    for entity in &pads {
+        commands.entity(entity).despawn();
+    }
+    let Some((id, t)) = game.editor.selection else {
+        return;
+    };
+    if t.surface != super::house::Surface::Floor {
+        return;
+    }
+    let valid = game.allowed(id, t);
+    let (cells_w, cells_d) = t.size();
+    let (w, d) = (cells_w as f32 * CELL, cells_d as f32 * CELL);
+    let tint = lib.tint_material(valid, &mut materials, &mut images);
+    let mut model = Model::for_scene(game.scene, game.style);
+    model.block(Vec3::Y * 0.052, vec3(w, 0.012, d), 0.004, Matte(0));
+    let bar = 0.045_f32;
+    let (hw, hd) = (w * 0.5 + bar * 0.5, d * 0.5 + bar * 0.5);
+    let edge = Vec3::Y * 0.062;
+    model.block(
+        edge + vec3(0., 0., hd),
+        vec3(w + bar * 2., 0.014, bar),
+        0.002,
+        Matte(0),
+    );
+    model.block(
+        edge - vec3(0., 0., hd),
+        vec3(w + bar * 2., 0.014, bar),
+        0.002,
+        Matte(0),
+    );
+    model.block(
+        edge + vec3(hw, 0., 0.),
+        vec3(bar, 0.014, d + bar * 2.),
+        0.002,
+        Matte(0),
+    );
+    model.block(
+        edge - vec3(hw, 0., 0.),
+        vec3(bar, 0.014, d + bar * 2.),
+        0.002,
+        Matte(0),
+    );
+    let root = commands
+        .spawn((FootprintPad, pose(game.scene, t), Visibility::Inherited))
+        .id();
+    for part in model.parts {
+        commands.spawn((
+            ChildOf(root),
+            Mesh3d(lib.mesh(part.shape, &mut meshes)),
+            MeshMaterial3d(tint.clone()),
+            part.pose,
+            NotShadowCaster,
+        ));
     }
 }
 pub fn shimmer(
