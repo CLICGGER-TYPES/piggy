@@ -1,0 +1,930 @@
+{
+  "pack": "cozy_home",
+  "series_label": "暖木居家",
+  "short_label": "居家",
+  "sources": [
+    {
+      "pack": "kaykit_furniture",
+      "author": "Kay Lousberg",
+      "source": "https://github.com/KayKit-Game-Assets/KayKit-Furniture-Bits-1.0",
+      "license": "CC0 1.0 Universal"
+    }
+  ],
+  "stats": {
+    "count": 53,
+    "triangles": 15344,
+    "glb_bytes": 1396860,
+    "thumb_bytes": 2643326
+  },
+  "items": [
+    {
+      "id": "cozy_home_armchair",
+      "name": "奶油扶手椅",
+      "category": "seating",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_armchair.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_armchair.png",
+      "size": [
+        1.08,
+        0.96,
+        0.734
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "cozy_home_armchair_pillows",
+      "name": "抱枕扶手椅",
+      "category": "seating",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_armchair_pillows.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_armchair_pillows.png",
+      "size": [
+        1.08,
+        0.96,
+        0.734
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "cozy_home_chair_a",
+      "name": "原木餐椅",
+      "category": "seating",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_chair_a.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_chair_a.png",
+      "size": [
+        0.45,
+        0.507,
+        0.755
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "cozy_home_chair_a_wood",
+      "name": "暖木靠背椅",
+      "category": "seating",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_chair_a_wood.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_chair_a_wood.png",
+      "size": [
+        0.45,
+        0.507,
+        0.755
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "cozy_home_chair_b",
+      "name": "软垫小椅",
+      "category": "seating",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_chair_b.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_chair_b.png",
+      "size": [
+        0.45,
+        0.507,
+        0.755
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "cozy_home_chair_b_wood",
+      "name": "木框小椅",
+      "category": "seating",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_chair_b_wood.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_chair_b_wood.png",
+      "size": [
+        0.45,
+        0.507,
+        0.755
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "cozy_home_chair_c",
+      "name": "圆背木椅",
+      "category": "seating",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_chair_c.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_chair_c.png",
+      "size": [
+        0.45,
+        0.561,
+        0.722
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "cozy_home_chair_stool",
+      "name": "软垫圆凳",
+      "category": "seating",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_chair_stool.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_chair_stool.png",
+      "size": [
+        0.45,
+        0.45,
+        0.3
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "cozy_home_chair_stool_wood",
+      "name": "原木圆凳",
+      "category": "seating",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_chair_stool_wood.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_chair_stool_wood.png",
+      "size": [
+        0.45,
+        0.45,
+        0.3
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "cozy_home_couch",
+      "name": "奶油沙发",
+      "category": "seating",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_couch.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_couch.png",
+      "size": [
+        1.8,
+        0.96,
+        0.734
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "cozy_home_couch_pillows",
+      "name": "抱枕沙发",
+      "category": "seating",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_couch_pillows.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_couch_pillows.png",
+      "size": [
+        1.8,
+        0.96,
+        0.734
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "cozy_home_table_low",
+      "name": "矮茶几",
+      "category": "table",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_table_low.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_table_low.png",
+      "size": [
+        1.44,
+        0.9,
+        0.3
+      ],
+      "support_top_y": 0.3,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_table_medium",
+      "name": "原木方桌",
+      "category": "table",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_table_medium.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_table_medium.png",
+      "size": [
+        1.2,
+        1.2,
+        0.6
+      ],
+      "support_top_y": 0.6,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_table_medium_long",
+      "name": "长木餐桌",
+      "category": "table",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_table_medium_long.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_table_medium_long.png",
+      "size": [
+        1.8,
+        1.2,
+        0.6
+      ],
+      "support_top_y": 0.6,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_table_small",
+      "name": "小边桌",
+      "category": "table",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_table_small.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_table_small.png",
+      "size": [
+        0.6,
+        0.6,
+        0.6
+      ],
+      "support_top_y": 0.6,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_bed_double_a",
+      "name": "双人木床",
+      "category": "storage",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_bed_double_a.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_bed_double_a.png",
+      "size": [
+        1.86,
+        1.8,
+        0.6
+      ],
+      "price": 560,
+      "interact": "lie"
+    },
+    {
+      "id": "cozy_home_bed_double_b",
+      "name": "暖木双人床",
+      "category": "storage",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_bed_double_b.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_bed_double_b.png",
+      "size": [
+        1.86,
+        1.8,
+        0.6
+      ],
+      "price": 560,
+      "interact": "lie"
+    },
+    {
+      "id": "cozy_home_bed_single_a",
+      "name": "单人木床",
+      "category": "storage",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_bed_single_a.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_bed_single_a.png",
+      "size": [
+        0.96,
+        1.8,
+        0.6
+      ],
+      "price": 560,
+      "interact": "lie"
+    },
+    {
+      "id": "cozy_home_bed_single_b",
+      "name": "奶油单人床",
+      "category": "storage",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_bed_single_b.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_bed_single_b.png",
+      "size": [
+        0.96,
+        1.8,
+        0.6
+      ],
+      "price": 560,
+      "interact": "lie"
+    },
+    {
+      "id": "cozy_home_cabinet_medium",
+      "name": "原木矮柜",
+      "category": "storage",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_cabinet_medium.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_cabinet_medium.png",
+      "size": [
+        1.2,
+        0.601,
+        0.6
+      ],
+      "support_top_y": 0.6,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_cabinet_medium_decorated",
+      "name": "摆件矮柜",
+      "category": "storage",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_cabinet_medium_decorated.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_cabinet_medium_decorated.png",
+      "size": [
+        1.225,
+        0.601,
+        1.096
+      ],
+      "support_top_y": 1.096,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_cabinet_small",
+      "name": "原木小柜",
+      "category": "storage",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_cabinet_small.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_cabinet_small.png",
+      "size": [
+        0.6,
+        0.601,
+        0.6
+      ],
+      "support_top_y": 0.6,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_cabinet_small_decorated",
+      "name": "摆件小柜",
+      "category": "storage",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_cabinet_small_decorated.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_cabinet_small_decorated.png",
+      "size": [
+        0.629,
+        0.662,
+        0.971
+      ],
+      "support_top_y": 0.971,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_shelf_a_big",
+      "name": "原木大书架",
+      "category": "wall",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "wall",
+      "model": "furniture/models/cozy_home/cozy_home_shelf_a_big.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_shelf_a_big.png",
+      "size": [
+        1.2,
+        0.3,
+        0.24
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_shelf_a_small",
+      "name": "原木小壁架",
+      "category": "wall",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "wall",
+      "model": "furniture/models/cozy_home/cozy_home_shelf_a_small.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_shelf_a_small.png",
+      "size": [
+        0.6,
+        0.3,
+        0.24
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_shelf_b_large",
+      "name": "暖木壁柜",
+      "category": "wall",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "wall",
+      "model": "furniture/models/cozy_home/cozy_home_shelf_b_large.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_shelf_b_large.png",
+      "size": [
+        1.2,
+        0.3,
+        0.24
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_shelf_b_large_decorated",
+      "name": "摆件壁柜",
+      "category": "wall",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "wall",
+      "model": "furniture/models/cozy_home/cozy_home_shelf_b_large_decorated.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_shelf_b_large_decorated.png",
+      "size": [
+        1.2,
+        0.3,
+        0.49
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_shelf_b_small",
+      "name": "小壁架",
+      "category": "wall",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "wall",
+      "model": "furniture/models/cozy_home/cozy_home_shelf_b_small.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_shelf_b_small.png",
+      "size": [
+        0.6,
+        0.3,
+        0.24
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_shelf_b_small_decorated",
+      "name": "摆件小壁架",
+      "category": "wall",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "wall",
+      "model": "furniture/models/cozy_home/cozy_home_shelf_b_small_decorated.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_shelf_b_small_decorated.png",
+      "size": [
+        0.6,
+        0.343,
+        0.607
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_lamp_standing",
+      "name": "落地灯",
+      "category": "lighting",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_lamp_standing.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_lamp_standing.png",
+      "size": [
+        0.6,
+        0.6,
+        1.512
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "cozy_home_lamp_table",
+      "name": "台灯",
+      "category": "lighting",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "tabletop",
+      "model": "furniture/models/cozy_home/cozy_home_lamp_table.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_lamp_table.png",
+      "size": [
+        0.6,
+        0.6,
+        0.613
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "cozy_home_cactus_medium_a",
+      "name": "圆圆仙人掌",
+      "category": "plants",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_cactus_medium_a.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_cactus_medium_a.png",
+      "size": [
+        0.528,
+        0.502,
+        0.496
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_cactus_medium_b",
+      "name": "开花仙人掌",
+      "category": "plants",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_cactus_medium_b.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_cactus_medium_b.png",
+      "size": [
+        0.528,
+        0.502,
+        0.496
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_cactus_small_a",
+      "name": "迷你仙人掌",
+      "category": "plants",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "tabletop",
+      "model": "furniture/models/cozy_home/cozy_home_cactus_small_a.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_cactus_small_a.png",
+      "size": [
+        0.3,
+        0.3,
+        0.331
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_cactus_small_b",
+      "name": "小盆仙人球",
+      "category": "plants",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "tabletop",
+      "model": "furniture/models/cozy_home/cozy_home_cactus_small_b.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_cactus_small_b.png",
+      "size": [
+        0.3,
+        0.3,
+        0.331
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_pictureframe_large_a",
+      "name": "暖阳画框",
+      "category": "wall",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "wall",
+      "model": "furniture/models/cozy_home/cozy_home_pictureframe_large_a.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_pictureframe_large_a.png",
+      "size": [
+        0.606,
+        0.12,
+        0.72
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_pictureframe_large_b",
+      "name": "田园画框",
+      "category": "wall",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "wall",
+      "model": "furniture/models/cozy_home/cozy_home_pictureframe_large_b.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_pictureframe_large_b.png",
+      "size": [
+        1.2,
+        0.12,
+        0.72
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_pictureframe_medium",
+      "name": "方形画框",
+      "category": "wall",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "wall",
+      "model": "furniture/models/cozy_home/cozy_home_pictureframe_medium.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_pictureframe_medium.png",
+      "size": [
+        0.42,
+        0.12,
+        0.54
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_pictureframe_small_a",
+      "name": "小花画框",
+      "category": "wall",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "wall",
+      "model": "furniture/models/cozy_home/cozy_home_pictureframe_small_a.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_pictureframe_small_a.png",
+      "size": [
+        0.3,
+        0.12,
+        0.36
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_pictureframe_small_b",
+      "name": "风景小画",
+      "category": "wall",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "wall",
+      "model": "furniture/models/cozy_home/cozy_home_pictureframe_small_b.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_pictureframe_small_b.png",
+      "size": [
+        0.42,
+        0.12,
+        0.264
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_pictureframe_small_c",
+      "name": "可爱小画",
+      "category": "wall",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "wall",
+      "model": "furniture/models/cozy_home/cozy_home_pictureframe_small_c.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_pictureframe_small_c.png",
+      "size": [
+        0.3,
+        0.12,
+        0.3
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_pictureframe_standing_a",
+      "name": "落地大画",
+      "category": "decor",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_pictureframe_standing_a.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_pictureframe_standing_a.png",
+      "size": [
+        0.3,
+        0.228,
+        0.371
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_pictureframe_standing_b",
+      "name": "落地小画",
+      "category": "decor",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_pictureframe_standing_b.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_pictureframe_standing_b.png",
+      "size": [
+        0.42,
+        0.214,
+        0.281
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_rug_oval_a",
+      "name": "椭圆米毯",
+      "category": "decor",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_rug_oval_a.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_rug_oval_a.png",
+      "size": [
+        1.8,
+        1.2,
+        0.06
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_rug_oval_b",
+      "name": "椭圆彩毯",
+      "category": "decor",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_rug_oval_b.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_rug_oval_b.png",
+      "size": [
+        1.8,
+        1.2,
+        0.06
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_rug_rectangle_a",
+      "name": "奶油方毯",
+      "category": "decor",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_rug_rectangle_a.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_rug_rectangle_a.png",
+      "size": [
+        1.8,
+        1.2,
+        0.06
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_rug_rectangle_b",
+      "name": "粉彩长毯",
+      "category": "decor",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_rug_rectangle_b.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_rug_rectangle_b.png",
+      "size": [
+        1.8,
+        1.2,
+        0.06
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_rug_stripes_a",
+      "name": "条纹地毯",
+      "category": "decor",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_rug_stripes_a.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_rug_stripes_a.png",
+      "size": [
+        1.8,
+        1.2,
+        0.06
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_rug_stripes_b",
+      "name": "彩条地毯",
+      "category": "decor",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "floor",
+      "model": "furniture/models/cozy_home/cozy_home_rug_stripes_b.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_rug_stripes_b.png",
+      "size": [
+        1.8,
+        1.2,
+        0.06
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_pillow_a",
+      "name": "奶油抱枕",
+      "category": "decor",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "tabletop",
+      "model": "furniture/models/cozy_home/cozy_home_pillow_a.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_pillow_a.png",
+      "size": [
+        0.39,
+        0.3,
+        0.12
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_pillow_b",
+      "name": "格子抱枕",
+      "category": "decor",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "tabletop",
+      "model": "furniture/models/cozy_home/cozy_home_pillow_b.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_pillow_b.png",
+      "size": [
+        0.39,
+        0.3,
+        0.12
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_book_set",
+      "name": "一摞书",
+      "category": "decor",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "tabletop",
+      "model": "furniture/models/cozy_home/cozy_home_book_set.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_book_set.png",
+      "size": [
+        0.468,
+        0.219,
+        0.3
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "cozy_home_book_single",
+      "name": "一本小书",
+      "category": "decor",
+      "series": "cozy_home",
+      "series_label": "暖木居家",
+      "mount": "tabletop",
+      "model": "furniture/models/cozy_home/cozy_home_book_single.glb",
+      "thumb": "furniture/thumbs/cozy_home/cozy_home_book_single.png",
+      "size": [
+        0.156,
+        0.219,
+        0.3
+      ],
+      "price": 120,
+      "interact": "none"
+    }
+  ]
+}

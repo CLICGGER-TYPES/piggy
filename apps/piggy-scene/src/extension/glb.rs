@@ -180,6 +180,7 @@ mod tests {
         let catalog =
             FurnitureCatalog::from_json(include_str!("../../assets/furniture/catalog.json"))
                 .expect("bundled furniture catalog must remain loadable");
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
         let mut mounts = [false; 4];
         for entry in catalog.items() {
             let kind = catalog
@@ -189,6 +190,43 @@ mod tests {
                 .glb_id()
                 .expect("catalog item must resolve to a GLB kind");
             assert_eq!(model_path(&catalog, id), Some(entry.model.as_str()));
+            let model = assets.join(&entry.model);
+            let thumb = assets.join(&entry.thumb);
+            assert!(model.is_file(), "missing GLB: {}", model.display());
+            assert!(thumb.is_file(), "missing thumb: {}", thumb.display());
+            let bytes = std::fs::read(&model).expect("readable GLB");
+            assert_eq!(&bytes[..4], b"glTF", "invalid GLB header: {}", entry.id);
+            let length = u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;
+            assert_eq!(length, bytes.len(), "GLB length mismatch: {}", entry.id);
+            let json_len = u32::from_le_bytes(bytes[12..16].try_into().unwrap()) as usize;
+            let gltf: serde_json::Value =
+                serde_json::from_slice(&bytes[20..20 + json_len]).expect("GLB JSON chunk");
+            assert!(
+                gltf.get("buffers")
+                    .and_then(serde_json::Value::as_array)
+                    .is_none_or(|buffers| buffers.iter().all(|buffer| buffer.get("uri").is_none())),
+                "external buffer in {}",
+                entry.id
+            );
+            assert!(
+                gltf.get("images")
+                    .and_then(serde_json::Value::as_array)
+                    .is_none_or(|images| images.iter().all(|image| image.get("uri").is_none())),
+                "external image in {}",
+                entry.id
+            );
+            assert!(
+                gltf["materials"]
+                    .as_array()
+                    .is_some_and(|materials| materials.iter().all(|material| {
+                        let pbr = &material["pbrMetallicRoughness"];
+                        pbr["metallicFactor"].as_f64().unwrap_or(1.0) <= 0.15
+                            && (0.62..=0.85)
+                                .contains(&pbr["roughnessFactor"].as_f64().unwrap_or(1.0))
+                    })),
+                "material range in {}",
+                entry.id
+            );
             mounts[match kind.mount() {
                 Mount::Floor => 0,
                 Mount::Tabletop => 1,

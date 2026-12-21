@@ -128,7 +128,7 @@ class WardrobePackaging(unittest.TestCase):
                     result = copytree(source, destination, *args, **kwargs)
                     furniture = release.ROOT / "apps/piggy-scene/assets"
                     if source == furniture:
-                        metadata = destination / "furniture/meta/dreamy_cute.json"
+                        metadata = destination / "furniture/meta/cozy_home.json"
                         metadata.write_bytes(metadata.read_bytes().replace(b"\n", b"\r\n"))
                     return result
 

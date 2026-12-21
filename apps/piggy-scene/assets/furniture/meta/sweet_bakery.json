@@ -1,0 +1,701 @@
+{
+  "pack": "sweet_bakery",
+  "series_label": "甜点茶歇",
+  "short_label": "甜点",
+  "sources": [
+    {
+      "pack": "kenney_food",
+      "author": "Kenney.nl",
+      "source": "https://kenney.nl/assets/food-kit",
+      "license": "CC0 1.0 Universal"
+    }
+  ],
+  "stats": {
+    "count": 40,
+    "triangles": 11468,
+    "glb_bytes": 1155952,
+    "thumb_bytes": 2412530
+  },
+  "items": [
+    {
+      "id": "sweet_bakery_cake_birthday",
+      "name": "生日蛋糕",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_cake_birthday.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_cake_birthday.png",
+      "size": [
+        0.288,
+        0.288,
+        0.164
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_cake",
+      "name": "奶油蛋糕",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_cake.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_cake.png",
+      "size": [
+        0.288,
+        0.288,
+        0.123
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_cupcake",
+      "name": "纸杯蛋糕",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_cupcake.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_cupcake.png",
+      "size": [
+        0.16,
+        0.138,
+        0.191
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_donut_sprinkles",
+      "name": "彩糖甜甜圈",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_donut_sprinkles.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_donut_sprinkles.png",
+      "size": [
+        0.11,
+        0.127,
+        0.043
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_donut_chocolate",
+      "name": "可可甜甜圈",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_donut_chocolate.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_donut_chocolate.png",
+      "size": [
+        0.11,
+        0.127,
+        0.04
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_donut",
+      "name": "糖霜甜甜圈",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_donut.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_donut.png",
+      "size": [
+        0.11,
+        0.127,
+        0.04
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_croissant",
+      "name": "黄油可颂",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_croissant.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_croissant.png",
+      "size": [
+        0.156,
+        0.215,
+        0.087
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_muffin",
+      "name": "蓝莓松饼",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_muffin.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_muffin.png",
+      "size": [
+        0.137,
+        0.119,
+        0.112
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_pancakes",
+      "name": "蜂蜜松饼",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_pancakes.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_pancakes.png",
+      "size": [
+        0.196,
+        0.227,
+        0.055
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_waffle",
+      "name": "格子华夫",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_waffle.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_waffle.png",
+      "size": [
+        0.144,
+        0.144,
+        0.018
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_pie",
+      "name": "苹果派",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_pie.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_pie.png",
+      "size": [
+        0.428,
+        0.428,
+        0.067
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_mincemeat_pie",
+      "name": "暖心肉派",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_mincemeat_pie.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_mincemeat_pie.png",
+      "size": [
+        0.239,
+        0.276,
+        0.075
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_pudding",
+      "name": "焦糖布丁",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_pudding.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_pudding.png",
+      "size": [
+        0.113,
+        0.13,
+        0.09
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_ice_cream",
+      "name": "甜筒冰淇淋",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_ice_cream.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_ice_cream.png",
+      "size": [
+        0.106,
+        0.122,
+        0.208
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_sundae",
+      "name": "缤纷圣代",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_sundae.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_sundae.png",
+      "size": [
+        0.1,
+        0.116,
+        0.3
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_cookie",
+      "name": "黄油曲奇",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_cookie.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_cookie.png",
+      "size": [
+        0.099,
+        0.086,
+        0.022
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_cookie_chocolate",
+      "name": "巧克力曲奇",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_cookie_chocolate.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_cookie_chocolate.png",
+      "size": [
+        0.055,
+        0.063,
+        0.029
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_ginger_bread",
+      "name": "姜饼小人",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_ginger_bread.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_ginger_bread.png",
+      "size": [
+        0.117,
+        0.106,
+        0.013
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_pizza",
+      "name": "芝士披萨",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_pizza.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_pizza.png",
+      "size": [
+        0.379,
+        0.379,
+        0.02
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_sushi_salmon",
+      "name": "三文鱼寿司",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_sushi_salmon.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_sushi_salmon.png",
+      "size": [
+        0.049,
+        0.09,
+        0.04
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_maki_salmon",
+      "name": "三文鱼卷",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_maki_salmon.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_maki_salmon.png",
+      "size": [
+        0.054,
+        0.047,
+        0.032
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_rice_ball",
+      "name": "海苔饭团",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_rice_ball.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_rice_ball.png",
+      "size": [
+        0.036,
+        0.052,
+        0.059
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_dim_sum",
+      "name": "精致点心",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_dim_sum.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_dim_sum.png",
+      "size": [
+        0.072,
+        0.084,
+        0.054
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_steamer",
+      "name": "竹蒸笼",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_steamer.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_steamer.png",
+      "size": [
+        0.288,
+        0.288,
+        0.27
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_burger",
+      "name": "经典汉堡",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_burger.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_burger.png",
+      "size": [
+        0.182,
+        0.182,
+        0.131
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_sandwich",
+      "name": "火腿三明治",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_sandwich.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_sandwich.png",
+      "size": [
+        0.195,
+        0.195,
+        0.076
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_bowl_soup",
+      "name": "暖心浓汤",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_bowl_soup.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_bowl_soup.png",
+      "size": [
+        0.226,
+        0.261,
+        0.096
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_salad",
+      "name": "缤纷沙拉",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_salad.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_salad.png",
+      "size": [
+        0.226,
+        0.261,
+        0.123
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_apple",
+      "name": "红苹果",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_apple.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_apple.png",
+      "size": [
+        0.088,
+        0.088,
+        0.086
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_strawberry",
+      "name": "鲜草莓",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_strawberry.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_strawberry.png",
+      "size": [
+        0.054,
+        0.054,
+        0.082
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_watermelon",
+      "name": "大西瓜",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_watermelon.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_watermelon.png",
+      "size": [
+        0.205,
+        0.205,
+        0.214
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_pineapple",
+      "name": "小菠萝",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_pineapple.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_pineapple.png",
+      "size": [
+        0.108,
+        0.11,
+        0.212
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_grapes",
+      "name": "紫葡萄",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_grapes.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_grapes.png",
+      "size": [
+        0.126,
+        0.107,
+        0.19
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_baguette",
+      "name": "法棍面包",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_baguette.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_baguette.png",
+      "size": [
+        0.373,
+        0.113,
+        0.113
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_bread",
+      "name": "厚吐司",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_bread.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_bread.png",
+      "size": [
+        0.199,
+        0.165,
+        0.018
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_cup_coffee",
+      "name": "热咖啡",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_cup_coffee.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_cup_coffee.png",
+      "size": [
+        0.097,
+        0.129,
+        0.063
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_cup_tea",
+      "name": "热红茶",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_cup_tea.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_cup_tea.png",
+      "size": [
+        0.107,
+        0.132,
+        0.09
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_mug",
+      "name": "马克杯",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_mug.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_mug.png",
+      "size": [
+        0.155,
+        0.128,
+        0.123
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_frappe",
+      "name": "奶油冰沙",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_frappe.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_frappe.png",
+      "size": [
+        0.114,
+        0.114,
+        0.225
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "sweet_bakery_honey",
+      "name": "蜂蜜罐",
+      "category": "decor",
+      "series": "sweet_bakery",
+      "series_label": "甜点茶歇",
+      "mount": "tabletop",
+      "model": "furniture/models/sweet_bakery/sweet_bakery_honey.glb",
+      "thumb": "furniture/thumbs/sweet_bakery/sweet_bakery_honey.png",
+      "size": [
+        0.147,
+        0.147,
+        0.142
+      ],
+      "price": 120,
+      "interact": "none"
+    }
+  ]
+}

@@ -902,9 +902,11 @@ pub fn rebuild(
             continue;
         }
         let mut model = Model::for_scene(game.scene, game.style);
-        if let Some(id) = t.kind.glb_id()
-            && let Some(path) = super::glb::model_path(&catalog, id)
-        {
+        if let Some(id) = t.kind.glb_id() {
+            let Some(path) = super::glb::model_path(&catalog, id) else {
+                // A saved layout may still mention a retired catalog ID.
+                continue;
+            };
             let mut item_pose = super::house::glb_item_pose(game.scene, t, &catalog);
             if t.kind.mount() == super::catalog::Mount::Tabletop {
                 item_pose.translation.y = super::house::tabletop_height(t, game.items(), &catalog);
@@ -1010,9 +1012,10 @@ pub fn preview(
         art.commands.entity(entity).despawn();
     }
     if let Some((t, valid, _)) = next {
-        if let Some(id) = t.kind.glb_id()
-            && let Some(path) = super::glb::model_path(&catalog, id)
-        {
+        if let Some(id) = t.kind.glb_id() {
+            let Some(path) = super::glb::model_path(&catalog, id) else {
+                return;
+            };
             let mut item_pose = super::house::glb_item_pose(game.scene, t, &catalog);
             if t.kind.mount() == super::catalog::Mount::Tabletop {
                 item_pose.translation.y = super::house::tabletop_height(t, game.items(), &catalog);

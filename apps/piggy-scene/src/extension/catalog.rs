@@ -32,6 +32,7 @@ pub struct FurnitureKey {
     width: u8,
     depth: u8,
     mount: u8,
+    interact: u8,
 }
 
 impl FurnitureKey {
@@ -47,6 +48,7 @@ impl FurnitureKey {
             width: 1,
             depth: 1,
             mount: 0,
+            interact: 0,
         })
     }
     pub fn with_layout(id: &str, width: u8, depth: u8, mount: Mount) -> Option<Self> {
@@ -63,6 +65,9 @@ impl FurnitureKey {
     }
     pub const fn footprint(self) -> (i32, i32) {
         (self.width as i32, self.depth as i32)
+    }
+    pub const fn interaction_code(self) -> u8 {
+        self.interact
     }
     pub fn as_str(&self) -> &str {
         std::str::from_utf8(&self.bytes[..usize::from(self.len)]).expect("validated UTF-8 ID")
@@ -105,28 +110,26 @@ pub struct FurnitureCatalog {
     items: Vec<FurnitureEntry>,
 }
 
-pub const PACK_SERIES: [(&str, &str); 20] = [
-    ("nordic_rattan", "北欧藤编"),
-    ("dreamy_cute", "梦幻甜点"),
-    ("diner_arcade", "美式街机"),
-    ("cafe_bakery", "法式烘焙"),
-    ("zen_bamboo", "日式竹林"),
-    ("ranch_farmhouse", "田园牧场"),
-    ("antique_vintage", "复古古董"),
-    ("elegant_royal", "优雅宫廷"),
-    ("ironwood_loft", "铁木阁楼"),
-    ("imperial_teahouse", "古典茶楼"),
-    ("moroccan_boho", "摩洛哥波西米亚"),
-    ("patchwork_craft", "拼布手工"),
-    ("toy_plush", "毛绒玩具"),
-    ("dreamcore_y2k", "千禧梦核"),
-    ("greenhouse_flora", "温室花房"),
-    ("mush_moss", "蘑菇苔藓"),
-    ("sakura_astro", "樱花星空"),
-    ("music_studio", "音乐工作室"),
-    ("bath_spa", "浴室温泉"),
-    ("daily_clutter", "日常杂货"),
+pub const PACK_SERIES: [(&str, &str); 6] = [
+    ("cozy_home", "暖木居家"),
+    ("pastel_living", "奶油客厅"),
+    ("bistro_kitchen", "小馆厨房"),
+    ("sweet_bakery", "甜点茶歇"),
+    ("garden_flora", "花园绿植"),
+    ("autumn_lantern", "暖灯秋日"),
 ];
+
+pub fn series_short_label(key: &str) -> &'static str {
+    match key {
+        "cozy_home" => "居家",
+        "pastel_living" => "客厅",
+        "bistro_kitchen" => "厨房",
+        "sweet_bakery" => "甜点",
+        "garden_flora" => "花园",
+        "autumn_lantern" => "暖灯",
+        _ => "全部",
+    }
+}
 
 impl FurnitureCatalog {
     pub fn from_json(json: &str) -> Result<Self, String> {
@@ -144,89 +147,20 @@ impl FurnitureCatalog {
     ///
     /// Pack data uses a handful of broad and legacy labels. Those aliases are
     /// explicit here so an unknown label cannot silently leak into "小物".
+    /// Match the seven cleaned catalog categories to the eight HUD tabs.
     pub fn category_matches(entry: &FurnitureEntry, category: Category) -> bool {
         if category == Category::All {
             return true;
         }
         let raw = entry.category.trim().to_ascii_lowercase();
-        let name = entry.name.to_ascii_lowercase();
-        let has = |words: &[&str]| words.iter().any(|word| name.contains(word));
-        let seat = has(&[
-            "chair",
-            "sofa",
-            "stool",
-            "ottoman",
-            "bench",
-            "daybed",
-            "沙发",
-            "椅",
-            "凳",
-            "坐墩",
-            "长椅",
-            "躺椅",
-            "卡座",
-            "贵妃",
-            "蒲团",
-            "豆袋",
-            "软凳",
-            "罗汉榻",
-        ]);
-        let plant = has(&[
-            "plant",
-            "flower",
-            "fern",
-            "moss",
-            "mushroom",
-            "greenhouse",
-            "盆",
-            "植物",
-            "花",
-            "树",
-            "藤",
-            "蕨",
-            "苔藓",
-            "蘑菇",
-            "竹",
-            "棕榈",
-            "绿叶",
-        ]);
-        let light = has(&["lamp", "灯", "烛台", "吊灯", "壁灯", "台灯", "落地灯"]);
-        let wall = matches!(
-            raw.as_str(),
-            "wall" | "wall_decor" | "wallart" | "wall_art" | "sign"
-        ) || (entry.mount == "wall"
-            && has(&["wall", "挂墙", "壁", "墙", "画框", "挂毯"]));
         match category {
-            Category::Living => seat && !plant && !wall && !light,
-            Category::Kitchen => matches!(
-                raw.as_str(),
-                "kitchen" | "cafe" | "food" | "dining" | "tea" | "table"
-            ),
-            Category::Bedroom => matches!(raw.as_str(), "bedroom" | "bed"),
-            Category::Ceiling => {
-                matches!(raw.as_str(), "ceiling" | "lighting" | "light" | "lamp") || light
-            }
-            Category::Plants => {
-                matches!(raw.as_str(), "plants" | "plant" | "garden" | "greenhouse") || plant
-            }
-            Category::WallDecor => wall,
-            Category::Decor => {
-                matches!(
-                    raw.as_str(),
-                    "decor"
-                        | "tabletop"
-                        | "display"
-                        | "room"
-                        | "room_divider"
-                        | "hearth"
-                        | "partition"
-                        | "lucky"
-                        | "utility"
-                ) && !seat
-                    && !plant
-                    && !wall
-                    && !light
-            }
+            Category::Living => raw == "seating",
+            Category::Kitchen => raw == "table",
+            Category::Bedroom => raw == "storage",
+            Category::Ceiling => raw == "lighting",
+            Category::Plants => raw == "plants",
+            Category::WallDecor => raw == "wall",
+            Category::Decor => raw == "decor",
             _ => raw == category.key(),
         }
     }
@@ -239,7 +173,17 @@ impl FurnitureCatalog {
             "tabletop" => Mount::Tabletop,
             _ => Mount::Floor,
         };
-        FurnitureKey::with_layout(&entry.id.0, width, depth, mount).map(Kind::Glb)
+        let interact = match entry.interact {
+            FurnitureInteract::Sit => 1,
+            FurnitureInteract::Lie => 2,
+            FurnitureInteract::ToggleLight => 3,
+            FurnitureInteract::Play => 4,
+            _ => 0,
+        };
+        FurnitureKey::with_layout(&entry.id.0, width, depth, mount).map(|mut key| {
+            key.interact = interact;
+            Kind::Glb(key)
+        })
     }
     pub fn validate(&self) -> Result<(), String> {
         let mut ids = HashSet::with_capacity(self.items.len());
@@ -914,7 +858,9 @@ impl Kind {
 
 #[cfg(test)]
 mod tests {
-    use super::{Category, FurnitureCatalog, FurnitureEntry, FurnitureInteract, Kind, Mount};
+    use super::{
+        Category, FurnitureCatalog, FurnitureEntry, FurnitureInteract, Kind, Mount, PACK_SERIES,
+    };
 
     #[test]
     fn furniture_catalog_accepts_external_categories_and_rejects_unknown_values() {
@@ -954,12 +900,13 @@ mod tests {
             price: 0,
             interact: FurnitureInteract::None,
         };
-        let sofa = entry("布艺沙发", "living", "floor");
-        let lamp = entry("落地灯", "living", "floor");
-        let ceiling_lamp = entry("落地灯", "lighting", "floor");
-        let table = entry("茶几", "living", "floor");
-        let plant = entry("花盆绿植", "decor", "tabletop");
-        let wall = entry("挂墙画框", "decor", "wall");
+        let sofa = entry("奶油沙发", "seating", "floor");
+        let table = entry("原木圆桌", "table", "floor");
+        let bed = entry("双人木床", "storage", "floor");
+        let lamp = entry("落地灯", "lighting", "floor");
+        let plant = entry("小花盆栽", "plants", "tabletop");
+        let wall = entry("暖阳画框", "wall", "wall");
+        let decor = entry("一摞书", "decor", "tabletop");
         assert!(FurnitureCatalog::category_matches(&sofa, Category::Living));
         assert!(!FurnitureCatalog::category_matches(&lamp, Category::Living));
         assert!(!FurnitureCatalog::category_matches(
@@ -967,15 +914,17 @@ mod tests {
             Category::Living
         ));
         assert!(FurnitureCatalog::category_matches(
-            &ceiling_lamp,
-            Category::Ceiling
+            &table,
+            Category::Kitchen
         ));
+        assert!(FurnitureCatalog::category_matches(&bed, Category::Bedroom));
+        assert!(FurnitureCatalog::category_matches(&lamp, Category::Ceiling));
         assert!(FurnitureCatalog::category_matches(&plant, Category::Plants));
         assert!(FurnitureCatalog::category_matches(
             &wall,
             Category::WallDecor
         ));
-        assert!(!FurnitureCatalog::category_matches(&plant, Category::Decor));
+        assert!(FurnitureCatalog::category_matches(&decor, Category::Decor));
     }
 
     #[test]
@@ -983,23 +932,45 @@ mod tests {
         let catalog =
             FurnitureCatalog::from_json(include_str!("../../assets/furniture/catalog.json"))
                 .expect("bundled furniture catalog must remain loadable");
-        assert_eq!(catalog.items().len(), 1000);
-        assert_eq!(
-            catalog
-                .items()
-                .iter()
-                .filter(|entry| entry.series == "dreamy_cute")
-                .count(),
-            50
-        );
-        assert_eq!(
-            catalog
-                .items()
-                .iter()
-                .filter(|entry| entry.series == "nordic_rattan")
-                .count(),
-            50
-        );
+        assert_eq!(catalog.items().len(), 250);
+        let expected = [
+            ("cozy_home", 53),
+            ("pastel_living", 66),
+            ("bistro_kitchen", 54),
+            ("sweet_bakery", 40),
+            ("garden_flora", 22),
+            ("autumn_lantern", 15),
+        ];
+        for (series, count) in expected {
+            assert_eq!(
+                catalog
+                    .items()
+                    .iter()
+                    .filter(|entry| entry.series == series)
+                    .count(),
+                count,
+                "{series}"
+            );
+        }
+        let allowed_categories = [
+            "seating", "table", "storage", "lighting", "plants", "wall", "decor",
+        ];
+        for entry in catalog.items() {
+            assert!(PACK_SERIES.iter().any(|(key, _)| *key == entry.series));
+            assert!(allowed_categories.contains(&entry.category.as_str()));
+            assert!(!entry.id.as_str().contains("bench_decorated"));
+            let length = entry.name.chars().count();
+            assert!((2..=5).contains(&length), "{} {}", entry.id, entry.name);
+            assert!(
+                entry
+                    .name
+                    .chars()
+                    .all(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch)),
+                "non-Chinese catalog name: {}",
+                entry.name
+            );
+        }
+        assert_eq!(PACK_SERIES.len(), 6);
     }
 
     #[test]

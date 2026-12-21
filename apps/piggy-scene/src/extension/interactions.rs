@@ -71,7 +71,13 @@ impl Kind {
             | BbqGrill => Relax,
             Nightstand | FoldingScreen | KitchenIsland => Refresh,
             ScratchPost => Relax,
-            Glb(_) => Relax,
+            Glb(key) => match key.interaction_code() {
+                1 => Sit,
+                2 => Nap,
+                3 => ToggleLight,
+                4 => ToggleDevice,
+                _ => Relax,
+            },
         }
     }
 }

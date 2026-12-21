@@ -1,0 +1,395 @@
+{
+  "pack": "garden_flora",
+  "series_label": "花园绿植",
+  "short_label": "花园",
+  "sources": [
+    {
+      "pack": "kenney_nature",
+      "author": "Kenney.nl",
+      "source": "https://kenney.nl/assets/nature-kit",
+      "license": "CC0 1.0 Universal"
+    }
+  ],
+  "stats": {
+    "count": 22,
+    "triangles": 2224,
+    "glb_bytes": 193844,
+    "thumb_bytes": 1144123
+  },
+  "items": [
+    {
+      "id": "garden_flora_flower_red",
+      "name": "红花小丛",
+      "category": "plants",
+      "series": "garden_flora",
+      "series_label": "花园绿植",
+      "mount": "tabletop",
+      "model": "furniture/models/garden_flora/garden_flora_flower_red.glb",
+      "thumb": "furniture/thumbs/garden_flora/garden_flora_flower_red.png",
+      "size": [
+        0.361,
+        0.362,
+        0.465
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "garden_flora_flower_yellow",
+      "name": "黄花小丛",
+      "category": "plants",
+      "series": "garden_flora",
+      "series_label": "花园绿植",
+      "mount": "tabletop",
+      "model": "furniture/models/garden_flora/garden_flora_flower_yellow.glb",
+      "thumb": "furniture/thumbs/garden_flora/garden_flora_flower_yellow.png",
+      "size": [
+        0.361,
+        0.362,
+        0.265
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "garden_flora_flower_purple",
+      "name": "紫花小丛",
+      "category": "plants",
+      "series": "garden_flora",
+      "series_label": "花园绿植",
+      "mount": "tabletop",
+      "model": "furniture/models/garden_flora/garden_flora_flower_purple.glb",
+      "thumb": "furniture/thumbs/garden_flora/garden_flora_flower_purple.png",
+      "size": [
+        0.361,
+        0.362,
+        0.365
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "garden_flora_cactus_short",
+      "name": "圆胖仙人掌",
+      "category": "plants",
+      "series": "garden_flora",
+      "series_label": "花园绿植",
+      "mount": "floor",
+      "model": "furniture/models/garden_flora/garden_flora_cactus_short.glb",
+      "thumb": "furniture/thumbs/garden_flora/garden_flora_cactus_short.png",
+      "size": [
+        0.683,
+        0.594,
+        1.066
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "garden_flora_cactus_tall",
+      "name": "高个仙人掌",
+      "category": "plants",
+      "series": "garden_flora",
+      "series_label": "花园绿植",
+      "mount": "floor",
+      "model": "furniture/models/garden_flora/garden_flora_cactus_tall.glb",
+      "thumb": "furniture/thumbs/garden_flora/garden_flora_cactus_tall.png",
+      "size": [
+        0.792,
+        0.678,
+        1.5
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "garden_flora_mushroom_red",
+      "name": "红伞小蘑菇",
+      "category": "plants",
+      "series": "garden_flora",
+      "series_label": "花园绿植",
+      "mount": "tabletop",
+      "model": "furniture/models/garden_flora/garden_flora_mushroom_red.glb",
+      "thumb": "furniture/thumbs/garden_flora/garden_flora_mushroom_red.png",
+      "size": [
+        0.348,
+        0.402,
+        0.406
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "garden_flora_mushroom_red_group",
+      "name": "蘑菇小丛",
+      "category": "plants",
+      "series": "garden_flora",
+      "series_label": "花园绿植",
+      "mount": "tabletop",
+      "model": "furniture/models/garden_flora/garden_flora_mushroom_red_group.glb",
+      "thumb": "furniture/thumbs/garden_flora/garden_flora_mushroom_red_group.png",
+      "size": [
+        0.539,
+        0.508,
+        0.501
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "garden_flora_mushroom_tan",
+      "name": "棕帽小蘑菇",
+      "category": "plants",
+      "series": "garden_flora",
+      "series_label": "花园绿植",
+      "mount": "tabletop",
+      "model": "furniture/models/garden_flora/garden_flora_mushroom_tan.glb",
+      "thumb": "furniture/thumbs/garden_flora/garden_flora_mushroom_tan.png",
+      "size": [
+        0.383,
+        0.442,
+        0.308
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "garden_flora_mushroom_tan_group",
+      "name": "棕菇小丛",
+      "category": "plants",
+      "series": "garden_flora",
+      "series_label": "花园绿植",
+      "mount": "tabletop",
+      "model": "furniture/models/garden_flora/garden_flora_mushroom_tan_group.glb",
+      "thumb": "furniture/thumbs/garden_flora/garden_flora_mushroom_tan_group.png",
+      "size": [
+        0.539,
+        0.508,
+        0.501
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "garden_flora_pot_large",
+      "name": "红陶花盆",
+      "category": "plants",
+      "series": "garden_flora",
+      "series_label": "花园绿植",
+      "mount": "floor",
+      "model": "furniture/models/garden_flora/garden_flora_pot_large.glb",
+      "thumb": "furniture/thumbs/garden_flora/garden_flora_pot_large.png",
+      "size": [
+        1.127,
+        0.976,
+        0.4
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "garden_flora_pot_small",
+      "name": "迷你花盆",
+      "category": "plants",
+      "series": "garden_flora",
+      "series_label": "花园绿植",
+      "mount": "tabletop",
+      "model": "furniture/models/garden_flora/garden_flora_pot_small.glb",
+      "thumb": "furniture/thumbs/garden_flora/garden_flora_pot_small.png",
+      "size": [
+        0.42,
+        0.364,
+        0.348
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "garden_flora_plant_bush",
+      "name": "圆滚灌木",
+      "category": "plants",
+      "series": "garden_flora",
+      "series_label": "花园绿植",
+      "mount": "floor",
+      "model": "furniture/models/garden_flora/garden_flora_plant_bush.glb",
+      "thumb": "furniture/thumbs/garden_flora/garden_flora_plant_bush.png",
+      "size": [
+        0.792,
+        0.792,
+        0.489
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "garden_flora_tree_small",
+      "name": "嫩绿小树",
+      "category": "plants",
+      "series": "garden_flora",
+      "series_label": "花园绿植",
+      "mount": "floor",
+      "model": "furniture/models/garden_flora/garden_flora_tree_small.glb",
+      "thumb": "furniture/thumbs/garden_flora/garden_flora_tree_small.png",
+      "size": [
+        0.709,
+        0.819,
+        2.22
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "garden_flora_tree_small_fall",
+      "name": "秋日小树",
+      "category": "plants",
+      "series": "garden_flora",
+      "series_label": "花园绿植",
+      "mount": "floor",
+      "model": "furniture/models/garden_flora/garden_flora_tree_small_fall.glb",
+      "thumb": "furniture/thumbs/garden_flora/garden_flora_tree_small_fall.png",
+      "size": [
+        0.709,
+        0.819,
+        2.22
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "garden_flora_tree_oak",
+      "name": "大橡树",
+      "category": "plants",
+      "series": "garden_flora",
+      "series_label": "花园绿植",
+      "mount": "floor",
+      "model": "furniture/models/garden_flora/garden_flora_tree_oak.glb",
+      "thumb": "furniture/thumbs/garden_flora/garden_flora_tree_oak.png",
+      "size": [
+        1.281,
+        1.479,
+        2.453
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "garden_flora_tree_pine_round",
+      "name": "圆圆松树",
+      "category": "plants",
+      "series": "garden_flora",
+      "series_label": "花园绿植",
+      "mount": "floor",
+      "model": "furniture/models/garden_flora/garden_flora_tree_pine_round.glb",
+      "thumb": "furniture/thumbs/garden_flora/garden_flora_tree_pine_round.png",
+      "size": [
+        1.234,
+        1.425,
+        2.733
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "garden_flora_stump_round",
+      "name": "原木树桩",
+      "category": "decor",
+      "series": "garden_flora",
+      "series_label": "花园绿植",
+      "mount": "floor",
+      "model": "furniture/models/garden_flora/garden_flora_stump_round.glb",
+      "thumb": "furniture/thumbs/garden_flora/garden_flora_stump_round.png",
+      "size": [
+        0.643,
+        0.742,
+        0.413
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "garden_flora_fence_simple",
+      "name": "原木栅栏",
+      "category": "decor",
+      "series": "garden_flora",
+      "series_label": "花园绿植",
+      "mount": "floor",
+      "model": "furniture/models/garden_flora/garden_flora_fence_simple.glb",
+      "thumb": "furniture/thumbs/garden_flora/garden_flora_fence_simple.png",
+      "size": [
+        2.0,
+        0.14,
+        0.69
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "garden_flora_path_wood",
+      "name": "木板小路",
+      "category": "decor",
+      "series": "garden_flora",
+      "series_label": "花园绿植",
+      "mount": "floor",
+      "model": "furniture/models/garden_flora/garden_flora_path_wood.glb",
+      "thumb": "furniture/thumbs/garden_flora/garden_flora_path_wood.png",
+      "size": [
+        2.0,
+        1.029,
+        0.1
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "garden_flora_path_stone",
+      "name": "石板小路",
+      "category": "decor",
+      "series": "garden_flora",
+      "series_label": "花园绿植",
+      "mount": "floor",
+      "model": "furniture/models/garden_flora/garden_flora_path_stone.glb",
+      "thumb": "furniture/thumbs/garden_flora/garden_flora_path_stone.png",
+      "size": [
+        2.0,
+        1.153,
+        0.1
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "garden_flora_crop_pumpkin",
+      "name": "小南瓜",
+      "category": "decor",
+      "series": "garden_flora",
+      "series_label": "花园绿植",
+      "mount": "floor",
+      "model": "furniture/models/garden_flora/garden_flora_crop_pumpkin.glb",
+      "thumb": "furniture/thumbs/garden_flora/garden_flora_crop_pumpkin.png",
+      "size": [
+        0.882,
+        0.904,
+        0.668
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "garden_flora_crop_melon",
+      "name": "绿皮甜瓜",
+      "category": "decor",
+      "series": "garden_flora",
+      "series_label": "花园绿植",
+      "mount": "floor",
+      "model": "furniture/models/garden_flora/garden_flora_crop_melon.glb",
+      "thumb": "furniture/thumbs/garden_flora/garden_flora_crop_melon.png",
+      "size": [
+        0.835,
+        0.723,
+        0.696
+      ],
+      "price": 120,
+      "interact": "none"
+    }
+  ]
+}

@@ -1,0 +1,276 @@
+{
+  "pack": "autumn_lantern",
+  "series_label": "暖灯秋日",
+  "short_label": "暖灯",
+  "sources": [
+    {
+      "pack": "kaykit_halloween",
+      "author": "Kay Lousberg",
+      "source": "https://github.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0",
+      "license": "CC0 1.0 Universal"
+    }
+  ],
+  "stats": {
+    "count": 15,
+    "triangles": 4024,
+    "glb_bytes": 371328,
+    "thumb_bytes": 735772
+  },
+  "items": [
+    {
+      "id": "autumn_lantern_bench",
+      "name": "秋日长椅",
+      "category": "seating",
+      "series": "autumn_lantern",
+      "series_label": "暖灯秋日",
+      "mount": "floor",
+      "model": "furniture/models/autumn_lantern/autumn_lantern_bench.glb",
+      "thumb": "furniture/thumbs/autumn_lantern/autumn_lantern_bench.png",
+      "size": [
+        1.2,
+        0.45,
+        0.3
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "autumn_lantern_candle",
+      "name": "暖光蜡烛",
+      "category": "lighting",
+      "series": "autumn_lantern",
+      "series_label": "暖灯秋日",
+      "mount": "tabletop",
+      "model": "furniture/models/autumn_lantern/autumn_lantern_candle.glb",
+      "thumb": "furniture/thumbs/autumn_lantern/autumn_lantern_candle.png",
+      "size": [
+        0.181,
+        0.178,
+        0.471
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "autumn_lantern_candle_melted",
+      "name": "融蜡小烛",
+      "category": "lighting",
+      "series": "autumn_lantern",
+      "series_label": "暖灯秋日",
+      "mount": "tabletop",
+      "model": "furniture/models/autumn_lantern/autumn_lantern_candle_melted.glb",
+      "thumb": "furniture/thumbs/autumn_lantern/autumn_lantern_candle_melted.png",
+      "size": [
+        0.181,
+        0.178,
+        0.379
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "autumn_lantern_candle_thin",
+      "name": "细长暖烛",
+      "category": "lighting",
+      "series": "autumn_lantern",
+      "series_label": "暖灯秋日",
+      "mount": "tabletop",
+      "model": "furniture/models/autumn_lantern/autumn_lantern_candle_thin.glb",
+      "thumb": "furniture/thumbs/autumn_lantern/autumn_lantern_candle_thin.png",
+      "size": [
+        0.104,
+        0.103,
+        0.471
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "autumn_lantern_candle_triple",
+      "name": "三连烛台",
+      "category": "lighting",
+      "series": "autumn_lantern",
+      "series_label": "暖灯秋日",
+      "mount": "tabletop",
+      "model": "furniture/models/autumn_lantern/autumn_lantern_candle_triple.glb",
+      "thumb": "furniture/thumbs/autumn_lantern/autumn_lantern_candle_triple.png",
+      "size": [
+        0.271,
+        0.211,
+        0.471
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "autumn_lantern_lantern_hanging",
+      "name": "暖光挂灯",
+      "category": "lighting",
+      "series": "autumn_lantern",
+      "series_label": "暖灯秋日",
+      "mount": "ceiling",
+      "model": "furniture/models/autumn_lantern/autumn_lantern_lantern_hanging.glb",
+      "thumb": "furniture/thumbs/autumn_lantern/autumn_lantern_lantern_hanging.png",
+      "size": [
+        0.384,
+        0.384,
+        0.845
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "autumn_lantern_lantern_standing",
+      "name": "暖光提灯",
+      "category": "lighting",
+      "series": "autumn_lantern",
+      "series_label": "暖灯秋日",
+      "mount": "floor",
+      "model": "furniture/models/autumn_lantern/autumn_lantern_lantern_standing.glb",
+      "thumb": "furniture/thumbs/autumn_lantern/autumn_lantern_lantern_standing.png",
+      "size": [
+        0.384,
+        0.384,
+        0.555
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "autumn_lantern_post_lantern",
+      "name": "庭院灯柱",
+      "category": "lighting",
+      "series": "autumn_lantern",
+      "series_label": "暖灯秋日",
+      "mount": "floor",
+      "model": "furniture/models/autumn_lantern/autumn_lantern_post_lantern.glb",
+      "thumb": "furniture/thumbs/autumn_lantern/autumn_lantern_post_lantern.png",
+      "size": [
+        0.384,
+        0.94,
+        1.98
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "autumn_lantern_tree_orange_large",
+      "name": "橙秋大松树",
+      "category": "plants",
+      "series": "autumn_lantern",
+      "series_label": "暖灯秋日",
+      "mount": "floor",
+      "model": "furniture/models/autumn_lantern/autumn_lantern_tree_orange_large.glb",
+      "thumb": "furniture/thumbs/autumn_lantern/autumn_lantern_tree_orange_large.png",
+      "size": [
+        1.305,
+        1.139,
+        2.05
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "autumn_lantern_tree_orange_small",
+      "name": "橙秋小松树",
+      "category": "plants",
+      "series": "autumn_lantern",
+      "series_label": "暖灯秋日",
+      "mount": "floor",
+      "model": "furniture/models/autumn_lantern/autumn_lantern_tree_orange_small.glb",
+      "thumb": "furniture/thumbs/autumn_lantern/autumn_lantern_tree_orange_small.png",
+      "size": [
+        0.683,
+        0.625,
+        1.15
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "autumn_lantern_tree_yellow_large",
+      "name": "金黄大松树",
+      "category": "plants",
+      "series": "autumn_lantern",
+      "series_label": "暖灯秋日",
+      "mount": "floor",
+      "model": "furniture/models/autumn_lantern/autumn_lantern_tree_yellow_large.glb",
+      "thumb": "furniture/thumbs/autumn_lantern/autumn_lantern_tree_yellow_large.png",
+      "size": [
+        1.305,
+        1.139,
+        2.05
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "autumn_lantern_pumpkin_orange",
+      "name": "大橙南瓜",
+      "category": "decor",
+      "series": "autumn_lantern",
+      "series_label": "暖灯秋日",
+      "mount": "floor",
+      "model": "furniture/models/autumn_lantern/autumn_lantern_pumpkin_orange.glb",
+      "thumb": "furniture/thumbs/autumn_lantern/autumn_lantern_pumpkin_orange.png",
+      "size": [
+        0.601,
+        0.601,
+        0.42
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "autumn_lantern_pumpkin_orange_small",
+      "name": "小橙南瓜",
+      "category": "decor",
+      "series": "autumn_lantern",
+      "series_label": "暖灯秋日",
+      "mount": "floor",
+      "model": "furniture/models/autumn_lantern/autumn_lantern_pumpkin_orange_small.glb",
+      "thumb": "furniture/thumbs/autumn_lantern/autumn_lantern_pumpkin_orange_small.png",
+      "size": [
+        0.36,
+        0.36,
+        0.33
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "autumn_lantern_pumpkin_yellow",
+      "name": "大黄南瓜",
+      "category": "decor",
+      "series": "autumn_lantern",
+      "series_label": "暖灯秋日",
+      "mount": "floor",
+      "model": "furniture/models/autumn_lantern/autumn_lantern_pumpkin_yellow.glb",
+      "thumb": "furniture/thumbs/autumn_lantern/autumn_lantern_pumpkin_yellow.png",
+      "size": [
+        0.601,
+        0.601,
+        0.42
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "autumn_lantern_pumpkin_yellow_small",
+      "name": "小黄南瓜",
+      "category": "decor",
+      "series": "autumn_lantern",
+      "series_label": "暖灯秋日",
+      "mount": "floor",
+      "model": "furniture/models/autumn_lantern/autumn_lantern_pumpkin_yellow_small.glb",
+      "thumb": "furniture/thumbs/autumn_lantern/autumn_lantern_pumpkin_yellow_small.png",
+      "size": [
+        0.36,
+        0.36,
+        0.33
+      ],
+      "price": 120,
+      "interact": "none"
+    }
+  ]
+}

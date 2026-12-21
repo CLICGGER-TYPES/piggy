@@ -160,10 +160,18 @@ fn load_furniture_catalog(mut catalog: ResMut<catalog::FurnitureCatalog>) {
     }
 }
 
-fn hydrate_furniture_layouts(catalog: Res<catalog::FurnitureCatalog>, mut game: ResMut<Game>) {
+/// Drop retired catalog IDs from saved layouts and refresh layout metadata.
+fn sanitize_layouts(layouts: &mut Layouts, catalog: &catalog::FurnitureCatalog) -> bool {
     let mut changed = false;
-    for items in game.layouts.values_mut() {
-        for item in items {
+    for items in layouts.values_mut() {
+        let before = items.len();
+        items.retain(|item| {
+            item.kind
+                .glb_id()
+                .is_none_or(|id| catalog.items().iter().any(|entry| entry.id.as_str() == id))
+        });
+        changed |= items.len() != before;
+        for item in items.iter_mut() {
             let Some(id) = item.kind.glb_id() else {
                 continue;
             };
@@ -178,6 +186,11 @@ fn hydrate_furniture_layouts(catalog: Res<catalog::FurnitureCatalog>, mut game: 
             }
         }
     }
+    changed
+}
+
+fn hydrate_furniture_layouts(catalog: Res<catalog::FurnitureCatalog>, mut game: ResMut<Game>) {
+    let changed = sanitize_layouts(&mut game.layouts, &catalog);
     if changed {
         game.grid = Grid::in_scene(game.scene, game.items());
         game.revision += 1;

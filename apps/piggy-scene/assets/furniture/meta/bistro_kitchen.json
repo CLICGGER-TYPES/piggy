@@ -1,0 +1,955 @@
+{
+  "pack": "bistro_kitchen",
+  "series_label": "小馆厨房",
+  "short_label": "厨房",
+  "sources": [
+    {
+      "pack": "kaykit_restaurant",
+      "author": "Kay Lousberg",
+      "source": "https://github.com/KayKit-Game-Assets/KayKit-Restaurant-Bits-1.0",
+      "license": "CC0 1.0 Universal"
+    }
+  ],
+  "stats": {
+    "count": 54,
+    "triangles": 35670,
+    "glb_bytes": 2428036,
+    "thumb_bytes": 2805596
+  },
+  "items": [
+    {
+      "id": "bistro_kitchen_chair_a",
+      "name": "暖橘餐椅",
+      "category": "seating",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_chair_a.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_chair_a.png",
+      "size": [
+        0.45,
+        0.478,
+        0.725
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "bistro_kitchen_chair_b",
+      "name": "暖木餐椅",
+      "category": "seating",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_chair_b.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_chair_b.png",
+      "size": [
+        0.45,
+        0.478,
+        0.725
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "bistro_kitchen_chair_stool",
+      "name": "吧台高凳",
+      "category": "seating",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_chair_stool.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_chair_stool.png",
+      "size": [
+        0.45,
+        0.45,
+        0.3
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "bistro_kitchen_table_round_a",
+      "name": "圆木餐桌",
+      "category": "table",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_table_round_a.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_table_round_a.png",
+      "size": [
+        1.8,
+        1.8,
+        0.6
+      ],
+      "support_top_y": 0.6,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_table_round_a_decorated",
+      "name": "摆盘圆桌",
+      "category": "table",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_table_round_a_decorated.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_table_round_a_decorated.png",
+      "size": [
+        1.8,
+        1.8,
+        1.114
+      ],
+      "support_top_y": 1.114,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_table_round_a_small",
+      "name": "小圆餐桌",
+      "category": "table",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_table_round_a_small.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_table_round_a_small.png",
+      "size": [
+        0.9,
+        0.9,
+        0.6
+      ],
+      "support_top_y": 0.6,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_table_round_b",
+      "name": "复古圆桌",
+      "category": "table",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_table_round_b.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_table_round_b.png",
+      "size": [
+        1.8,
+        1.8,
+        0.6
+      ],
+      "support_top_y": 0.6,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_kitchen_table_a",
+      "name": "原木操作台",
+      "category": "table",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_kitchen_table_a.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_kitchen_table_a.png",
+      "size": [
+        1.2,
+        1.2,
+        0.602
+      ],
+      "support_top_y": 0.602,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_kitchen_table_a_large",
+      "name": "长料理台",
+      "category": "table",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_kitchen_table_a_large.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_kitchen_table_a_large.png",
+      "size": [
+        1.8,
+        1.2,
+        0.602
+      ],
+      "support_top_y": 0.602,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_kitchen_table_b",
+      "name": "厨房中岛",
+      "category": "table",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_kitchen_table_b.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_kitchen_table_b.png",
+      "size": [
+        1.2,
+        1.2,
+        0.602
+      ],
+      "support_top_y": 0.602,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_fridge_a",
+      "name": "薄荷冰箱",
+      "category": "storage",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_fridge_a.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_fridge_a.png",
+      "size": [
+        1.2,
+        1.344,
+        1.5
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_fridge_a_decorated",
+      "name": "贴纸冰箱",
+      "category": "storage",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_fridge_a_decorated.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_fridge_a_decorated.png",
+      "size": [
+        1.2,
+        1.344,
+        1.5
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_fridge_b",
+      "name": "复古冰箱",
+      "category": "storage",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_fridge_b.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_fridge_b.png",
+      "size": [
+        1.2,
+        1.344,
+        1.5
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_oven",
+      "name": "复古红烤箱",
+      "category": "storage",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_oven.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_oven.png",
+      "size": [
+        1.2,
+        1.409,
+        1.212
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_stove_multi",
+      "name": "大灶台",
+      "category": "storage",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_stove_multi.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_stove_multi.png",
+      "size": [
+        1.2,
+        1.373,
+        0.72
+      ],
+      "support_top_y": 0.72,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_stove_single",
+      "name": "小灶台",
+      "category": "storage",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_stove_single.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_stove_single.png",
+      "size": [
+        1.2,
+        1.373,
+        0.725
+      ],
+      "support_top_y": 0.725,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_stove_multi_top",
+      "name": "台面大灶",
+      "category": "decor",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "tabletop",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_stove_multi_top.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_stove_multi_top.png",
+      "size": [
+        1.048,
+        1.048,
+        0.162
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_stove_single_top",
+      "name": "台面小灶",
+      "category": "decor",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "tabletop",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_stove_single_top.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_stove_single_top.png",
+      "size": [
+        1.048,
+        1.048,
+        0.167
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_kitchen_upper",
+      "name": "奶油吊柜",
+      "category": "storage",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "wall",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_kitchen_upper.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_kitchen_upper.png",
+      "size": [
+        1.2,
+        0.625,
+        1.2
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_kitchen_upper_half",
+      "name": "半高吊柜",
+      "category": "storage",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "wall",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_kitchen_upper_half.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_kitchen_upper_half.png",
+      "size": [
+        1.2,
+        0.625,
+        0.6
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_kitchen_upper_corner",
+      "name": "转角吊柜",
+      "category": "storage",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "wall",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_kitchen_upper_corner.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_kitchen_upper_corner.png",
+      "size": [
+        1.2,
+        1.2,
+        1.2
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_kitchen_upper_corner_half",
+      "name": "矮角吊柜",
+      "category": "storage",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "wall",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_kitchen_upper_corner_half.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_kitchen_upper_corner_half.png",
+      "size": [
+        1.2,
+        1.2,
+        0.6
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_counter_a",
+      "name": "精装料理台",
+      "category": "storage",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_counter_a.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_counter_a.png",
+      "size": [
+        1.2,
+        1.225,
+        0.6
+      ],
+      "support_top_y": 0.6,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_counter_a_back",
+      "name": "挡水料理台",
+      "category": "storage",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_counter_a_back.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_counter_a_back.png",
+      "size": [
+        1.2,
+        1.225,
+        0.72
+      ],
+      "support_top_y": 0.72,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_counter_a_decorated",
+      "name": "摆件料理台",
+      "category": "storage",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_counter_a_decorated.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_counter_a_decorated.png",
+      "size": [
+        1.204,
+        1.358,
+        1.257
+      ],
+      "support_top_y": 1.257,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_counter_b",
+      "name": "原木料理台",
+      "category": "storage",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_counter_b.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_counter_b.png",
+      "size": [
+        1.2,
+        1.225,
+        0.6
+      ],
+      "support_top_y": 0.6,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_counter_sink",
+      "name": "水槽料理台",
+      "category": "storage",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_counter_sink.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_counter_sink.png",
+      "size": [
+        1.2,
+        1.225,
+        1.081
+      ],
+      "support_top_y": 1.081,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_counter_sink_back",
+      "name": "挡水水槽台",
+      "category": "storage",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_counter_sink_back.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_counter_sink_back.png",
+      "size": [
+        1.2,
+        1.225,
+        1.081
+      ],
+      "support_top_y": 1.081,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_counter_inner",
+      "name": "转角料理台",
+      "category": "storage",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_counter_inner.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_counter_inner.png",
+      "size": [
+        1.2,
+        1.2,
+        0.6
+      ],
+      "support_top_y": 0.6,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_dishrack",
+      "name": "沥水碗架",
+      "category": "storage",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "tabletop",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_dishrack.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_dishrack.png",
+      "size": [
+        0.72,
+        0.72,
+        0.36
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_dishrack_plates",
+      "name": "碗碟沥水架",
+      "category": "storage",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "tabletop",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_dishrack_plates.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_dishrack_plates.png",
+      "size": [
+        0.72,
+        0.72,
+        0.657
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_shelf_papertowel",
+      "name": "壁挂纸巾架",
+      "category": "wall",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "wall",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_shelf_papertowel.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_shelf_papertowel.png",
+      "size": [
+        1.2,
+        0.36,
+        0.636
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_shelf_papertowel_decorated",
+      "name": "装饰纸巾架",
+      "category": "wall",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "wall",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_shelf_papertowel_decorated.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_shelf_papertowel_decorated.png",
+      "size": [
+        1.2,
+        0.376,
+        1.026
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_towelrail",
+      "name": "挂墙毛巾架",
+      "category": "wall",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "wall",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_towelrail.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_towelrail.png",
+      "size": [
+        0.96,
+        0.278,
+        0.35
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_food_burger",
+      "name": "芝士汉堡",
+      "category": "decor",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "tabletop",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_food_burger.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_food_burger.png",
+      "size": [
+        0.427,
+        0.427,
+        0.386
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_food_veg_burger",
+      "name": "蔬菜汉堡",
+      "category": "decor",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "tabletop",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_food_veg_burger.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_food_veg_burger.png",
+      "size": [
+        0.427,
+        0.427,
+        0.386
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_food_dinner",
+      "name": "烤肉大餐",
+      "category": "decor",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "tabletop",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_food_dinner.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_food_dinner.png",
+      "size": [
+        0.467,
+        0.427,
+        0.408
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_food_stew",
+      "name": "炖菜锅",
+      "category": "decor",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "tabletop",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_food_stew.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_food_stew.png",
+      "size": [
+        0.427,
+        0.427,
+        0.166
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_jar_a",
+      "name": "蜜桃果酱罐",
+      "category": "decor",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "tabletop",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_jar_a.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_jar_a.png",
+      "size": [
+        0.225,
+        0.225,
+        0.338
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_jar_b",
+      "name": "莓果果酱罐",
+      "category": "decor",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "tabletop",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_jar_b.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_jar_b.png",
+      "size": [
+        0.225,
+        0.225,
+        0.338
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_jar_c",
+      "name": "蜂蜜果酱罐",
+      "category": "decor",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "tabletop",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_jar_c.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_jar_c.png",
+      "size": [
+        0.225,
+        0.225,
+        0.338
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_jar_d",
+      "name": "青柠果酱罐",
+      "category": "decor",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "tabletop",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_jar_d.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_jar_d.png",
+      "size": [
+        0.225,
+        0.225,
+        0.338
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_ketchup",
+      "name": "番茄酱瓶",
+      "category": "decor",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "tabletop",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_ketchup.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_ketchup.png",
+      "size": [
+        0.135,
+        0.135,
+        0.35
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_mustard",
+      "name": "黄芥末瓶",
+      "category": "decor",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "tabletop",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_mustard.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_mustard.png",
+      "size": [
+        0.135,
+        0.135,
+        0.35
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_pot_a",
+      "name": "小汤锅",
+      "category": "decor",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "tabletop",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_pot_a.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_pot_a.png",
+      "size": [
+        0.63,
+        0.45,
+        0.225
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_pot_large",
+      "name": "大汤锅",
+      "category": "decor",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "tabletop",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_pot_large.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_pot_large.png",
+      "size": [
+        0.9,
+        0.54,
+        0.338
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_pan_a",
+      "name": "平底煎锅",
+      "category": "decor",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "tabletop",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_pan_a.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_pan_a.png",
+      "size": [
+        0.45,
+        0.675,
+        0.113
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_pan_b",
+      "name": "小煎锅",
+      "category": "decor",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "tabletop",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_pan_b.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_pan_b.png",
+      "size": [
+        0.338,
+        0.574,
+        0.158
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_crate_buns",
+      "name": "面包木箱",
+      "category": "decor",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_crate_buns.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_crate_buns.png",
+      "size": [
+        1.2,
+        1.2,
+        0.481
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_crate_cheese",
+      "name": "奶酪木箱",
+      "category": "decor",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_crate_cheese.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_crate_cheese.png",
+      "size": [
+        1.2,
+        1.2,
+        0.568
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_crate_tomatoes",
+      "name": "番茄木箱",
+      "category": "decor",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_crate_tomatoes.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_crate_tomatoes.png",
+      "size": [
+        1.2,
+        1.2,
+        0.554
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_crate_carrots",
+      "name": "胡萝卜箱",
+      "category": "decor",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "floor",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_crate_carrots.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_crate_carrots.png",
+      "size": [
+        1.2,
+        1.2,
+        0.566
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_cuttingboard",
+      "name": "圆木砧板",
+      "category": "decor",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "tabletop",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_cuttingboard.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_cuttingboard.png",
+      "size": [
+        0.675,
+        0.45,
+        0.068
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "bistro_kitchen_menu",
+      "name": "小菜单牌",
+      "category": "decor",
+      "series": "bistro_kitchen",
+      "series_label": "小馆厨房",
+      "mount": "tabletop",
+      "model": "furniture/models/bistro_kitchen/bistro_kitchen_menu.glb",
+      "thumb": "furniture/thumbs/bistro_kitchen/bistro_kitchen_menu.png",
+      "size": [
+        0.25,
+        0.15,
+        0.4
+      ],
+      "price": 120,
+      "interact": "none"
+    }
+  ]
+}

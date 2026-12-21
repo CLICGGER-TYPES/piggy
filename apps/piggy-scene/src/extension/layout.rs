@@ -372,6 +372,10 @@ impl Item {
                 Some(i) == skip
                     || !same_layer
                     || (b.kind.is_rug() != self.kind.is_rug() && self.surface == Surface::Floor)
+                    || (self.kind.mount() == super::catalog::Mount::Tabletop
+                        && b.kind.mount() != super::catalog::Mount::Tabletop)
+                    || (b.kind.mount() == super::catalog::Mount::Tabletop
+                        && self.kind.mount() != super::catalog::Mount::Tabletop)
                     || b.x >= self.x + w
                     || self.x >= b.x + bw
                     || b.z >= self.z + d
@@ -411,7 +415,9 @@ fn intersects_portal_clearance(scene: SceneId, item: Item) -> bool {
         Surface::WallBack | Surface::WallLeft | Surface::WallFront | Surface::WallRight => {
             wall_item_overlaps_opening(scene, item)
         }
-        Surface::Floor if !item.kind.is_rug() => {
+        Surface::Floor
+            if !item.kind.is_rug() && item.kind.mount() != super::catalog::Mount::Tabletop =>
+        {
             let (width, depth) = item.size();
             let min_x = -4. + item.x as f32 * CELL;
             let max_x = min_x + width as f32 * CELL;
@@ -542,9 +548,12 @@ impl Grid {
         let bounds = super::house::room_bounds(scene);
         Self(
             std::array::from_fn(|i| {
-                !items
-                    .iter()
-                    .any(|t| t.surface == Surface::Floor && !t.kind.is_rug() && t.contains(cell(i)))
+                !items.iter().any(|t| {
+                    t.surface == Surface::Floor
+                        && !t.kind.is_rug()
+                        && t.kind.mount() != super::catalog::Mount::Tabletop
+                        && t.contains(cell(i))
+                })
             }),
             bounds,
         )
@@ -669,10 +678,16 @@ pub fn load(root: &Path) -> io::Result<Layouts> {
     for (scene, items) in &mut layouts {
         relocate_legacy_wall_mounts(*scene, items);
         if !valid_in(*scene, items) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "invalid furniture layout",
-            ));
+            // Salvage individually valid pieces instead of rejecting an old
+            // save wholesale: deleted catalog IDs may overlap or sit in new
+            // portal clearances, and are skipped by the catalog hydrator.
+            let mut kept = Vec::with_capacity(items.len());
+            for item in items.iter().copied() {
+                if item.fits_with(*scene, &kept, None, false) {
+                    kept.push(item);
+                }
+            }
+            *items = kept;
         }
     }
     Ok(layouts)
@@ -787,6 +802,52 @@ mod tests {
         );
         assert!(valid(&layouts[&SceneId::Loft]));
     }
+    #[test]
+    fn tabletop_items_can_rest_on_support_without_blocking_walk_grid() {
+        let catalog = super::super::catalog::FurnitureCatalog::from_json(
+            r#"[{"id":"test_table","name":"圆桌","series":"cozy_home","series_label":"暖木居家","category":"table","mount":"floor","model":"furniture/test.glb","thumb":"furniture/test.png","size":[1.2,1.2,0.6],"support_top_y":0.6,"price":100,"interact":"none"},{"id":"test_cake","name":"蛋糕","series":"sweet_bakery","series_label":"甜点茶歇","category":"decor","mount":"tabletop","model":"furniture/test.glb","thumb":"furniture/test.png","size":[0.3,0.3,0.2],"price":100,"interact":"none"}]"#,
+        )
+        .unwrap();
+        let table_kind = catalog.kind(&catalog.items()[0]).unwrap();
+        let cake_kind = catalog.kind(&catalog.items()[1]).unwrap();
+        let table = item(table_kind, 6, 6, 0);
+        let cake = item(cake_kind, 7, 7, 0);
+        assert!(table.fits_in(SceneId::Loft, &[], None));
+        assert!(cake.fits_in(SceneId::Loft, &[table], None));
+        assert!(!Grid::in_scene(SceneId::Loft, &[table, cake]).open(ivec2(7, 7)));
+        assert!(Grid::in_scene(SceneId::Loft, &[cake]).open(ivec2(7, 7)));
+        assert!(
+            (super::super::house::tabletop_height(cake, &[table], &catalog) - 0.6).abs() < 1e-5
+        );
+    }
+
+    #[test]
+    fn retired_glb_ids_are_salvaged_and_skipped_without_panicking() {
+        let root = std::env::temp_dir().join(format!("piggy-world-retired-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let old = r#"{"loft":[
+            {"kind":"nordic_rattan_sofa","x":2,"z":5,"rotation":0},
+            {"kind":"sofa","x":2,"z":9,"rotation":0},
+            {"kind":"antique_vintage_amber_lantern","x":15,"z":10,"rotation":0}
+        ]}"#;
+        fs::write(root.join("room_layout.json"), old).unwrap();
+        let mut layouts = load(&root).unwrap();
+        assert_eq!(layouts[&SceneId::Loft].len(), 3);
+        let catalog = super::super::catalog::FurnitureCatalog::default();
+        let changed = super::super::sanitize_layouts(&mut layouts, &catalog);
+        assert!(changed);
+        assert_eq!(
+            layouts[&SceneId::Loft]
+                .iter()
+                .map(|item| item.kind)
+                .collect::<Vec<_>>(),
+            vec![Sofa]
+        );
+        assert_eq!(load(&root).unwrap()[&SceneId::Loft].len(), 3);
+        let _ = fs::remove_dir_all(root);
+    }
+
     #[test]
     fn roundtrip_all_scenes() {
         let root = std::env::temp_dir().join(format!("piggy-world-{}", std::process::id()));

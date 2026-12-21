@@ -1,0 +1,1163 @@
+{
+  "pack": "pastel_living",
+  "series_label": "奶油客厅",
+  "short_label": "客厅",
+  "sources": [
+    {
+      "pack": "kenney_furniture",
+      "author": "Kenney.nl",
+      "source": "https://kenney.nl/assets/furniture-kit",
+      "license": "CC0 1.0 Universal"
+    }
+  ],
+  "stats": {
+    "count": 66,
+    "triangles": 12244,
+    "glb_bytes": 862880,
+    "thumb_bytes": 3225646
+  },
+  "items": [
+    {
+      "id": "pastel_living_chair_cushion",
+      "name": "软垫木椅",
+      "category": "seating",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_chair_cushion.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_chair_cushion.png",
+      "size": [
+        0.4,
+        0.4,
+        0.92
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "pastel_living_chair_modern",
+      "name": "奶油软椅",
+      "category": "seating",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_chair_modern.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_chair_modern.png",
+      "size": [
+        0.4,
+        0.4,
+        0.92
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "pastel_living_chair_rounded",
+      "name": "圆润小椅",
+      "category": "seating",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_chair_rounded.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_chair_rounded.png",
+      "size": [
+        0.4,
+        0.4,
+        0.91
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "pastel_living_chair_desk",
+      "name": "书房转椅",
+      "category": "seating",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_chair_desk.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_chair_desk.png",
+      "size": [
+        0.67,
+        0.629,
+        1.215
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "pastel_living_lounge_chair",
+      "name": "休闲单椅",
+      "category": "seating",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_lounge_chair.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_lounge_chair.png",
+      "size": [
+        0.98,
+        0.82,
+        0.92
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "pastel_living_lounge_sofa",
+      "name": "粉彩小沙发",
+      "category": "seating",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_lounge_sofa.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_lounge_sofa.png",
+      "size": [
+        1.96,
+        0.82,
+        0.92
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "pastel_living_lounge_sofa_long",
+      "name": "粉彩长沙发",
+      "category": "seating",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_lounge_sofa_long.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_lounge_sofa_long.png",
+      "size": [
+        1.96,
+        1.64,
+        0.92
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "pastel_living_lounge_sofa_corner",
+      "name": "转角沙发",
+      "category": "seating",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_lounge_sofa_corner.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_lounge_sofa_corner.png",
+      "size": [
+        1.96,
+        1.96,
+        0.92
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "pastel_living_design_sofa",
+      "name": "浅蓝沙发",
+      "category": "seating",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_design_sofa.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_design_sofa.png",
+      "size": [
+        2.24,
+        0.82,
+        0.8
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "pastel_living_design_sofa_corner",
+      "name": "蓝转角沙发",
+      "category": "seating",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_design_sofa_corner.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_design_sofa_corner.png",
+      "size": [
+        2.7,
+        2.7,
+        0.8
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "pastel_living_bench",
+      "name": "原木长凳",
+      "category": "seating",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_bench.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_bench.png",
+      "size": [
+        0.8,
+        0.4,
+        0.94
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "pastel_living_bench_cushion",
+      "name": "软垫长凳",
+      "category": "seating",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_bench_cushion.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_bench_cushion.png",
+      "size": [
+        0.8,
+        0.4,
+        0.92
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "pastel_living_stool_bar",
+      "name": "高脚吧凳",
+      "category": "seating",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_stool_bar.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_stool_bar.png",
+      "size": [
+        0.531,
+        0.46,
+        0.87
+      ],
+      "price": 480,
+      "interact": "sit"
+    },
+    {
+      "id": "pastel_living_desk",
+      "name": "原木书桌",
+      "category": "table",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_desk.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_desk.png",
+      "size": [
+        1.469,
+        0.785,
+        0.769
+      ],
+      "support_top_y": 0.769,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_side_table",
+      "name": "原木边几",
+      "category": "table",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_side_table.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_side_table.png",
+      "size": [
+        1.069,
+        0.44,
+        0.769
+      ],
+      "support_top_y": 0.769,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_table",
+      "name": "简约木桌",
+      "category": "table",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_table.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_table.png",
+      "size": [
+        1.683,
+        0.895,
+        0.653
+      ],
+      "support_top_y": 0.653,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_table_cross",
+      "name": "交叉木桌",
+      "category": "table",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_table_cross.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_table_cross.png",
+      "size": [
+        1.704,
+        0.895,
+        0.695
+      ],
+      "support_top_y": 0.695,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_table_glass",
+      "name": "玻璃小桌",
+      "category": "table",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_table_glass.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_table_glass.png",
+      "size": [
+        1.683,
+        0.895,
+        0.653
+      ],
+      "support_top_y": 0.653,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_table_coffee",
+      "name": "原木茶几",
+      "category": "table",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_table_coffee.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_table_coffee.png",
+      "size": [
+        1.322,
+        0.8,
+        0.46
+      ],
+      "support_top_y": 0.46,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_table_coffee_glass",
+      "name": "玻璃茶几",
+      "category": "table",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_table_coffee_glass.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_table_coffee_glass.png",
+      "size": [
+        1.322,
+        0.8,
+        0.46
+      ],
+      "support_top_y": 0.46,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_table_coffee_square",
+      "name": "方形茶几",
+      "category": "table",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_table_coffee_square.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_table_coffee_square.png",
+      "size": [
+        0.8,
+        0.8,
+        0.46
+      ],
+      "support_top_y": 0.46,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_table_round",
+      "name": "原木圆桌",
+      "category": "table",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_table_round.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_table_round.png",
+      "size": [
+        1.386,
+        1.6,
+        0.734
+      ],
+      "support_top_y": 0.734,
+      "price": 420,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_bed_single",
+      "name": "单人软床",
+      "category": "storage",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_bed_single.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_bed_single.png",
+      "size": [
+        1.142,
+        2.25,
+        0.75
+      ],
+      "price": 560,
+      "interact": "lie"
+    },
+    {
+      "id": "pastel_living_bed_double",
+      "name": "双人软床",
+      "category": "storage",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_bed_double.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_bed_double.png",
+      "size": [
+        1.912,
+        2.25,
+        0.75
+      ],
+      "price": 560,
+      "interact": "lie"
+    },
+    {
+      "id": "pastel_living_bed_bunk",
+      "name": "上下铺木床",
+      "category": "storage",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_bed_bunk.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_bed_bunk.png",
+      "size": [
+        1.142,
+        2.19,
+        1.7
+      ],
+      "price": 560,
+      "interact": "lie"
+    },
+    {
+      "id": "pastel_living_cabinet_bed",
+      "name": "抽屉床柜",
+      "category": "storage",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_cabinet_bed.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_cabinet_bed.png",
+      "size": [
+        0.532,
+        0.43,
+        0.466
+      ],
+      "support_top_y": 0.466,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_cabinet_bed_table",
+      "name": "书桌床柜",
+      "category": "storage",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_cabinet_bed_table.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_cabinet_bed_table.png",
+      "size": [
+        0.532,
+        0.435,
+        0.526
+      ],
+      "support_top_y": 0.526,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_bookcase_closed",
+      "name": "原木书柜",
+      "category": "storage",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_bookcase_closed.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_bookcase_closed.png",
+      "size": [
+        0.8,
+        0.5,
+        1.7
+      ],
+      "support_top_y": 1.7,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_bookcase_doors",
+      "name": "双门书柜",
+      "category": "storage",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_bookcase_doors.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_bookcase_doors.png",
+      "size": [
+        0.8,
+        0.5,
+        1.7
+      ],
+      "support_top_y": 1.7,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_bookcase_wide",
+      "name": "宽体书柜",
+      "category": "storage",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_bookcase_wide.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_bookcase_wide.png",
+      "size": [
+        1.6,
+        0.5,
+        1.58
+      ],
+      "support_top_y": 1.58,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_bookcase_open",
+      "name": "开放书柜",
+      "category": "storage",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_bookcase_open.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_bookcase_open.png",
+      "size": [
+        0.8,
+        0.5,
+        1.76
+      ],
+      "support_top_y": 1.76,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_kitchen_bar",
+      "name": "吧台柜",
+      "category": "storage",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_kitchen_bar.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_kitchen_bar.png",
+      "size": [
+        0.86,
+        0.42,
+        0.84
+      ],
+      "support_top_y": 0.84,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_kitchen_cabinet",
+      "name": "奶油橱柜",
+      "category": "storage",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_kitchen_cabinet.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_kitchen_cabinet.png",
+      "size": [
+        0.86,
+        0.9,
+        0.9
+      ],
+      "support_top_y": 0.9,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_kitchen_drawer",
+      "name": "抽屉橱柜",
+      "category": "storage",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_kitchen_drawer.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_kitchen_drawer.png",
+      "size": [
+        0.86,
+        0.9,
+        0.9
+      ],
+      "support_top_y": 0.9,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_kitchen_upper",
+      "name": "吊柜",
+      "category": "storage",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "wall",
+      "model": "furniture/models/pastel_living/pastel_living_kitchen_upper.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_kitchen_upper.png",
+      "size": [
+        0.86,
+        0.44,
+        0.78
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_kitchen_upper_double",
+      "name": "双门吊柜",
+      "category": "storage",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "wall",
+      "model": "furniture/models/pastel_living/pastel_living_kitchen_upper_double.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_kitchen_upper_double.png",
+      "size": [
+        0.86,
+        0.44,
+        0.78
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_kitchen_fridge",
+      "name": "奶油冰箱",
+      "category": "storage",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_kitchen_fridge.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_kitchen_fridge.png",
+      "size": [
+        0.86,
+        0.584,
+        1.84
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_kitchen_fridge_large",
+      "name": "大号冰箱",
+      "category": "storage",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_kitchen_fridge_large.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_kitchen_fridge_large.png",
+      "size": [
+        1.04,
+        0.811,
+        1.84
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_kitchen_sink",
+      "name": "水槽台",
+      "category": "storage",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_kitchen_sink.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_kitchen_sink.png",
+      "size": [
+        0.86,
+        0.9,
+        0.98
+      ],
+      "support_top_y": 0.98,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_kitchen_stove",
+      "name": "奶油灶台",
+      "category": "storage",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_kitchen_stove.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_kitchen_stove.png",
+      "size": [
+        0.86,
+        0.9,
+        0.9
+      ],
+      "support_top_y": 0.9,
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_coat_rack",
+      "name": "壁挂衣帽架",
+      "category": "wall",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "wall",
+      "model": "furniture/models/pastel_living/pastel_living_coat_rack.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_coat_rack.png",
+      "size": [
+        0.896,
+        0.269,
+        0.56
+      ],
+      "price": 220,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_coat_rack_standing",
+      "name": "立式衣帽架",
+      "category": "storage",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_coat_rack_standing.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_coat_rack_standing.png",
+      "size": [
+        0.546,
+        0.546,
+        1.54
+      ],
+      "price": 560,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_lamp_round_floor",
+      "name": "圆罩落地灯",
+      "category": "lighting",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_lamp_round_floor.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_lamp_round_floor.png",
+      "size": [
+        0.304,
+        0.351,
+        1.72
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "pastel_living_lamp_round_table",
+      "name": "圆罩台灯",
+      "category": "lighting",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "tabletop",
+      "model": "furniture/models/pastel_living/pastel_living_lamp_round_table.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_lamp_round_table.png",
+      "size": [
+        0.304,
+        0.351,
+        0.628
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "pastel_living_lamp_square_ceiling",
+      "name": "方形吊灯",
+      "category": "lighting",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "ceiling",
+      "model": "furniture/models/pastel_living/pastel_living_lamp_square_ceiling.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_lamp_square_ceiling.png",
+      "size": [
+        0.24,
+        0.24,
+        0.46
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "pastel_living_lamp_square_floor",
+      "name": "方罩落地灯",
+      "category": "lighting",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_lamp_square_floor.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_lamp_square_floor.png",
+      "size": [
+        0.24,
+        0.24,
+        1.72
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "pastel_living_lamp_square_table",
+      "name": "方罩台灯",
+      "category": "lighting",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "tabletop",
+      "model": "furniture/models/pastel_living/pastel_living_lamp_square_table.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_lamp_square_table.png",
+      "size": [
+        0.24,
+        0.24,
+        0.58
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "pastel_living_lamp_wall",
+      "name": "奶油壁灯",
+      "category": "lighting",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "wall",
+      "model": "furniture/models/pastel_living/pastel_living_lamp_wall.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_lamp_wall.png",
+      "size": [
+        0.453,
+        0.301,
+        0.186
+      ],
+      "price": 260,
+      "interact": "toggle_light"
+    },
+    {
+      "id": "pastel_living_plant_small_1",
+      "name": "小绿盆栽",
+      "category": "plants",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "tabletop",
+      "model": "furniture/models/pastel_living/pastel_living_plant_small_1.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_plant_small_1.png",
+      "size": [
+        0.189,
+        0.189,
+        0.28
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_plant_small_2",
+      "name": "多肉小盆栽",
+      "category": "plants",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "tabletop",
+      "model": "furniture/models/pastel_living/pastel_living_plant_small_2.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_plant_small_2.png",
+      "size": [
+        0.189,
+        0.189,
+        0.28
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_plant_small_3",
+      "name": "嫩芽小盆栽",
+      "category": "plants",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "tabletop",
+      "model": "furniture/models/pastel_living/pastel_living_plant_small_3.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_plant_small_3.png",
+      "size": [
+        0.196,
+        0.17,
+        0.29
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_potted_plant",
+      "name": "高盆绿植",
+      "category": "plants",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_potted_plant.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_potted_plant.png",
+      "size": [
+        0.424,
+        0.483,
+        1.308
+      ],
+      "price": 180,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_pillow",
+      "name": "奶油方枕",
+      "category": "decor",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "tabletop",
+      "model": "furniture/models/pastel_living/pastel_living_pillow.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_pillow.png",
+      "size": [
+        0.46,
+        0.177,
+        0.444
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_pillow_blue",
+      "name": "浅蓝抱枕",
+      "category": "decor",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "tabletop",
+      "model": "furniture/models/pastel_living/pastel_living_pillow_blue.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_pillow_blue.png",
+      "size": [
+        0.46,
+        0.127,
+        0.257
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_pillow_blue_long",
+      "name": "浅蓝长枕",
+      "category": "decor",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "tabletop",
+      "model": "furniture/models/pastel_living/pastel_living_pillow_blue_long.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_pillow_blue_long.png",
+      "size": [
+        1.033,
+        0.177,
+        0.444
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_rug_rectangle",
+      "name": "长方地毯",
+      "category": "decor",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_rug_rectangle.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_rug_rectangle.png",
+      "size": [
+        3.14,
+        1.84,
+        0.02
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_rug_rounded",
+      "name": "圆角地毯",
+      "category": "decor",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_rug_rounded.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_rug_rounded.png",
+      "size": [
+        3.14,
+        1.84,
+        0.02
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_rug_round",
+      "name": "圆形地毯",
+      "category": "decor",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_rug_round.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_rug_round.png",
+      "size": [
+        1.84,
+        1.84,
+        0.02
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_rug_square",
+      "name": "方形地毯",
+      "category": "decor",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "floor",
+      "model": "furniture/models/pastel_living/pastel_living_rug_square.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_rug_square.png",
+      "size": [
+        1.809,
+        1.84,
+        0.02
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_books",
+      "name": "一叠好书",
+      "category": "decor",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "tabletop",
+      "model": "furniture/models/pastel_living/pastel_living_books.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_books.png",
+      "size": [
+        0.301,
+        0.189,
+        0.208
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_bear",
+      "name": "软糯小熊",
+      "category": "decor",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "tabletop",
+      "model": "furniture/models/pastel_living/pastel_living_bear.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_bear.png",
+      "size": [
+        0.779,
+        0.495,
+        0.9
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_kitchen_blender",
+      "name": "复古搅拌机",
+      "category": "decor",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "tabletop",
+      "model": "furniture/models/pastel_living/pastel_living_kitchen_blender.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_kitchen_blender.png",
+      "size": [
+        0.272,
+        0.218,
+        0.455
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_kitchen_coffee",
+      "name": "奶油咖啡机",
+      "category": "decor",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "tabletop",
+      "model": "furniture/models/pastel_living/pastel_living_kitchen_coffee.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_kitchen_coffee.png",
+      "size": [
+        0.379,
+        0.48,
+        0.355
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_toaster",
+      "name": "奶油面包机",
+      "category": "decor",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "tabletop",
+      "model": "furniture/models/pastel_living/pastel_living_toaster.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_toaster.png",
+      "size": [
+        0.376,
+        0.2,
+        0.26
+      ],
+      "price": 120,
+      "interact": "none"
+    },
+    {
+      "id": "pastel_living_radio",
+      "name": "复古收音机",
+      "category": "decor",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "tabletop",
+      "model": "furniture/models/pastel_living/pastel_living_radio.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_radio.png",
+      "size": [
+        0.63,
+        0.195,
+        0.456
+      ],
+      "price": 120,
+      "interact": "play"
+    },
+    {
+      "id": "pastel_living_television",
+      "name": "老式电视机",
+      "category": "decor",
+      "series": "pastel_living",
+      "series_label": "奶油客厅",
+      "mount": "tabletop",
+      "model": "furniture/models/pastel_living/pastel_living_television.glb",
+      "thumb": "furniture/thumbs/pastel_living/pastel_living_television.png",
+      "size": [
+        0.82,
+        0.54,
+        0.54
+      ],
+      "price": 120,
+      "interact": "play"
+    }
+  ]
+}
