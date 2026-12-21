@@ -4,6 +4,7 @@ use crate::*;
 use gpui::prelude::*;
 use piggy_core::mine::{self, COMBO_MS, CellKind, MAX_DEPTH, MAX_STAMINA, Mine, STAMINA_REGEN_MS};
 
+mod chrome;
 mod drawers;
 
 fn pick_icon(level: u8) -> &'static str {
@@ -25,27 +26,25 @@ fn mine_art(key: &str, edge: f32) -> AnyElement {
         })
         .unwrap_or_else(|| div().size(px(edge)).into_any_element())
 }
-
-fn mine_background(key: &str, fit: gpui::ObjectFit) -> AnyElement {
+fn mine_art_rounded(key: &str, edge: f32, radius: f32) -> AnyElement {
     crate::pages::ext_art::load(&format!("mine/{key}"))
         .map(|image| {
             gpui::img(image)
-                .absolute()
-                .inset_0()
-                .size_full()
-                .object_fit(fit)
+                .size(px(edge))
+                .rounded(px(radius))
+                .object_fit(gpui::ObjectFit::Contain)
                 .into_any_element()
         })
-        .unwrap_or_else(|| div().absolute().inset_0().size_full().into_any_element())
+        .unwrap_or_else(|| div().size(px(edge)).rounded(px(radius)).into_any_element())
 }
+
 fn stamina_label(mine: &Mine, now: i64) -> String {
     let energy = mine.stamina_at(now);
     if energy == MAX_STAMINA {
-        return format!("{energy}/{MAX_STAMINA} 已满");
+        format!("{energy}/{MAX_STAMINA} · 已满")
+    } else {
+        format!("{energy}/{MAX_STAMINA} · +1/{}s", STAMINA_REGEN_MS / 1000)
     }
-    let elapsed = now.saturating_sub(mine.stamina_at_ms).max(0);
-    let secs = (STAMINA_REGEN_MS - elapsed % STAMINA_REGEN_MS + 999) / 1000;
-    format!("{energy}/{MAX_STAMINA} · {secs}秒后+1")
 }
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -92,6 +91,7 @@ impl PiggyPanel {
     pub(crate) fn render_mine_window(&self, cx: &mut Context<Self>) -> AnyElement {
         // Keep the standalone mine inside a rounded wood shell on a transparent
         // window so the background art never lands raw on square window edges.
+        let content = self.mine_content(cx);
         div()
             .size_full()
             .flex()
@@ -105,10 +105,18 @@ impl PiggyPanel {
                     .rounded(px(24.))
                     .border_2()
                     .border_color(rgb(0xb98957))
-                    .bg(rgb(0x4e3526))
-                    .p(px(7.))
+                    .bg(rgb(0x5a3d29))
+                    .p(px(4.))
                     .overflow_hidden()
-                    .child(self.mine_content(cx)),
+                    .child(
+                        div()
+                            .relative()
+                            .size_full()
+                            .rounded(px(18.))
+                            .overflow_hidden()
+                            .bg(rgb(0x3a281d))
+                            .child(content),
+                    ),
             )
             .into_any_element()
     }
@@ -118,15 +126,13 @@ impl PiggyPanel {
         };
         let mine = &save.mine;
         let now = now_ms();
-        let stamina = mine.stamina_at(now);
         let mut root = div()
             .relative()
-            .w(px(292.))
-            .h(px(520.))
-            .rounded(px(18.))
-            .border_1()
-            .border_color(rgb(0x9a683d))
-            .overflow_hidden();
+            .size_full()
+            .overflow_hidden()
+            .text_size(px(12.))
+            .line_height(px(16.))
+            .text_color(rgb(0x5b3d29));
         root = root.child(
             crate::pages::ext_art::load("mine/bg.webp")
                 .map(|image| {
@@ -134,6 +140,7 @@ impl PiggyPanel {
                         .absolute()
                         .inset_0()
                         .size_full()
+                        .rounded(px(18.))
                         .object_fit(gpui::ObjectFit::Cover)
                         .into_any_element()
                 })
@@ -141,103 +148,15 @@ impl PiggyPanel {
                     div()
                         .absolute()
                         .inset_0()
+                        .rounded(px(18.))
                         .bg(rgb(0x67482f))
                         .into_any_element()
                 }),
         );
 
-        // Scoreboard, pig portrait, stamina and wallet are pinned to the canvas.
-        root = root.child(
-            div()
-                .absolute()
-                .left(px(0.))
-                .top(px(0.))
-                .w(px(292.))
-                // ui-scoreboard.webp is 600×148. Keep its authored ratio.
-                .h(px(72.))
-                .child(mine_background(
-                    "ui-scoreboard.webp",
-                    gpui::ObjectFit::Contain,
-                ))
-                .child(
-                    div()
-                        .id("mine-helper-badge")
-                        .absolute()
-                        .left(px(9.))
-                        .top(px(13.))
-                        .cursor_pointer()
-                        .child(self.pig_portrait(34.))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.mine_ui.drawer = MineDrawer::Gear;
-                            cx.notify();
-                        })),
-                )
-                .child(
-                    div()
-                        .absolute()
-                        .left(px(52.))
-                        .top(px(17.))
-                        .text_size(px(11.))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(rgb(0x5b3d29))
-                        .child(format!("B{}F", mine.depth)),
-                )
-                .child(
-                    div()
-                        .absolute()
-                        .left(px(52.))
-                        .top(px(35.))
-                        .text_size(px(10.))
-                        .text_color(rgb(0x5b3d29))
-                        .child(stamina_label(mine, now)),
-                )
-                .child(
-                    div()
-                        .absolute()
-                        .left(px(169.))
-                        .top(px(23.))
-                        .flex()
-                        .items_center()
-                        .gap(px(3.))
-                        .child(mine_art("coin.webp", 14.))
-                        .child(
-                            div()
-                                .text_size(px(11.))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(rgb(0x5b3d29))
-                                .child(self.view.coins.to_string()),
-                        ),
-                )
-                // Keep the stamina meter in the same paper card as its label.
-                // This avoids a floating bar crossing the wooden frame seam.
-                .child(
-                    div()
-                        .absolute()
-                        .left(px(52.))
-                        .top(px(54.))
-                        .w(px(109.))
-                        .h(px(5.))
-                        .rounded_full()
-                        .bg(rgb(0xad7943))
-                        .child(
-                            div()
-                                .w(px(109. * stamina as f32 / MAX_STAMINA as f32))
-                                .h(px(5.))
-                                .rounded_full()
-                                .bg(rgb(0x77a633)),
-                        ),
-                ),
-        );
+        root = root.child(self.mine_hud(mine, now, cx));
         // 6 x 8 cells are fixed at 41 px with 3 px gaps; none can shrink.
-        let mut board = div()
-            .absolute()
-            .left(px(15.))
-            .top(px(80.))
-            .w(px(262.))
-            .h(px(352.))
-            .rounded(px(8.))
-            .bg(rgb(0x65442d))
-            .overflow_hidden();
+        let mut board = div().relative().w(px(261.)).h(px(349.));
         for (index, cell) in mine.cells.iter().enumerate() {
             let x = (index % 6) as f32 * 44.;
             let y = (index / 6) as f32 * 44.;
@@ -270,20 +189,18 @@ impl PiggyPanel {
                 .top(px(y))
                 .size(px(41.))
                 .flex_none()
-                .child(mine_art(art, 41.));
+                .rounded(px(6.))
+                .overflow_hidden()
+                .child(mine_art_rounded(art, 41., 6.));
             if cell.revealed && matches!(cell.kind, CellKind::Ore | CellKind::Fossil) {
                 let group = if cell.kind == CellKind::Ore {
                     "ore"
                 } else {
                     "fossil"
                 };
-                tile = tile.child(
-                    div()
-                        .absolute()
-                        .left(px(4.))
-                        .top(px(4.))
-                        .child(mine_art(&format!("{group}-{}.webp", cell.key), 33.)),
-                );
+                tile = tile.child(div().absolute().left(px(4.)).top(px(4.)).child(
+                    mine_art_rounded(&format!("{group}-{}.webp", cell.key), 33., 5.),
+                ));
             }
             if self.mine_ui.bombing
                 && !cell.revealed
@@ -295,7 +212,7 @@ impl PiggyPanel {
                     div()
                         .absolute()
                         .inset_0()
-                        .rounded_md()
+                        .rounded(px(6.))
                         .bg(gpui::rgba(0xff612698)),
                 );
             }
@@ -304,6 +221,7 @@ impl PiggyPanel {
                     div()
                         .absolute()
                         .inset_0()
+                        .rounded(px(6.))
                         .border_2()
                         .border_color(rgb(if self.mine_ui.bombing {
                             0xffb74c
@@ -318,6 +236,7 @@ impl PiggyPanel {
                     div()
                         .absolute()
                         .inset_0()
+                        .rounded(px(6.))
                         .bg(rgb(0x553a29))
                         .opacity(0.38)
                         .into_any_element(),
@@ -370,7 +289,29 @@ impl PiggyPanel {
             }
             board = board.child(tile);
         }
-        root = root.child(board);
+        root = root.child(
+            div()
+                .absolute()
+                .left(px(0.))
+                .right(px(0.))
+                .top(px(88.))
+                .h(px(355.))
+                .flex()
+                .justify_center()
+                .child(
+                    div()
+                        .relative()
+                        .w(px(267.))
+                        .h(px(355.))
+                        .p(px(1.))
+                        .rounded(px(16.))
+                        .border_2()
+                        .border_color(rgb(0x2b1b12))
+                        .bg(rgb(0x3d291b))
+                        .overflow_hidden()
+                        .child(board),
+                ),
+        );
 
         let combo_live = mine.combo_count >= 2 && now.saturating_sub(mine.combo_at_ms) <= COMBO_MS;
         let bonus_live = mine.last_bonus > 0 && now.saturating_sub(mine.last_action_at_ms) <= 900;
@@ -385,122 +326,42 @@ impl PiggyPanel {
             root = root.child(
                 div()
                     .absolute()
-                    .left(px(92.))
-                    .top(px(60.))
-                    .rounded_full()
-                    .bg(rgb(0xef8539))
-                    .border_1()
-                    .border_color(rgb(0xffefc6))
-                    .px(px(9.))
-                    .py(px(3.))
-                    .text_size(px(10.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(0xffffff))
-                    .child(label),
+                    .left(px(0.))
+                    .right(px(0.))
+                    .top(px(96.))
+                    .flex()
+                    .justify_center()
+                    .child(
+                        div()
+                            .rounded_full()
+                            .bg(rgb(0xef8539))
+                            .border_1()
+                            .border_color(rgb(0xffefc6))
+                            .px(px(9.))
+                            .py(px(3.))
+                            .text_size(px(10.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(0xffffff))
+                            .whitespace_nowrap()
+                            .child(label),
+                    ),
             );
         }
 
-        // Context action and wooden tool tray use the lower 90 px of the canvas.
-        let ladder = mine
-            .cells
-            .iter()
-            .any(|c| c.revealed && c.kind == CellKind::Ladder);
-        let can_descend = ladder && mine.can_descend() && mine.depth < MAX_DEPTH;
-        let bottom = mine.depth >= MAX_DEPTH;
-        let mut preview = mine.clone();
-        preview.settle_helper(now);
-        let collect = preview.helper.stock.iter().any(|o| o.amount > 0);
-        let action_label = if collect {
-            "领取离线矿石".into()
-        } else if can_descend {
-            format!("下到B{}F", mine.depth + 1)
-        } else if bottom {
-            "到达最深层 · 打开电梯".into()
-        } else if ladder {
-            "矿镐等级不足 · 打开装备".into()
-        } else {
-            "返回矿口".into()
-        };
-        // Paint the wooden tray first so the proportional main button remains
-        // visible above it.
-        root = root.child(self.mine_plank(mine, cx));
-        root = root.child(
-            div()
-                .id("mine-main-action")
-                .absolute()
-                .left(px(98.))
-                .top(px(460.))
-                // ui-main.webp is 256×94. The button stays proportional so
-                // its rounded wood frame is not squashed in the window.
-                .w(px(110.))
-                .h(px(40.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .cursor_pointer()
-                .child(mine_background("ui-main.webp", gpui::ObjectFit::Contain))
-                .child(
-                    div()
-                        .relative()
-                        .text_size(px(12.))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(rgb(0x593b25))
-                        .child(action_label),
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if collect {
-                        this.play_action(cx, |save, now| {
-                            save.mine.settle_helper(now);
-                            Ok(format!("收取 {} 块矿石", save.mine.collect_helper()))
-                        })
-                    } else if can_descend {
-                        this.play_action(cx, |save, _| {
-                            save.mine.descend()?;
-                            Ok(format!("已进入B{}F", save.mine.depth))
-                        });
-                    } else if bottom {
-                        this.mine_ui.drawer = MineDrawer::Lift;
-                        cx.notify();
-                    } else if ladder {
-                        this.mine_ui.drawer = MineDrawer::Gear;
-                        cx.notify();
-                    } else {
-                        this.mine_ui.drawer = MineDrawer::Lift;
-                        this.mine_ui.restart = Some(1);
-                        cx.notify();
-                    }
-                })),
-        );
-        root = root.child(
-            div()
-                .id("mine-exit")
-                .absolute()
-                .right(px(11.))
-                .top(px(12.))
-                .rounded_full()
-                .bg(rgb(0xfff2d2))
-                .border_1()
-                .border_color(rgb(0xd6ac76))
-                .px(px(7.))
-                .py(px(3.))
-                .text_size(px(10.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(rgb(0x5b3d29))
-                .cursor_pointer()
-                .child("退出")
-                .on_click(cx.listener(Self::back_click)),
-        );
+        // The wooden tool tray anchors the bottom edge of the window.
+        root = root.child(self.mine_tray(mine, now, cx));
 
         if let Some(msg) = &self.notice {
             root = root.child(
                 div()
                     .absolute()
-                    .top(px(66.))
-                    .left(px(14.))
-                    .w(px(262.))
-                    .rounded_full()
-                    .px(px(7.))
-                    .text_size(px(11.))
+                    .top(px(86.))
+                    .left(px(18.))
+                    .right(px(18.))
+                    .rounded(px(10.))
+                    .px(px(8.))
+                    .py(px(3.))
+                    .text_size(px(10.5))
                     .truncate()
                     .text_center()
                     .text_color(rgb(0xffefcd))
@@ -526,207 +387,80 @@ impl PiggyPanel {
                     .id("mine-drawer-panel")
                     .occlude()
                     .absolute()
-                    .left(px(8.))
-                    .top(px(73.))
-                    .w(px(276.))
-                    .h(px(374.))
-                    .rounded(px(14.))
-                    .border_3()
+                    .left(px(10.))
+                    .right(px(10.))
+                    .top(px(88.))
+                    .h(px(355.))
+                    .rounded(px(16.))
+                    .border_2()
                     .border_color(rgb(0xa8794a))
                     .bg(rgb(0xfff8e3))
                     .overflow_hidden()
+                    .shadow(vec![gpui::BoxShadow {
+                        color: gpui::rgba(0x2b190c38).into(),
+                        blur_radius: px(5.),
+                        ..theme::tile_shadow(2.)
+                    }])
                     .child(
                         div()
                             .absolute()
                             .left(px(12.))
+                            .right(px(8.))
                             .top(px(8.))
-                            .text_size(px(14.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(0x65462e))
-                            .rounded(px(6.))
-                            .px(px(5.))
-                            .bg(rgb(0xfff8e3))
-                            .child(title),
-                    )
-                    .child(
-                        div()
-                            .absolute()
-                            .id("close-mine")
-                            .right(px(9.))
-                            .top(px(5.))
-                            .cursor_pointer()
-                            .text_size(px(12.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(0x65462e))
-                            .px(px(5.))
-                            .rounded_full()
-                            .bg(rgb(0xffefd9))
-                            .child("×")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.mine_ui.drawer = MineDrawer::None;
-                                cx.notify();
-                            })),
+                            .h(px(26.))
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_size(px(14.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(0x5a3c25))
+                                    .child(title),
+                            )
+                            .child(
+                                div()
+                                    .id("close-mine")
+                                    .w(px(26.))
+                                    .h(px(26.))
+                                    .flex_none()
+                                    .rounded_full()
+                                    .bg(rgb(0xffefd6))
+                                    .border_1()
+                                    .border_color(rgb(0xd8b481))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .cursor_pointer()
+                                    .hover(|s| s.bg(rgb(0xffe4bd)))
+                                    .text_size(px(13.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(0x65462e))
+                                    .child("×")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.mine_ui.drawer = MineDrawer::None;
+                                        cx.notify();
+                                    })),
+                            ),
                     )
                     .child(
                         div()
                             .id("mine-drawer-body")
                             .bg(rgb(0xfffdf7))
-                            .rounded(px(9.))
-                            .p(px(6.))
+                            .border_1()
+                            .border_color(rgb(0xe8d6b3))
+                            .rounded(px(12.))
+                            .p(px(7.))
                             .absolute()
-                            .left(px(17.))
-                            .top(px(34.))
-                            .right(px(17.))
-                            .bottom(px(20.))
+                            .left(px(8.))
+                            .right(px(8.))
+                            .top(px(40.))
+                            .bottom(px(8.))
                             .overflow_y_scroll()
                             .child(contents),
                     ),
             );
         }
         root.into_any_element()
-    }
-
-    fn mine_plank(&self, mine: &Mine, cx: &mut Context<Self>) -> Div {
-        let tray = div()
-            .absolute()
-            .left(px(0.))
-            .top(px(454.))
-            .w(px(292.))
-            // ui-plank.webp is 600×135 at the window's 292px width.
-            .h(px(66.));
-        let tray = tray.child(
-            crate::pages::ext_art::load("mine/ui-plank.webp")
-                .map(|image| {
-                    gpui::img(image)
-                        .absolute()
-                        .inset_0()
-                        .size_full()
-                        .object_fit(gpui::ObjectFit::Contain)
-                        .into_any_element()
-                })
-                .unwrap_or_else(|| {
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .bg(rgb(0x9a633a))
-                        .into_any_element()
-                }),
-        );
-        let buttons = [
-            ("bag", "ui-bag.webp"),
-            ("gear", pick_icon(mine.pickaxe)),
-            ("bomb", "tool-bomb.webp"),
-            ("lift", "tool-lift.webp"),
-        ];
-        let has_bombs = mine.bombs > 0;
-        let mut tray = tray;
-        for (i, (kind, art)) in buttons.into_iter().enumerate() {
-            let drawer = match kind {
-                "bag" => MineDrawer::Bag,
-                "gear" => MineDrawer::Gear,
-                _ => MineDrawer::Lift,
-            };
-            let active = (kind != "bomb" && self.mine_ui.drawer == drawer)
-                || (kind == "bomb" && self.mine_ui.bombing);
-            // pickaxe, bomb and lift flank the proportional main action, with
-            // the bag pinned to the right edge.
-            let x = [252., 8., 54., 212.][i];
-            let key = kind;
-            let icon = art;
-            tray = tray.child(
-                div()
-                    .id(("mine-tool", i))
-                    .absolute()
-                    .left(px(x))
-                    .top(px(12.))
-                    .w(px(40.))
-                    .h(px(40.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .when(active, |s| s.bg(rgb(0xf5d18a)).rounded(px(10.)))
-                    .child(
-                        crate::pages::ext_art::load("mine/ui-slot.webp")
-                            .map(|image| {
-                                gpui::img(image)
-                                    .absolute()
-                                    .inset_0()
-                                    .size_full()
-                                    .object_fit(gpui::ObjectFit::Contain)
-                                    .into_any_element()
-                            })
-                            .unwrap_or_else(|| {
-                                div()
-                                    .absolute()
-                                    .inset_0()
-                                    .bg(rgb(0x70492d))
-                                    .into_any_element()
-                            }),
-                    )
-                    .child(mine_art(icon, 25.))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        match key {
-                            "bag" => {
-                                this.mine_ui.drawer = if this.mine_ui.drawer == MineDrawer::Bag {
-                                    MineDrawer::None
-                                } else {
-                                    MineDrawer::Bag
-                                }
-                            }
-                            "gear" => {
-                                this.mine_ui.drawer = if this.mine_ui.drawer == MineDrawer::Gear {
-                                    MineDrawer::None
-                                } else {
-                                    MineDrawer::Gear
-                                }
-                            }
-                            "lift" => {
-                                this.mine_ui.drawer = if this.mine_ui.drawer == MineDrawer::Lift {
-                                    MineDrawer::None
-                                } else {
-                                    MineDrawer::Lift
-                                }
-                            }
-                            "bomb" if has_bombs => {
-                                this.mine_ui.bombing = !this.mine_ui.bombing;
-                                this.mine_ui.drawer = MineDrawer::None;
-                            }
-                            _ => {}
-                        }
-                        cx.notify();
-                    })),
-            );
-        }
-        tray = tray.child(
-            div()
-                .absolute()
-                .left(px(67.))
-                .top(px(4.))
-                .w(px(17.))
-                .rounded_full()
-                .bg(rgb(0xc75032))
-                .text_center()
-                .text_size(px(8.))
-                .text_color(rgb(0xffffff))
-                .child(mine.bombs.to_string()),
-        );
-        let bag_count = mine.ores.iter().map(|o| o.amount).sum::<u32>();
-        if bag_count > 0 {
-            tray = tray.child(
-                div()
-                    .absolute()
-                    .right(px(3.))
-                    .top(px(0.))
-                    .w(px(22.))
-                    .rounded_full()
-                    .bg(rgb(0xc75032))
-                    .text_center()
-                    .text_size(px(8.))
-                    .text_color(rgb(0xffffff))
-                    .child(bag_count.to_string()),
-            );
-        }
-        tray
     }
 }

@@ -377,7 +377,12 @@ impl PiggyPanel {
             Route::App(AppKey::Travel) => TRAVEL_HEIGHT,
             _ => NINE_GRID_HEIGHT,
         };
-        (height + notice).min(theme::PANEL_HEIGHT)
+        let limit = if self.route == Route::App(AppKey::Mine) {
+            560.
+        } else {
+            theme::PANEL_HEIGHT
+        };
+        (height + notice).min(limit)
     }
 
     pub(crate) fn adjust_bag_confirm_qty(&mut self, delta: i64) {

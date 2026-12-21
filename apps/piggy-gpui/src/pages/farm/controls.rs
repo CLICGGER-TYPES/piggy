@@ -40,12 +40,14 @@ impl PiggyPanel {
     ) -> Div {
         let wallet = row()
             .h(px(30.))
-            .px(px(10.))
+            .px(px(8.))
+            .gap(px(4.))
             .rounded_full()
             .bg(rgb(0xfff8e3))
             .border_1()
             .border_color(rgb(0xc8b896))
-            .child(farm_art("coin.webp", 18.))
+            .text_size(px(11.5))
+            .child(farm_art("coin.webp", 16.))
             .child(format!("菜币 {}", self.view.coins));
         let mut bar = at(
             0.,
@@ -82,29 +84,23 @@ impl PiggyPanel {
                         .child("点空地种点新菜。"),
                 );
         } else {
-            let header = at(16., 11., 260., 31.)
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(
-                    row()
-                        .gap(px(7.))
-                        .child(
-                            button("farm-back", "‹", 27.).on_click(cx.listener(Self::back_click)),
-                        )
-                        .child(farm_art("paper-glove.png", 22.))
-                        .child(
-                            div()
-                                .font_weight(FontWeight::BOLD)
-                                .text_size(px(17.))
-                                .child("菜园"),
-                        ),
-                );
+            let header = at(14., 11., 104., 31.).flex().items_center().child(
+                row()
+                    .gap(px(7.))
+                    .child(button("farm-back", "‹", 27.).on_click(cx.listener(Self::back_click)))
+                    .child(farm_art("paper-glove.png", 22.))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::BOLD)
+                            .text_size(px(17.))
+                            .child("菜园"),
+                    ),
+            );
             bar = bar
                 .child(header)
                 // Keep the two pills optically separate so the header can breathe.
-                .child(at(124., 11., 60., 30.).child(self.launch_big(cx)))
-                .child(at(192., 11., 94., 30.).child(wallet))
+                .child(at(118., 11., 62., 30.).child(self.launch_big(cx)))
+                .child(at(187., 11., 96., 30.).child(wallet))
                 .child(
                     at(18., 49., 260., 20.)
                         .font_weight(FontWeight::BOLD)
