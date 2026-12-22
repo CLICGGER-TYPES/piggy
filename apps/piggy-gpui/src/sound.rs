@@ -4,6 +4,8 @@ use piggy_core::animalese::Syllable;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Effect {
     Click,
+    Toss,
+    Bounce,
     Poke(u8),
     Hatch,
     Feed,
@@ -23,6 +25,8 @@ impl Effect {
         // Frequency, start time and duration in milliseconds. Overlapping
         // notes ring together, while staggered short tones give feedback.
         match self {
+            Self::Toss => &[(315., 0, 65), (480., 27, 70), (710., 58, 72)],
+            Self::Bounce => &[(176., 0, 63), (116., 17, 90), (235., 42, 56)],
             Self::Click => &[(620., 0, 45)],
             Self::Poke(1) => &[(210., 0, 85), (370., 12, 44)],
             Self::Poke(_) => &[(270., 0, 85), (465., 12, 44)],
@@ -513,6 +517,8 @@ mod tests {
     fn effects_are_distinct_short_pcm_waves_and_volume_changes_samples() {
         let effects = [
             Effect::Click,
+            Effect::Toss,
+            Effect::Bounce,
             Effect::Poke(1),
             Effect::Poke(2),
             Effect::Hatch,

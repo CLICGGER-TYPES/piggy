@@ -1,5 +1,34 @@
 use super::*;
 
+// Motion effects only transform the resident's cached stage/skin art.
+pub(super) fn body_key(keys: &[String; Pose::ALL.len()], pose: Pose, dead: bool) -> &str {
+    if dead { "soul" } else { &keys[pose as usize] }
+}
+
+pub(super) fn body_layer(
+    image: Arc<gpui::RenderImage>,
+    (x, y, w, h): Rect,
+    layout: PetLayout,
+    transform: Transform,
+    origin: (f32, f32),
+    opacity: f32,
+) -> Div {
+    placed((0., 0., layout.host_width, layout.height))
+        .opacity(opacity)
+        .child(
+            gpui::canvas(
+                |_, _, _| (),
+                move |bounds, (), window, _| {
+                    // Flexbox aligns to whole pixels. The canvas leaves the
+                    // sprite's origin and scale fractional for GPU sampling.
+                    let base = Bounds::new(bounds.origin + point(px(x), px(y)), size(px(w), px(h)));
+                    paint_sprite(window, base, image, transform, origin);
+                },
+            )
+            .size_full(),
+        )
+}
+
 pub(super) fn paint_sprite(
     window: &mut Window,
     bounds: Bounds<Pixels>,
@@ -32,9 +61,18 @@ pub(super) fn paint_sprite(
 }
 
 pub(super) fn load_hand_frames() -> [SkinMask; 5] {
-    let sheet =
-        image::load_from_memory(include_bytes!("../../assets/animations/pet-hand/hand.webp"))
-            .expect("bundled pet hand decodes");
+    hand_sheet(include_bytes!("../../assets/animations/pet-hand/hand.webp"))
+}
+
+pub(super) fn load_shoo_hand_frames() -> [SkinMask; 3] {
+    hand_sheet(include_bytes!(
+        "../../assets/animations/pet-hand/shoo-hand.webp"
+    ))
+}
+
+fn hand_sheet<const N: usize>(bytes: &[u8]) -> [SkinMask; N] {
+    let sheet = image::load_from_memory(bytes).expect("bundled hand sheet decodes");
+    assert_eq!((sheet.width(), sheet.height()), (256 * N as u32, 256));
     std::array::from_fn(|index| {
         let frame = sheet.crop_imm(index as u32 * 256, 0, 256, 256);
         SkinMask::from_image(frame, 0)
@@ -54,8 +92,15 @@ pub(super) fn hand_geometry(
 ) -> (Rect, (f32, f32)) {
     let ratio = (bottom - top) / 78.90625;
     let edge = 514. * (105. / 500.) * ratio;
+    if pose.hand_kind == HandKind::Shoo {
+        let pivot = (103. / 256., 0.94);
+        // Match the petting hand scale so waving and patting feel like one hand.
+        let x = (left + right) / 2. + (pose.hand_x - 4.) * ratio - pivot.0 * edge;
+        let y = top + (pose.hand_y + 10.) * ratio - pivot.1 * edge;
+        return ((x, y, edge, edge), pivot);
+    }
     let pivot = (18. / 514., pose.wrist / 514.);
-    let x = (left + right) / 2. - 59. * ratio - pivot.0 * edge;
+    let x = (left + right) / 2. + (pose.hand_x - 59.) * ratio - pivot.0 * edge;
     let y = bottom + (pose.hand_y - 109.453125) * ratio - pivot.1 * edge;
     ((x, y, edge, edge), pivot)
 }

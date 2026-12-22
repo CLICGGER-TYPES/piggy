@@ -105,7 +105,6 @@ impl DesktopPet {
             effect.is_none() || effect.is_some_and(|(effect, _)| effect == sound::Effect::Pet);
         if boxed
             || dead
-            || sick
             || resting
             || quiet
             || view.needs_name()
@@ -113,8 +112,12 @@ impl DesktopPet {
             || !feedback_allows_snap
             || celebration.is_some_and(|(_, age)| age < Duration::from_millis(950))
         {
-            self.snap.cancel();
+            self.petting.cancel();
         }
+        let dragging = self.is_flying()
+            || self.flight.is_some()
+            || self.press.as_ref().is_some_and(|p| p.moved);
+        self.petting.advance(now, dragging);
         let preview = model
             .device
             .preview
@@ -129,7 +132,7 @@ impl DesktopPet {
             sample.press(Duration::ZERO);
             sample.sample(start.elapsed(), intensity.max(0.5))
         } else {
-            self.snap.sample(now, intensity)
+            self.petting.pose(now, intensity)
         };
         let direct_pat = feedback.is_some_and(|feedback| feedback.contact.is_some());
         let home_idle = !boxed
@@ -139,6 +142,8 @@ impl DesktopPet {
             && !sick
             && progress.is_none()
             && feedback.is_none()
+            && !dragging
+            && self.dizzy_age().is_none()
             && self.press.is_none()
             && snap.is_none()
             && intensity > 0.;
@@ -157,7 +162,7 @@ impl DesktopPet {
         }
         let walk = self.walk(
             now,
-            forced_walk.is_some() || (own_time && view.desktop_walk && !quiet),
+            !dragging && (forced_walk.is_some() || (own_time && view.desktop_walk && !quiet)),
             pig,
             view,
         );
@@ -250,26 +255,30 @@ impl DesktopPet {
         if let Some(fx) = eat {
             fx.chomp(&mut transform, intensity);
         }
-        if let Some(snap) = snap {
+        if self.is_flying() {
+            let (_, tilt, squash) = self.flight_pose();
+            let stretch = self.toss.stretch();
+            transform = Transform {
+                degrees: tilt.to_degrees() * intensity,
+                sx: 1. + (0.18 * squash - stretch) * intensity,
+                sy: 1. + (stretch - 0.18 * squash) * intensity,
+                ..Default::default()
+            };
+        } else if let Some(snap) = snap {
             transform = snap.body;
         } else if let Some(press) = &self.press {
-            let lifted = press.moved
-                && (f32::from(press.last.x - press.local.x)
-                    .hypot(f32::from(press.last.y - press.local.y))
-                    > 6.);
-            transform = hold_transform(press.began.elapsed(), lifted, press.velocity, intensity);
+            transform = hold_transform(
+                press.began.elapsed(),
+                press.moved,
+                press.velocity,
+                intensity,
+            );
         } else if let Some(flight) = &self.flight {
             transform = hold_transform(flight.started.elapsed(), true, 0., intensity);
         } else if let Some((started, velocity)) = self.landing
             && started.elapsed() < Duration::from_millis(750)
         {
             transform = release_transform(started.elapsed(), velocity, intensity);
-        } else if let Some((started, velocity)) = self.landing
-            && velocity.abs() >= 1500.
-            && started.elapsed() < Duration::from_millis(3150)
-        {
-            transform =
-                Clip::Dizzy.sample(started.elapsed() - Duration::from_millis(750), intensity);
         }
 
         Frame {

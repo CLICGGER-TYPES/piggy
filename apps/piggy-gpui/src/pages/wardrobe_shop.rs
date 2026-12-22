@@ -1,4 +1,4 @@
-use super::catalog_ui::{PAGE_SIZE, catalog_tile, pagination, segment};
+use super::catalog_ui::{GRID_HEIGHT, PAGE_SIZE, catalog_grid, catalog_tile, pagination, segment};
 use super::wardrobe_ui::{SLOTS, part_thumbnail};
 use crate::*;
 use gpui::prelude::*;
@@ -165,7 +165,14 @@ impl PiggyPanel {
 
     pub(crate) fn render_wardrobe_shop(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let coins = Some(format!("🪙 {}", self.view.coins).into());
-        let mut content = div().flex().flex_col().gap(px(8.));
+        // Keep the pager at the same ordinate for the two-row filter and
+        // product grid, and for one or two bundle offers.
+        const PRODUCTS_HEIGHT: f32 = 2. * 26. + 4. + 8. + GRID_HEIGHT;
+        let mut content = div().flex().flex_col().gap(px(8.)).min_h(px(PRODUCTS_HEIGHT
+            + 8.
+            + 22.
+            + 8.
+            + 50.));
         let catalog = crate::pages::skins::catalog();
         if self.wardrobe_shop_page == 0 {
             let mut filters = div().grid().grid_cols(4).gap(px(4.));
@@ -179,6 +186,9 @@ impl PiggyPanel {
                         self.wardrobe_shop_filter == slot,
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.wardrobe_shop_filter == slot {
+                            return;
+                        }
                         this.wardrobe_shop_filter = slot;
                         this.wardrobe_shop_pick = None;
                         this.notice = None;
@@ -196,7 +206,7 @@ impl PiggyPanel {
                 .collect::<Vec<_>>();
             let pages = parts.len().div_ceil(PAGE_SIZE).max(1);
             let page = self.wardrobe_shop_pager.min(pages - 1);
-            let mut grid = div().grid().grid_cols(3).gap(px(5.));
+            let mut grid = catalog_grid();
             for part in parts.iter().skip(page * PAGE_SIZE).take(PAGE_SIZE) {
                 grid = grid.child(self.wardrobe_item_card(part, cx));
             }
@@ -269,6 +279,11 @@ impl PiggyPanel {
             if !bundles.is_empty() {
                 let pages = bundles.len().div_ceil(2).max(1);
                 let page = self.wardrobe_shop_pager.min(pages - 1);
+                let mut offers = div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .min_h(px(PRODUCTS_HEIGHT));
                 for offer in bundles.iter().skip(page * 2).take(2) {
                     let complete = offer.owned_count == offer.part_ids.len();
                     let id = offer.id.clone();
@@ -367,9 +382,9 @@ impl PiggyPanel {
                             .child(contents)
                             .child(purchase),
                     );
-                    content = content.child(row);
+                    offers = offers.child(row);
                 }
-                content = content.child(pagination(
+                content = content.child(offers).child(pagination(
                     page,
                     pages,
                     |this, next| {
@@ -436,7 +451,7 @@ impl PiggyPanel {
                     ),
             );
             if !self.wardrobe_shop_results.is_empty() {
-                let mut results = div().grid().grid_cols(3).gap(px(5.));
+                let mut results = catalog_grid();
                 for (index, result) in self.wardrobe_shop_results.iter().take(5).enumerate() {
                     let id = result.part_id.clone();
                     let Some(part) = catalog.parts.get(&id) else {

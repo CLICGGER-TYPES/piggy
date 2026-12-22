@@ -1,38 +1,42 @@
-use crate::pages::catalog_ui::{PAGE_SIZE, catalog_tile, pagination};
+use crate::pages::catalog_ui::{PAGE_SIZE, catalog_grid, catalog_tile, pagination};
 use crate::pages::skins::catalog;
 use crate::*;
 use gpui::prelude::*;
 use piggy_core::wardrobe::{
     SavedWardrobeOutfit, WardrobePartMeta, WardrobeSlot, WardrobeSource, WardrobeState,
 };
-use std::{
-    collections::BTreeMap,
-    sync::{Arc, Mutex, OnceLock},
-};
-static WARDROBE_IMAGES: OnceLock<Mutex<BTreeMap<String, Arc<gpui::Image>>>> = OnceLock::new();
-pub(crate) fn wardrobe_thumbnail(
-    slots: &BTreeMap<WardrobeSlot, String>,
-) -> Option<Arc<gpui::Image>> {
-    let key = format!("{slots:?}");
-    let cache = WARDROBE_IMAGES.get_or_init(|| Mutex::new(BTreeMap::new()));
-    if let Some(image) = cache.lock().ok()?.get(&key).cloned() {
-        return Some(image);
+use std::{collections::BTreeMap, sync::Arc};
+mod thumbnails;
+use thumbnails::{classic_art, wardrobe_thumbnail};
+
+fn preview_status(state: &WardrobeState, skin: &str) -> String {
+    if state.active
+        && (state.equipped.len() > 1
+            || state
+                .equipped
+                .get(&WardrobeSlot::Base)
+                .is_some_and(|id| id != "peach"))
+    {
+        format!("已搭 {} 件", state.equipped.len())
+    } else if !state.active && !skin.is_empty() && skin != "default" {
+        "经典皮肤".into()
+    } else {
+        "素颜默认".into()
     }
-    let bytes = crate::pages::skins::composer().compose(catalog(), slots, false)?;
-    let image = Arc::new(gpui::Image::from_bytes(
-        gpui::ImageFormat::Png,
-        bytes.to_vec(),
-    ));
-    if let Ok(mut cache) = cache.lock() {
-        if cache.len() >= 64 {
-            cache.clear();
-        }
-        cache.insert(key, image.clone());
-    }
-    Some(image)
 }
 
-pub(super) fn part_thumbnail(part: &WardrobePartMeta) -> Option<Arc<gpui::Image>> {
+fn collection_progress(text: String) -> Div {
+    div()
+        .h(px(28.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_size(px(11.))
+        .text_color(rgb(theme::TEXT_MUTED))
+        .child(text)
+}
+
+pub(super) fn part_thumbnail(part: &WardrobePartMeta) -> Option<Arc<gpui::RenderImage>> {
     let mut slots = BTreeMap::from([(WardrobeSlot::Base, "peach".into())]);
     slots.insert(part.slot, part.id.clone());
     wardrobe_thumbnail(&slots)
@@ -131,6 +135,9 @@ impl PiggyPanel {
                     })
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.wardrobe_tab == index {
+                            return;
+                        }
                         this.wardrobe_tab = index;
                         this.change_wardrobe_page(0);
                         cx.notify();
@@ -281,6 +288,9 @@ impl PiggyPanel {
                     })
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.wardrobe_slot == slot {
+                            return;
+                        }
                         this.wardrobe_slot = slot;
                         this.change_wardrobe_page(0);
                         cx.notify();
@@ -296,7 +306,7 @@ impl PiggyPanel {
             .collect::<Vec<_>>();
         let pages = parts.len().div_ceil(PAGE_SIZE).max(1);
         let page = self.wardrobe_page.min(pages - 1);
-        let mut grid = div().grid().grid_cols(3).gap(px(5.));
+        let mut grid = catalog_grid();
         let mut locked = None;
         for part in parts.into_iter().skip(page * PAGE_SIZE).take(PAGE_SIZE) {
             let state = &self.view.wardrobe;
@@ -357,10 +367,7 @@ impl PiggyPanel {
         let art = if active {
             wardrobe_thumbnail(&self.view.wardrobe.equipped).map(gpui::ImageSource::from)
         } else {
-            let key = &self.view.current_skin;
-            Self::custom_skin_art_path(key)
-                .map(Into::into)
-                .or_else(|| super::skin_art::embedded_path(key).map(Into::into))
+            classic_art(&self.view.current_skin)
         };
         let art = art.unwrap_or_else(|| gpui::ImageSource::from("piggy-skin/default"));
         let controls = div()
@@ -407,36 +414,6 @@ impl PiggyPanel {
                     },
                 )),
             );
-        let state = &self.view.wardrobe;
-        let label = if active {
-            catalog()
-                .presets
-                .iter()
-                .find(|p| p.slots == state.equipped)
-                .map(|p| p.label.clone())
-                .unwrap_or_else(|| {
-                    state
-                        .equipped
-                        .values()
-                        .filter_map(|id| catalog().parts.get(id).map(|p| p.label.as_str()))
-                        .collect::<Vec<_>>()
-                        .join("、")
-                })
-        } else {
-            SKINS
-                .iter()
-                .find(|s| s.key == self.view.current_skin)
-                .map(|s| s.label.to_owned())
-                .or_else(|| {
-                    self.view
-                        .custom_skins
-                        .iter()
-                        .find(|s| s.key == self.view.current_skin)
-                        .map(|s| s.label.clone())
-                })
-                .unwrap_or_else(|| "素颜默认".to_owned())
-        };
-        let count = if active { state.equipped.len() } else { 0 };
         div()
             .flex()
             .items_center()
@@ -459,19 +436,13 @@ impl PiggyPanel {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .gap(px(3.))
+                    .items_center()
+                    .gap(px(6.))
                     .child(
                         div()
-                            .truncate()
                             .font_weight(FontWeight::BOLD)
                             .text_size(px(12.))
-                            .child(label),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(10.))
-                            .text_color(rgb(theme::TEXT_MUTED))
-                            .child(format!("已搭 {count} 件")),
+                            .child(preview_status(&self.view.wardrobe, &self.view.current_skin)),
                     )
                     .child(controls),
             )
@@ -479,9 +450,18 @@ impl PiggyPanel {
 
     fn wardrobe_presets_tab(&self, cx: &mut Context<Self>) -> Div {
         let presets = &catalog().presets;
+        let complete_count = presets
+            .iter()
+            .filter(|preset| {
+                preset
+                    .slots
+                    .values()
+                    .all(|id| self.view.wardrobe.unlocked_parts.contains(id))
+            })
+            .count();
         let pages = presets.len().div_ceil(PAGE_SIZE).max(1);
         let page = self.wardrobe_page.min(pages - 1);
-        let mut grid = div().grid().grid_cols(3).gap(px(5.));
+        let mut grid = catalog_grid();
         let mut detail = None;
         for preset in presets.iter().skip(page * PAGE_SIZE).take(PAGE_SIZE) {
             let state = &self.view.wardrobe;
@@ -570,7 +550,11 @@ impl PiggyPanel {
         div()
             .flex()
             .flex_col()
-            .gap(px(7.))
+            .gap(px(6.))
+            .child(collection_progress(format!(
+                "已集齐 {complete_count} / {} 套",
+                presets.len()
+            )))
             .child(grid)
             .child(pagination(page, pages, Self::change_wardrobe_page, cx))
             .children(detail)
@@ -635,13 +619,13 @@ impl PiggyPanel {
                     .map(|skin| (skin.key.as_str(), skin.label.as_str(), true)),
             )
             .collect::<Vec<_>>();
+        let unlocked = skins.iter().filter(|(_, _, unlocked)| *unlocked).count();
+        let progress = collection_progress(format!("已解锁 {unlocked} / {} 款", skins.len()));
         let pages = skins.len().div_ceil(PAGE_SIZE).max(1);
         let page = self.wardrobe_page.min(pages - 1);
-        let mut classics = div().grid().grid_cols(3).gap(px(5.));
+        let mut classics = catalog_grid();
         for (key, label, unlocked) in skins.into_iter().skip(page * PAGE_SIZE).take(PAGE_SIZE) {
-            let art: Option<gpui::ImageSource> = Self::custom_skin_art_path(key)
-                .map(Into::into)
-                .or_else(|| super::skin_art::embedded_path(key).map(Into::into));
+            let art = classic_art(key);
             let selected = !self.view.wardrobe.active && self.view.current_skin == key;
             let key = key.to_owned();
             classics =
@@ -661,9 +645,15 @@ impl PiggyPanel {
         div()
             .flex()
             .flex_col()
-            .gap(px(7.))
+            .gap(px(6.))
+            .child(progress)
             .child(classics)
             .child(pagination(page, pages, Self::change_wardrobe_page, cx))
+            .child(
+                mini_button("skin-import", "📦 导入皮肤 / 穿搭包 ZIP", true)
+                    .w_full()
+                    .on_click(cx.listener(|this, _, _, cx| this.pick_skin_zip(cx))),
+            )
             .when(self.view.wardrobe.active, |body| {
                 body.child(
                     div()
@@ -703,11 +693,6 @@ impl PiggyPanel {
             .when(!self.view.wardrobe.saved_outfits.is_empty(), |body| {
                 body.child(list)
             })
-            .child(
-                mini_button("skin-import", "📦 导入皮肤 / 穿搭包 ZIP", true)
-                    .w_full()
-                    .on_click(cx.listener(|this, _, _, cx| this.pick_skin_zip(cx))),
-            )
     }
 
     pub(crate) fn render_wardrobe(&mut self, cx: &mut Context<Self>) -> PanelFrame {
@@ -723,6 +708,8 @@ impl PiggyPanel {
             Some(format!("已解锁 {owned}/{total}").into()),
             cx.listener(Self::back_click),
         ));
+        // Category, grid, pager and action slot, separated by three gaps.
+        const TAB_HEIGHT: f32 = 28. + super::catalog_ui::GRID_HEIGHT + 22. + 78. + 3. * 6.;
         let body = match self.wardrobe_tab {
             1 => self.wardrobe_presets_tab(cx),
             2 => self.wardrobe_custom_tab(cx),
@@ -735,7 +722,9 @@ impl PiggyPanel {
                 .gap(px(7.))
                 .child(self.wardrobe_preview(cx))
                 .child(self.wardrobe_tabs(cx))
-                .child(body),
+                // Hold room for two rows and the tallest action card. Saved
+                // outfits below the import button can extend the scroll body.
+                .child(body.min_h(px(TAB_HEIGHT))),
         )
     }
 }

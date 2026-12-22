@@ -147,7 +147,7 @@ pub(crate) fn burst(effect: sound::Effect) -> &'static [&'static str] {
         Pet => &["❤️", "✨"],
         Play => &["🎾", "⭐"],
         LevelUp => &["🎉", "⭐"],
-        Click | Coin | Chime => &[],
+        Click | Coin | Chime | Toss | Bounce => &[],
     }
 }
 

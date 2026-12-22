@@ -179,6 +179,32 @@ impl PiggyPanel {
             );
         }
 
+        // Keep the grid and its controls anchored when a confirmation opens or closes.
+        content = content.child(if count == 0 {
+            let mut empty = super::grid::empty_tiles("这个货架是空的。")
+                .flex()
+                .flex_col()
+                .gap(px(8.));
+            if let Some(target_shelf) = shelf.shop_shelf() {
+                empty = empty.child(
+                    button("bag-empty-shop", "🛒", "去商店买一点")
+                        .w_full()
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.open_shop_shelf(target_shelf);
+                            this.bag_back = Route::Home;
+                            this.bag_confirm = None;
+                            this.notice = None;
+                            this.resize_panel(window, cx);
+                            cx.notify();
+                        })),
+                );
+            }
+            empty.into_any_element()
+        } else {
+            self.paged_tiles(Grid::Bag(shelf), grid, cx)
+                .into_any_element()
+        });
+
         if let Some(key) = self.bag_confirm.clone()
             && let Some(item) = item_by_key(&key)
         {
@@ -259,9 +285,11 @@ impl PiggyPanel {
                     .flex_none()
                     .flex()
                     .flex_col()
-                    .gap(px(4.))
-                    .p(px(8.))
-                    .mb(px(6.))
+                    .gap(px(3.))
+                    .px(px(7.))
+                    .py(px(4.))
+                    .line_height(px(14.))
+                    .mt(px(6.))
                     .rounded(px(12.))
                     .bg(rgb(theme::BG_INPUT))
                     .border(px(1.5))
@@ -289,8 +317,8 @@ impl PiggyPanel {
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(4.))
-                            .child(minus)
+                            .gap(px(3.))
+                            .child(minus.px(px(5.)))
                             .child(
                                 div()
                                     .text_size(px(11.))
@@ -298,41 +326,16 @@ impl PiggyPanel {
                                     .text_color(rgb(theme::TEXT))
                                     .child(format!("×{qty}")),
                             )
-                            .child(plus)
-                            .child(all),
-                    )
-                    .child(div().flex().gap(px(6.)).child(confirm).child(cancel)),
+                            .child(plus.px(px(5.)))
+                            .child(all.px(px(5.)))
+                            .child(div().flex_1())
+                            .child(confirm.px(px(5.)))
+                            .child(cancel.px(px(5.))),
+                    ),
             );
         }
 
-        content
-            .child(if count == 0 {
-                let mut empty = div()
-                    .flex()
-                    .flex_col()
-                    .flex_none()
-                    .gap(px(8.))
-                    .child(empty_state("这个货架是空的。"));
-                if let Some(target_shelf) = shelf.shop_shelf() {
-                    empty = empty.child(
-                        button("bag-empty-shop", "🛒", "去商店买一点")
-                            .w_full()
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.open_shop_shelf(target_shelf);
-                                this.bag_back = Route::Home;
-                                this.bag_confirm = None;
-                                this.notice = None;
-                                this.resize_panel(window, cx);
-                                cx.notify();
-                            })),
-                    );
-                }
-                empty.into_any_element()
-            } else {
-                self.paged_tiles(Grid::Bag(shelf), grid, cx)
-                    .into_any_element()
-            })
-            .into_any_element()
+        content.into_any_element()
     }
 
     fn render_bag_souvenirs(&mut self, content: PanelFrame, cx: &mut Context<Self>) -> AnyElement {
@@ -448,7 +451,7 @@ impl PiggyPanel {
         }
         content
             .child(if list.is_empty() {
-                empty_state("收藏册还空着。").into_any_element()
+                super::grid::empty_tiles("收藏册还空着。").into_any_element()
             } else {
                 self.paged_tiles(Grid::Bag(BagShelf::Souvenir), grid, cx)
                     .into_any_element()
@@ -615,7 +618,9 @@ impl PiggyPanel {
     fn render_diary(&self, content: PanelFrame, cx: &mut Context<Self>) -> AnyElement {
         let entries = self.bag_diary();
         if entries.is_empty() {
-            return content.child(empty_state("还没有日记")).into_any_element();
+            return content
+                .child(super::grid::empty_tiles("还没有日记"))
+                .into_any_element();
         }
         let mut grid = Tiles::default();
         for (index, entry) in entries.iter().enumerate() {

@@ -1,147 +1,194 @@
+use super::drawer::Category;
 use super::*;
+use piggy_core::farm::TOOLS;
 
-#[derive(Clone, Copy)]
-pub(super) enum Smart {
-    Harvest,
-    Care,
-    Clear,
-    Plant,
-    Shop,
-}
-impl Smart {
-    pub(super) fn next(f: &Farm, now: i64, seed: usize) -> Self {
-        let views = (0..f.unlocked)
-            .filter_map(|i| f.view(i, now))
-            .collect::<Vec<_>>();
-        if views.iter().any(|v| v.ripe) {
-            Self::Harvest
-        } else if views.iter().any(|v| !v.pests.is_empty()) {
-            Self::Care
-        } else if views.iter().any(|v| v.withered) {
-            Self::Clear
-        } else if f.seeds[seed] > 0 && views.len() < f.unlocked {
-            Self::Plant
-        } else {
-            Self::Shop
+impl FarmUi {
+    pub(crate) fn return_to_garden(&mut self) {
+        if self.selected >= 6 {
+            self.selected = 0;
         }
+        self.open(Tab::Plots, false);
     }
-    pub(super) fn label(self) -> &'static str {
-        match self {
-            Self::Harvest => "一键收获",
-            Self::Care => "一键照料",
-            Self::Plant => "播种",
-            Self::Shop => "去买种子",
-            Self::Clear => "清理枯株",
-        }
+
+    fn open(&mut self, tab: Tab, big: bool) {
+        self.drawer_big = big;
+        self.tab = tab;
+        self.confirm = None;
+        self.hand = Hand::Auto;
+    }
+
+    pub(super) fn choose_seed(&mut self, index: usize) {
+        self.seed = index;
+        self.focus = index;
+        self.category = Category::for_crop(index);
+    }
+
+    fn arm_shovel(&mut self, i: usize) {
+        self.hand = Hand::Shovel;
+        self.confirm = Some(i);
+    }
+
+    fn take_shovel(&mut self, i: usize) -> bool {
+        let armed = self.hand == Hand::Shovel && self.confirm == Some(i);
+        self.hand = Hand::Auto;
+        self.confirm = None;
+        armed
     }
 }
+
 impl PiggyPanel {
     pub(super) fn show_store(&mut self, tab: Tab, big: bool, cx: &mut Context<Self>) {
-        self.farm_ui.drawer_big = big;
-        self.farm_ui.tab = tab;
-        self.farm_ui.drawer_page = 0;
-        self.farm_ui.confirm = None;
+        self.farm_ui.open(tab, big);
         self.notice = None;
         cx.notify()
     }
-    pub(super) fn smart(&mut self, action: Smart, big: bool, cx: &mut Context<Self>) {
-        if matches!(action, Smart::Shop) {
+
+    pub(super) fn run_tool(&mut self, idx: usize, big: bool, cx: &mut Context<Self>) {
+        let Some(farm) = self.save.as_ref().map(|s| &s.farm) else {
+            return;
+        };
+        if !farm.tools.iter().any(|k| k == TOOLS[idx].0) {
+            self.show_store(Tab::Tools, big, cx);
+            return;
+        }
+        let seed = self.farm_ui.seed;
+        if idx == 0 && farm.seeds[seed] == 0 {
+            self.farm_ui.choose_seed(seed);
             self.show_store(Tab::Seeds, big, cx);
             return;
         }
-        let key = CROPS[self.farm_ui.seed].key;
+        self.farm_ui.open(Tab::Plots, big);
         self.play_farm_action(cx, |save, now| {
             let f = &mut save.farm;
-            let mut count = 0;
-            for i in 0..f.unlocked {
-                let done = match action {
-                    Smart::Harvest => f.harvest_plot(i, now).is_ok(),
-                    Smart::Care => f.care_plot(i, now, None).is_ok(),
-                    Smart::Clear => f.clear_plot(i, false).is_ok(),
-                    Smart::Plant => f.plots[i].is_none() && f.plant(i, key, now).is_ok(),
-                    Smart::Shop => false,
-                };
-                count += usize::from(done);
-            }
-            Ok(format!("{} · {count} 块地", action.label()))
-        })
+            let n = match idx {
+                0 => f.batch_plant(CROPS[seed].key, now),
+                1 => f.batch_water(now),
+                2 => f.batch_harvest(now),
+                3 => f.batch_clear(false),
+                _ => return Err("没有这种农具".into()),
+            }?;
+            Ok(format!("{} · {n} 块地", TOOLS[idx].2))
+        });
     }
-    pub(super) fn use_plot(&mut self, i: usize, big: bool, cx: &mut Context<Self>) {
-        let Some(f) = self.save.as_ref().map(|s| &s.farm) else {
-            return;
-        };
-        let hand = if big { self.farm_ui.hand } else { Hand::Auto };
-        let seed = if let Hand::Seed(s) = hand {
-            s
-        } else {
-            self.farm_ui.seed
-        };
-        let confirm = self.farm_ui.confirm.take() == Some(i);
-        if i >= f.unlocked && (!confirm || i != f.unlocked) {
-            self.notice = Some(if i == f.unlocked {
-                self.farm_ui.confirm = Some(i);
-                format!("再点一次，花 {PLOT_PRICE} 金币开垦")
-            } else {
-                format!("请先开垦第 {} 块地", f.unlocked + 1)
-            });
+
+    // A board click can never confirm a destructive action. Only the explicit
+    // confirmation in the inspector is allowed to consume a shovel request.
+    pub(super) fn shovel(&mut self, i: usize, cx: &mut Context<Self>) {
+        if !self.farm_ui.take_shovel(i) {
+            self.farm_ui.arm_shovel(i);
+            self.notice = None;
             cx.notify();
             return;
         }
-        if i < f.unlocked {
-            if f.plots[i].is_none()
-                && matches!(hand, Hand::Auto | Hand::Seed(_))
-                && f.seeds[seed] == 0
-            {
-                self.show_store(Tab::Seeds, big, cx);
-                return;
-            }
-            if hand == Hand::Shovel && f.plots[i].is_some() && !confirm {
-                self.farm_ui.confirm = Some(i);
-                self.notice = Some("再点一次确认铲除作物".into());
+        self.play_farm_action(cx, |save, _| {
+            save.farm.clear_plot(i, true)?;
+            Ok(format!("已铲除第 {} 块地的作物", i + 1))
+        });
+    }
+
+    pub(super) fn apply_fertilizer(&mut self, grade: usize, big: bool, cx: &mut Context<Self>) {
+        self.farm_ui.open(Tab::Plots, big);
+        self.farm_ui.hand = Hand::Fert(grade);
+        self.use_plot(self.farm_ui.selected, big, cx);
+    }
+
+    pub(super) fn use_plot(&mut self, i: usize, big: bool, cx: &mut Context<Self>) {
+        let Some(mut f) = self.save.as_ref().map(|s| s.farm.clone()) else {
+            return;
+        };
+        let now = now_ms();
+        f.settle_helper(now);
+        let seed = self.farm_ui.seed;
+        let hand = self.farm_ui.hand;
+        let confirm = hand == Hand::Auto && self.farm_ui.confirm == Some(i);
+        self.farm_ui.open(Tab::Plots, big);
+        self.notice = None;
+        if let Hand::Fert(grade) = hand {
+            self.play_farm_with_wallet(cx, |s, now, coins| s.farm.fertilize(i, grade, now, coins));
+            return;
+        }
+        if i >= f.unlocked {
+            if i != f.unlocked || !confirm {
+                if i == f.unlocked {
+                    self.farm_ui.confirm = Some(i);
+                } else {
+                    self.notice = Some(format!("请先开垦第 {} 块地", f.unlocked + 1));
+                }
                 cx.notify();
                 return;
             }
+            self.play_farm_with_wallet(cx, |s, _, coins| {
+                s.farm.unlock_plot(coins)?;
+                Ok(format!("已开垦第 {} 块地", i + 1))
+            });
+            return;
         }
-        self.play_farm_with_wallet(cx, |save, now, coins| {
-            let f = &mut save.farm;
-            if i == f.unlocked {
-                f.unlock_plot(coins)?;
-                return Ok(format!("已开垦第 {} 块地", i + 1));
+        match f.view(i, now) {
+            None if f.seeds[seed] == 0 => {
+                self.farm_ui.choose_seed(seed);
+                self.show_store(Tab::Seeds, big, cx);
             }
-            if i > f.unlocked {
-                return Err("请按顺序开垦".into());
-            }
-            match hand {
-                Hand::Shovel => {
-                    f.clear_plot(i, true)?;
-                    Ok("已清理地块".into())
-                }
-                Hand::Fert(grade) => f.fertilize(i, grade, now, coins),
-                Hand::Care => Ok(format!(
-                    "已处理 {} 项虫草或缺水",
-                    f.care_plot(i, now, None)?
-                )),
-                Hand::Seed(_) | Hand::Auto if f.plots[i].is_none() => {
-                    f.plant(i, CROPS[seed].key, now)?;
-                    Ok(format!("已播种{}", CROPS[seed].label))
-                }
-                Hand::Seed(_) => Err("请在空地上播种".into()),
-                Hand::Auto => {
-                    let v = f.view(i, now).ok_or("地块为空")?;
-                    if v.withered {
-                        f.clear_plot(i, false)?;
-                        Ok("已清理枯株".into())
-                    } else if v.ripe {
-                        let (_, n) = f.harvest_plot(i, now)?;
-                        Ok(format!("收获 {n} 份作物"))
-                    } else if !v.pests.is_empty() {
-                        f.care_plot(i, now, None)?;
-                        Ok("已照料作物".into())
-                    } else {
-                        Ok(format!("距成熟 {}", countdown(v.remaining_ms)))
-                    }
-                }
-            }
-        })
+            None => self.play_farm_action(cx, |s, now| {
+                s.farm.plant(i, CROPS[seed].key, now)?;
+                Ok(format!("已播种{}", CROPS[seed].label))
+            }),
+            Some(v) if v.withered => self.play_farm_action(cx, |s, _| {
+                s.farm.clear_plot(i, false)?;
+                Ok("已清理枯株".into())
+            }),
+            Some(v) if v.ripe => self.play_farm_action(cx, |s, now| {
+                let (_, n) = s.farm.harvest_plot(i, now)?;
+                Ok(format!("收获 {n} 份作物"))
+            }),
+            Some(v) if !v.pests.is_empty() => self.play_farm_action(cx, |s, now| {
+                let n = s.farm.care_plot(i, now, None)?;
+                Ok(format!("已照料 {n} 项"))
+            }),
+            Some(_) => cx.notify(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn leaving_big_farm_cancels_actions_outside_the_six_visible_beds() {
+        let mut ui = FarmUi {
+            selected: 15,
+            seed: 2,
+            ..Default::default()
+        };
+        ui.open(Tab::Plots, true);
+        ui.arm_shovel(15);
+        ui.return_to_garden();
+        assert_eq!(ui.selected, 0);
+        assert_eq!(ui.seed, 2);
+        assert!(!ui.take_shovel(15));
+        assert!(ui.visible_tab(false) == Tab::Plots);
+    }
+
+    #[test]
+    fn shovel_confirmation_is_single_use_and_bound_to_plot_and_tab() {
+        let mut ui = FarmUi::default();
+        ui.arm_shovel(2);
+        assert!(!ui.take_shovel(1));
+        ui.arm_shovel(2);
+        ui.open(Tab::Tools, false);
+        assert!(!ui.take_shovel(2));
+        ui.arm_shovel(2);
+        assert!(ui.take_shovel(2));
+        assert!(!ui.take_shovel(2));
+    }
+    #[test]
+    fn chosen_seed_keeps_its_catalog_index_and_shelf() {
+        let mut ui = FarmUi::default();
+        let apple = CROPS.iter().position(|c| c.key == "apple").unwrap();
+        ui.choose_seed(apple);
+        ui.open(Tab::Plots, true);
+        assert_eq!(ui.seed, apple);
+        assert_eq!(ui.focus, apple);
+        assert_eq!(ui.category, Category::Fruit);
     }
 }

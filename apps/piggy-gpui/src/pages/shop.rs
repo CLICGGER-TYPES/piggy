@@ -32,6 +32,9 @@ impl PiggyPanel {
             tabs = tabs.child(
                 crate::pages::catalog_ui::segment(format!("shop-nav-{index}"), *label, active)
                     .on_click(cx.listener(move |this, _, window, cx| {
+                        if active && this.shop_shelf.is_none() && this.shop_ext.is_none() {
+                            return;
+                        }
                         this.shop_shelf = None;
                         this.shop_ext = None;
                         this.shop_pick = None;
@@ -146,10 +149,11 @@ impl PiggyPanel {
                                 11.,
                             )),
                     )
-                    .when(shelf.items.is_empty(), |c| {
-                        c.child(empty_state("这个货架还空着。"))
+                    .child(if shelf.items.is_empty() {
+                        super::grid::empty_tiles("这个货架还空着。")
+                    } else {
+                        self.paged_tiles(Grid::ExtensionShelf(extension), grid, cx)
                     })
-                    .child(self.paged_tiles(Grid::ExtensionShelf(extension), grid, cx))
                     .into_any_element();
             }
             self.shop_ext = None;
@@ -283,8 +287,8 @@ impl PiggyPanel {
         content
             .header(app_header(shelf.emoji(), shelf.label(), coins, on_back))
             .child(self.shop_tabs(cx))
-            .children(self.render_shop_pick(cx))
             .child(self.paged_tiles(Grid::Shop(Some(shelf)), grid, cx))
+            .children(self.render_shop_pick(cx))
             .into_any_element()
     }
 }

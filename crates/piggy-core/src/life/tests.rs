@@ -137,9 +137,44 @@ fn online_gift_accrues_and_opens() {
         last += 30_000;
     }
     assert_eq!(daily_view(&s, "2026-12-08").unclaimed, 1);
-    assert!(open_gift(&mut s, 0.0).is_ok());
+    assert!(open_gift(&mut s, 0.0).unwrap().starts_with("在线礼包："));
     assert_eq!(daily_view(&s, "2026-12-08").unclaimed, 0);
     assert_eq!(open_gift(&mut s, 0.0), Err(LifeError::NoGift));
+}
+
+#[test]
+fn online_gifts_claim_entire_batch_once_and_merge_items() {
+    let mut s = save();
+    s.owner["daily"]["online"] = json!({"unclaimed": 3, "claimed": 4});
+    let mut rolls = [0.0, 0.70, 0.10].into_iter();
+    let receipt = open_gifts(&mut s, || rolls.next().unwrap()).unwrap();
+    let apple = item_by_key("apple").unwrap().label;
+    assert_eq!(
+        receipt,
+        format!("一次性领取了 3 份在线礼包：🪙 30 + {apple} ×2")
+    );
+    assert_eq!(s.owner["coins"], 1030);
+    assert_eq!(s.owner["inventory"]["apple"], 3);
+    assert_eq!(s.owner["daily"]["online"]["unclaimed"], 0);
+    assert_eq!(s.owner["daily"]["online"]["claimed"], 7);
+    let after = s.owner.clone();
+    assert_eq!(
+        open_gifts(&mut s, || panic!("already claimed")),
+        Err(LifeError::NoGift)
+    );
+    assert_eq!(s.owner, after);
+}
+
+#[test]
+fn online_gift_coins_are_summed_in_the_receipt() {
+    let mut s = save();
+    s.owner["daily"]["online"] = json!({"unclaimed": 3});
+    let mut rolls = [0.70, 0.8, 0.45].into_iter();
+    let receipt = open_gifts(&mut s, || rolls.next().unwrap()).unwrap();
+    assert!(receipt.contains("🪙 110"));
+    assert_eq!(s.owner["coins"], 1110);
+    assert_eq!(s.owner["inventory"]["soap"], 1);
+    assert_eq!(s.owner["daily"]["online"]["claimed"], 3);
 }
 
 #[test]

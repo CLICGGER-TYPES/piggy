@@ -17,7 +17,7 @@ impl PiggyPanel {
                     .gap(px(4.))
                     .px(px(7.))
                     .py(px(6.))
-                    .mb(px(8.))
+                    .mt(px(8.))
                     .rounded(px(12.))
                     .border_2()
                     .border_color(rgb(theme::BORDER_LIGHT))

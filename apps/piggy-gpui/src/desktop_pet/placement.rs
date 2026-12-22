@@ -84,7 +84,8 @@ impl Frame {
         } else if let Some(progress_y) = progress.y.filter(|y| *y < self.stable_y) {
             progress_y - bounds.3 - 4.
         } else if let Some((screen, scale)) = self.screen.zip(self.pixels_per_unit)
-            && screen.pet.y - screen.work_area.y < ((bounds.3 + 6.) * scale).round() as i32
+            && screen.pet.y - screen.work_area.y
+                < ((self.stable_y - bounds.1) * scale).round() as i32
         {
             progress
                 .y
@@ -314,6 +315,16 @@ mod tests {
 
         assert_eq!(
             frame.speech_y((0., 60., 100., 30.), false, false, &progress),
+            176.
+        );
+    }
+
+    #[test]
+    fn speech_with_room_for_hearts_fits_below_at_the_top_edge() {
+        let frame = frame(60);
+        let progress = frame.progress(None, piggy_core::save::ProgressBarStyle::Both, 1.);
+        assert_eq!(
+            frame.speech_y((0., 12., 100., 30.), false, false, &progress),
             176.
         );
     }

@@ -122,6 +122,10 @@ impl NativeWindow {
         }
     }
 
+    pub(crate) fn scale_factor(&self) -> f32 {
+        self.scale
+    }
+
     pub(crate) fn pixels(&self, value: f32) -> i32 {
         (value * self.scale).round() as i32
     }
@@ -153,9 +157,10 @@ impl NativeWindow {
         (unsafe { GetCursorPos(&mut p) } != 0).then_some((p.x, p.y))
     }
 
-    pub(crate) fn drag_released(&self) -> bool {
+    pub(crate) fn drag_pointer(&self) -> Option<((i32, i32), bool)> {
         // SAFETY: VK_LBUTTON is a valid virtual-key code.
-        unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON)) >= 0 }
+        let down = unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON)) < 0 };
+        Some((self.pointer()?, down))
     }
 
     pub(crate) fn origin(&self) -> Option<(i32, i32)> {

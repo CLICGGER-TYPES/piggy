@@ -617,70 +617,18 @@ pub(crate) fn update_attachment(mut pet: PetAttachment, cx: &mut App) {
     }
 }
 
-fn layout_native_panel(cx: &mut App) {
-    let desktop = cx.global::<Desktop>();
-    if !desktop.panel_visible {
-        return;
-    }
-    if let (Some(panel), Some(anchor)) =
-        (desktop.panel, desktop.attachment.and_then(|pet| pet.screen))
-    {
-        let needs_window = desktop.native_panel.is_none();
-        let Ok((native, requested, above, _radius)) = panel.update(cx, |state, window, cx| {
-            (
-                needs_window
-                    .then(|| native_window(window, cx, "piggy-panel"))
-                    .flatten(),
-                state.panel_size(),
-                state.view.always_on_top,
-                theme::RADIUS_CARD * state.panel_zoom(),
-            )
-        }) else {
-            return;
-        };
-        let desktop = cx.global_mut::<Desktop>();
-        if native.is_some() {
-            desktop.native_panel = native;
-        }
-        let Some(native) = desktop.native_panel.as_mut() else {
-            return;
-        };
-        native.sync_level(above);
-        let (layout, edge) = anchor.panel(
-            native.pixels(f32::from(requested.width)),
-            native.pixels(f32::from(requested.height)),
-            desktop.panel_edge,
-        );
-        desktop.panel_edge = Some(edge);
-        let layout_changed = desktop.last_panel_layout != Some(layout);
-        if layout_changed {
-            native.place_panel(layout);
-            desktop.last_panel_layout = Some(layout);
-        }
-        #[cfg(target_os = "linux")]
-        {
-            native.shape_panel(layout.width, layout.height, native.pixels(_radius));
-        }
-    }
-}
-
 impl PiggyPanel {
     pub(crate) fn dismiss_on_outside(&self) -> bool {
         !self.importing && self.view.click_outside && !self.view.needs_name()
     }
 
     pub(crate) fn resize_panel(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let desired = self.panel_size();
-        if let Some(desktop) = cx.try_global::<Desktop>()
-            && !desktop.panel_only
-            && desktop.attachment.is_some_and(|pet| pet.screen.is_some())
-        {
-            // X11 must position and size the mapped child in a single
-            // ConfigureWindow request. A size-only request lets the window
-            // manager relocate it before the anchored layout arrives.
+        // Click handlers and render share one request cache. In particular,
+        // a panel-only window must not get a second, unconditional resize.
+        if cx.try_global::<Desktop>().is_some() {
             sync_panel_size(window, self, cx);
-        } else {
-            window.resize(desired);
+        } else if window.platform_size() != self.panel_size() {
+            window.resize(self.panel_size());
         }
     }
 }
@@ -794,7 +742,7 @@ pub(crate) fn shape_panel_input(window: &Window, cx: &mut App) {
 
 mod helpers;
 mod launch;
-use self::helpers::{close_panel_if_group_inactive, load_fonts};
+use self::helpers::{close_panel_if_group_inactive, layout_native_panel, load_fonts};
 
 #[cfg(test)]
 mod tests;

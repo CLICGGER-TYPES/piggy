@@ -44,6 +44,9 @@ impl PiggyPanel {
                             )
                             .on_click(cx.listener(
                                 move |this, _, _, cx| {
+                                    if this.dex_browser.achievement_progress == (index == 1) {
+                                        return;
+                                    }
                                     this.dex_browser.achievement_progress = index == 1;
                                     this.pager.reset(grid_key);
                                     this.reset_scroll();
@@ -58,7 +61,7 @@ impl PiggyPanel {
             .filter(|entry| active == 0 || entry.acquired == (active == 1))
             .collect();
         if visible.is_empty() {
-            return content.child(empty_state(if active == 1 {
+            return content.child(super::grid::empty_tiles(if active == 1 {
                 "还没有获得成就，慢慢积累吧"
             } else {
                 "暂无成就"

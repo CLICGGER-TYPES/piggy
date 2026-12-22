@@ -23,20 +23,25 @@ impl PiggyPanel {
         }
     }
 
-    pub(crate) fn bag_height(&self) -> f32 {
+    pub(crate) fn bag_tile_count(&self) -> usize {
         let shelf = self.bag_shelf;
-        let count = match shelf {
+        match shelf {
             BagShelf::Overview => self.bag_categories().count(),
             BagShelf::Diary | BagShelf::Souvenir => self.bag_shelf_count(shelf) as usize,
             _ => self.bag_items(shelf).count(),
-        };
+        }
+    }
+
+    pub(crate) fn bag_height(&self) -> f32 {
+        let shelf = self.bag_shelf;
+        let count = self.bag_tile_count();
         let stats = if count > 0 && shelf.shows_stats() {
             pages::bag::STAT_STRIP_HEIGHT
         } else {
             0.
         };
         let extra = match shelf {
-            BagShelf::Diary if self.bag_diary_index.is_some() => 150.,
+            BagShelf::Diary if self.bag_diary_index.is_some() || count > HOME_PAGE_SIZE => 150.,
             BagShelf::Souvenir | BagShelf::Medicine | BagShelf::Promotion if count > 0 => 18.,
             _ => 0.,
         };

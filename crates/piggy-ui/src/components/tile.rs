@@ -28,7 +28,10 @@ pub fn app_tile(
     style: TileStyle,
 ) -> Div {
     let group: SharedString = format!("tile-{key}").into();
-    let edge = if style.small { 44. } else { 50. };
+    // A fixed three-row grid leaves 71 px per cell. Preserve both text
+    // baselines with a note (44 + 2 + 13 + 12), including at fractional zoom.
+    let annotated = style.note.is_some();
+    let edge = if style.small || annotated { 44. } else { 50. };
     let mut icon = div().relative().flex_none().size(px(edge)).child(
         div()
             .id(gpui::SharedString::from(format!("tile-icon-{key}")))
@@ -92,7 +95,7 @@ pub fn app_tile(
         .flex()
         .flex_col()
         .items_center()
-        .gap(px(4.))
+        .gap(px(if annotated { 2. } else { 4. }))
         .min_h(px(67.))
         .min_w_0()
         .cursor_pointer()

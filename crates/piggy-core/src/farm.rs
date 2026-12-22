@@ -10,8 +10,10 @@ pub const TOOLS: [(&str, &str, &str, i64); 4] = [
     ("rake", "平地耙", "清理枯株", 800),
 ];
 
-pub const HELPER_TIERS: [(i64, usize); 3] = [(2500, 4), (2000, 8), (6000, 16)];
-pub const PLOT_PRICE: i64 = 10_000;
+pub const HELPER_TIERS: [(i64, usize); 3] = [(2500, 4), (3500, 8), (6000, 16)];
+const PLOT_PRICES: [i64; 12] = [
+    1500, 2500, 4000, 5500, 7000, 8500, 10_000, 10_000, 10_000, 10_000, 10_000, 10_000,
+];
 
 pub mod catalog;
 pub use catalog::{CROPS, Crop};
@@ -359,10 +361,15 @@ impl Farm {
             .map(|p| p.kind)
             .collect::<Vec<_>>();
         Some(PlotView {
-            stage: if ripe {
-                5
-            } else {
-                ((elapsed * 6 / dur).clamp(0, 4)) as u8
+            // Both flowering stages use the same artwork. Keep the stage IDs
+            // stable while aligning the visual changes with the growth meter.
+            stage: match elapsed.saturating_mul(100) / dur {
+                0..15 => 0,
+                15..40 => 1,
+                40..70 => 2,
+                70..85 => 3,
+                85..100 => 4,
+                _ => 5,
             },
             ripe,
             remaining_ms: dur.saturating_sub(elapsed).max(0),
@@ -442,6 +449,18 @@ impl Farm {
         Ok(price)
     }
 
+    pub fn sell_stack(&mut self, index: usize, coins: &mut i64) -> Result<i64, String> {
+        let price = CROPS.get(index).ok_or("没有这种作物")?.sell;
+        let stock = self
+            .harvest
+            .get_mut(index)
+            .filter(|n| **n > 0)
+            .ok_or("库存不足")?;
+        let gain = i64::from(std::mem::take(stock)) * price;
+        *coins = coins.saturating_add(gain);
+        Ok(gain)
+    }
+
     pub fn sell_all(&mut self, coins: &mut i64) -> i64 {
         let gain = self.barn_value();
         self.harvest.fill(0);
@@ -478,11 +497,11 @@ impl Farm {
         self.seeds[i] += quantity;
         Ok(())
     }
+    pub fn plot_price(&self) -> Option<i64> {
+        PLOT_PRICES.get(self.unlocked.checked_sub(6)?).copied()
+    }
     pub fn unlock_plot(&mut self, coins: &mut i64) -> Result<(), String> {
-        if self.unlocked >= 18 {
-            return Err("土地已全部开垦".into());
-        }
-        let price = PLOT_PRICE;
+        let price = self.plot_price().ok_or("土地已全部开垦")?;
         if *coins < price {
             return Err("金币不足".into());
         }
@@ -516,6 +535,85 @@ pub struct FarmStats {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sell_selected_stack_only_once_at_catalog_price() {
+        let index = CROPS.iter().position(|c| c.key == "strawberry").unwrap();
+        assert_eq!(CROPS[index].level, 6);
+        let mut farm = Farm::default();
+        farm.harvest[0] = 5;
+        farm.harvest[index] = 3;
+        let mut coins = 10;
+        assert_eq!(farm.sell_stack(index, &mut coins), Ok(84));
+        assert!(farm.sell_stack(index, &mut coins).is_err());
+        assert!(farm.sell_stack(CROPS.len(), &mut coins).is_err());
+        assert_eq!(coins, 94);
+        assert_eq!(farm.barn_value(), 5 * CROPS[0].sell);
+    }
+
+    #[test]
+    fn growth_stage_follows_elapsed_percentage_for_every_crop() {
+        let mut farm = Farm {
+            level: 100,
+            ..Farm::default()
+        };
+        for (slot, crop) in CROPS.iter().enumerate() {
+            farm.seeds[slot] = 1;
+            farm.plant(0, crop.key, 0).unwrap();
+            for (percent, stage) in [
+                (0, 0),
+                (14, 0),
+                (15, 1),
+                (39, 1),
+                (40, 2),
+                (69, 2),
+                (70, 3),
+                (85, 4),
+                (99, 4),
+                (100, 5),
+            ] {
+                let view = farm.view(0, crop.hours * 36_000 * percent).unwrap();
+                assert_eq!(view.stage, stage, "{} at {}%", crop.key, percent);
+            }
+            farm.plots[0] = None;
+        }
+    }
+
+    #[test]
+    fn expansion_charges_only_the_displayed_price_for_next_plot() {
+        let mut farm = Farm::default();
+        for price in [
+            1500, 2500, 4000, 5500, 7000, 8500, 10000, 10000, 10000, 10000, 10000, 10000,
+        ] {
+            assert_eq!(farm.plot_price(), Some(price));
+            let unlocked = farm.unlocked;
+            let mut coins = price - 1;
+            assert!(farm.unlock_plot(&mut coins).is_err());
+            assert_eq!((farm.unlocked, coins), (unlocked, price - 1));
+            coins += 1;
+            farm.unlock_plot(&mut coins).unwrap();
+            assert_eq!((farm.unlocked, coins), (unlocked + 1, 0));
+        }
+        assert_eq!(farm.plot_price(), None);
+        let mut coins = 10000;
+        assert!(farm.unlock_plot(&mut coins).is_err());
+        assert_eq!((farm.unlocked, coins), (18, 10000));
+    }
+
+    #[test]
+    fn helper_upgrades_cost_more_than_previous_tier() {
+        let mut farm = Farm::default();
+        let mut coins = 20_000;
+        let mut previous = 0;
+        for (price, _) in HELPER_TIERS {
+            let before = coins;
+            farm.hire_helper(&mut coins, 1).unwrap();
+            assert_eq!(before - coins, price);
+            assert!(price > previous);
+            previous = price;
+        }
+        assert!(farm.hire_helper(&mut coins, 1).is_err());
+    }
     #[test]
     fn single_sale_preserves_other_crops_and_rejects_stale_clicks() {
         let mut farm = Farm::default();

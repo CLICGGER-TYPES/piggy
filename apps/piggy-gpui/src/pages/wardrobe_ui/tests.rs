@@ -115,3 +115,23 @@ fn buy_and_wear_commits_once_and_rejects_unfunded_or_repeat_clicks() {
     assert_eq!(after.wardrobe.equipped.get(&part.slot), Some(&part.id));
     assert_eq!(after.wardrobe, panel.view.wardrobe);
 }
+
+#[test]
+fn preview_status_never_lists_equipped_names_or_custom_skin_labels() {
+    let mut state = WardrobeState::default();
+    assert_eq!(preview_status(&state, "default"), "素颜默认");
+    assert_eq!(
+        preview_status(&state, "原味粉桃、爱心小腮红、迷你礼帽"),
+        "经典皮肤"
+    );
+    state.set_active(true);
+    assert_eq!(preview_status(&state, "mint"), "素颜默认");
+    for (slot, name) in SLOTS {
+        state.equipped.insert(slot, name.into());
+    }
+    assert_eq!(preview_status(&state, "mint"), "已搭 6 件");
+    for preset in &catalog().presets {
+        state.equipped.clone_from(&preset.slots);
+        assert!(preview_status(&state, "default").chars().count() <= 6);
+    }
+}

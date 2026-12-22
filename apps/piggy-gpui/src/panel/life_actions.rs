@@ -1,5 +1,6 @@
 use crate::*;
 use piggy_core::life;
+use piggy_core::motion::PetMotionState;
 
 #[derive(Clone, Copy)]
 pub(crate) enum DailyReward {
@@ -21,9 +22,11 @@ impl DailyReward {
         match self {
             Self::SignIn => life::sign_in(save, &local_day_key(now)),
             Self::Gift => {
-                let roll = ((now as u64).wrapping_mul(6364136223846793005) >> 33) as f64
-                    / (1u64 << 31) as f64;
-                life::open_gift(save, roll).map(|reward| format!("在线礼包：{reward}"))
+                let mut seed = now as u64;
+                life::open_gifts(save, || {
+                    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                    (seed >> 33) as f64 / (1u64 << 31) as f64
+                })
             }
             Self::Cake => {
                 life::take_cake(save, &local_day_key(now)).map(|()| "🎂 生日快乐！".into())
@@ -38,6 +41,7 @@ impl PiggyPanel {
             return "没有可写入的存档".into();
         };
         let now = now_ms();
+        let batch = matches!(reward, DailyReward::Gift) && self.view.daily.unclaimed > 1;
         let message = match reward.claim(&mut candidate, now) {
             Ok(message) => message,
             Err(error) => return error.zh().into(),
@@ -46,12 +50,14 @@ impl PiggyPanel {
         let view = PanelView::from_native(&candidate);
         match self.save_change(candidate, PendingChange::View(view)) {
             Ok(_) => {
-                let kind = match reward {
-                    DailyReward::SignIn => "signIn",
-                    DailyReward::Gift => "gift",
-                    DailyReward::Cake => "pigBirthday",
-                };
-                self.react_to_care(kind, None);
+                match reward {
+                    DailyReward::SignIn => self.react_to_care("signIn", None),
+                    DailyReward::Gift if batch => {
+                        self.pet_line(PetMotionState::Speak, message.clone())
+                    }
+                    DailyReward::Gift => self.react_to_care("gift", None),
+                    DailyReward::Cake => self.react_to_care("pigBirthday", None),
+                }
                 message
             }
             Err(error) => format!("保存失败，可点重试：{error}"),

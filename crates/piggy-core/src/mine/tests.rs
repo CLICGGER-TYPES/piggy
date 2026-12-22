@@ -275,3 +275,63 @@ fn blast_near_left_edge_never_wraps_or_spends_twice() {
     assert!(mine.blast(6, 1000, &mut coins).is_err());
     assert_eq!(mine.stamina, MAX_STAMINA - 1);
 }
+
+#[test]
+fn buying_bombs_respects_price_capacity_and_legacy_surplus() {
+    let mut mine = Mine::default();
+    let mut coins = 299;
+    assert!(mine.buy_bomb(&mut coins).is_err());
+    assert_eq!((mine.bombs, coins), (0, 299));
+    coins = 1800;
+    for count in 1..=5 {
+        mine.buy_bomb(&mut coins).unwrap();
+        assert_eq!((mine.bombs, coins), (count, 1800 - i64::from(count) * 300));
+    }
+    assert!(mine.buy_bomb(&mut coins).is_err());
+    assert_eq!((mine.bombs, coins), (5, 300));
+
+    // Older saves had no limit on bombs from chests.
+    mine.bombs = 7;
+    mine.normalize();
+    assert!(mine.buy_bomb(&mut coins).is_err());
+    assert_eq!((mine.bombs, coins), (7, 300));
+}
+
+#[test]
+fn bomb_chest_rewards_coins_instead_at_capacity() {
+    let mut mine = Mine {
+        bombs: BOMB_CAP,
+        ..Mine::default()
+    };
+    let mut coins = 0;
+    mine.run = (1..1000)
+        .find(|run| generation::Stream::new(run, 107).roll() < 0.3)
+        .unwrap();
+    mine.cells[6] = MineCell {
+        kind: CellKind::Chest,
+        hp: 1,
+        ..MineCell::default()
+    };
+    mine.dig(6, 1000, &mut coins).unwrap();
+    assert_eq!(mine.bombs, BOMB_CAP);
+    assert!(coins > 0);
+}
+
+#[test]
+fn direct_cart_sale_is_idempotent_and_separate_from_the_bag() {
+    let mut mine = Mine::default();
+    mine.add_ore("gold", 80);
+    mine.add_helper_ore("gold", 80);
+    mine.add_helper_ore("gold", 80);
+    mine.add_helper_ore("coal", 8);
+    mine.helper.used_ms = 21_600_000;
+    mine.helper.remainder_ms = 75;
+    assert_eq!(mine.helper_value(), 168);
+    assert_eq!(mine.collect_and_sell_helper(), 168);
+    assert!(mine.helper.stock.is_empty());
+    assert_eq!(mine.helper.used_ms, 0);
+    assert_eq!(mine.helper.remainder_ms, 75);
+    assert_eq!(mine.collect_and_sell_helper(), 0);
+    assert_eq!(mine.collect_helper(), 0);
+    assert_eq!(mine.sell(None), 80);
+}

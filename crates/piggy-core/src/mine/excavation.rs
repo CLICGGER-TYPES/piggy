@@ -1,5 +1,5 @@
 use super::{
-    COMBO_MS, CellKind, Mine, fossil_label,
+    BOMB_CAP, COMBO_MS, CellKind, Mine, fossil_label,
     generation::{Stream, WIDTH},
     ore_by_key, ore_label,
 };
@@ -101,8 +101,8 @@ impl Mine {
             }
             CellKind::Chest => {
                 let roll = Stream::new(self.run, usize::from(self.depth) * 101 + index).roll();
-                if roll < 0.3 {
-                    self.bombs = self.bombs.saturating_add(1);
+                if roll < 0.3 && self.bombs < BOMB_CAP {
+                    self.bombs += 1;
                     "宝箱里有一颗炸弹".into()
                 } else {
                     let base = i64::from(self.depth) * 4;

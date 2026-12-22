@@ -65,8 +65,9 @@ impl DesktopPet {
             art_keys: Default::default(),
             emojis: HashMap::new(),
             press: None,
-            snap: PetSnap::default(),
+            petting: Petting::default(),
             hand_frames: None,
+            shoo_hand_frames: None,
             native: None,
             native_origin: None,
             wayland: platform::PlatformKind::detect() == platform::PlatformKind::Wayland,
@@ -75,6 +76,7 @@ impl DesktopPet {
             art_source: None,
             cached_custom: false,
             flight: None,
+            toss: Default::default(),
             last_input: None,
             layout,
             visitor_art: HashMap::new(),
@@ -130,6 +132,17 @@ impl DesktopPet {
             self.native_origin = native
                 .origin()
                 .map(|(x, y)| native.move_pet_to(x, y, visible, self.layout.height));
+            // Keep the same logical grab point when crossing monitors with
+            // different DPIs, even before the next client motion event.
+            if let Some(press) = &mut self.press
+                && let Some((x, y)) = press.pointer
+            {
+                press.origin = Some((
+                    x - native.pixels(f32::from(press.local.x)),
+                    y - native.pixels(f32::from(press.local.y)),
+                ));
+                press.last_pointer = None;
+            }
             self.visitor_art.clear();
             let state = self.model.read(cx);
             self.prepare_art(&state.view, state.dev.art);
@@ -140,7 +153,6 @@ impl DesktopPet {
         // A fast pointer can leave the sprite between two client motion
         // events. Use the root position from the existing button-state
         // check while held, even when that first motion missed the window.
-        #[cfg(target_os = "linux")]
         if self.press.is_some()
             && let Some((current, down)) = self.native.as_ref().and_then(|n| n.drag_pointer())
         {
@@ -149,15 +161,7 @@ impl DesktopPet {
                 self.finish_drag(cx);
             }
         }
-        #[cfg(windows)]
-        if self.press.as_ref().is_some_and(|press| press.moved)
-            && self
-                .native
-                .as_ref()
-                .is_some_and(|native| native.drag_released())
-        {
-            self.finish_drag(cx);
-        }
+        self.advance_throw(cx);
     }
 
     pub(in crate::desktop_pet) fn prepare_visitor_art(
@@ -320,24 +324,41 @@ impl DesktopPet {
         contact: &'static str,
         cx: &mut Context<Self>,
     ) {
+        let pointer = self.native.as_ref().and_then(|native| native.pointer());
+        let mut samples = flight::VelocitySamples::default();
+        if let Some((x, y)) = pointer {
+            samples.push(Instant::now(), x as f32, y as f32);
+        }
+        let caught = self.toss.catch();
         self.flight = None;
         self.landing = None;
-        self.snap.press(self.started.elapsed());
+        let view = &self.model.read(cx).view;
+        self.petting.press(
+            self.started.elapsed(),
+            render::ornaments::has_pests(view),
+            view.pet_hand_enabled,
+        );
         self.model.update(cx, |state, _| {
             state.talk.next = Some(Instant::now() + bubble_interval(&state.view.bubble_frequency));
             state.touch_desktop_pet();
         });
+        if caught {
+            self.petting.cancel();
+        }
         self.press = Some(Press {
             local: position,
             last_pointer: None,
-            pointer: self.native.as_ref().and_then(|native| native.pointer()),
-            origin: self.native.as_ref().and_then(|native| {
-                let (x, y) = native.origin()?;
-                #[cfg(target_os = "linux")]
-                let y = y + native.sprite_shift();
-                Some((x, y))
+            pointer,
+            samples,
+            origin: self.native_origin.filter(|_| caught).or_else(|| {
+                self.native.as_ref().and_then(|native| {
+                    let (x, y) = native.origin()?;
+                    #[cfg(target_os = "linux")]
+                    let y = y + native.sprite_shift();
+                    Some((x, y))
+                })
             }),
-            moved: false,
+            moved: caught,
             last: position,
             stroke_started: Instant::now(),
             stroke_distance: 0.,
@@ -374,7 +395,8 @@ impl DesktopPet {
             return;
         };
         let was_moved = press.moved;
-        if press.motion(event.position, Instant::now()) {
+        if !was_moved && press.motion(event.position, Instant::now()) {
+            self.petting.stroke(self.started.elapsed());
             self.model.update(cx, |state, cx| {
                 state.desktop_care(press.contact);
                 cx.notify();
@@ -383,10 +405,10 @@ impl DesktopPet {
         if !press.moved {
             return;
         }
-        self.snap.cancel();
+        self.petting.cancel();
         if let Some(current) = self.native.as_ref().and_then(|n| n.pointer()) {
             self.follow_pointer(current, cx);
-        } else if !was_moved {
+        } else if !was_moved && self.native.is_none() {
             self.moved_on_wayland = self.wayland;
             window.start_window_move();
             self.flight = Some(InteractiveMove {
@@ -418,11 +440,14 @@ impl DesktopPet {
                 return;
             }
             press.moved = true;
-            self.snap.cancel();
+            self.petting.cancel();
         }
         if press.last_pointer.replace(current) == Some(current) {
             return;
         }
+        let now = Instant::now();
+        press.samples.push(now, current.0 as f32, current.1 as f32);
+        press.velocity = press.samples.velocity(now).0 / native.scale_factor();
         let visible = placement::visible_bounds(self.layout, &self.model.read(cx).view);
         self.native_origin = Some(native.move_pet_to(x + dx, y + dy, visible, self.layout.height));
     }
@@ -431,37 +456,27 @@ impl DesktopPet {
         &mut self,
         cx: &mut Context<Self>,
     ) -> Option<&'static str> {
-        let press = self.press.take()?;
-        if press.moved
-            && let Some((x, y)) = self.native_origin
+        // A button-up can arrive without a final client motion event.
+        if self.press.is_some()
+            && let Some(current) = self.native.as_ref().and_then(|n| n.pointer())
         {
-            self.model.update(cx, |state, cx| {
-                let (dx, dy) = self.layout.offset();
-                state.persist_pet_position(
-                    x + self.native.as_ref().map_or(0, |native| native.pixels(dx)),
-                    y + self.native.as_ref().map_or(0, |native| native.pixels(dy)),
-                );
-                cx.notify();
-            });
+            self.follow_pointer(current, cx);
         }
+        let press = self.press.take()?;
+        self.petting.release(self.started.elapsed());
         if press.moved {
-            let velocity = if press.last_move.elapsed() < Duration::from_millis(60)
-                && !desktop::pet_panel_open(cx)
-            {
-                press.velocity
-            } else {
-                0.
-            };
-            self.landing = Some((Instant::now(), velocity));
+            let velocity = press.samples.velocity(Instant::now());
+            if !self.start_throw(velocity, cx) {
+                self.save_origin(cx);
+                self.landing = Some((Instant::now(), 0.));
+            }
+            cx.notify();
         }
         (!press.moved && press.last_pat.is_none()).then_some(press.contact)
     }
 
     pub(in crate::desktop_pet) fn release(&mut self, cx: &mut Context<Self>) {
         self.pointer_returned(cx);
-        if self.press.is_some() {
-            self.snap.release(self.started.elapsed());
-        }
         if let Some(contact) = self.finish_drag(cx) {
             self.model.update(cx, |state, cx| {
                 if state.view.hatched {

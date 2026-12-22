@@ -219,6 +219,7 @@ fn a_stroke_accumulates_without_starting_a_drag_then_drag_uses_net_distance() {
         local: start,
         pointer: None,
         last_pointer: None,
+        samples: Default::default(),
         origin: None,
         moved: false,
         last: start,
@@ -486,5 +487,22 @@ fn opening_and_closing_the_eyes_skip_full_body_crossfade_in_both_facings() {
             (a.left, a.top, a.right, a.bottom),
             (b.left, b.top, b.right, b.bottom)
         );
+    }
+}
+
+#[test]
+fn shoo_hand_has_three_padded_poses_and_a_feathered_wrist() {
+    let frames = load_shoo_hand_frames();
+    assert_eq!(frames.len(), 3);
+    for frame in frames {
+        let rgba = frame.source.as_rgba8().unwrap();
+        assert_eq!(rgba.dimensions(), (256, 256));
+        assert!(rgba.pixels().filter(|p| p[3] > 200).count() > 8000);
+        assert!(
+            rgba.enumerate_pixels()
+                .all(|(x, y, p)| { p[3] == 0 || ((8..248).contains(&x) && (8..255).contains(&y)) })
+        );
+        assert_eq!(rgba[(128, 243)][3], 255);
+        assert!((1..255).contains(&rgba[(128, 250)][3]));
     }
 }

@@ -4,6 +4,8 @@ mod generation;
 use serde::{Deserialize, Serialize};
 
 pub const MAX_DEPTH: u8 = 20;
+pub const BOMB_PRICE: i64 = 300;
+pub const BOMB_CAP: u32 = 5;
 pub const GRID_CELLS: usize = 48;
 pub const MAX_STAMINA: u16 = 100;
 pub const STAMINA_REGEN_MS: i64 = 60_000;
@@ -339,6 +341,33 @@ impl Mine {
         self.helper.used_ms = 0;
         count
     }
+    pub fn helper_value(&self) -> i64 {
+        self.helper
+            .stock
+            .iter()
+            .map(|ore| i64::from(ore.amount) * ore.price)
+            .sum()
+    }
+    /// Return the proceeds for the caller to credit, leaving bag contents untouched.
+    pub fn collect_and_sell_helper(&mut self) -> i64 {
+        let value = self.helper_value();
+        if !self.helper.stock.is_empty() {
+            self.helper.stock.clear();
+            self.helper.used_ms = 0;
+        }
+        value
+    }
+    pub fn buy_bomb(&mut self, wallet: &mut i64) -> Result<(), String> {
+        if self.bombs >= BOMB_CAP {
+            return Err("炸弹已满".into());
+        }
+        if *wallet < BOMB_PRICE {
+            return Err(format!("需要 {BOMB_PRICE} 金币"));
+        }
+        *wallet -= BOMB_PRICE;
+        self.bombs += 1;
+        Ok(())
+    }
     pub fn upgrade_cost(&self, kind: &str) -> Option<i64> {
         match kind {
             "pickaxe" => [0, 1500, 4000, 10000, 25000]
@@ -516,7 +545,7 @@ const ORES: [(&str, u8, i64); 10] = [
     ("sapphire", 15, 450),
     ("star", 19, 1200),
 ];
-const FOSSILS: [(&str, u8); 12] = [
+pub const FOSSILS: [(&str, u8); 12] = [
     ("bone", 1),
     ("ammonite", 1),
     ("dinosaur", 1),
@@ -570,7 +599,7 @@ fn ore_by_key(key: &str) -> Option<(&'static str, i64)> {
         .find(|(k, _, _)| *k == key)
         .map(|(k, _, p)| (*k, *p))
 }
-fn pickaxe_for(floor: u8) -> u8 {
+pub fn pickaxe_for(floor: u8) -> u8 {
     if floor >= 16 {
         4
     } else if floor >= 11 {

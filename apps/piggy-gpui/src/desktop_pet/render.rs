@@ -1,7 +1,10 @@
 use super::*;
 pub(super) mod blink;
 mod daily;
+mod dizzy;
 mod hand;
+pub(super) mod ornaments;
+mod shadow;
 
 impl Render for DesktopPet {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -35,7 +38,7 @@ impl Render for DesktopPet {
             mirrored,
             stable_x,
             stable_y,
-            transform,
+            mut transform,
         } = self.advance_motion(window, cx, now, feedback, progress, sick);
         let layout = self.layout;
         #[cfg(target_os = "linux")]
@@ -54,6 +57,28 @@ impl Render for DesktopPet {
             .eat
             .as_ref()
             .filter(|fx| !boxed && !dead && fx.active());
+        let flying = self.is_flying();
+        let (height, _, squash) = self.flight_pose();
+        let dizzy = self
+            .dizzy_age()
+            .filter(|_| !boxed && !dead && intensity > 0.)
+            .map(|age| {
+                dizzy::Frame::sample(
+                    age,
+                    pig,
+                    stable_x + pig * 0.5,
+                    stable_y,
+                    intensity,
+                    &mut transform,
+                )
+            });
+        let ghosts = || dizzy.iter().flat_map(|frame| frame.ghosts);
+        let dizzy_particles = || {
+            dizzy
+                .iter()
+                .flat_map(|frame| frame.orbit)
+                .filter(dizzy::Particle::visible)
+        };
         let x = stable_x + transform.x;
         let y = stable_y + transform.y;
         // An import can invalidate the previous resident's sprite between
@@ -63,11 +88,7 @@ impl Render for DesktopPet {
         } else if boxed {
             None
         } else {
-            let key = if dead {
-                "soul"
-            } else {
-                &self.art_keys[pose as usize]
-            };
+            let key = body_key(&self.art_keys, pose, dead);
             self.art_cache
                 .get(key)
                 .map(|pair| &pair[usize::from(mirrored)])
@@ -85,7 +106,12 @@ impl Render for DesktopPet {
             SPRITE_PIVOT
         };
         let hand = snap.filter(|_| view.pet_hand_enabled).map(|pose| {
-            let frames = self.hand_frames.get_or_insert_with(load_hand_frames);
+            let frames: &mut [SkinMask] = match pose.hand_kind {
+                HandKind::Pet => self.hand_frames.get_or_insert_with(load_hand_frames),
+                HandKind::Shoo => self
+                    .shoo_hand_frames
+                    .get_or_insert_with(load_shoo_hand_frames),
+            };
             let (mut rect, pivot) = hand_geometry(pose, (left, top, right, bottom));
             if let Some((u, v)) = model.device.contact(skin_art::look(view).0) {
                 let u = if mirrored { 1. - u } else { u };
@@ -99,6 +125,17 @@ impl Render for DesktopPet {
             (frame, rect, pivot, pose.degrees)
         });
         let stable_center = stable_x + pig / 2.;
+        let contact = (!boxed && !dead).then(|| {
+            let held = self.flight.is_some() || self.press.as_ref().is_some_and(|p| p.moved);
+            shadow::Contact::new(
+                stable_center,
+                stable_y + mask.bottom * unit,
+                pig,
+                held,
+                height,
+                squash,
+            )
+        });
         let scale = f32::from(view.bubble_scale) / 100.;
         let speech = SpeechStyle::new(scale);
         let hint = boxed.then(|| {
@@ -165,7 +202,9 @@ impl Render for DesktopPet {
         );
         let progress_layout = placement.progress(progress, style, scale);
         let mut bubble = line.map(|(text, visible)| {
-            let bottom = stable_y - 6. - if gift { daily_height + 7. } else { 0. };
+            let hearts = self.petting.heart_headroom(now) * pig * 0.68;
+            let badges = if gift { daily_height + 7. } else { 0. };
+            let bottom = stable_y - 6. - badges.max(hearts);
             let mut bounds = speech.measure(window, text, stable_center, bottom, layout.host_width);
             bounds.1 = placement.speech_y(bounds, panel_open, boxed, &progress_layout);
             // Reserve the final bounds, so the anchored popup stays put.
@@ -207,7 +246,6 @@ impl Render for DesktopPet {
         let prop_icon = match (state, effect) {
             _ if boxed || dead => None,
             (PetMotionState::Bathe, _) => Some("🫧"),
-            (PetMotionState::Play, Some((sound::Effect::Pet, _))) => Some("❤️"),
             (PetMotionState::Play, Some((sound::Effect::Play, _))) => Some("🎾"),
             (PetMotionState::Sleep, _) => Some("💤"),
             _ => feedback
@@ -296,6 +334,17 @@ impl Render for DesktopPet {
             )
         });
         placement.place_overlays(&mut progress, &mut nickname, &mut daily, &mut bubble);
+        if let Some(frame) = &dizzy {
+            frame.clear_head(
+                stable_y,
+                [
+                    progress.as_mut().map(|(_, r)| r),
+                    nickname.as_mut(),
+                    daily.as_mut().map(|(_, r)| r),
+                    bubble.as_mut().map(|(_, r)| r),
+                ],
+            );
+        }
         let mut sparks = if quiet {
             Vec::new()
         } else {
@@ -312,69 +361,35 @@ impl Render for DesktopPet {
         }
         let mut ornaments = Vec::new();
         ornaments.extend(prop);
-        if let Some((age, glyph)) = promote {
-            ornaments.push((
-                glyph,
-                (stable_center - 23., stable_y - 13., 46., 46.),
-                Clip::Promote.sample(age, intensity),
-            ));
-            for index in 0..6 {
-                let offset = Duration::from_millis(index * 72);
-                if let Some(age) = age.checked_sub(offset) {
-                    let phase = (age.as_secs_f32() / 1.35).min(1.);
-                    let x = 7. + index as f32 * 27. + phase * 9. * intensity;
-                    let y = -18. + phase * phase * layout.height * 1.15;
-                    ornaments.push((
-                        if index % 2 == 0 { glyph } else { "✨" },
-                        (x, y, 20., 20.),
-                        Transform {
-                            degrees: (phase * 45. - 15.) * intensity,
-                            opacity: (phase / 0.12).min(1.) * (1. - phase),
-                            ..Default::default()
-                        },
-                    ));
-                }
-            }
+        if let Some(promotion) = promote {
+            ornaments::promote(
+                &mut ornaments,
+                promotion,
+                stable_center,
+                stable_y,
+                layout.height,
+                intensity,
+            );
         }
-        if sick && intensity > 0. && !quiet {
-            let phase = now.as_secs_f32() / 3.2 * std::f32::consts::TAU;
-            ornaments.push((
-                "🦠",
-                (
-                    stable_center + phase.cos() * 26.,
-                    stable_y + phase.sin() * 8.,
-                    13.,
-                    13.,
-                ),
-                Transform {
-                    degrees: phase.sin() * 20. * intensity,
-                    ..Default::default()
-                },
-            ));
-        }
-        if let Some((clip, age)) = idle
-            && age < Duration::from_millis(1100)
-            && !quiet
-        {
-            let glyph = match clip {
-                Clip::Roll => "💫",
-                Clip::Scratch => "〰️",
-                Clip::Butterfly => "🦋",
-                Clip::Look => "❓",
-                Clip::Bubbles => "🫧",
-                _ => "✨",
-            };
-            if clip != Clip::Nap {
-                let phase = age.as_secs_f32() / 1.1;
-                ornaments.push((
-                    glyph,
-                    (center + 18., top - 30. * phase, 16., 16.),
-                    Transform {
-                        opacity: (phase / 0.18).min(1.) * (1. - phase),
-                        ..Default::default()
-                    },
+        if !boxed && !dead && intensity > 0. && !quiet {
+            if let Some(pose) = self.petting.pest_pose(now) {
+                ornaments.extend(ornaments::orbit(
+                    view,
+                    now,
+                    stable_center,
+                    stable_y,
+                    pig,
+                    pose,
                 ));
             }
+            ornaments.extend(
+                self.petting
+                    .hearts(now)
+                    .map(|heart| ornaments::heart(heart, center, top, pig)),
+            );
+        }
+        if !quiet && let Some((clip, age)) = idle {
+            ornaments.extend(ornaments::idle_icon(clip, age, center, top));
         }
         let art = mask.image.clone();
         let previous = self.last_sprite.replace(art.clone());
@@ -417,7 +432,7 @@ impl Render for DesktopPet {
             .filter(|_| !boxed)
             .map(|(_, rect)| layout.baseline + 3. + rect.3);
         if self.moved_on_wayland {
-            let next = if !panel_open && self.flight.is_none() {
+            let next = if !panel_open && self.flight.is_none() && !flying {
                 bubble.take().map(|(text, (_, _, w, h))| FloatingSpeech {
                     style: speech,
                     text,
@@ -438,15 +453,14 @@ impl Render for DesktopPet {
             // the surrounding clear canvas available to the desktop below.
             let painted_shadow = if boxed {
                 Some((x + pig * 0.05, y + pig * 0.65 + 3., pig * 0.90, pig * 0.36))
-            } else if !dead {
-                Some((
-                    stable_center - pig * 0.30,
-                    layout.baseline - pig * 0.085,
-                    pig * 0.60,
-                    pig * 0.085,
-                ))
             } else {
-                None
+                contact.map(|c| c.rect)
+            };
+            let sprite_shape = || desktop_shape::ShapeSprite {
+                rows: &mask.rows,
+                rect: (x, y, pig, pig),
+                pivot: origin,
+                motion: transform,
             };
             let overlays = bubble
                 .iter()
@@ -465,14 +479,13 @@ impl Render for DesktopPet {
                     // inside the native clip while preserving its clear margin.
                     (rect.0 - 4., rect.1 - 2., rect.2 + 8., rect.3 + 10.)
                 }))
-                .chain(painted_shadow);
+                .chain(painted_shadow)
+                .chain(dizzy_particles().map(dizzy::Particle::clip))
+                .chain(
+                    ghosts().flat_map(|g| g.clip(sprite_shape(), window.platform_scale_factor())),
+                );
             native.shape(
-                desktop_shape::ShapeSprite {
-                    rows: &mask.rows,
-                    rect: (x, y, pig, pig),
-                    pivot: origin,
-                    motion: transform,
-                },
+                sprite_shape(),
                 #[cfg(windows)]
                 window,
                 #[cfg(target_os = "linux")]
@@ -529,7 +542,7 @@ impl Render for DesktopPet {
             ];
             // A move may be grabbed right at the edge of the sprite. Keep
             // pointer re-entry possible until the compositor gives it back.
-            if self.flight.is_some() {
+            if self.flight.is_some() || flying {
                 input[0] = Some((0., 0., self.layout.width, self.layout.height));
             }
             for (index, visitor) in visitor_frames.iter().enumerate() {
@@ -640,64 +653,47 @@ impl Render for DesktopPet {
             .into_iter()
             .map(|(glyph, rect, motion)| {
                 let image = self.emoji_art(window, glyph);
-                (glyph, rect, motion, image)
+                ornaments::render((glyph, rect, motion), image)
             })
             .collect();
         let visitor_reacting = intensity > 0.
             && visitors.iter().any(|visitor| {
                 visitor.bubble.is_some() || visitor.reaction_age_secs.is_some_and(|age| age < 0.6)
             });
+        let animating = flying || dizzy.is_some();
         self.schedule_frame(
             window,
             cx,
-            quiet && !platform_pending && !visitor_reacting,
+            quiet && !platform_pending && !visitor_reacting && !animating,
             typing
                 || intensity > 0.
                 || platform_pending
                 || self.press.is_some()
+                || animating
                 || self.flight.is_some()
                 || food.is_some(),
         );
-        let sprite = |image: Arc<gpui::RenderImage>, opacity: f32| {
-            placed((0., 0., layout.host_width, layout.height))
-                .opacity(opacity)
-                .child(
-                    gpui::canvas(
-                        |_, _, _| (),
-                        move |bounds, (), window, _| {
-                            // Flexbox aligns to whole pixels. The canvas leaves the
-                            // sprite's origin and scale fractional for GPU sampling.
-                            let base = Bounds::new(
-                                bounds.origin + point(px(x), px(y)),
-                                size(px(pig), px(pig)),
-                            );
-                            paint_sprite(window, base, image, transform, origin);
-                        },
-                    )
-                    .size_full(),
-                )
+        let sprite = |image, opacity, dx, dy| {
+            body_layer(
+                image,
+                (x + dx, y + dy, pig, pig),
+                layout,
+                transform,
+                origin,
+                opacity,
+            )
         };
         let opacity = transform.opacity;
         div()
             .size_full()
             .relative()
-            .when(!boxed && !dead, |root| {
-                root.child(
-                    placed((
-                        stable_center - pig * 0.30,
-                        layout.baseline - pig * 0.085,
-                        pig * 0.60,
-                        pig * 0.085,
-                    ))
-                    .rounded_full()
-                    .bg(gpui::rgba(0x39230f25)),
-                )
-            })
+            .when_some(contact, |root, shadow| root.child(shadow.render()))
+            .children(ghosts().map(|g| sprite(art.clone(), g.alpha * opacity, g.x, g.y)))
             .when(boxed && (cfg!(windows) || self.native.is_none()), |root| {
                 root.child(placed((x, y, pig, pig)).child(box_shadow(pig)))
             })
             .when_some(outgoing, |root, image| {
-                root.child(sprite(image, (1. - blend * blend) * opacity))
+                root.child(sprite(image, (1. - blend * blend) * opacity, 0., 0.))
             })
             .id("pet-surface")
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
@@ -705,7 +701,7 @@ impl Render for DesktopPet {
                     this.pointer_returned(cx);
                 }
             }))
-            .child(sprite(art, blend * opacity))
+            .child(sprite(art, blend * opacity, 0., 0.))
             .children(food.map(|f| f.render()))
             .on_mouse_up_out(
                 MouseButton::Left,
@@ -769,21 +765,8 @@ impl Render for DesktopPet {
             .when_some(progress, |root, (progress, rect)| {
                 root.child(activity_pill(progress, rect, style, scale))
             })
-            .children(ornaments.into_iter().map(|(glyph, rect, motion, image)| {
-                let overlay = placed(rect).opacity(motion.opacity);
-                match image {
-                    Some(image) => overlay.child(
-                        gpui::canvas(
-                            |_, _, _| (),
-                            move |bounds, (), window, _| {
-                                paint_sprite(window, bounds, image.clone(), motion, SPRITE_PIVOT);
-                            },
-                        )
-                        .size_full(),
-                    ),
-                    None => overlay.child(emoji_span(glyph, rect.2)),
-                }
-            }))
+            .children(ornaments)
+            .children(dizzy_particles().map(dizzy::Particle::render))
             .when_some(daily, |root, (reward, bounds)| {
                 root.child(self.daily_badge(reward, bounds, now, intensity, scale, cx))
             })

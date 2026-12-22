@@ -4,7 +4,19 @@ use gpui::prelude::*;
 use piggy_core::wardrobe::WardrobeRarity;
 
 pub(crate) const PAGE_SIZE: usize = 6;
-const TILE_EDGE: f32 = (theme::PANEL_WIDTH - 2. * theme::CONTENT_PAD_X - 10.) / 3.;
+const GAP: f32 = 5.;
+const TILE_EDGE: f32 = (theme::PANEL_WIDTH - 2. * theme::CONTENT_PAD_X - 2. * GAP) / 3.;
+pub(super) const GRID_HEIGHT: f32 = TILE_EDGE * 2. + GAP;
+
+pub(super) fn catalog_grid() -> Div {
+    div()
+        .grid()
+        .grid_cols(3)
+        .grid_rows(2)
+        .gap(px(GAP))
+        .h(px(GRID_HEIGHT))
+        .flex_shrink_0()
+}
 
 pub(crate) fn segment(
     id: String,
@@ -139,10 +151,8 @@ pub(crate) fn pagination(
                 b.bg(rgb(theme::SAND))
                     .cursor_pointer()
                     .hover(|s| s.bg(rgb(theme::PRIMARY_SOFT)))
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_click(cx.listener(move |this, _, _, cx| {
                         change(this, target);
-                        this.reset_scroll();
-                        this.resize_panel(window, cx);
                         cx.notify();
                     }))
             })
@@ -152,10 +162,13 @@ pub(crate) fn pagination(
         .flex()
         .items_center()
         .justify_center()
+        .h(px(22.))
         .gap(px(9.))
         .child(arrow("catalog-prev", "‹", page.saturating_sub(1)))
         .child(
             div()
+                .w(px(66.))
+                .text_center()
                 .text_size(px(11.))
                 .text_color(rgb(theme::TEXT_MUTED))
                 .child(format!("{} / {pages}", page + 1)),
@@ -169,5 +182,21 @@ pub(crate) fn rarity_label(rarity: WardrobeRarity) -> &'static str {
         WardrobeRarity::Rare => "稀有",
         WardrobeRarity::Epic => "史诗",
         WardrobeRarity::Limited => "限定",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wardrobe_and_shop_always_keep_both_tile_rows_before_the_pager() {
+        for count in 0..=PAGE_SIZE {
+            let mut grid = catalog_grid().children((0..count).map(|_| div().h(px(TILE_EDGE))));
+            let style = grid.style();
+            assert_eq!(style.grid_cols, Some(3));
+            assert_eq!(style.grid_rows, Some(2));
+            assert_eq!(style.size.height, Some(px(2. * TILE_EDGE + GAP).into()));
+        }
     }
 }

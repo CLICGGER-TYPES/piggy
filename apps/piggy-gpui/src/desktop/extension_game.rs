@@ -1,4 +1,5 @@
 use super::*;
+use crate::pages::game_ui::{FARM_HEIGHT, FARM_WIDTH, MINE_HEIGHT, MINE_WIDTH};
 
 pub(crate) fn extension_game_open(cx: &App) -> bool {
     cx.try_global::<Desktop>()
@@ -9,6 +10,10 @@ pub(crate) fn open_extension_game(game: crate::types::AppKey, cx: &mut App) {
     // The panel-only launch owns the small extension view. Hide it before
     // mapping the standalone window so the two canvases never overlap.
     super::hide_panel(cx);
+    let window_size = match game {
+        crate::types::AppKey::Mine => size(px(MINE_WIDTH), px(MINE_HEIGHT)),
+        _ => size(px(FARM_WIDTH), px(FARM_HEIGHT)),
+    };
     let panel = cx.global::<Desktop>().model.clone();
     if let Some(handle) = cx.global::<Desktop>().extension_game {
         if cx.global::<Desktop>().extension_game_key == Some(game)
@@ -21,6 +26,7 @@ pub(crate) fn open_extension_game(game: crate::types::AppKey, cx: &mut App) {
         if handle
             .update(cx, |view, window, cx| {
                 view.game = game;
+                window.resize(window_size);
                 window.activate_window();
                 cx.notify();
             })
@@ -33,10 +39,6 @@ pub(crate) fn open_extension_game(game: crate::types::AppKey, cx: &mut App) {
         cx.global_mut::<Desktop>().extension_game_key = None;
         cx.global_mut::<Desktop>().extension_game_id = None;
     }
-    let window_size = match game {
-        crate::types::AppKey::Mine => size(px(308.), px(536.)),
-        _ => size(px(900.), px(600.)),
-    };
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::centered(window_size, cx)),
         focus: true,
@@ -75,6 +77,13 @@ pub(crate) fn open_extension_game(game: crate::types::AppKey, cx: &mut App) {
                 }
                 let desktop = cx.global_mut::<Desktop>();
                 if desktop.extension_game_id == Some(window_id) {
+                    if desktop.extension_game_key == Some(crate::types::AppKey::Farm) {
+                        let panel = desktop.model.clone();
+                        cx.defer(move |cx| {
+                            panel.update(cx, |panel, _| panel.farm_ui.return_to_garden())
+                        });
+                    }
+                    let desktop = cx.global_mut::<Desktop>();
                     desktop.extension_game = None;
                     desktop.extension_game_key = None;
                     desktop.extension_game_id = None;

@@ -18,7 +18,12 @@ impl Render for PiggyPanel {
             });
         }
         self.view.sync_sound_levels();
-        window.set_content_scale(self.panel_zoom());
+        let zoom = if self.route == Route::App(AppKey::Mine) {
+            mine_zoom(window, self.panel_zoom())
+        } else {
+            self.panel_zoom()
+        };
+        window.set_content_scale(zoom);
         self.benchmark_frame(window, cx);
         piggy_ui::juice::configure(window, cx, self.view.anim_intensity);
         if !self.focus_lost_hooked {
@@ -40,7 +45,7 @@ impl Render for PiggyPanel {
         if self.switch_ask.is_some() && !self.has_activity() {
             self.switch_ask = None;
         }
-        self.maintain_toast(window, cx);
+        self.maintain_toast(window, false, cx);
         self.refresh_games(cx);
         self.update_panel_transition();
         desktop::sync_panel_level(self.view.always_on_top, window, cx);
@@ -48,11 +53,6 @@ impl Render for PiggyPanel {
         self.maintain_care(cx);
         desktop::sync_panel_size(window, self, cx);
         piggy_ui::components::use_system_emoji(self.view.emoji_style == "text");
-        match self.route {
-            Route::App(AppKey::Farm) => return self.render_farm_window(cx, false),
-            Route::App(AppKey::Mine) => return self.render_mine_window(cx),
-            _ => {}
-        }
         let content = match self.route {
             Route::Home => self.render_home(cx).into_any_element(),
             Route::Onboarding => self.render_onboarding(window, cx).into_any_element(),
@@ -68,8 +68,8 @@ impl Render for PiggyPanel {
             Route::App(AppKey::Travel) => self.render_travel(cx).into_any_element(),
             Route::App(AppKey::Skins) => self.render_skins(cx).into_any_element(),
             Route::App(AppKey::Fishing) => self.render_fishing(cx).into_any_element(),
-            Route::App(AppKey::Farm) => unreachable!("farm uses a full canvas"),
-            Route::App(AppKey::Mine) => self.render_mine(cx).into_any_element(),
+            Route::App(AppKey::Farm) => return self.render_farm_window(cx, false),
+            Route::App(AppKey::Mine) => return self.render_mine_window(cx),
             Route::App(AppKey::Extensions) => self.render_extensions(cx).into_any_element(),
             Route::App(AppKey::Stats) => self.render_stats(cx).into_any_element(),
             Route::App(AppKey::Online) => self.render_online(cx).into_any_element(),
@@ -142,6 +142,15 @@ impl Render for PiggyPanel {
                     .child(content)
                     .into_any_element(),
             ))
+            .when(self.floating_notice(), |shell| {
+                shell.child(
+                    div()
+                        .absolute()
+                        .bottom(px(8.))
+                        .w_full()
+                        .child(self.notice_block(self.notice.clone().unwrap_or_default(), cx)),
+                )
+            })
             .children(top);
         if desktop::skip_x11_panel_open_motion(cx) {
             shell.into_any_element()
@@ -151,6 +160,15 @@ impl Render for PiggyPanel {
     }
 }
 
+// A compositor can constrain a popup even when its requested size is fixed.
+fn mine_zoom(window: &Window, zoom: f32) -> f32 {
+    use crate::pages::game_ui::{MINE_HEIGHT, MINE_WIDTH};
+    let size = window.platform_size();
+    zoom.min(f32::from(size.width) / MINE_WIDTH)
+        .min(f32::from(size.height) / MINE_HEIGHT)
+        .max(0.01)
+}
+
 pub(crate) struct ExtensionGameWindow {
     pub(crate) panel: Entity<PiggyPanel>,
     pub(crate) game: AppKey,
@@ -158,11 +176,18 @@ pub(crate) struct ExtensionGameWindow {
 }
 
 impl Render for ExtensionGameWindow {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let content = self.panel.update(cx, |panel, cx| match self.game {
-            AppKey::Farm => panel.render_farm_window(cx, true),
-            AppKey::Mine => panel.render_mine_window(cx),
-            _ => div().into_any_element(),
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.game == AppKey::Mine {
+            window.set_content_scale(mine_zoom(window, 1.));
+        }
+        let content = self.panel.update(cx, |panel, cx| {
+            panel.refresh_games(cx);
+            panel.maintain_toast(window, true, cx);
+            match self.game {
+                AppKey::Farm => panel.render_farm_window(cx, true),
+                AppKey::Mine => panel.render_mine_standalone(cx),
+                _ => div().into_any_element(),
+            }
         });
         div().size_full().overflow_hidden().child(content)
     }
@@ -302,12 +327,13 @@ impl PiggyPanel {
         let panel = cx.weak_entity();
         let generation = self.panel_transition.0;
         let measured = self.measured_height;
+        let fixed = self.fixed_viewport().is_some();
         move |height, cx| {
             let height = height.ceil().min(theme::PANEL_HEIGHT);
             // Fractional zoom rounds the top and bottom separately during
             // entry motion. Keep the larger measurement across a 1px wobble
             // instead of repositioning the popup on every animation frame.
-            if measured.is_none_or(|old| height > old || height < old - 1.) {
+            if !fixed && measured.is_none_or(|old| height > old || height < old - 1.) {
                 let panel = panel.clone();
                 cx.defer(move |cx| {
                     let _ = panel.update(cx, |this, cx| {
@@ -323,11 +349,21 @@ impl PiggyPanel {
         }
     }
 
+    // Temporary action feedback must not push a pager away from the pointer.
+    // Persistent errors and the retry button still participate in layout.
+    fn floating_notice(&self) -> bool {
+        self.toast.is_some()
+            && matches!(
+                self.route,
+                Route::App(AppKey::Bag | AppKey::Shop | AppKey::Skins | AppKey::Extensions)
+            )
+    }
+
     pub(crate) fn panel_frame(&self, cx: &mut Context<Self>) -> PanelFrame {
-        PanelFrame::new(&self.panel_scroll, self.panel_measure(cx))
-            .when_some(self.notice.clone(), |frame, message| {
-                frame.notice(self.notice_block(message, cx))
-            })
+        PanelFrame::new(&self.panel_scroll, self.panel_measure(cx)).when_some(
+            self.notice.clone().filter(|_| !self.floating_notice()),
+            |frame, message| frame.notice(self.notice_block(message, cx)),
+        )
     }
 
     pub(crate) fn reset_scroll(&mut self) {
@@ -338,7 +374,6 @@ impl PiggyPanel {
     pub(crate) fn location(&self) -> (Route, usize, u8) {
         let route = self.route;
         let page = match route {
-            Route::Home => self.home_page,
             Route::App(AppKey::Settings) => self.settings_section.map_or(0, |s| s as usize + 1),
             Route::App(AppKey::Farm) => self.farm_ui.tab_index(),
             Route::App(AppKey::Mine) => self.mine_ui.tab_index(),
@@ -357,18 +392,14 @@ impl PiggyPanel {
             _ => 0,
         };
         let depth = match route {
-            Route::App(AppKey::Bag) => {
-                u8::from(self.bag_diary_index.is_some() || self.bag_souvenir.is_some())
-            }
+            Route::App(AppKey::Bag) => u8::from(self.bag_shelf != BagShelf::Overview),
             Route::App(AppKey::Card) => u8::from(self.avatar_edit || self.personality_picker),
             Route::App(AppKey::Shop) => {
                 u8::from(self.shop_shelf.is_some() || self.shop_ext.is_some())
             }
             Route::App(AppKey::Study) => u8::from(self.study_stage.is_some()),
             Route::App(AppKey::Fishing) => u8::from(self.fishing_basket_back.is_some()),
-            Route::App(AppKey::Work) => {
-                u8::from(self.work_trait.is_some()) + u8::from(self.work_pick.is_some())
-            }
+            Route::App(AppKey::Work) => u8::from(self.work_trait.is_some()),
             Route::App(AppKey::Dex) => {
                 u8::from(self.dex_section.is_some()) + u8::from(self.dex_detail.is_some())
             }
@@ -379,25 +410,32 @@ impl PiggyPanel {
 
     fn update_panel_transition(&mut self) {
         let location = self.location();
-        let (route, page, _) = location;
+        let (route, _, depth) = location;
         if self.panel_location == Some(location) {
             return;
         }
         self.reset_scroll();
+        // Sibling tabs share a viewport and element scope. Changing that
+        // scope would replay both the shell motion and every row entrance.
+        let previous = self.panel_location.replace(location);
+        if previous.is_some_and(|(old, _, level)| {
+            old == route && (level == depth || route == Route::App(AppKey::Shop))
+        }) && matches!(
+            route,
+            Route::App(AppKey::Skins | AppKey::Shop | AppKey::Farm | AppKey::Mine | AppKey::Dev)
+        ) {
+            return;
+        }
         self.measured_height = None;
-        let kind = match self.panel_location.replace(location) {
-            None => EntryMotion::Open,
-            Some((Route::Home, previous, _)) if route == Route::Home && page != previous => {
-                EntryMotion::Slide {
-                    direction: if page > previous { 1. } else { -1. },
-                }
-            }
-            _ => EntryMotion::Page,
+        let kind = if previous.is_none() {
+            EntryMotion::Open
+        } else {
+            EntryMotion::Page
         };
         self.panel_transition = (self.panel_transition.0.wrapping_add(1), kind);
     }
 
-    fn maintain_toast(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn maintain_toast(&mut self, window: &mut Window, standalone: bool, cx: &mut Context<Self>) {
         let transient = self.notice.as_ref().filter(|message| {
             self.retry_save.is_none() && !message.contains("失败") && !message.contains("未保存")
         });
@@ -416,7 +454,9 @@ impl PiggyPanel {
                     }) {
                         state.notice = None;
                         state.toast = None;
-                        state.resize_panel(window, cx);
+                        if !standalone {
+                            state.resize_panel(window, cx);
+                        }
                         cx.notify();
                     }
                 });
@@ -656,6 +696,40 @@ mod tests {
             );
             assert!(!panel.wardrobe_shop_open && !panel.wardrobe_shop_return);
             assert_eq!(panel.wardrobe_tab, 1);
+        }
+    }
+
+    #[test]
+    fn paging_or_switching_sibling_tabs_keeps_the_window_and_entry_scope() {
+        let mut panel = PiggyPanel::new();
+        panel.view.hatched = true;
+        for scale in [100, 115, 125, 150] {
+            panel.view.panel_scale = scale;
+            for route in [
+                Route::Home,
+                Route::App(AppKey::Skins),
+                Route::App(AppKey::Shop),
+            ] {
+                panel.route = route;
+                panel.update_panel_transition();
+                let size = panel.panel_size();
+                let generation = panel.panel_transition.0;
+                for tab in [0, 2, 1, 0] {
+                    panel.wardrobe_tab = tab;
+                    panel.wardrobe_shop_open = tab != 0;
+                    panel.wardrobe_shop_page = tab;
+                    panel.home_page = usize::from(tab != 0);
+                    for page in [0, 1, 0] {
+                        panel.wardrobe_page = page;
+                        panel.wardrobe_shop_pager = page;
+                        // Handlers may request size before the next render.
+                        assert_eq!(panel.panel_size(), size);
+                        panel.update_panel_transition();
+                        assert_eq!(panel.panel_transition.0, generation);
+                        assert_eq!(panel.panel_size(), size);
+                    }
+                }
+            }
         }
     }
 

@@ -691,66 +691,77 @@ pub fn record_online(save: &mut NativeSave, last_poll_ms: i64, now_ms: i64, day_
     changed
 }
 
+/// Claim with a fixed roll for each gift (deterministic callers).
 pub fn open_gift(save: &mut NativeSave, roll: f64) -> Result<String, LifeError> {
-    let owner = save.owner.as_object_mut().expect("owner");
-    let unclaimed = owner
-        .get("daily")
-        .and_then(|d| d.get("online"))
-        .and_then(|o| o.get("unclaimed"))
-        .and_then(Value::as_i64)
-        .unwrap_or(0);
-    if unclaimed <= 0 {
-        return Err(LifeError::NoGift);
-    }
-    owner
+    open_gifts(save, || roll)
+}
+
+fn gift_reward(roll: f64) -> DailyReward {
+    let items: &'static [(&str, i64)] = if roll < 0.40 {
+        &[("apple", 1)]
+    } else if roll < 0.65 {
+        &[("soap", 1)]
+    } else if roll < 0.85 {
+        return DailyReward {
+            coins: if roll < 0.75 { 30 } else { 80 },
+            items: &[],
+        };
+    } else if roll < 0.95 {
+        &[("banlangen", 1)]
+    } else if roll < 0.99 {
+        &[("feast", 1)]
+    } else {
+        &[("baicaodan", 1)]
+    };
+    DailyReward { coins: 0, items }
+}
+
+/// Roll once per accumulated gift and return a single receipt for the history.
+pub fn open_gifts(
+    save: &mut NativeSave,
+    mut roll: impl FnMut() -> f64,
+) -> Result<String, LifeError> {
+    let online = owner_mut(save)?
         .get_mut("daily")
         .and_then(|d| d.get_mut("online"))
         .and_then(Value::as_object_mut)
-        .unwrap()
-        .insert("unclaimed".into(), json!(unclaimed - 1));
-    let reward = if roll < 0.40 {
-        DailyReward {
-            coins: 0,
-            items: &[("apple", 1)],
+        .ok_or(LifeError::NoGift)?;
+    let count = online
+        .get("unclaimed")
+        .and_then(Value::as_i64)
+        .unwrap_or(0)
+        .clamp(0, GIFT_UNCLAIMED_MAX);
+    if count == 0 {
+        return Err(LifeError::NoGift);
+    }
+    let claimed = online.get("claimed").and_then(Value::as_i64).unwrap_or(0);
+    online.insert("claimed".into(), json!(claimed.saturating_add(count)));
+    online.insert("unclaimed".into(), json!(0));
+
+    let mut coins = 0;
+    let mut items = std::collections::BTreeMap::new();
+    for _ in 0..count {
+        let reward = gift_reward(roll());
+        grant(save, reward);
+        coins += reward.coins;
+        for &(key, amount) in reward.items {
+            *items.entry(key).or_insert(0) += amount;
         }
-    } else if roll < 0.65 {
-        DailyReward {
-            coins: 0,
-            items: &[("soap", 1)],
-        }
-    } else if roll < 0.85 {
-        DailyReward {
-            coins: if roll < 0.75 { 30 } else { 80 },
-            items: &[],
-        }
-    } else if roll < 0.95 {
-        DailyReward {
-            coins: 0,
-            items: &[("banlangen", 1)],
-        }
-    } else if roll < 0.99 {
-        DailyReward {
-            coins: 0,
-            items: &[("feast", 1)],
-        }
-    } else {
-        DailyReward {
-            coins: 0,
-            items: &[("baicaodan", 1)],
-        }
-    };
-    grant(save, reward);
+    }
     let mut parts = Vec::new();
-    if reward.coins > 0 {
-        parts.push(format!("🪙 {}", reward.coins));
+    if coins > 0 {
+        parts.push(format!("🪙 {coins}"));
     }
-    for (key, count) in reward.items {
-        parts.push(format!(
-            "{} ×{count}",
-            item_by_key(key).map(|i| i.label).unwrap_or(key)
-        ));
+    for (key, amount) in items {
+        let label = item_by_key(key).map(|item| item.label).unwrap_or(key);
+        parts.push(format!("{label} ×{amount}"));
     }
-    Ok(parts.join(" + "))
+    let summary = parts.join(" + ");
+    Ok(if count == 1 {
+        format!("在线礼包：{summary}")
+    } else {
+        format!("一次性领取了 {count} 份在线礼包：{summary}")
+    })
 }
 
 pub fn birthday_today(save: &NativeSave, month: u8, day: u8) -> bool {

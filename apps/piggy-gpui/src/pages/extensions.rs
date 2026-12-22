@@ -192,8 +192,7 @@ impl PiggyPanel {
             );
         }
         if filter == 2 && installed == total {
-            return content
-                .child(empty_state("所有扩展都已安装").min_h(px(NINE_GRID_HEIGHT - 65.)));
+            return content.child(super::grid::empty_tiles("所有扩展都已安装"));
         }
         content = content.child(self.paged_tiles(Grid::Extensions, grid, cx));
         if let Some((entry, summary)) = selection {
@@ -320,6 +319,7 @@ impl PiggyPanel {
                             cx.listener(move |this, _, window, cx| {
                                 if this.view.extension_enabled(key) {
                                     this.clear_extension_selection();
+                                    this.farm_ui = Default::default();
                                     this.route = Route::App(AppKey::Farm);
                                     this.notice = None;
                                     this.resize_panel(window, cx);
@@ -399,23 +399,6 @@ impl PiggyPanel {
             )
     }
 
-    pub(crate) fn play_action(
-        &mut self,
-        cx: &mut Context<Self>,
-        action: impl FnOnce(&mut NativeSave, i64) -> Result<String, String>,
-    ) {
-        self.play_with_wallet(cx, |save, now, _| action(save, now));
-    }
-
-    pub(crate) fn play_with_wallet(
-        &mut self,
-        cx: &mut Context<Self>,
-        action: impl FnOnce(&mut NativeSave, i64, &mut i64) -> Result<String, String>,
-    ) {
-        self.notice = Some(self.commit_game(action).unwrap_or_else(|error| error));
-        cx.notify();
-    }
-
     pub(crate) fn play_farm_with_wallet(
         &mut self,
         cx: &mut Context<Self>,
@@ -437,6 +420,7 @@ impl PiggyPanel {
         self.play_farm_with_wallet(cx, |save, now, _| action(save, now));
     }
 
+    #[cfg(test)]
     fn commit_game(
         &mut self,
         action: impl FnOnce(&mut NativeSave, i64, &mut i64) -> Result<String, String>,
@@ -447,7 +431,7 @@ impl PiggyPanel {
         self.commit_game_for(game, action)
     }
 
-    fn commit_game_for(
+    pub(crate) fn commit_game_for(
         &mut self,
         game: AppKey,
         action: impl FnOnce(&mut NativeSave, i64, &mut i64) -> Result<String, String>,
@@ -488,6 +472,22 @@ mod tests {
         panel.store = None;
         panel.route = Route::App(AppKey::Farm);
         panel
+    }
+
+    #[test]
+    fn game_routes_fill_their_design_bounds_at_each_scale() {
+        let mut panel = game_panel();
+        for (game, w, h) in [(AppKey::Farm, 292_f32, 520_f32), (AppKey::Mine, 344., 628.)] {
+            panel.route = Route::App(game);
+            for scale in [100, 125, 150] {
+                panel.view.panel_scale = scale;
+                let zoom = panel.panel_zoom();
+                assert_eq!(
+                    panel.panel_size(),
+                    gpui::size(px((w * zoom).ceil()), px((h * zoom).ceil()))
+                );
+            }
+        }
     }
 
     #[test]

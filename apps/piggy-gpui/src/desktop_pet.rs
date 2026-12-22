@@ -1,12 +1,14 @@
 mod art;
 mod care;
 mod eat;
+mod flight;
 mod motion;
 mod placement;
 mod render;
 mod speech;
 #[cfg(test)]
 mod tests;
+mod toss;
 mod wardrobe;
 
 use crate::desktop_visuals::{ActivityKind, Rect, activity_progress, burst, dress_overlays};
@@ -23,7 +25,8 @@ use piggy_core::dialogue::{self, Activity, Dialogue, Situation};
 use piggy_core::motion::desktop::{
     DesktopLife, DesktopMotion as Clip, Transform, hold_transform, release_transform,
 };
-use piggy_core::motion::pet_snap::{PetSnap, SnapPose};
+use piggy_core::motion::pet_snap::{HandKind, PetSnap, SnapPose};
+use piggy_core::motion::petting::{PestPose, Petting};
 use piggy_core::motion::{PetMotion, PetMotionState, breathing, pose_blend};
 use piggy_core::voice::VoiceEvent;
 use speech::{Bubble, SPEECH_TIME};
@@ -102,8 +105,9 @@ pub(crate) struct DesktopPet {
     art_keys: [String; Pose::ALL.len()],
     emojis: HashMap<&'static str, Option<Arc<gpui::RenderImage>>>,
     press: Option<Press>,
-    snap: PetSnap,
+    petting: Petting,
     hand_frames: Option<[SkinMask; 5]>,
+    shoo_hand_frames: Option<[SkinMask; 3]>,
     native: Option<NativeWindow>,
     native_origin: Option<(i32, i32)>,
     wayland: bool,
@@ -112,6 +116,7 @@ pub(crate) struct DesktopPet {
     art_source: Option<ArtSource>,
     cached_custom: bool,
     flight: Option<InteractiveMove>,
+    toss: toss::Toss,
     last_input: Option<[Option<Rect>; 8]>,
     layout: PetLayout,
     visitor_art: HashMap<String, SkinMask>,
@@ -163,6 +168,7 @@ struct Press {
     local: Point<Pixels>,
     pointer: Option<(i32, i32)>,
     last_pointer: Option<(i32, i32)>,
+    samples: flight::VelocitySamples,
     origin: Option<(i32, i32)>,
     moved: bool,
     last: Point<Pixels>,

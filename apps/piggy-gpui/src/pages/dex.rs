@@ -153,7 +153,7 @@ impl PiggyPanel {
             .filter(|entry| active == 0 || entry.unlocked == (active == 1))
             .collect::<Vec<_>>();
         if entries.is_empty() {
-            return content.child(empty_state("没有符合条件的藏品"));
+            return content.child(super::grid::empty_tiles("没有符合条件的藏品"));
         }
         let mut grid = Tiles::default();
         for entry in entries {
@@ -180,6 +180,20 @@ impl PiggyPanel {
         self.dex_browser.filters.get(&key).copied().unwrap_or(0)
     }
 
+    fn select_catalogue_filter(&mut self, key: Grid, index: usize) -> bool {
+        if self.catalogue_filter(key) == index {
+            return false;
+        }
+        if key == Grid::Extensions {
+            self.clear_extension_selection();
+            self.notice = None;
+        }
+        self.dex_browser.filters.insert(key, index);
+        self.pager.reset(key);
+        self.reset_scroll();
+        true
+    }
+
     pub(super) fn catalogue_filters(
         &self,
         key: Grid,
@@ -196,14 +210,9 @@ impl PiggyPanel {
             .children(labels.iter().enumerate().map(|(index, &label)| {
                 catalogue_chip(index, label, index == active).on_click(cx.listener(
                     move |this, _, _, cx| {
-                        if key == Grid::Extensions {
-                            this.clear_extension_selection();
-                            this.notice = None;
+                        if this.select_catalogue_filter(key, index) {
+                            cx.notify();
                         }
-                        this.dex_browser.filters.insert(key, index);
-                        this.pager.reset(key);
-                        this.reset_scroll();
-                        cx.notify();
                     },
                 ))
             }))
@@ -368,6 +377,9 @@ impl PiggyPanel {
                     catalogue_chip(index, label, active == index)
                         .px(px(4.))
                         .on_click(cx.listener(move |this, _, _, cx| {
+                            if this.dex_browser.item_filter == index {
+                                return;
+                            }
                             this.dex_browser.item_filter = index;
                             this.pager.reset(key);
                             this.reset_scroll();
@@ -428,8 +440,11 @@ impl PiggyPanel {
         content
             .child(div().flex_none().child(search))
             .child(filters)
-            .when(count == 0, |c| c.child(empty_state("没有符合条件的道具。")))
-            .child(self.paged_tiles(key, rows, cx))
+            .child(if count == 0 {
+                super::grid::empty_tiles("没有符合条件的道具。")
+            } else {
+                self.paged_tiles(key, rows, cx)
+            })
     }
 }
 
@@ -554,6 +569,33 @@ pub(super) fn foil(index: usize, acquired: bool) -> Background {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reselecting_a_catalogue_filter_preserves_page_and_scroll() {
+        let mut panel = PiggyPanel::new();
+        for key in [
+            Grid::Dex(Some(DexSection::Skins)),
+            Grid::Dex(Some(DexSection::Achievements)),
+            Grid::Extensions,
+        ] {
+            panel.route = Route::App(if let Grid::Dex(section) = key {
+                panel.dex_section = section;
+                AppKey::Dex
+            } else {
+                AppKey::Extensions
+            });
+            let size = panel.panel_size();
+            panel.pager.reveal(key, HOME_PAGE_SIZE);
+            panel.panel_scroll.set_offset(point(px(0.), px(-12.)));
+            assert!(!panel.select_catalogue_filter(key, 0));
+            assert_eq!(panel.pager.page(key, 2), 1);
+            assert_eq!(panel.panel_scroll.offset().y, px(-12.));
+            assert!(panel.select_catalogue_filter(key, 1));
+            assert_eq!(panel.pager.page(key, 2), 0);
+            assert_eq!(panel.panel_scroll.offset().y, px(0.));
+            assert_eq!(panel.panel_size(), size);
+        }
+    }
 
     #[test]
     fn legacy_skin_acquisition_count_is_normalized_for_all_catalogue_views() {

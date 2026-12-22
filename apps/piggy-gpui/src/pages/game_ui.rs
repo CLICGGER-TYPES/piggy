@@ -1,33 +1,22 @@
-use crate::*;
-use gpui::prelude::*;
+//! Logical sizes shared by the tray panel and standalone game windows.
 
-pub(super) fn card() -> Div {
-    div()
-        .flex_none()
-        .flex()
-        .flex_col()
-        .gap(px(6.))
-        .p(px(9.))
-        .bg(rgb(theme::BG_CONTENT))
-        .rounded(px(14.))
-        .border_1()
-        .border_color(rgb(theme::BORDER_LIGHT))
-        .text_color(rgb(theme::TEXT))
-        .text_size(px(12.))
-}
+pub(crate) const MINE_WIDTH: f32 = 344.;
+pub(crate) const MINE_HEIGHT: f32 = 628.;
+pub(crate) const FARM_WIDTH: f32 = 900.;
+pub(crate) const FARM_HEIGHT: f32 = 600.;
 
-pub(super) fn row() -> Div {
-    div()
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_between()
-        .gap(px(5.))
-}
+use gpui::{Styled, px};
 
-pub(super) fn note(message: impl Into<gpui::SharedString>) -> Div {
-    div()
-        .text_size(px(11.))
-        .text_color(rgb(0x78654d))
-        .child(message.into())
+/// A GPUI image normally contributes its native aspect ratio to layout.
+/// Tiles must instead follow the field bounds and clip to their own corners.
+pub(super) fn texture(key: &str, radius: f32) -> impl gpui::IntoElement + Styled {
+    let image = super::ext_art::load(key);
+    gpui::canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            if let Some(image) = image {
+                let _ = window.paint_image(bounds, px(radius).into(), image, 0, false);
+            }
+        },
+    )
 }

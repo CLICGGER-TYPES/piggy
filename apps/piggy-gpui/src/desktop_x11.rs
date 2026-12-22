@@ -460,6 +460,10 @@ impl PetX11 {
         }
     }
 
+    pub(crate) fn scale_factor(&self) -> f32 {
+        self.scale_factor
+    }
+
     pub(crate) fn pixels(&self, value: f32) -> i32 {
         (value * self.scale_factor).round() as i32
     }

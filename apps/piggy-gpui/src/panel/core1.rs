@@ -260,34 +260,39 @@ impl PiggyPanel {
     }
 
     pub(crate) fn shop_height(&self) -> f32 {
-        if self.wardrobe_shop_open {
-            return 410.;
+        // Includes the shared category strip, footer and purchase controls.
+        460.
+    }
+
+    // These views contain sibling tabs or transient selection rows. Measuring
+    // their current child would resize and re-anchor the native window on every
+    // switch. PanelFrame scrolls any overflow inside the shared viewport.
+    pub(crate) fn fixed_viewport(&self) -> Option<f32> {
+        match self.route {
+            Route::App(AppKey::Skins) => Some(theme::PANEL_HEIGHT),
+            Route::App(AppKey::Dev) => Some(dev::HEIGHT),
+            Route::App(AppKey::Shop) => Some(self.shop_height()),
+            Route::App(AppKey::Extensions) => Some(450.),
+            Route::App(AppKey::Bag) if self.bag_shelf == BagShelf::Overview => {
+                Some(NINE_GRID_HEIGHT + pages::GRID_FOOTER)
+            }
+            Route::App(AppKey::Dex) if self.dex_section.is_none() => {
+                Some(NINE_GRID_HEIGHT + pages::GRID_FOOTER)
+            }
+            Route::App(AppKey::Bag) if self.bag_tile_count() > HOME_PAGE_SIZE => {
+                Some((self.bag_height() + BAG_CONFIRM_HEIGHT).min(theme::PANEL_HEIGHT))
+            }
+            Route::App(AppKey::Work) if self.work_trait.is_some() => Some(theme::PANEL_HEIGHT),
+            Route::App(AppKey::Online) if self.online.show_security_opts => {
+                Some(theme::PANEL_HEIGHT)
+            }
+            Route::App(AppKey::Fishing)
+                if self.fishing_gear.is_some() && self.fishing_basket_back.is_none() =>
+            {
+                Some(theme::PANEL_HEIGHT)
+            }
+            _ => None,
         }
-        let (count, extra) = if let Some(ext) = self.shop_ext.as_deref() {
-            (
-                self.view
-                    .ext_shelves
-                    .iter()
-                    .find(|s| s.extension == ext)
-                    .map_or(0, |s| s.items.len()),
-                44.,
-            )
-        } else if let Some(shelf) = self.shop_shelf {
-            (
-                shelf.items().count(),
-                18. + if self.shop_pick.is_some() { 76. } else { 0. },
-            )
-        } else {
-            (
-                ShopShelf::ALL.len() + self.view.ext_shelves.len(),
-                if self.view.ext_shelves.is_empty() {
-                    0.
-                } else {
-                    40.
-                },
-            )
-        };
-        NINE_GRID_HEIGHT + 32. + extra + pager_height(count)
     }
 
     pub(crate) fn notice_height(&self) -> f32 {
@@ -305,7 +310,7 @@ impl PiggyPanel {
     pub(crate) fn panel_size(&self) -> gpui::Size<gpui::Pixels> {
         let scaled = |value: f32| px((value * self.panel_zoom()).ceil());
         let width = if self.route == Route::App(AppKey::Mine) {
-            420.
+            crate::pages::game_ui::MINE_WIDTH
         } else {
             theme::PANEL_WIDTH
         };
@@ -313,6 +318,9 @@ impl PiggyPanel {
     }
 
     pub(crate) fn height_for(&self) -> f32 {
+        if let Some(height) = self.fixed_viewport() {
+            return height;
+        }
         let notice = self.notice.as_ref().map_or(0., |_| self.notice_height());
         // Use a close estimate for the first frame only. PanelFrame then measures
         // the actual layout, including wrapping, banners, editors and empty states.
@@ -330,10 +338,7 @@ impl PiggyPanel {
             Route::App(AppKey::Settings) if self.settings_section.is_some() => theme::PANEL_HEIGHT,
             Route::App(AppKey::Card) => CARD_HEIGHT + self.crown_extra_height(),
             Route::App(AppKey::Farm) => theme::PANEL_HEIGHT,
-            Route::App(AppKey::Mine) => 560.,
-            Route::App(AppKey::Extensions) => {
-                NINE_GRID_HEIGHT + 32. + if self.ext_selected.is_some() { 52. } else { 0. }
-            }
+            Route::App(AppKey::Mine) => crate::pages::game_ui::MINE_HEIGHT,
             Route::App(AppKey::Fishing) if self.fishing_basket_back.is_none() => FISHING_HEIGHT,
             Route::App(AppKey::Fishing) => {
                 NINE_GRID_HEIGHT
@@ -355,10 +360,12 @@ impl PiggyPanel {
                         }
                 }
             }
-            Route::App(AppKey::Skins) => 520.,
+            Route::App(AppKey::Dex)
+                if self.dex_section == Some(DexSection::Items) && self.dex_detail.is_none() =>
+            {
+                NINE_GRID_HEIGHT + pages::GRID_FOOTER + 64.
+            }
             Route::App(AppKey::Dex) if self.dex_section.is_some() => 380.,
-            Route::App(AppKey::Dev) => dev::HEIGHT,
-            Route::App(AppKey::Shop) => self.shop_height(),
             Route::App(AppKey::Bag) => {
                 self.bag_height()
                     + if self.bag_confirm.is_some() {
@@ -378,7 +385,7 @@ impl PiggyPanel {
             _ => NINE_GRID_HEIGHT,
         };
         let limit = if self.route == Route::App(AppKey::Mine) {
-            560.
+            crate::pages::game_ui::MINE_HEIGHT
         } else {
             theme::PANEL_HEIGHT
         };

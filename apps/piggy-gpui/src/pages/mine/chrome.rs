@@ -1,431 +1,341 @@
 use super::*;
 
+const CART_MS: i64 = 6 * 60 * 60 * 1000;
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Descent {
+    Search,
+    Upgrade(u8),
+    Go(u8),
+    Bottom,
+}
+
+pub(super) fn descent(mine: &Mine) -> Descent {
+    if mine.depth >= MAX_DEPTH {
+        return Descent::Bottom;
+    }
+    let next = mine.depth + 1;
+    let required = mine::pickaxe_for(next);
+    if mine.pickaxe < required {
+        Descent::Upgrade(required)
+    } else if mine.can_descend() {
+        Descent::Go(next)
+    } else {
+        Descent::Search
+    }
+}
+
+pub(super) fn combo(mine: &Mine, now: i64) -> u8 {
+    if (0..=COMBO_MS).contains(&now.saturating_sub(mine.combo_at_ms)) {
+        mine.combo_count
+    } else {
+        0
+    }
+}
+
 impl PiggyPanel {
-    pub(super) fn mine_hud(&self, mine: &Mine, now: i64, cx: &mut Context<Self>) -> Div {
+    pub(super) fn mine_header(
+        &self,
+        mine: &Mine,
+        now: i64,
+        detached: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let stamina = mine.stamina_at(now);
-        let stamina_ratio = stamina as f32 / MAX_STAMINA as f32;
-        div()
-            .absolute()
-            .left(px(8.))
-            .right(px(8.))
-            .top(px(8.))
-            .h(px(74.))
-            .rounded(px(18.))
-            .bg(rgb(0xf9e9c8))
-            .border_2()
-            .border_color(rgb(0xa56e3d))
-            .shadow(vec![gpui::BoxShadow {
-                color: gpui::rgba(0x2b190c40).into(),
-                blur_radius: px(5.),
-                ..theme::tile_shadow(2.)
-            }])
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .px(px(8.))
-            .py(px(8.))
+        let count = combo(mine, now);
+        let pick = match mine.pickaxe {
+            1 => "木镐",
+            2 => "铁镐",
+            3 => "精钢镐",
+            4 => "钻石镐",
+            _ => "星辰镐",
+        };
+        let badge = |bg, edge| chip(bg, edge).px(px(5.)).whitespace_nowrap();
+        let mut status = line()
+            .gap(px(4.))
+            .h(px(STATUS_HEIGHT))
+            .flex_none()
             .child(
-                div()
-                    .id("mine-helper-badge")
-                    .w(px(42.))
-                    .h(px(42.))
-                    .flex_none()
-                    .rounded_full()
-                    .bg(rgb(0xfff9ec))
-                    .border_2()
-                    .border_color(rgb(0xcf9a5f))
-                    .overflow_hidden()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .hover(|s| s.bg(rgb(0xfff3dc)))
-                    .child(self.pig_portrait(29.))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.mine_ui.drawer = MineDrawer::Gear;
-                        cx.notify();
-                    })),
+                badge(GOLD_BG, GOLD_EDGE)
+                    .child(mine_art(pick_icon(mine.pickaxe), 16.))
+                    .child(format!("{pick} Lv.{}", mine.pickaxe)),
             )
+            .child(format!("体力 {stamina}/{MAX_STAMINA}"))
+            .child(meter(f32::from(stamina) / f32::from(MAX_STAMINA), PRIMARY));
+        if count > 1 {
+            status = status.child(
+                badge(CORAL_BG, 0xf7b2a6)
+                    .text_color(rgb(CORAL_TEXT))
+                    .child(format!("连击 ×{count}  +{}%", (count - 1).min(5) * 10)),
+            );
+        }
+        column()
+            .gap(px(HEADER_GAP))
+            .flex_none()
             .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.))
-                    .flex()
-                    .flex_col()
+                line()
                     .gap(px(4.))
+                    .h(px(TITLE_HEIGHT))
+                    .flex_none()
                     .child(
-                        div()
-                            .w_full()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .gap(px(5.))
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .h(px(24.))
-                                    .px(px(8.))
-                                    .rounded_full()
-                                    .bg(rgb(0x7d4f2c))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .text_size(px(11.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(0xfff4da))
-                                    .whitespace_nowrap()
-                                    .child(format!("B{}F", mine.depth)),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_none()
-                                    .items_center()
-                                    .gap(px(5.))
-                                    .child(
-                                        div()
-                                            .flex_none()
-                                            .h(px(24.))
-                                            .px(px(7.))
-                                            .rounded_full()
-                                            .bg(rgb(0xfff8e9))
-                                            .border_1()
-                                            .border_color(rgb(0xd2b17e))
-                                            .flex()
-                                            .items_center()
-                                            .gap(px(3.))
-                                            .child(mine_art("coin.webp", 13.))
-                                            .child(
-                                                div()
-                                                    .text_size(px(10.5))
-                                                    .font_weight(FontWeight::BOLD)
-                                                    .text_color(rgb(0x5b3d29))
-                                                    .whitespace_nowrap()
-                                                    .child(self.view.coins.to_string()),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .id("mine-exit")
-                                            .w(px(58.))
-                                            .h(px(24.))
-                                            .flex_none()
-                                            .rounded_full()
-                                            .bg(rgb(0xfff6e3))
-                                            .border_1()
-                                            .border_color(rgb(0xd4ac76))
-                                            .flex()
-                                            .items_center()
-                                            .justify_center()
-                                            .cursor_pointer()
-                                            .hover(|s| s.bg(rgb(0xffe8bd)))
-                                            .text_size(px(10.))
-                                            .line_height(px(14.))
-                                            .font_weight(FontWeight::BOLD)
-                                            .text_color(rgb(0x5b3d29))
-                                            .whitespace_nowrap()
-                                            .child("× 退出")
-                                            .on_click(cx.listener(Self::back_click)),
-                                    ),
-                            ),
+                        button("mine-exit", false)
+                            .size(px(TITLE_HEIGHT))
+                            .bg(rgb(BG))
+                            .text_size(px(15.))
+                            .child(if detached { "×" } else { "<" })
+                            .on_click(cx.listener(move |this, event, window, cx| {
+                                this.mine_ui = MineUi::default();
+                                if detached {
+                                    window.remove_window();
+                                } else {
+                                    this.back_click(event, window, cx);
+                                }
+                            })),
                     )
                     .child(
-                        div()
-                            .w_full()
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.))
-                            .child(
-                                div()
-                                    .text_size(px(9.5))
-                                    .line_height(px(12.))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(rgb(0x6a4a2d))
-                                    .whitespace_nowrap()
-                                    .child(stamina_label(mine, now)),
-                            )
-                            .child(
-                                div()
-                                    .w_full()
-                                    .h(px(10.))
-                                    .flex_none()
-                                    .rounded_full()
-                                    .bg(rgb(0xd8c19b))
-                                    .overflow_hidden()
-                                    .child(
-                                        div()
-                                            .h_full()
-                                            .rounded_full()
-                                            .bg(rgb(0x43b45f))
-                                            .w(gpui::relative(stamina_ratio)),
-                                    ),
-                            ),
-                    ),
-            )
-    }
-
-    pub(super) fn mine_tray(&self, mine: &Mine, now: i64, cx: &mut Context<Self>) -> Div {
-        let ladder = mine
-            .cells
-            .iter()
-            .any(|c| c.revealed && c.kind == CellKind::Ladder);
-        let can_descend = ladder && mine.can_descend() && mine.depth < MAX_DEPTH;
-        let bottom = mine.depth >= MAX_DEPTH;
-        let mut preview = mine.clone();
-        preview.settle_helper(now);
-        let collect = preview.helper.stock.iter().any(|o| o.amount > 0);
-        let action_label = if collect {
-            "领取矿石".into()
-        } else if can_descend {
-            format!("下到B{}F", mine.depth + 1)
-        } else if bottom {
-            "打开电梯".into()
-        } else if ladder {
-            "打开装备".into()
-        } else {
-            "返回矿口".into()
-        };
-        let background = crate::pages::ext_art::load("mine/ui-plank.webp")
-            .map(|image| {
-                gpui::img(image)
-                    .absolute()
-                    .inset_0()
-                    .size_full()
-                    .rounded(px(16.))
-                    .object_fit(gpui::ObjectFit::Cover)
-                    .into_any_element()
-            })
-            .unwrap_or_else(|| {
-                div()
-                    .absolute()
-                    .inset_0()
-                    .rounded(px(16.))
-                    .bg(rgb(0x99633a))
-                    .into_any_element()
-            });
-        let main = div()
-            .id("mine-main-action")
-            .relative()
-            .flex_1()
-            .min_w(px(0.))
-            .h(px(42.))
-            .rounded(px(14.))
-            .overflow_hidden()
-            .flex()
-            .items_center()
-            .justify_center()
-            .cursor_pointer()
-            .hover(|s| s.opacity(0.94))
-            .child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .rounded(px(14.))
-                    .overflow_hidden()
+                        badge(GOLD_BG, GOLD_EDGE)
+                            .h(px(TITLE_HEIGHT))
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::BOLD)
+                            .child("宝石矿场"),
+                    )
                     .child(
-                        crate::pages::ext_art::load("mine/ui-main.webp")
-                            .map(|image| {
-                                gpui::img(image)
-                                    .absolute()
-                                    .inset_0()
-                                    .size_full()
-                                    .rounded(px(14.))
-                                    .object_fit(gpui::ObjectFit::Cover)
-                                    .into_any_element()
-                            })
-                            .unwrap_or_else(|| {
-                                div()
-                                    .absolute()
-                                    .inset_0()
-                                    .rounded(px(14.))
-                                    .bg(rgb(0xf0c172))
-                                    .into_any_element()
-                            }),
+                        badge(PRIMARY_SOFT, 0x99e1d9)
+                            .text_color(rgb(PRIMARY_ACTIVE))
+                            .child(format!("B{}F", mine.depth)),
+                    )
+                    .child(badge(SAND, BORDER).child(format!("最深 B{}F", mine.deepest)))
+                    .child(div().flex_1())
+                    .child(
+                        badge(GOLD_BG, GOLD_EDGE)
+                            .child(mine_art("coin.webp", 15.))
+                            .min_w_0()
+                            .child(div().truncate().child(self.view.coins.to_string())),
                     ),
             )
-            .child(
-                div()
-                    .relative()
-                    .px(px(4.))
-                    .text_size(px(10.5))
-                    .line_height(px(14.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(0x53351f))
-                    .whitespace_nowrap()
-                    .child(action_label),
-            )
-            .on_click(cx.listener(move |this, _, _, cx| {
-                if collect {
-                    this.play_action(cx, |save, now| {
-                        save.mine.settle_helper(now);
-                        Ok(format!("收取 {} 块矿石", save.mine.collect_helper()))
-                    })
-                } else if can_descend {
-                    this.play_action(cx, |save, _| {
-                        save.mine.descend()?;
-                        Ok(format!("已进入B{}F", save.mine.depth))
-                    });
-                } else if bottom {
-                    this.mine_ui.drawer = MineDrawer::Lift;
-                    cx.notify();
-                } else if ladder {
-                    this.mine_ui.drawer = MineDrawer::Gear;
-                    cx.notify();
-                } else {
-                    this.mine_ui.drawer = MineDrawer::Lift;
-                    this.mine_ui.restart = Some(1);
-                    cx.notify();
-                }
-            }));
-        let mut tray = div()
-            .absolute()
-            .left(px(8.))
-            .right(px(8.))
-            .bottom(px(8.))
-            .h(px(66.))
-            .rounded(px(18.))
-            .border_2()
-            .border_color(rgb(0x5c3a21))
-            .bg(rgb(0x8e5b36))
-            .flex()
-            .items_center()
-            .gap(px(4.))
-            .px(px(7.))
-            .child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .rounded(px(16.))
-                    .overflow_hidden()
-                    .child(background),
-            );
-        tray = tray
-            .child(self.mine_tool_slot(0, "gear", pick_icon(mine.pickaxe), cx))
-            .child(self.mine_tool_slot(1, "bomb", "tool-bomb.webp", cx))
-            .child(main)
-            .child(self.mine_tool_slot(2, "lift", "tool-lift.webp", cx))
-            .child(self.mine_tool_slot(3, "bag", "ui-bag.webp", cx));
-        tray
+            .child(status)
     }
 
-    fn mine_tool_slot(
-        &self,
-        index: usize,
-        kind: &'static str,
-        art: &'static str,
-        cx: &mut Context<Self>,
-    ) -> gpui::Stateful<Div> {
-        let (bombs, has_bombs, bag_count) = match self.save.as_ref() {
-            Some(save) => (
-                save.mine.bombs,
-                save.mine.bombs > 0,
-                save.mine.ores.iter().map(|o| o.amount).sum::<u32>(),
-            ),
-            None => (0, false, 0),
-        };
-        let active = match kind {
-            "bag" => self.mine_ui.drawer == MineDrawer::Bag,
-            "gear" => self.mine_ui.drawer == MineDrawer::Gear,
-            "lift" => self.mine_ui.drawer == MineDrawer::Lift,
-            "bomb" => self.mine_ui.bombing,
-            _ => false,
-        };
-        let key = kind;
-        let mut slot = div()
-            .id(("mine-tool", index))
-            .relative()
-            .w(px(40.))
-            .h(px(40.))
+    pub(super) fn mine_message(&self, mine: &Mine, cx: &mut Context<Self>) -> Div {
+        let slot = line()
+            .h(px(MESSAGE_HEIGHT))
             .flex_none()
-            .rounded(px(13.))
-            .bg(rgb(if active { 0xffe3a1 } else { 0xfff4dd }))
+            .px(px(10.))
+            .rounded_full()
             .border_2()
-            .border_color(rgb(if active { 0xd48a2d } else { 0xa97445 }))
-            .flex()
-            .items_center()
-            .justify_center()
-            .cursor_pointer()
-            .hover(move |s| s.bg(rgb(if active { 0xffdd91 } else { 0xfff9ea })))
-            .child(mine_art(art, 23.))
+            .justify_between();
+        if self.mine_ui.bombing {
+            return slot
+                .bg(rgb(CORAL_BG))
+                .border_color(rgb(CORAL))
+                .text_color(rgb(CORAL_TEXT))
+                .child(mine_art("tool-bomb.webp", 18.))
+                .child(div().flex_1().child("投放炸弹 · 选择高亮岩块（3×3）"))
+                .child(
+                    button("mine-cancel-bomb", false)
+                        .bg(rgb(BG))
+                        .h(px(22.))
+                        .child("取消")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.mine_ui.bombing = false;
+                            this.mine_ui.target = None;
+                            cx.notify();
+                        })),
+                );
+        }
+        let message = self.mine_ui.message.as_ref().unwrap_or(&mine.last_event);
+        slot.bg(rgb(BG_CONTENT))
+            .border_color(rgb(BORDER))
+            .child(div().flex_1().min_w_0().truncate().child(message.clone()))
+            .child(
+                div()
+                    .text_color(rgb(TEXT_MUTED))
+                    .child(if mine.stamina_at(now_ms()) == 0 {
+                        "每分钟恢复 1 体力"
+                    } else {
+                        "1 体力/次"
+                    }),
+            )
+    }
+
+    pub(super) fn mine_actions(&self, mine: &Mine, cx: &mut Context<Self>) -> Div {
+        let bombing = self.mine_ui.bombing;
+        let bombs = mine.bombs;
+        let burst = button("mine-bomb", false)
+            .w(px(89.))
+            .h(px(32.))
+            .bg(rgb(if bombing { CORAL_BG } else { CORAL }))
+            .border_color(rgb(0xdd604d))
+            .text_color(rgb(if bombing { CORAL_TEXT } else { BG }))
+            .child(mine_art("tool-bomb.webp", 18.))
+            .child(if bombing {
+                "取消".into()
+            } else {
+                format!("炸弹 ×{bombs}")
+            })
             .on_click(cx.listener(move |this, _, _, cx| {
-                match key {
-                    "bag" => {
-                        this.mine_ui.drawer = if this.mine_ui.drawer == MineDrawer::Bag {
-                            MineDrawer::None
-                        } else {
-                            MineDrawer::Bag
-                        };
-                    }
-                    "gear" => {
-                        this.mine_ui.drawer = if this.mine_ui.drawer == MineDrawer::Gear {
-                            MineDrawer::None
-                        } else {
-                            MineDrawer::Gear
-                        };
-                    }
-                    "lift" => {
-                        this.mine_ui.drawer = if this.mine_ui.drawer == MineDrawer::Lift {
-                            MineDrawer::None
-                        } else {
-                            MineDrawer::Lift
-                        };
-                    }
-                    "bomb" if has_bombs => {
-                        this.mine_ui.bombing = !this.mine_ui.bombing;
-                        this.mine_ui.drawer = MineDrawer::None;
-                    }
-                    _ => {}
-                }
+                this.mine_ui.toggle_bomb(bombs);
                 cx.notify();
             }));
-        if kind == "bomb" {
-            slot = slot.opacity(if has_bombs { 1. } else { 0.55 }).child(
-                div()
-                    .absolute()
-                    .right(px(-4.))
-                    .top(px(-4.))
-                    .min_w(px(16.))
-                    .h(px(16.))
-                    .px(px(3.))
-                    .rounded_full()
-                    .bg(rgb(0xc94d30))
-                    .border_1()
-                    .border_color(rgb(0xfff2d8))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_size(px(8.5))
-                    .line_height(px(12.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(0xffffff))
-                    .whitespace_nowrap()
-                    .child(bombs.to_string()),
+        let action = descent(mine);
+        let label = match action {
+            Descent::Go(next) => format!("下到 B{next}F"),
+            Descent::Upgrade(level) => format!("需铁镐 Lv.{level} · 去升级"),
+            Descent::Bottom => "已到最深层 · 乘电梯".to_string(),
+            Descent::Search => format!("下到 B{}F · 寻找木梯", mine.depth + 1),
+        };
+        let next = if action == Descent::Search {
+            disabled(label).flex_1().h(px(32.)).into_any_element()
+        } else {
+            button("mine-descend", true)
+                .flex_1()
+                .h(px(31.))
+                .text_size(px(14.))
+                .child(mine_art(
+                    match action {
+                        Descent::Upgrade(level) => pick_icon(level),
+                        Descent::Bottom => "tool-lift.webp",
+                        _ => "tile-ladder.webp",
+                    },
+                    19.,
+                ))
+                .child(label)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.mine_ui.bombing = false;
+                    this.mine_ui.target = None;
+                    match action {
+                        Descent::Go(_) => {
+                            this.mine_action(cx, |mine, _, _| {
+                                mine.descend()?;
+                                Ok(mine.last_event.clone())
+                            });
+                        }
+                        Descent::Upgrade(_) => this.mine_ui.open(MineDrawer::Gear),
+                        Descent::Bottom => this.mine_ui.open(MineDrawer::Lift),
+                        Descent::Search => {}
+                    }
+                    cx.notify();
+                }))
+                .into_any_element()
+        };
+        line()
+            .flex_none()
+            .h(px(ACTION_HEIGHT))
+            .gap(px(8.))
+            .child(burst)
+            .child(next)
+    }
+
+    pub(super) fn mine_cart(&self, mine: &Mine, now: i64, cx: &mut Context<Self>) -> Div {
+        let mut preview = mine.clone();
+        preview.settle_helper(now);
+        let cart = &preview.helper;
+        let shell = card()
+            .h(px(CART_HEIGHT))
+            .gap(px(3.))
+            .flex_none()
+            .py(px(2.))
+            .px(px(7.))
+            .border_color(rgb(GOLD_EDGE))
+            .justify_center();
+        let title = line().child(self.pig_portrait(20.)).child("小矿工猪");
+        if !cart.hired {
+            let cost = mine.upgrade_cost("helper-hire").unwrap_or_default();
+            return shell.child(
+                line()
+                    .justify_between()
+                    .child(
+                        column().gap(px(3.)).child(title).child(
+                            div()
+                                .text_color(rgb(TEXT_MUTED))
+                                .child("离线矿车 · 最多积攒 6h"),
+                        ),
+                    )
+                    .child(
+                        button("mine-hire-link", true)
+                            .child(format!("去雇佣 · {cost} 金币"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.mine_ui.open(MineDrawer::Gear);
+                                cx.notify();
+                            })),
+                    ),
             );
         }
-        if kind == "bag" && bag_count > 0 {
-            slot = slot.child(
-                div()
-                    .absolute()
-                    .right(px(-4.))
-                    .top(px(-4.))
-                    .min_w(px(16.))
-                    .h(px(16.))
-                    .px(px(3.))
-                    .rounded_full()
-                    .bg(rgb(0xc94d30))
-                    .border_1()
-                    .border_color(rgb(0xfff2d8))
-                    .flex()
+        let count = cart.stock.iter().map(|o| o.amount).sum::<u32>();
+        let minutes = cart.used_ms / 60_000;
+        let value = preview.helper_value();
+        let mut controls = line().child(meter(cart.used_ms as f32 / CART_MS as f32, GOLD));
+        if count > 0 {
+            controls = controls
+                .child(
+                    button("mine-cart-bag", false)
+                        .h(px(27.))
+                        .child("收进矿袋")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.mine_action(cx, |mine, _, _| {
+                                Ok(format!("收取 {} 块矿石", mine.collect_helper()))
+                            });
+                        })),
+                )
+                .child(
+                    button("mine-cart-sell", true)
+                        .h(px(26.))
+                        .child(format!("直卖 +{value}"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.mine_action(cx, |mine, _, coins| {
+                                let income = mine.collect_and_sell_helper();
+                                *coins = coins.saturating_add(income);
+                                Ok(format!("矿车直卖 +{income} 金币"))
+                            });
+                        })),
+                );
+        } else {
+            controls = controls
+                .child(disabled("收进矿袋").h(px(27.)))
+                .child(disabled("直卖 +0").h(px(27.)));
+        }
+        shell
+            .child(
+                line()
+                    .justify_between()
+                    .child(title.child(format!("B{}–{}F", cart.floor, cart.floor + 4)))
+                    .child(div().text_color(rgb(TEXT_MUTED)).child(format!(
+                        "矿车 {}h{}m / 6h · {count} 块",
+                        minutes / 60,
+                        minutes % 60
+                    ))),
+            )
+            .child(controls)
+    }
+
+    pub(super) fn mine_dock(&self, cx: &mut Context<Self>) -> Div {
+        let mut dock = line().h(px(DOCK_HEIGHT)).flex_none();
+        for drawer in MineDrawer::DOCK {
+            let active = drawer == self.mine_ui.drawer;
+            dock = dock.child(
+                column()
+                    .id(("mine-dock", drawer as usize))
+                    .gap(px(2.))
                     .items_center()
                     .justify_center()
-                    .text_size(px(8.5))
-                    .line_height(px(12.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(0xffffff))
-                    .whitespace_nowrap()
-                    .child(bag_count.to_string()),
+                    .flex_1()
+                    .h_full()
+                    .rounded(px(14.))
+                    .border_2()
+                    .border_color(rgb(if active { PRIMARY } else { BORDER }))
+                    .bg(rgb(if active { PRIMARY_SOFT } else { BG }))
+                    .text_color(rgb(if active { PRIMARY_ACTIVE } else { TEXT }))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(rgb(PRIMARY_SOFT)))
+                    .child(mine_art(drawer.icon(), 20.))
+                    .child(drawer.name())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.mine_ui
+                            .open(if active { MineDrawer::None } else { drawer });
+                        cx.notify();
+                    })),
             );
         }
-        slot
+        dock
     }
 }

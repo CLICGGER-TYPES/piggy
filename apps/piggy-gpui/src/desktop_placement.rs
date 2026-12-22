@@ -102,6 +102,37 @@ pub(crate) enum PanelEdge {
 }
 
 impl ScreenAnchor {
+    /// Game surfaces have fixed controls and no scroll container. Try either
+    /// vertical edge first, then use the space beside the pet without changing
+    /// the preferred edge of the regular panel.
+    pub(crate) fn place_panel(
+        self,
+        width: i32,
+        height: i32,
+        edge: Option<PanelEdge>,
+        fixed: bool,
+    ) -> (Rect, PanelEdge) {
+        let (mut rect, chosen) = self.panel(width, height, edge);
+        if !fixed || rect.height == height {
+            return (rect, chosen);
+        }
+        let alternate = self.panel(width, height, None);
+        if alternate.0.height == height {
+            return alternate;
+        }
+        let area = self.work_area;
+        rect.height = height.clamp(1, area.height.max(1));
+        let right = self.pet.right() + self.gap;
+        let left = self.pet.x - self.gap - rect.width;
+        rect.x = if right + rect.width <= area.right() {
+            right
+        } else {
+            left.max(area.x)
+        };
+        rect.y = rect.y.clamp(area.y, area.bottom() - rect.height);
+        (rect, chosen)
+    }
+
     pub(crate) fn panel(
         self,
         width: i32,
@@ -527,5 +558,20 @@ mod tests {
         assert_eq!(layout.y, pet.pet.bottom() + 10);
         assert_eq!(layout.bottom(), pet.work_area.bottom());
         assert!(layout.right() <= pet.work_area.right());
+    }
+
+    #[test]
+    fn fixed_board_keeps_the_bottom_dock_when_only_583_pixels_fit_below() {
+        for x in [20, 1200] {
+            let anchor = anchor(x, 167);
+            let edge = Some(PanelEdge::Below);
+            let (regular, _) = anchor.place_panel(344, 628, edge, false);
+            assert_eq!(regular.height, 583);
+            let (game, _) = anchor.place_panel(344, 628, edge, true);
+            assert_eq!((game.width, game.height), (344, 628));
+            assert!(game.bottom() <= AREA.bottom() && game.y >= AREA.y);
+            assert!(game.x >= AREA.x && game.right() <= AREA.right());
+            assert!(game.x >= anchor.pet.right() || game.right() <= anchor.pet.x);
+        }
     }
 }

@@ -189,7 +189,7 @@ pub const CROPS: &[Crop] = &[
         hours: 24,
         exp: 26,
         yield_n: 24,
-        sell: 18,
+        sell: 28,
         seasons: 1,
     },
     Crop {
