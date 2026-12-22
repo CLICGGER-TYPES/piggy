@@ -111,7 +111,38 @@ jobs:
       - name: Verify published checksums
         working-directory: dist
         run: sha256sum -c SHA256SUMS.txt
+      - name: Prepare release notes
+        id: notes
+        env:
+          PIGGY_FALLBACK_DOWNLOAD_URL: ${{ vars.PIGGY_FALLBACK_DOWNLOAD_URL }}
+        run: |
+          tag="${{ steps.release.outputs.tag }}"
+          notes_file="docs/releases/${tag}.md"
+          if [ -f "$notes_file" ]; then
+            cp "$notes_file" dist/RELEASE_BODY.md
+            if [ -n "$PIGGY_FALLBACK_DOWNLOAD_URL" ]; then
+              printf '\n\n[国内网盘（夸克网盘）](%s)\n' "$PIGGY_FALLBACK_DOWNLOAD_URL" >> dist/RELEASE_BODY.md
+            fi
+            echo "custom=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "custom=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: softprops/action-gh-release@v2
+        if: steps.notes.outputs.custom == 'true'
+        with:
+          tag_name: ${{ steps.release.outputs.tag }}
+          prerelease: ${{ contains(steps.release.outputs.tag, '-') }}
+          target_commitish: ${{ github.sha }}
+          body_path: dist/RELEASE_BODY.md
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/piggy-update-*
+            dist/latest.json
+            dist/SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        if: steps.notes.outputs.custom != 'true'
         with:
           tag_name: ${{ steps.release.outputs.tag }}
           prerelease: ${{ contains(steps.release.outputs.tag, '-') }}
