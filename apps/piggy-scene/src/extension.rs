@@ -504,7 +504,7 @@ pub(crate) fn run() -> io::Result<()> {
             (
                 chat::input,
                 hud::buttons,
-                hud::catalog_wheel,
+                hud::route_wheel,
                 play::controls,
                 hud::reset_filter,
                 lighting,

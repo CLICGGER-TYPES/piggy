@@ -33,6 +33,7 @@ pub struct FurnitureKey {
     depth: u8,
     mount: u8,
     interact: u8,
+    mattress_mm: u16,
 }
 
 impl FurnitureKey {
@@ -49,6 +50,7 @@ impl FurnitureKey {
             depth: 1,
             mount: 0,
             interact: 0,
+            mattress_mm: 0,
         })
     }
     pub fn with_layout(id: &str, width: u8, depth: u8, mount: Mount) -> Option<Self> {
@@ -68,6 +70,9 @@ impl FurnitureKey {
     }
     pub const fn interaction_code(self) -> u8 {
         self.interact
+    }
+    pub fn mattress_y(self) -> f32 {
+        f32::from(self.mattress_mm) / 1000.
     }
     pub fn as_str(&self) -> &str {
         std::str::from_utf8(&self.bytes[..usize::from(self.len)]).expect("validated UTF-8 ID")
@@ -193,6 +198,20 @@ impl FurnitureCatalog {
         };
         FurnitureKey::with_layout(&entry.id.0, width, depth, mount).map(|mut key| {
             key.interact = interact;
+            if entry.interact == FurnitureInteract::Lie {
+                // GLB top faces at the centre of the blanket (+Z, towards
+                // the foot). The overall bounds include posts and pillows.
+                key.mattress_mm = match entry.id.as_str() {
+                    "cozy_home_bed_double_a"
+                    | "cozy_home_bed_double_b"
+                    | "cozy_home_bed_single_a"
+                    | "cozy_home_bed_single_b" => 300,
+                    "pastel_living_bed_single" | "pastel_living_bed_double" => 500,
+                    "pastel_living_bed_bunk" => 1540, // sleep on the open upper bunk
+                    "storybook_study_bed_decorated" => 420,
+                    _ => (entry.size[2] * 0.5 * 1000.).round() as u16,
+                };
+            }
             Kind::Glb(key)
         })
     }

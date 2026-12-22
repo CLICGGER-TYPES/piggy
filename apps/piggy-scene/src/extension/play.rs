@@ -926,7 +926,7 @@ fn adjacent_category(current: Category, direction: i32) -> Category {
 }
 
 #[derive(Component)]
-pub struct Card(usize);
+pub struct Card(usize, Vec<Vec2>);
 #[derive(Component)]
 pub struct Shadow(usize);
 #[derive(Component)]
@@ -944,6 +944,7 @@ pub fn picking(
     mut hud: ResMut<hud::Hud>,
     mut game: ResMut<Game>,
     mut raycast: MeshRayCast,
+    mut grab_offset: Local<Vec3>,
     props: Query<&Prop>,
     cards: Query<&Card>,
     link: Option<ResMut<Connection>>,
@@ -976,17 +977,22 @@ pub fn picking(
         return;
     };
     let scene = game.scene;
-    let items = game.items().to_vec();
-    if let Some((_, t)) = &mut game.editor.selection {
-        if let Some(point) = super::house::tabletop_placement(scene, t.kind, ray, &items, &catalog)
+    if let Some((id, mut t)) = game.editor.selection {
+        let mut ray = ray;
+        if id.is_some() {
+            ray.origin += *grab_offset;
+        }
+        if let Some(point) =
+            super::house::tabletop_placement(scene, t.kind, ray, game.items(), &catalog)
         {
-            let (w, d) = t.size();
             if t.surface != point.surface {
                 t.surface = point.surface;
                 t.rotation = point.rotation;
             }
+            let (w, d) = t.size();
             t.x = point.x - w / 2;
             t.z = point.z - d / 2;
+            game.editor.selection = Some((id, t));
             if click || release {
                 hud.drag_place = false;
                 game.edit(Edit::Place);
@@ -1014,9 +1020,9 @@ pub fn picking(
     let hits = raycast.cast_ray(ray, &MeshRayCastSettings::default().with_filter(&filter));
     let nearest_hit = hits.first().map(|(entity, _)| *entity);
     let hit_distance = hits.first().map(|(_, intersection)| intersection.distance);
-    let portal_hit = super::portals::portal_hit(game.scene, ray);
     if click
-        && let Some((distance, portal)) = portal_hit
+        && !game.editor.active
+        && let Some((distance, portal)) = super::portals::portal_hit(game.scene, ray)
         && hit_distance.is_none_or(|prop_distance| distance < prop_distance)
     {
         if game.begin_portal(portal, false) {
@@ -1060,20 +1066,24 @@ pub fn picking(
         host.say(format!("{icon} {line}{name}！"));
         return;
     }
-    let index = hit
-        .and_then(|e| props.get(e).ok())
-        .map(|p| p.0)
-        .or_else(|| {
-            cell.and_then(|cell| {
-                game.items().iter().rposition(|t| {
-                    t.surface == super::house::Surface::Floor
-                        && !t.kind.is_rug()
-                        && t.contains(cell)
-                })
+    let mut index = hit.and_then(|e| props.get(e).ok()).map(|p| p.0);
+    if game.editor.active
+        && let Some((i, distance)) = super::house::catalog_hit(scene, ray, game.items(), &catalog)
+        && (index.is_none()
+            || (hit_distance.is_some_and(|d| distance < d) && !props.iter().any(|p| p.0 == i)))
+    {
+        index = Some(i);
+    }
+    let index = index.or_else(|| {
+        cell.and_then(|cell| {
+            game.items().iter().rposition(|t| {
+                t.surface == super::house::Surface::Floor && !t.kind.is_rug() && t.contains(cell)
             })
-        });
+        })
+    });
     if game.editor.active {
         if let Some(i) = index {
+            *grab_offset = super::house::grab_offset(game.items()[i], ray, game.items(), &catalog);
             game.edit(Edit::Select(i));
         }
     } else if let Some(i) = index
@@ -1452,9 +1462,15 @@ pub fn animate(
         let breathe = 1. + (t * 2.62).sin() * 0.02;
         let w = if id.0 == 0 { 1.46 } else { 1.322 };
         let h = w * breathe * if nap { 0.74 } else { 1.04 };
-        tr.translation = a.feet + Vec3::Y * (h * 0.399 + 0.041 + bounce);
+        let width = w * a.facing / breathe;
+        let lift = if matches!(a.activity, PigActivity::Napping { .. }) {
+            id.nap_lift(width, h, tilt)
+        } else {
+            h * 0.399 + 0.041 + bounce
+        };
+        tr.translation = a.feet + Vec3::Y * lift;
         tr.rotation = Quat::from_rotation_y(rig.current.yaw) * Quat::from_rotation_z(tilt);
-        tr.scale = vec3(w * a.facing / breathe, h, 1.);
+        tr.scale = vec3(width, h, 1.);
     }
     for (id, mut tr) in &mut shadows {
         tr.set_if_neq(Transform {
@@ -1475,7 +1491,7 @@ pub fn animate(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -2149,7 +2165,7 @@ mod tests {
         );
     }
 
-    fn input_app(focused: bool) -> App {
+    pub(crate) fn input_app(focused: bool) -> App {
         let mut app = App::new();
         let (game, rig) = room();
         app.insert_resource(game)
@@ -2162,7 +2178,10 @@ mod tests {
             .init_resource::<AccumulatedMouseMotion>()
             .init_resource::<AccumulatedMouseScroll>()
             .add_message::<bevy::window::WindowEvent>()
-            .add_systems(Update, (chat::input, hud::buttons, controls).chain());
+            .add_systems(
+                Update,
+                (chat::input, hud::buttons, hud::route_wheel, controls).chain(),
+            );
         app.world_mut().spawn((
             PrimaryWindow,
             Window {
@@ -2363,6 +2382,212 @@ mod tests {
         game.edit(Edit::Place);
         assert_eq!(game.items().len(), 2);
         assert!(matches!(game.editor.selection, Some((None, _))));
+    }
+
+    fn picking_app(kind: impl FnOnce(&catalog::FurnitureCatalog) -> Kind) -> (App, Item) {
+        use bevy::camera::{CameraProjection, RenderTargetInfo};
+        let mut app = input_app(true);
+        app.init_resource::<Session>()
+            .init_resource::<Assets<Mesh>>()
+            .init_resource::<catalog::FurnitureCatalog>()
+            .add_systems(Update, picking.after(controls));
+        let world = app.world_mut();
+        world.run_system_cached(load_furniture_catalog).unwrap();
+        let catalog = world.resource::<catalog::FurnitureCatalog>();
+        let bookcase = item(kind(catalog), 4, 5, 0);
+        let mut game = world.resource_mut::<Game>();
+        game.layouts.insert(SceneId::Loft, vec![bookcase]);
+        game.actors[0].pos = point(ivec2(1, 1));
+        game.edit(Edit::Toggle);
+
+        let size = world
+            .query::<&Window>()
+            .single(world)
+            .unwrap()
+            .physical_size();
+        let mut projection = OrthographicProjection {
+            scaling_mode: ScalingMode::AutoMin {
+                min_width: 12.,
+                min_height: 9.6,
+            },
+            ..OrthographicProjection::default_3d()
+        };
+        projection.update(size.x as f32, size.y as f32);
+        let (mut camera, mut pose) = world
+            .query::<(&mut Camera, &mut GlobalTransform)>()
+            .single_mut(world)
+            .unwrap();
+        camera.computed.target_info = Some(RenderTargetInfo {
+            physical_size: size,
+            ..default()
+        });
+        camera.computed.clip_from_view = projection.get_clip_from_view();
+        *pose = Transform::from_xyz(8., 10., 14.)
+            .looking_at(Vec3::Y, Vec3::Y)
+            .into();
+        (app, bookcase)
+    }
+
+    fn pointer_frame(app: &mut App, at: Vec3, click: bool, rotate: bool) {
+        let world = app.world_mut();
+        let (camera, pose) = world
+            .query::<(&Camera, &GlobalTransform)>()
+            .single(world)
+            .unwrap();
+        let cursor = camera.world_to_viewport(pose, at).unwrap();
+        world
+            .query::<&mut Window>()
+            .single_mut(world)
+            .unwrap()
+            .set_cursor_position(Some(cursor));
+        let mut mouse = world.resource_mut::<ButtonInput<MouseButton>>();
+        mouse.reset_all();
+        if click {
+            mouse.press(MouseButton::Left);
+        }
+        let mut keys = world.resource_mut::<ButtonInput<KeyCode>>();
+        keys.reset_all();
+        if rotate {
+            keys.press(KeyCode::KeyR);
+        }
+        app.update();
+    }
+
+    #[test]
+    fn rotated_bookcase_can_be_picked_again_before_glb_meshes_attach() {
+        for turns in 1..=4 {
+            let (mut app, original) = picking_app(|catalog| {
+                let entry = catalog
+                    .items()
+                    .iter()
+                    .find(|e| e.id.as_str() == "pastel_living_bookcase_wide")
+                    .unwrap();
+                catalog.kind(entry).unwrap()
+            });
+            let mut placed = original;
+            for cycle in 0..3 {
+                // The first click is on the footprint. Subsequent clicks hit
+                // the upper shelf, whose floor projection misses the item.
+                let at = if cycle == 0 {
+                    point(ivec2(6, 5))
+                } else {
+                    placed.center() + Quat::from_rotation_y(placed.angle()) * vec3(0.66, 1.42, 0.)
+                };
+                pointer_frame(&mut app, at, true, false);
+                assert_eq!(
+                    app.world().resource::<Game>().editor.selection,
+                    Some((Some(0), placed)),
+                    "turns={turns}, cycle={cycle}"
+                );
+                for _ in 0..turns {
+                    pointer_frame(&mut app, at, false, true);
+                    pointer_frame(&mut app, at, false, false);
+                }
+                let shift = if cycle % 2 == 0 { 1 } else { -1 };
+                pointer_frame(&mut app, at + Vec3::X * CELL * shift as f32, true, false);
+                let (w, d) = placed.size();
+                placed.rotation = (placed.rotation + turns) % 4;
+                placed.x += shift + w / 2 - placed.size().0 / 2;
+                placed.z += d / 2 - placed.size().1 / 2;
+                let game = app.world().resource::<Game>();
+                assert!(game.editor.selection.is_none());
+                assert_eq!(game.items(), &[placed]);
+            }
+        }
+    }
+
+    #[test]
+    fn rotated_lamps_keep_their_mount_and_can_be_reselected() {
+        for (id, height) in [
+            ("cozy_home_lamp_table", 0.52),
+            ("autumn_lantern_lantern_hanging", -0.72),
+        ] {
+            let (mut app, mut lamp) = picking_app(|catalog| {
+                let entry = catalog
+                    .items()
+                    .iter()
+                    .find(|e| e.id.as_str() == id)
+                    .unwrap();
+                catalog.kind(entry).unwrap()
+            });
+            let mut game = app.world_mut().resource_mut::<Game>();
+            if lamp.surface == Surface::Floor {
+                let desk = item(Kind::Desk, 3, 5, 0);
+                game.layouts.get_mut(&SceneId::Loft).unwrap().push(desk);
+            }
+            let game = app.world().resource::<Game>();
+            let catalog = app.world().resource::<catalog::FurnitureCatalog>();
+            let pose = house::furniture_pose(game.scene, lamp, game.items(), catalog);
+            let at = pose.translation + Vec3::Y * height;
+            pointer_frame(&mut app, at, true, false);
+            assert_eq!(
+                app.world().resource::<Game>().editor.selection,
+                Some((Some(0), lamp))
+            );
+            pointer_frame(&mut app, at, false, true);
+            pointer_frame(&mut app, at, true, false);
+            lamp.rotation = 1;
+            let game = app.world().resource::<Game>();
+            assert!(game.editor.selection.is_none());
+            assert_eq!(game.items()[0], lamp);
+            pointer_frame(&mut app, at, true, false);
+            assert_eq!(
+                app.world().resource::<Game>().editor.selection,
+                Some((Some(0), lamp))
+            );
+        }
+    }
+
+    #[test]
+    fn rotating_and_reselecting_rebuilt_shelf_mesh_keeps_its_anchor() {
+        use bevy::camera::{primitives::MeshAabb, visibility::ViewVisibility};
+        let (mut app, mut shelf) = picking_app(|_| Kind::Shelf);
+        // Run the real scenery rebuild and transform propagation headlessly.
+        // Supply the visibility and mesh bounds normally set by the renderer.
+        app.add_plugins((
+            bevy::app::TaskPoolPlugin::default(),
+            AssetPlugin::default(),
+            TransformPlugin,
+        ))
+        .init_resource::<model::Library>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .init_resource::<Assets<Image>>()
+        .add_systems(Update, model::rebuild.after(picking))
+        .add_systems(
+            PostUpdate,
+            |mut commands: Commands,
+             meshes: Res<Assets<Mesh>>,
+             parts: Query<(Entity, &Mesh3d), Added<Prop>>| {
+                for (e, mesh) in &parts {
+                    commands.entity(e).insert((
+                        meshes.get(&mesh.0).unwrap().get_aabb().unwrap(),
+                        InheritedVisibility::VISIBLE,
+                        ViewVisibility::VISIBLE,
+                    ));
+                }
+            },
+        );
+        app.update();
+        let center = shelf.center();
+        for turn in 0..=4 {
+            // The top shelf projects well outside the floor footprint.
+            let top = center + Vec3::Y * 2.35;
+            pointer_frame(&mut app, top, true, false);
+            assert_eq!(
+                app.world().resource::<Game>().editor.selection,
+                Some((Some(0), shelf))
+            );
+            if turn == 4 {
+                break;
+            }
+            pointer_frame(&mut app, top, false, true);
+            pointer_frame(&mut app, top, true, false);
+            let game = app.world().resource::<Game>();
+            assert!(game.editor.selection.is_none());
+            shelf = game.items()[0];
+            assert_eq!(shelf.rotation, (turn + 1) % 4);
+            assert_eq!(shelf.center(), center);
+        }
     }
 
     #[test]

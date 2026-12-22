@@ -924,10 +924,7 @@ pub fn rebuild(
                 // A saved layout may still mention a retired catalog ID.
                 continue;
             };
-            let mut item_pose = super::house::glb_item_pose(game.scene, t, &catalog);
-            if t.kind.mount() == super::catalog::Mount::Tabletop {
-                item_pose.translation.y = super::house::tabletop_height(t, game.items(), &catalog);
-            }
+            let item_pose = super::house::furniture_pose(game.scene, t, game.items(), &catalog);
             super::glb::spawn(
                 &mut art.commands,
                 &art.asset_server,
@@ -1015,7 +1012,12 @@ pub fn preview(
             && item.kind == prior.kind
             && style == old_style
         {
-            transform.set_if_neq(pose(game.scene, item));
+            transform.set_if_neq(super::house::furniture_pose(
+                game.scene,
+                item,
+                game.items(),
+                &catalog,
+            ));
             if valid != was_valid
                 && let Some(children) = children
             {
@@ -1042,10 +1044,7 @@ pub fn preview(
             let Some(path) = super::glb::model_path(&catalog, id) else {
                 return;
             };
-            let mut item_pose = super::house::glb_item_pose(game.scene, t, &catalog);
-            if t.kind.mount() == super::catalog::Mount::Tabletop {
-                item_pose.translation.y = super::house::tabletop_height(t, game.items(), &catalog);
-            }
+            let item_pose = super::house::furniture_pose(game.scene, t, game.items(), &catalog);
             super::glb::spawn(
                 &mut art.commands,
                 &art.asset_server,

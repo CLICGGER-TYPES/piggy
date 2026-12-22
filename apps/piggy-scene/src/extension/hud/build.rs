@@ -127,6 +127,8 @@ pub(super) fn build_status_line(
     }
 }
 
+// Keep the wheel target on the unanimated drawer. Its contents shrink and
+// slide in again whenever changing the page rebuilds the catalog.
 #[derive(Component)]
 pub struct CatalogPanel;
 
@@ -314,6 +316,7 @@ impl Painter<'_, '_, '_> {
             .c
             .spawn((
                 Root::Catalog,
+                CatalogPanel,
                 Node {
                     position_type: PositionType::Absolute,
                     left: px(8),
@@ -339,9 +342,7 @@ impl Painter<'_, '_, '_> {
                 },
                 CREAM,
             );
-            self.c
-                .entity(bar)
-                .insert((UiJuice::new(Cue::Catalog, false), CatalogPanel));
+            self.c.entity(bar).insert(UiJuice::new(Cue::Catalog, false));
             let label = self.c.spawn((ChildOf(bar), row())).id();
             self.text(label, "建造目录", 13., INK);
             self.text(label, "已收起", 12., MUTED);
@@ -369,7 +370,7 @@ impl Painter<'_, '_, '_> {
         );
         self.c
             .entity(panel)
-            .insert((UiJuice::new(Cue::Catalog, false), CatalogPanel));
+            .insert(UiJuice::new(Cue::Catalog, false));
 
         let entries = inventory.map(|catalog| {
             catalog
@@ -613,28 +614,35 @@ impl Painter<'_, '_, '_> {
     }
 }
 
-pub fn catalog_wheel(
+#[allow(clippy::too_many_arguments)]
+pub fn route_wheel(
     window: Single<&Window, With<PrimaryWindow>>,
     wheel: Res<AccumulatedMouseScroll>,
     game: Res<Game>,
     mut hud: ResMut<Hud>,
     inventory: Option<Res<FurnitureCatalog>>,
-    panels: Query<(&ComputedNode, &UiGlobalTransform), With<CatalogPanel>>,
+    mut rig: ResMut<Rig>,
+    panels: Query<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), With<CatalogPanel>>,
+    surfaces: Query<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), With<UiJuice>>,
 ) {
-    if !window.focused || !game.editor.active || hud.build_collapsed {
-        return;
-    }
     let dy = wheel.delta.y;
-    if dy == 0. {
+    if !window.focused || game.transit.is_some() || dy == 0. {
         return;
     }
     let Some(pointer) = window.physical_cursor_position() else {
         return;
     };
-    if !panels
-        .iter()
-        .any(|(node, transform)| node.contains_point(*transform, pointer))
-    {
+    // Visible panels own the wheel even before entrance animations allow
+    // clicks. Capture before checking page limits, collapse or edit mode.
+    let hit =
+        |(node, transform, visible): (&ComputedNode, &UiGlobalTransform, &InheritedVisibility)| {
+            visible.get() && node.contains_point(*transform, pointer)
+        };
+    let catalog = game.editor.active && panels.iter().any(hit);
+    if catalog || surfaces.iter().any(hit) {
+        rig.over_ui = true;
+    }
+    if !catalog || hud.build_collapsed || hud.chat.open || hud.block_controls {
         return;
     }
     let cols = grid_cols(window.width());
@@ -659,6 +667,104 @@ pub fn catalog_wheel(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::input::mouse::MouseScrollUnit;
+
+    fn wheel_app() -> App {
+        let mut app = play::tests::input_app(true);
+        let world = app.world_mut();
+        world
+            .query::<&mut Window>()
+            .single_mut(world)
+            .unwrap()
+            .set_physical_cursor_position(Some(Vec2::splat(10.).as_dvec2()));
+        *world.query::<&mut Projection>().single_mut(world).unwrap() =
+            Projection::from(OrthographicProjection::default_3d());
+        // Let the camera settle to the target each frame.
+        world
+            .resource_mut::<Time>()
+            .advance_by(std::time::Duration::from_secs(2));
+        app
+    }
+
+    fn zoom(app: &mut App) -> f32 {
+        app.update();
+        let world = app.world_mut();
+        let Projection::Orthographic(camera) = world.query::<&Projection>().single(world).unwrap()
+        else {
+            panic!("expected orthographic camera");
+        };
+        camera.scale
+    }
+
+    fn wheel_surface() -> impl Bundle {
+        (
+            ComputedNode {
+                size: Vec2::splat(100.),
+                ..default()
+            },
+            UiGlobalTransform::default(),
+            InheritedVisibility::VISIBLE,
+        )
+    }
+
+    #[test]
+    fn catalog_wheel_pages_without_zoom_during_rebuild_at_limits_and_when_collapsed() {
+        let mut app = wheel_app();
+        app.world_mut().resource_mut::<Game>().editor.active = true;
+        let mut hud = app.world_mut().resource_mut::<Hud>();
+        hud.series = CLASSIC_SERIES;
+        hud.catalog_page = 2;
+        app.world_mut().spawn((CatalogPanel, wheel_surface()));
+        let initial = zoom(&mut app);
+        app.world_mut()
+            .resource_mut::<AccumulatedMouseScroll>()
+            .delta
+            .y = 1.;
+        for page in [1, 0, 0] {
+            assert_eq!(zoom(&mut app), initial);
+            assert_eq!(app.world().resource::<Hud>().catalog_page, page);
+        }
+        let mut hud = app.world_mut().resource_mut::<Hud>();
+        hud.build_collapsed = true;
+        hud.catalog_page = 2;
+        app.world_mut()
+            .resource_mut::<AccumulatedMouseScroll>()
+            .delta
+            .y = 0.;
+        let collapsed = zoom(&mut app);
+        app.world_mut()
+            .resource_mut::<AccumulatedMouseScroll>()
+            .delta
+            .y = 1.;
+        assert_eq!(zoom(&mut app), collapsed);
+        assert_eq!(app.world().resource::<Hud>().catalog_page, 2);
+    }
+
+    #[test]
+    fn visible_popup_captures_pixel_scroll_before_clicks_are_enabled() {
+        let mut app = wheel_app();
+        app.world_mut().resource_mut::<Hud>().menu = true;
+        let popup = app
+            .world_mut()
+            .spawn((
+                wheel_surface(),
+                Button {
+                    action: Action::Panel,
+                    base: CREAM,
+                },
+                UiJuice::new(Cue::Menu, false),
+            ))
+            .id();
+        let initial = zoom(&mut app);
+        let mut wheel = app.world_mut().resource_mut::<AccumulatedMouseScroll>();
+        wheel.unit = MouseScrollUnit::Pixel;
+        wheel.delta.y = 32.;
+        assert_eq!(zoom(&mut app), initial);
+        app.world_mut()
+            .entity_mut(popup)
+            .insert(InheritedVisibility::HIDDEN);
+        assert!(zoom(&mut app) < initial);
+    }
 
     #[test]
     fn grid_is_two_rows_of_eight_or_nine_and_pages_sixteen_or_eighteen() {

@@ -163,6 +163,30 @@ fn surface_wall_hit(ray: Ray3d, scene: SceneId, surface: Surface) -> Option<(f32
     .then_some((distance, hit))
 }
 
+const CEILING_PLANE: f32 = 3.08;
+
+/// Keep the same grab point when picking up an existing item. A ray through
+/// the top of a tall mesh can land several tiles beyond its base. Recenter
+/// that ray on the original mounting plane before snapping to the grid.
+pub fn grab_offset(
+    item: Item,
+    ray: Ray3d,
+    items: &[Item],
+    catalog: &super::catalog::FurnitureCatalog,
+) -> Vec3 {
+    use super::catalog::Mount;
+    let y = match item.kind.mount() {
+        Mount::Floor => 0.,
+        Mount::Tabletop => tabletop_height(item, items, catalog),
+        Mount::Ceiling => CEILING_PLANE,
+        Mount::Wall => return Vec3::ZERO,
+    };
+    let (w, d) = item.size();
+    let anchor = point(ivec2(item.x + w / 2, item.z + d / 2)) + Vec3::Y * y;
+    ray.intersect_plane(anchor, InfinitePlane3d::new(Vec3::Y))
+        .map_or(Vec3::ZERO, |distance| anchor - ray.get_point(distance))
+}
+
 /// Resolve the furniture's mount type against the room surfaces. The hit
 /// point is quantized to the same half metre grid used by placement and save.
 pub fn placement_surface(scene: SceneId, kind: Kind, ray: Ray3d) -> Option<PlacementPoint> {
@@ -207,7 +231,7 @@ pub fn placement_surface(scene: SceneId, kind: Kind, ray: Ray3d) -> Option<Place
                 return None;
             }
             let distance =
-                ray.intersect_plane(vec3(0., 3.08, 0.), InfinitePlane3d::new(Vec3::Y))?;
+                ray.intersect_plane(Vec3::Y * CEILING_PLANE, InfinitePlane3d::new(Vec3::Y))?;
             if distance < 0. {
                 return None;
             }
@@ -406,9 +430,10 @@ pub fn item_pose(scene: SceneId, item: Item) -> Transform {
 
 /// GLB wall pivots are authored at their top edge. Keep their visible bottom
 /// aligned with the same half-metre wall cells used by legacy furniture.
-pub fn glb_item_pose(
+pub fn furniture_pose(
     scene: SceneId,
     item: Item,
+    items: &[Item],
     catalog: &super::catalog::FurnitureCatalog,
 ) -> Transform {
     let mut pose = item_pose(scene, item);
@@ -417,8 +442,44 @@ pub fn glb_item_pose(
         && let Some(entry) = catalog.items().iter().find(|entry| entry.id.as_str() == id)
     {
         pose.translation.y = item.z as f32 * CELL + entry.size[2];
+    } else if item.kind.mount() == super::catalog::Mount::Tabletop {
+        pose.translation.y = tabletop_height(item, items, catalog);
     }
     pose
+}
+
+/// A rebuilt GLB can be visible before its mesh children acquire Prop IDs.
+/// Test its authored local bounds with the very same pivot as the renderer.
+pub fn catalog_hit(
+    scene: SceneId,
+    ray: Ray3d,
+    items: &[Item],
+    catalog: &super::catalog::FurnitureCatalog,
+) -> Option<(usize, f32)> {
+    use super::catalog::Mount;
+    use bevy::{picking::mesh_picking::ray_cast::ray_aabb_intersection_3d, shape::Aabb3d};
+    items
+        .iter()
+        .copied()
+        .enumerate()
+        .filter_map(|(i, item)| {
+            let id = item.kind.glb_id()?;
+            let entry = catalog
+                .items()
+                .iter()
+                .find(|entry| entry.id.as_str() == id)?;
+            let [width, depth, height] = entry.size;
+            let half = vec3(width, height, depth) * 0.5;
+            let center = match item.kind.mount() {
+                Mount::Floor | Mount::Tabletop => Vec3::Y * half.y,
+                Mount::Ceiling => -Vec3::Y * half.y,
+                Mount::Wall => vec3(0., -half.y, half.z),
+            };
+            let pose = furniture_pose(scene, item, items, catalog);
+            ray_aabb_intersection_3d(ray, &Aabb3d::new(center, half), &pose.compute_affine())
+                .map(|distance| (i, distance))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
 }
 
 pub fn walk_target(scene: SceneId, item: Item, grid: &Grid) -> IVec2 {

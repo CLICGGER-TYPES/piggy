@@ -1,7 +1,7 @@
 //! Header, dock and labels
 //! are retained independently. Only an actual content change replaces a tree.
 mod build;
-pub use build::catalog_wheel;
+pub use build::route_wheel;
 
 use super::{
     catalog::{FurnitureCatalog, PACK_SERIES},
@@ -1540,6 +1540,7 @@ impl Painter<'_, '_, '_> {
                         border_radius: BorderRadius::all(px(17)),
                         ..row()
                     },
+                    UiJuice::still(),
                     BackgroundColor(rgb(PAPER)),
                     BorderColor::all(rgb(SAND)),
                     shade(),
@@ -1581,6 +1582,7 @@ impl Painter<'_, '_, '_> {
                     border: UiRect::all(px(2)),
                     ..row()
                 },
+                UiJuice::still(),
                 BackgroundColor(rgb(PAPER)),
                 BorderColor::all(rgb(SAND)),
                 shade(),

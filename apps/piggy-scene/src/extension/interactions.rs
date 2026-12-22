@@ -114,10 +114,14 @@ impl Game {
             },
             Nap => PigActivity::Napping {
                 prop,
-                bed_pos: if item.kind == Kind::PigBed {
-                    local(0.16, 0.22)
-                } else {
-                    local(0.86, 0.08)
+                // Rest on the quilt or cushion, clear of the raised pillows.
+                // The card renderer accounts for tilt and breathing.
+                bed_pos: match item.kind {
+                    Kind::PigBed => local(0.24 + 0.18 / 2., 0.),
+                    Kind::CanopyBed => local(0.55 + 0.22 / 2., 0.22),
+                    Kind::Bed => local(0.803 + 0.103 / 2., 0.32),
+                    Kind::Glb(key) => local(key.mattress_y(), 0.2),
+                    _ => unreachable!("only beds support napping"),
                 },
                 started,
             },
@@ -416,6 +420,53 @@ mod tests {
     use super::*;
 
     #[test]
+    fn naps_land_on_classic_and_cc0_mattresses_after_rotation() {
+        use super::super::catalog::{FurnitureCatalog, FurnitureInteract};
+        let catalog =
+            FurnitureCatalog::from_json(include_str!("../../assets/furniture/catalog.json"))
+                .unwrap();
+        let mut beds = vec![
+            (Kind::Bed, 0.8545, 0.32),
+            (Kind::CanopyBed, 0.66, 0.22),
+            (Kind::PigBed, 0.33, 0.),
+        ];
+        for entry in catalog
+            .items()
+            .iter()
+            .filter(|e| e.interact == FurnitureInteract::Lie)
+        {
+            let mattress = match entry.id.as_str() {
+                "pastel_living_bed_bunk" => 1.54,
+                _ => match entry.series.as_str() {
+                    "cozy_home" => 0.30,
+                    "pastel_living" => 0.50,
+                    "storybook_study" => 0.42,
+                    _ => panic!("verify mattress height for {}", entry.id),
+                },
+            };
+            beds.push((catalog.kind(entry).unwrap(), mattress, 0.2));
+        }
+        assert!(beds.len() >= 11);
+        let mut game = Game::default();
+        game.sync_actors();
+        for (kind, height, offset) in beds {
+            for turn in 0..4 {
+                let bed = super::super::item(kind, 5, 5, turn);
+                game.layouts.insert(SceneId::Loft, vec![bed]);
+                game.interact(0, 0, 1.);
+                let PigActivity::Napping { bed_pos, .. } = game.actors[0].activity else {
+                    panic!("{kind:?} did not start a nap");
+                };
+                let local = Quat::from_rotation_y(-bed.angle()) * (bed_pos - bed.center());
+                assert!(
+                    local.abs_diff_eq(vec3(0., height, offset), 1e-5),
+                    "{kind:?}: {local:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn featured_furniture_has_its_own_interaction_feedback_and_pig_bed_posture() {
         let cases = [
             (Kind::PigBed, "🐽 蜷进软软的猪猪窝垫，呼噜呼噜～"),
@@ -443,7 +494,11 @@ mod tests {
                 let PigActivity::Napping { bed_pos, .. } = game.actors[0].activity else {
                     panic!("PigBed should use the napping activity");
                 };
-                assert!(bed_pos.y < 0.3, "PigBed sleep pose floats at {bed_pos:?}");
+                // The cushion is an ellipsoid centred at 0.24 with diameter 0.18.
+                assert!(
+                    (bed_pos.y - 0.33).abs() < 1e-5,
+                    "PigBed pose at {bed_pos:?}"
+                );
             }
         }
     }

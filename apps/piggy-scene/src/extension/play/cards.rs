@@ -9,6 +9,32 @@ use bevy::light::NotShadowCaster;
 use piggy_core::wardrobe::WardrobeSlot;
 use std::collections::BTreeMap;
 
+impl Card {
+    // Cache the bottom opaque pixel of each column. Transparent padding and
+    // the lowest foot differ between skins, and the nap tilts the billboard.
+    fn from_image(index: usize, image: &Image) -> Self {
+        let size = vec2(image.width() as f32, image.height() as f32);
+        let edge = (0..image.width())
+            .filter_map(|x| {
+                let y = (0..image.height()).rev().find(|&y| {
+                    image
+                        .get_color_at(x, y)
+                        .is_ok_and(|color| color.alpha() >= 0.5)
+                })?;
+                Some(vec2(x as f32 + 0.5, y as f32 + 1.) / size - Vec2::splat(0.5))
+            })
+            .collect();
+        Self(index, edge)
+    }
+
+    pub(super) fn nap_lift(&self, width: f32, height: f32, tilt: f32) -> f32 {
+        // Image Y points down. Project onto world -Y after scale and tilt.
+        let (sin, cos) = tilt.sin_cos();
+        let down = vec2(-width * sin, height * cos);
+        self.1.iter().map(|p| p.dot(down)).fold(0., f32::max) + 0.012
+    }
+}
+
 pub struct CastKey {
     style: Style,
     skins: Vec<String>,
@@ -92,8 +118,13 @@ pub fn cast(
             }
             None => lib.card_material(&actor.skin, &mut images, &mut mats, aero),
         };
+        let sprite = mats
+            .get(&material)
+            .and_then(|mat| mat.base_color_texture.as_ref())
+            .and_then(|handle| images.get(handle))
+            .expect("pig cards are built from embedded PNGs");
         let mut entity = c.spawn((
-            Card(i),
+            Card::from_image(i, sprite),
             Mesh3d(quad.clone()),
             MeshMaterial3d(material),
             Transform::default(),
@@ -143,6 +174,42 @@ fn costume(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn napping_sprite_clears_the_mattress_through_tilt_and_breathing() {
+        let mut images = Assets::default();
+        for skin in ["default", "devil", "chef"] {
+            let material = skins::card(skin, &mut images, false);
+            let image = images
+                .get(material.base_color_texture.unwrap().id())
+                .unwrap();
+            let card = Card::from_image(0, image);
+            let mut pixels = Vec::new();
+            for x in 0..image.width() {
+                for y in 0..image.height() {
+                    if image.get_color_at(x, y).unwrap().alpha() >= 0.5 {
+                        pixels.push(vec3(
+                            (x as f32 + 0.5) / image.width() as f32 - 0.5,
+                            0.5 - (y as f32 + 0.5) / image.height() as f32,
+                            0.,
+                        ));
+                    }
+                }
+            }
+            for width in [-1.46, 1.46] {
+                for (tilt, breath) in [(0.352, 0.98), (0.408, 1.02)] {
+                    let scale = vec3(width / breath, 1.46 * 0.74 * breath, 1.);
+                    let lift = card.nap_lift(scale.x, scale.y, tilt);
+                    let rotation = Quat::from_rotation_z(tilt);
+                    let bottom = pixels
+                        .iter()
+                        .map(|&point| (rotation * (scale * point)).y + lift)
+                        .fold(f32::INFINITY, f32::min);
+                    assert!((0.01..0.02).contains(&bottom), "{skin}: {bottom}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn changing_slots_invalidates_host_card_and_both_frames_load() {
