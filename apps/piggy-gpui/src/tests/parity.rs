@@ -43,6 +43,25 @@ fn grid_pages_cover_empty_sparse_and_full_catalogues() {
     }
     panel.route = Route::Home;
     assert!(panel.height_for() >= NINE_GRID_HEIGHT);
+    let standard_grid = NINE_GRID_HEIGHT + pages::GRID_FOOTER;
+    panel.notice = None;
+    panel.wardrobe_shop_open = false;
+    panel.shop_shelf = None;
+    panel.shop_ext = None;
+    panel.shop_pick = None;
+    panel.bag_shelf = BagShelf::Overview;
+    panel.dex_section = None;
+    panel.ext_selected = None;
+    for app in [AppKey::Bag, AppKey::Dex, AppKey::Extensions] {
+        panel.route = Route::App(app);
+        assert_eq!(
+            panel.height_for(),
+            standard_grid,
+            "{app:?} should match standard nine-grid height"
+        );
+    }
+    panel.route = Route::App(AppKey::Shop);
+    assert_eq!(panel.height_for(), pages::wardrobe_shop::HEIGHT);
 }
 
 #[test]

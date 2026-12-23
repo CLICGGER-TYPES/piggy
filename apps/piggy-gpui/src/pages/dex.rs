@@ -157,9 +157,7 @@ impl PiggyPanel {
         }
         let mut grid = Tiles::default();
         for entry in entries {
-            let in_use = section == DexSection::Skins
-                && !self.view.wardrobe.active
-                && self.view.current_skin == entry.key;
+            let in_use = section == DexSection::Skins && self.skin_in_use(&entry.key);
             let tile = collection_tile(section, &entry, in_use);
             grid = grid.child(
                 tile.id(gpui::SharedString::from(format!(
@@ -209,8 +207,9 @@ impl PiggyPanel {
             .mb(px(10.))
             .children(labels.iter().enumerate().map(|(index, &label)| {
                 catalogue_chip(index, label, index == active).on_click(cx.listener(
-                    move |this, _, _, cx| {
+                    move |this, _, window, cx| {
                         if this.select_catalogue_filter(key, index) {
+                            this.resize_panel(window, cx);
                             cx.notify();
                         }
                     },
@@ -261,7 +260,7 @@ impl PiggyPanel {
     pub(crate) fn collection_entries(&self, section: DexSection) -> Vec<CollectionEntry> {
         let from_catalogue = |entry: &DexEntry| {
             let count = self.dex_acquired(section, entry.key).unwrap_or(0);
-            let available = section == DexSection::Skins && entry.source != "职业解锁";
+            let available = section == DexSection::Skins && self.skin_unlocked(entry.key);
             CollectionEntry {
                 key: entry.key.into(),
                 name: entry.label.into(),

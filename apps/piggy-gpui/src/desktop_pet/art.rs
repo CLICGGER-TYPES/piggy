@@ -2,7 +2,7 @@ use super::*;
 
 // Motion effects only transform the resident's cached stage/skin art.
 pub(super) fn body_key(keys: &[String; Pose::ALL.len()], pose: Pose, dead: bool) -> &str {
-    if dead { "soul" } else { &keys[pose as usize] }
+    if dead { "grave" } else { &keys[pose as usize] }
 }
 
 pub(super) fn body_layer(

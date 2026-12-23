@@ -409,6 +409,8 @@ mod tests {
         fs::create_dir_all(install.join("save-data")).unwrap();
         fs::create_dir_all(install.join("assets")).unwrap();
         fs::write(install.join("assets/obsolete"), "obsolete").unwrap();
+        fs::write(install.join("piggy.install.ini"), "installed").unwrap();
+        fs::write(install.join("piggy.save.json"), "user save").unwrap();
         fs::write(install.join("save-data/slot"), "mine").unwrap();
         fs::write(install.join("piggy"), "old").unwrap();
         let staged = stage_verified_archive(&archive, &install, "1.2.3-rc.1").unwrap();
@@ -429,6 +431,22 @@ mod tests {
             b"new"
         );
         assert!(!install.join("assets/obsolete").exists());
+        for file in [
+            "assets/wardrobe/manifest.json",
+            "assets/extensions/farm/bg-big-day-sunny.webp",
+            "piggy-room",
+            "piggy.update.pub",
+        ] {
+            assert_eq!(fs::read(install.join(file)).unwrap(), b"new");
+        }
+        assert_eq!(
+            fs::read(install.join("piggy.install.ini")).unwrap(),
+            b"installed"
+        );
+        assert_eq!(
+            fs::read(install.join("piggy.save.json")).unwrap(),
+            b"user save"
+        );
         assert!(!staged.exists());
     }
 

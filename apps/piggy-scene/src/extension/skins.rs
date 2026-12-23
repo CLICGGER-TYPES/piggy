@@ -3,6 +3,7 @@ use bevy::{
     image::{CompressedImageFormats, ImageSampler, ImageType},
     prelude::*,
 };
+use piggy_core::wardrobe::{WardrobeComposer, classic_slots, load_official_wardrobe_catalog};
 
 macro_rules! pig {
     ($folder:literal) => {
@@ -14,25 +15,25 @@ macro_rules! pig {
     };
 }
 
-fn png(skin: &str) -> &'static [u8] {
-    match skin {
-        "mint" => pig!("skins/skin-mint"),
-        "chef" => pig!("skins/career-chef"),
-        "astronaut" => pig!("skins/career-astronaut"),
-        "detective" => pig!("skins/skin-detective"),
-        "angel" => pig!("skins/skin-angel"),
-        "pirate" => pig!("skins/skin-pirate"),
-        "wizard" => pig!("skins/skin-wizard"),
+pub fn card(skin: &str, images: &mut Assets<Image>, aero: bool) -> StandardMaterial {
+    // Visitors and older clients send just a key. Use the same alpha order
+    // as the host, without consulting any local imported packs for visitors.
+    if let Some(slots) = classic_slots(skin)
+        && let Some(bytes) =
+            WardrobeComposer::new(1).compose(&load_official_wardrobe_catalog(), &slots, false)
+        && let Some(material) = from_png(skin, &bytes, images, aero)
+    {
+        return material;
+    }
+    // A missing or damaged wardrobe pack must still leave a visible pig.
+    let bytes: &[u8] = match skin {
         "king" => pig!("forms/pig-king"),
         "devil" => pig!("forms/pig-devil"),
         "round" => pig!("forms/pig-round"),
         "fat" => pig!("forms/pig-fat"),
         _ => pig!("base/piglet"),
-    }
-}
-
-pub fn card(skin: &str, images: &mut Assets<Image>, aero: bool) -> StandardMaterial {
-    from_png(skin, png(skin), images, aero).expect("embedded pig PNG")
+    };
+    from_png(skin, bytes, images, aero).expect("embedded pig PNG")
 }
 
 pub fn from_png(

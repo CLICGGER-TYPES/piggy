@@ -7,7 +7,34 @@ use piggy_core::wardrobe::{
 };
 use std::{collections::BTreeMap, sync::Arc};
 mod thumbnails;
-use thumbnails::{classic_art, wardrobe_thumbnail};
+use thumbnails::classic_art;
+pub(super) use thumbnails::wardrobe_thumbnail;
+
+// Keep the same footprint for both tabs, including short final pages.
+// PanelFrame takes 65 px including header, border and padding.
+const PREVIEW: f32 = 72.;
+const TAB_GAP: f32 = 4.;
+const ACTION_HEIGHT: f32 = 40.;
+pub(crate) const HEIGHT: f32 = 65.
+    + PREVIEW
+    + 32.
+    + 2. * 5.
+    + 28.
+    + super::catalog_ui::GRID_HEIGHT
+    + 22.
+    + ACTION_HEIGHT
+    + 3. * TAB_GAP;
+
+// Keep old clients and room peers on the same look when a preset is worn.
+// A custom mix has no lossless single-key representation.
+pub(super) fn write_wardrobe(save: &mut NativeSave, state: &WardrobeState) -> Result<(), String> {
+    if state.active {
+        let key = piggy_core::wardrobe::classic_key(&state.equipped).unwrap_or("default");
+        save.pig["skin"] = key.into();
+    }
+    save.pig["wardrobe"] = serde_json::to_value(state).map_err(|e| e.to_string())?;
+    Ok(())
+}
 
 fn preview_status(state: &WardrobeState, skin: &str) -> String {
     if state.active
@@ -19,7 +46,7 @@ fn preview_status(state: &WardrobeState, skin: &str) -> String {
     {
         format!("已搭 {} 件", state.equipped.len())
     } else if !state.active && !skin.is_empty() && skin != "default" {
-        "经典皮肤".into()
+        "导入外观".into()
     } else {
         "素颜默认".into()
     }
@@ -79,7 +106,7 @@ impl PiggyPanel {
             self.view.wardrobe = state;
             return Ok(false);
         };
-        save.pig["wardrobe"] = serde_json::to_value(&state).map_err(|e| e.to_string())?;
+        write_wardrobe(&mut save, &state)?;
         let view = PanelView::from_native(&save);
         self.save_change(save, PendingChange::View(view))?;
         Ok(true)
@@ -109,10 +136,10 @@ impl PiggyPanel {
         let mut tabs = div()
             .flex()
             .gap(px(3.))
-            .p(px(3.))
+            .p(px(2.))
             .rounded_full()
             .bg(rgb(0xefe7d6));
-        for (index, title) in [(0, "自由搭"), (1, "套装"), (2, "经典皮肤")] {
+        for (index, title) in [(0, "自由搭"), (1, "套装")] {
             let selected = self.wardrobe_tab == index;
             tabs = tabs.child(
                 div()
@@ -218,7 +245,8 @@ impl PiggyPanel {
             .flex()
             .items_center()
             .gap(px(5.))
-            .p(px(7.))
+            .px(px(7.))
+            .h(px(ACTION_HEIGHT))
             .rounded(px(12.))
             .bg(rgb(0xfff2dc))
             .child(
@@ -353,12 +381,13 @@ impl PiggyPanel {
         div()
             .flex()
             .flex_col()
-            .gap(px(6.))
+            .gap(px(TAB_GAP))
             .child(slots)
             .child(grid)
             .child(pagination(page, pages, Self::change_wardrobe_page, cx))
-            .when_some(locked, |body, part| {
-                body.child(self.locked_part_card(part, cx))
+            .child(match locked {
+                Some(part) => self.locked_part_card(part, cx),
+                None => self.wardrobe_actions(cx),
             })
     }
 
@@ -418,7 +447,7 @@ impl PiggyPanel {
             .flex()
             .items_center()
             .gap(px(12.))
-            .h(px(88.))
+            .h(px(PREVIEW))
             .px(px(10.))
             .rounded(px(16.))
             .bg(rgb(0xfff3de))
@@ -426,7 +455,7 @@ impl PiggyPanel {
             .border_color(rgb(theme::BORDER_LIGHT))
             .child(
                 gpui::img(art)
-                    .size(px(74.))
+                    .size(px(64.))
                     .flex_shrink_0()
                     .object_fit(gpui::ObjectFit::Contain),
             )
@@ -459,7 +488,9 @@ impl PiggyPanel {
                     .all(|id| self.view.wardrobe.unlocked_parts.contains(id))
             })
             .count();
-        let pages = presets.len().div_ceil(PAGE_SIZE).max(1);
+        let saved = &self.view.wardrobe.saved_outfits;
+        let total_entries = presets.len() + saved.len() + 1 + self.view.custom_skins.len();
+        let pages = total_entries.div_ceil(PAGE_SIZE);
         let page = self.wardrobe_page.min(pages - 1);
         let mut grid = catalog_grid();
         let mut detail = None;
@@ -513,6 +544,7 @@ impl PiggyPanel {
                     .filter(|id| !state.unlocked_parts.contains(*id))
                     .filter_map(|id| catalog().parts.get(id))
                     .min_by_key(|p| p.source != WardrobeSource::Shop);
+                let career = missing.is_some_and(|part| part.source == WardrobeSource::Career);
                 let buttons = div()
                     .grid()
                     .grid_cols(2)
@@ -522,7 +554,7 @@ impl PiggyPanel {
                             move |this, _, _, cx| this.apply_wardrobe_slots(&partial, cx),
                         )),
                     )
-                    .when_some(missing, |row, part| {
+                    .when_some(missing.filter(|_| !career), |row, part| {
                         row.child(mini_button("preset-find", "去商店补齐", true).on_click(
                             cx.listener(move |this, _, window, cx| {
                                 this.open_part_shop(part, window, cx)
@@ -532,166 +564,154 @@ impl PiggyPanel {
                 detail = Some(
                     div()
                         .flex()
-                        .flex_col()
-                        .gap(px(6.))
-                        .p(px(8.))
+                        .items_center()
+                        .justify_between()
+                        .px(px(6.))
+                        .h(px(ACTION_HEIGHT))
                         .rounded(px(12.))
                         .bg(rgb(0xfff2dc))
                         .child(
                             div()
                                 .text_size(px(11.))
-                                .child(format!("还缺 {} 件 · {}", total - owned, preset.label))
+                                .child(if career {
+                                    "职业解锁".into()
+                                } else {
+                                    format!("还缺 {} 件", total - owned)
+                                })
                                 .truncate(),
                         )
                         .child(buttons),
                 );
             }
         }
+        // Share the six-tile pager with personal outfits and imported ZIPs.
+        let visible = page * PAGE_SIZE..(page + 1) * PAGE_SIZE;
+        for (i, outfit) in saved.iter().enumerate() {
+            if !visible.contains(&(presets.len() + i)) {
+                continue;
+            }
+            let slots = outfit.slots.clone();
+            let id = outfit.id.clone();
+            let picked = self.wardrobe_pick.as_ref() == Some(&id);
+            grid = grid.child(
+                catalog_tile(
+                    format!("outfit-use-{id}"),
+                    wardrobe_thumbnail(&slots),
+                    &outfit.label,
+                    self.view.wardrobe.active && self.view.wardrobe.equipped == slots,
+                    Some(("自存".into(), true)),
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.wardrobe_pick = Some(id.clone());
+                    this.apply_wardrobe_slots(&slots, cx);
+                })),
+            );
+            if picked {
+                let id = outfit.id.clone();
+                detail = Some(
+                    div()
+                        .h(px(ACTION_HEIGHT))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            mini_button("outfit-delete", "删除这套收藏", false).on_click(
+                                cx.listener(move |this, _, _, cx| {
+                                    let mut state = this.view.wardrobe.clone();
+                                    state.saved_outfits.retain(|item| item.id != id);
+                                    this.wardrobe_pick = None;
+                                    this.persist_wardrobe(state, cx);
+                                }),
+                            ),
+                        ),
+                );
+            }
+        }
+        let imports = std::iter::once(("default", "素颜默认")).chain(
+            self.view
+                .custom_skins
+                .iter()
+                .map(|skin| (skin.key.as_str(), skin.label.as_str())),
+        );
+        for (i, (key, label)) in imports.enumerate() {
+            if !visible.contains(&(presets.len() + saved.len() + i)) {
+                continue;
+            }
+            let key = key.to_owned();
+            grid = grid.child(
+                catalog_tile(
+                    format!("imported-{key}"),
+                    classic_art(&key),
+                    label,
+                    self.skin_in_use(&key),
+                    None,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.wardrobe_pick = None;
+                    this.apply_skin_change(&key, window, cx);
+                })),
+            );
+        }
         div()
             .flex()
             .flex_col()
-            .gap(px(6.))
+            .gap(px(TAB_GAP))
             .child(collection_progress(format!(
                 "已集齐 {complete_count} / {} 套",
                 presets.len()
             )))
             .child(grid)
             .child(pagination(page, pages, Self::change_wardrobe_page, cx))
-            .children(detail)
+            .child(detail.unwrap_or_else(|| self.wardrobe_actions(cx)))
     }
 
-    fn wardrobe_custom_tab(&self, cx: &mut Context<Self>) -> Div {
-        let mut list = div().flex().flex_col().gap(px(6.));
-        for outfit in &self.view.wardrobe.saved_outfits {
-            let id = outfit.id.clone();
-            let slots = outfit.slots.clone();
-            let name = outfit.label.clone();
-            list = list.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(5.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(11.))
-                            .child(name),
-                    )
-                    .child(
-                        mini_button(
-                            gpui::SharedString::from(format!("outfit-use-{id}")),
-                            "应用",
-                            false,
-                        )
-                        .on_click(
-                            cx.listener(move |this, _, _, cx| {
-                                this.apply_wardrobe_slots(&slots, cx)
-                            }),
-                        ),
-                    )
-                    .child(
-                        mini_button(
-                            gpui::SharedString::from(format!("outfit-delete-{id}")),
-                            "删除",
-                            false,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            let mut state = this.view.wardrobe.clone();
-                            state.saved_outfits.retain(|outfit| outfit.id != id);
-                            this.wardrobe_pick = None;
-                            this.persist_wardrobe(state, cx);
-                        })),
-                    ),
-            );
-        }
-        let skins = std::iter::once(("default", "素颜默认", true))
-            .chain(
-                SKINS
-                    .iter()
-                    .map(|skin| (skin.key, skin.label, self.skin_unlocked(skin.key))),
-            )
-            .chain(
-                self.view
-                    .custom_skins
-                    .iter()
-                    .map(|skin| (skin.key.as_str(), skin.label.as_str(), true)),
-            )
-            .collect::<Vec<_>>();
-        let unlocked = skins.iter().filter(|(_, _, unlocked)| *unlocked).count();
-        let progress = collection_progress(format!("已解锁 {unlocked} / {} 款", skins.len()));
-        let pages = skins.len().div_ceil(PAGE_SIZE).max(1);
-        let page = self.wardrobe_page.min(pages - 1);
-        let mut classics = catalog_grid();
-        for (key, label, unlocked) in skins.into_iter().skip(page * PAGE_SIZE).take(PAGE_SIZE) {
-            let art = classic_art(key);
-            let selected = !self.view.wardrobe.active && self.view.current_skin == key;
-            let key = key.to_owned();
-            classics =
-                classics.child(
-                    catalog_tile(
-                        format!("classic-{key}"),
-                        art,
-                        label,
-                        selected,
-                        (!unlocked).then(|| ("🔒".into(), false)),
-                    )
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.apply_skin_change(&key, window, cx)
-                    })),
-                );
-        }
+    fn wardrobe_actions(&self, cx: &mut Context<Self>) -> Div {
+        let active = self.view.wardrobe.active;
+        let import = if active {
+            "导入 ZIP"
+        } else {
+            "📦 导入皮肤 / 穿搭包 ZIP"
+        };
         div()
             .flex()
-            .flex_col()
-            .gap(px(6.))
-            .child(progress)
-            .child(classics)
-            .child(pagination(page, pages, Self::change_wardrobe_page, cx))
+            .h(px(ACTION_HEIGHT))
+            .items_center()
+            .justify_between()
             .child(
-                mini_button("skin-import", "📦 导入皮肤 / 穿搭包 ZIP", true)
-                    .w_full()
+                mini_button("skin-import", import, true)
+                    .when(!active, |button| button.w_full())
                     .on_click(cx.listener(|this, _, _, cx| this.pick_skin_zip(cx))),
             )
-            .when(self.view.wardrobe.active, |body| {
-                body.child(
+            .when(active, |row| {
+                row.child(
                     div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .child(
-                            div()
-                                .text_size(px(11.))
-                                .text_color(rgb(theme::TEXT_MUTED))
-                                .child(format!(
-                                    "我的搭配 · {}",
-                                    self.view.wardrobe.saved_outfits.len()
-                                )),
-                        )
-                        .child(mini_button("outfit-save", "保存当前搭配", false).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                let mut state = this.view.wardrobe.clone();
-                                if !state.active {
-                                    this.notice =
-                                        Some("请先在自由穿搭或套装库穿上分层搭配。".into());
-                                    cx.notify();
-                                    return;
-                                }
-                                let id = format!("outfit-{}", now_ms());
-                                state.saved_outfits.push(SavedWardrobeOutfit {
-                                    id,
-                                    label: format!("我的搭配 {}", state.saved_outfits.len() + 1),
-                                    slots: state.equipped.clone(),
-                                });
-                                this.wardrobe_pick = None;
-                                this.persist_wardrobe(state, cx);
-                            }),
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::TEXT_MUTED))
+                        .child(format!(
+                            "我的搭配 · {}",
+                            self.view.wardrobe.saved_outfits.len()
                         )),
                 )
-            })
-            .when(!self.view.wardrobe.saved_outfits.is_empty(), |body| {
-                body.child(list)
+                .child(
+                    mini_button("outfit-save", "保存当前搭配", false).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            let mut state = this.view.wardrobe.clone();
+                            if !state.active {
+                                this.notice = Some("请先在自由穿搭或套装库穿上分层搭配。".into());
+                                cx.notify();
+                                return;
+                            }
+                            let id = format!("outfit-{}", now_ms());
+                            state.saved_outfits.push(SavedWardrobeOutfit {
+                                id,
+                                label: format!("我的搭配 {}", state.saved_outfits.len() + 1),
+                                slots: state.equipped.clone(),
+                            });
+                            this.wardrobe_pick = None;
+                            this.persist_wardrobe(state, cx);
+                        },
+                    )),
+                )
             })
     }
 
@@ -708,23 +728,18 @@ impl PiggyPanel {
             Some(format!("已解锁 {owned}/{total}").into()),
             cx.listener(Self::back_click),
         ));
-        // Category, grid, pager and action slot, separated by three gaps.
-        const TAB_HEIGHT: f32 = 28. + super::catalog_ui::GRID_HEIGHT + 22. + 78. + 3. * 6.;
         let body = match self.wardrobe_tab {
             1 => self.wardrobe_presets_tab(cx),
-            2 => self.wardrobe_custom_tab(cx),
             _ => self.wardrobe_free_tab(cx),
         };
         content.child(
             div()
                 .flex()
                 .flex_col()
-                .gap(px(7.))
+                .gap(px(5.))
                 .child(self.wardrobe_preview(cx))
                 .child(self.wardrobe_tabs(cx))
-                // Hold room for two rows and the tallest action card. Saved
-                // outfits below the import button can extend the scroll body.
-                .child(body.min_h(px(TAB_HEIGHT))),
+                .child(body),
         )
     }
 }

@@ -122,7 +122,7 @@ fn preview_status_never_lists_equipped_names_or_custom_skin_labels() {
     assert_eq!(preview_status(&state, "default"), "素颜默认");
     assert_eq!(
         preview_status(&state, "原味粉桃、爱心小腮红、迷你礼帽"),
-        "经典皮肤"
+        "导入外观"
     );
     state.set_active(true);
     assert_eq!(preview_status(&state, "mint"), "素颜默认");
@@ -133,5 +133,82 @@ fn preview_status_never_lists_equipped_names_or_custom_skin_labels() {
     for preset in &catalog().presets {
         state.equipped.clone_from(&preset.slots);
         assert!(preview_status(&state, "default").chars().count() <= 6);
+    }
+}
+
+#[test]
+fn wardrobe_and_shop_fit_their_compact_viewports_even_with_stale_measurements() {
+    let mut panel = PiggyPanel::new();
+    panel.measured_height = Some(theme::PANEL_HEIGHT);
+    for (app, range) in [(AppKey::Skins, 445. ..=465.), (AppKey::Shop, 372. ..=390.)] {
+        panel.route = Route::App(app);
+        let height = panel.height_for();
+        assert!(range.contains(&height));
+        for tab in [0, 2, 1, 0] {
+            panel.wardrobe_tab = tab;
+            panel.wardrobe_shop_open = tab != 0;
+            panel.wardrobe_shop_page = tab;
+            panel.panel_location = Some(panel.location());
+            for page in [0, 1, 0] {
+                panel.change_wardrobe_page(page);
+                panel.wardrobe_shop_pager = page;
+                panel.view.wardrobe.active = page == 0;
+                assert_eq!(panel.height_for(), height);
+            }
+        }
+    }
+}
+
+#[test]
+fn acquired_sets_have_one_dex_entry_and_switch_as_layers_across_restarts() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = SaveStore::new(dir.path());
+    let mut save = store.create_first_run(0).unwrap();
+    let mut panel = PiggyPanel::new();
+    panel.view = PanelView::from_native(&save);
+    assert!(!panel.skin_unlocked("pirate"));
+    for skin in SKINS {
+        piggy_core::life::record_dex_once(&mut save, "skins", skin.key, 123);
+    }
+    panel.view = PanelView::from_native(&save);
+    panel.store = Some(store.clone());
+    panel.save = Some(save);
+    for skin in SKINS {
+        let slots = piggy_core::wardrobe::classic_slots(skin.key).unwrap();
+        let entries = panel.collection_entries(DexSection::Skins);
+        assert_eq!(
+            entries
+                .iter()
+                .filter(|e| e.key == skin.key && e.unlocked)
+                .count(),
+            1
+        );
+        panel.commit_skin_selection(skin.key).unwrap();
+        assert!(panel.skin_in_use(skin.key));
+        let reopened = store.read_native().unwrap().unwrap();
+        let view = PanelView::from_native(&reopened);
+        assert!(view.wardrobe.active);
+        assert_eq!(view.wardrobe.equipped, slots);
+        assert_eq!(view.wardrobe, panel.view.wardrobe);
+        assert_eq!(reopened.owner["dex"]["skins"][skin.key]["firstAt"], 123);
+    }
+    let mut mixed = panel.view.wardrobe.clone();
+    mixed.equipped.insert(WardrobeSlot::Base, "milk".into());
+    panel.commit_wardrobe(mixed.clone()).unwrap();
+    let reopened = store.read_native().unwrap().unwrap();
+    assert_eq!(reopened.pig["skin"], "default");
+    assert_eq!(PanelView::from_native(&reopened).wardrobe, mixed);
+    panel.commit_skin_selection("default").unwrap();
+    assert!(panel.skin_in_use("default"));
+}
+
+#[test]
+fn every_official_piece_and_preset_has_a_grid_preview() {
+    let official = piggy_core::wardrobe::load_official_wardrobe_catalog();
+    for part in official.parts.values() {
+        assert!(part_thumbnail(part).is_some(), "{}", part.id);
+    }
+    for preset in &official.presets {
+        assert!(wardrobe_thumbnail(&preset.slots).is_some(), "{}", preset.id);
     }
 }

@@ -32,8 +32,6 @@ mod tray;
 mod update_helpers;
 mod work_events_server;
 
-use update_helpers::UpdateRetryState;
-
 use chrono::{Datelike, Local, TimeZone};
 use gpui::{
     AnyElement, App, Application, Bounds, Context, Div, Entity, Focusable, FontWeight, KeyBinding,
@@ -137,7 +135,7 @@ fn main() {
             || std::env::var_os("PIGGY_DEFAULT_PROFILE").is_some());
     if let Some(path) = launch.save_dir.take().or_else(packaged_save_root) {
         // Do this before starting background threads and preserve the directory
-        // for an installed-update exec and its watchdog.
+        // when restarting after a full update.
         unsafe {
             std::env::set_var("PIGGY_SAVE_DIR", path);
             if default_profile {
@@ -161,9 +159,6 @@ fn main() {
     }
     piggy_core::gpu::prefer_integrated_vulkan();
     let _ = PROCESS_START.set(Instant::now());
-    if std::env::var("PIGGY_UPDATE_WATCHDOG").as_deref() == Ok("1") {
-        run_update_watchdog();
-    }
     let Some(root) = save_root() else {
         startup_error("小猪：找不到存档目录。");
         return;
@@ -171,8 +166,8 @@ fn main() {
     #[cfg(windows)]
     {
         startup::set_directory(&root);
-        wait_for_update_parent();
     }
+    wait_for_update_parent();
     let lock = piggy_core::panel_lock::PanelLock::acquire(&root, std::process::id(), now_ms());
     if !lock.owned() {
         let message = if lock.owner_pid().is_some() {
@@ -187,7 +182,7 @@ fn main() {
     }
 
     log_rotate::trim_at_startup(&root);
-    maybe_exec_installed_update();
+
     let mut model = PiggyPanel::from_lock(Some(root.clone()), lock);
     model.work_events.default_profile = default_profile;
     #[cfg(target_os = "linux")]
@@ -234,6 +229,11 @@ fn packaged_save_root() -> Option<PathBuf> {
 }
 
 fn portable_save_root(directory: &Path) -> Option<PathBuf> {
+    // Setup imports into the per-user data root. Its marker is outside the
+    // managed archive trees, so an in-app upgrade retains the same profile.
+    if directory.join("piggy.install.ini").is_file() {
+        return None;
+    }
     let saves = directory.join("save-data");
     if !saves.is_dir() && !directory.join("libexec").is_dir() {
         return None;

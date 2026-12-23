@@ -268,6 +268,7 @@ impl PiggyPanel {
                     tile.on_click(
                         cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
                             if event.modifiers().shift && item.kind != ItemKind::Promotion {
+                                this.panel_scroll.scroll_to_bottom();
                                 this.shop_pick = Some(ShopPick {
                                     key: item.key.into(),
                                     quantity: 1,

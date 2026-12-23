@@ -15,11 +15,31 @@ static AVATAR_FILE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 impl PiggyPanel {
     pub(crate) fn pig_portrait(&self, edge: f32) -> impl IntoElement {
         use crate::pages::skin_art::{Pose, look, pet_art};
+        if self.view.dead {
+            return img(format!(
+                "piggy-skin/{}",
+                crate::pages::skin_art::GRAVE_PREVIEW
+            ))
+            .size(px(edge))
+            .object_fit(ObjectFit::Contain);
+        }
         let (skin, form) = look(&self.view);
-        let art = crate::desktop_pet::custom_skin_path(skin).map_or_else(
-            || gpui::ImageSource::from(format!("piggy-skin/{}", pet_art(skin, form, Pose::Idle))),
-            gpui::ImageSource::from,
-        );
+        let wardrobe = &self.view.wardrobe;
+        let layers = wardrobe
+            .active
+            .then(|| super::wardrobe_ui::wardrobe_thumbnail(&wardrobe.equipped))
+            .flatten();
+        let art = layers.map(gpui::ImageSource::from).unwrap_or_else(|| {
+            crate::desktop_pet::custom_skin_path(skin).map_or_else(
+                || {
+                    gpui::ImageSource::from(format!(
+                        "piggy-skin/{}",
+                        pet_art(skin, form, Pose::Idle)
+                    ))
+                },
+                gpui::ImageSource::from,
+            )
+        });
         img(art).size(px(edge)).object_fit(ObjectFit::Contain)
     }
 

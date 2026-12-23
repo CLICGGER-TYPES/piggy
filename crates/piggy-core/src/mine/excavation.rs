@@ -52,11 +52,11 @@ impl Mine {
                 continue;
             }
             let message = self.reveal(i, now, coins);
-            if !matches!(
-                self.cells[i].kind,
-                CellKind::Rock | CellKind::Soil | CellKind::Hard
-            ) {
-                drops.push(message);
+            match self.cells[i].kind {
+                // Keep the chest payout visible even on a crowded blast.
+                CellKind::Chest => drops.insert(0, message),
+                CellKind::Ore | CellKind::Fossil | CellKind::Ladder => drops.push(message),
+                _ => {}
             }
             opened += 1;
         }
@@ -85,31 +85,33 @@ impl Mine {
                 };
                 self.combo_at_ms = now;
                 let bonus = price * i64::from((self.combo_count - 1).min(5)) / 10;
-                self.last_bonus = bonus;
+                self.last_bonus = self.last_bonus.saturating_add(bonus);
                 *coins = coins.saturating_add(bonus);
                 let label = ore_label(key);
                 if self.combo_count > 1 {
-                    format!("{label} · 连挖 ×{}，+{bonus} 金币", self.combo_count)
+                    format!("{label} +1 · 连挖 ×{}，金币 +{bonus}", self.combo_count)
                 } else {
-                    format!("挖到{label} ×1")
+                    format!("矿袋 · {label} +1")
                 }
             }
             CellKind::Fossil => {
                 let key = cell.key.clone();
                 self.add_fossil(&key);
-                format!("找到{}", fossil_label(&key))
+                format!("图鉴 · {} +1", fossil_label(&key))
             }
             CellKind::Chest => {
                 let roll = Stream::new(self.run, usize::from(self.depth) * 101 + index).roll();
                 if roll < 0.3 && self.bombs < BOMB_CAP {
+                    cell.key = "bomb".into();
                     self.bombs += 1;
-                    "宝箱里有一颗炸弹".into()
+                    "开启宝箱 · 炸弹 +1".into()
                 } else {
+                    cell.key = "coin".into();
                     let base = i64::from(self.depth) * 4;
                     let reward = 10 + base + (roll * base as f64) as i64;
-                    self.last_bonus = reward;
+                    self.last_bonus = self.last_bonus.saturating_add(reward);
                     *coins = coins.saturating_add(reward);
-                    format!("宝箱里有 {reward} 金币")
+                    format!("开启宝箱 · 金币 +{reward}")
                 }
             }
             CellKind::Ladder => "发现梯子！".into(),

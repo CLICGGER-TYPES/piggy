@@ -7,6 +7,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const GH_RELEASES: &str = "https://github.com/CLICGGER-TYPES/piggy/releases/download";
 const MAX_UNPACKED: u64 = 512 * 1024 * 1024;
@@ -80,16 +81,24 @@ fn current_artifact(_release: &Release) -> &Artifact {
     unreachable!("history launches are supported on Linux and Windows only")
 }
 
-pub(crate) fn launch(version: &str, root: &Path) -> Result<(), String> {
+fn check_cancelled(cancel: &AtomicBool) -> Result<(), String> {
+    if cancel.load(Ordering::SeqCst) {
+        return Err(super::DOWNLOAD_CANCELLED.into());
+    }
+    Ok(())
+}
+
+pub(crate) fn launch(version: &str, root: &Path, cancel: &AtomicBool) -> Result<(), String> {
+    check_cancelled(cancel)?;
     let release = release(version).ok_or_else(|| format!("不支持历史版本：{version}"))?;
     #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     return Err("历史版本目前仅支持 Linux 和 Windows".into());
     #[cfg(any(target_os = "linux", target_os = "windows"))]
-    launch_release(release, root)
+    launch_release(release, root, cancel)
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-fn launch_release(release: &Release, root: &Path) -> Result<(), String> {
+fn launch_release(release: &Release, root: &Path, cancel: &AtomicBool) -> Result<(), String> {
     let artifact = current_artifact(release);
     let history_root = root.join("history-versions");
     ensure_directory(&history_root)?;
@@ -104,7 +113,9 @@ fn launch_release(release: &Release, root: &Path) -> Result<(), String> {
     }
     drop(existing_child);
 
-    let archive_path = verified_archive(&version_root, release.version, artifact)?;
+    check_cancelled(cancel)?;
+    let archive_path = verified_archive(&version_root, release.version, artifact, cancel)?;
+    check_cancelled(cancel)?;
     let run_temp = tempfile::Builder::new()
         .prefix(&format!("history-run-{}-", release.version))
         .tempdir_in(&version_root)
@@ -119,6 +130,7 @@ fn launch_release(release: &Release, root: &Path) -> Result<(), String> {
         .current_dir(&run_dir)
         .stdin(Stdio::null());
     restrict_environment(&mut command);
+    check_cancelled(cancel)?;
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(error) => {
@@ -238,6 +250,7 @@ fn verified_archive(
     version_root: &Path,
     version: &str,
     artifact: &Artifact,
+    cancel: &AtomicBool,
 ) -> Result<PathBuf, String> {
     let cache = version_root.join(artifact.name);
     if fs::symlink_metadata(&cache)
@@ -249,13 +262,8 @@ fn verified_archive(
         }
     }
     let url = format!("{GH_RELEASES}/v{version}/{}", artifact.name);
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .user_agent(concat!("piggy-history/", env!("CARGO_PKG_VERSION")))
-        .timeout_global(Some(std::time::Duration::from_secs(300)))
-        .timeout_connect(Some(std::time::Duration::from_secs(15)))
-        .timeout_recv_response(Some(std::time::Duration::from_secs(60)))
-        .build()
-        .into();
+    check_cancelled(cancel)?;
+    let agent = super::Sources::default().download_agent()?;
     let response = agent
         .get(&url)
         .call()
@@ -274,7 +282,8 @@ fn verified_archive(
         .prefix("history-download-")
         .tempfile_in(version_root)
         .map_err(|e| format!("创建历史包缓存失败：{e}"))?;
-    stream_verified(&mut reader, temp.as_file_mut(), artifact)?;
+    stream_verified(&mut reader, temp.as_file_mut(), artifact, cancel)?;
+    check_cancelled(cancel)?;
     temp.as_file()
         .sync_all()
         .map_err(|e| format!("同步历史包失败：{e}"))?;
@@ -287,11 +296,13 @@ fn stream_verified(
     reader: &mut impl Read,
     writer: &mut impl Write,
     artifact: &Artifact,
+    cancel: &AtomicBool,
 ) -> Result<(), String> {
     let mut hash = Sha256::new();
     let mut total = 0u64;
     let mut buffer = [0u8; 64 * 1024];
     loop {
+        check_cancelled(cancel)?;
         let count = reader
             .read(&mut buffer)
             .map_err(|e| format!("读取历史包失败：{e}"))?;
@@ -566,6 +577,17 @@ mod tests {
     }
 
     #[test]
+    fn cancelled_history_launch_does_not_prepare_or_spawn() {
+        let dir = tempfile::tempdir().unwrap();
+        let cancel = AtomicBool::new(true);
+        assert_eq!(
+            launch("0.1.0", dir.path(), &cancel).unwrap_err(),
+            super::super::DOWNLOAD_CANCELLED
+        );
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
     fn bad_archive_hash_and_size_are_rejected() {
         let mut bytes = Vec::new();
         let artifact = Artifact {
@@ -573,13 +595,29 @@ mod tests {
             size: 5,
             sha256: "0000000000000000000000000000000000000000000000000000000000000000",
         };
-        assert!(stream_verified(&mut b"wrong".as_slice(), &mut bytes, &artifact).is_err());
+        assert!(
+            stream_verified(
+                &mut b"wrong".as_slice(),
+                &mut bytes,
+                &artifact,
+                &AtomicBool::new(false)
+            )
+            .is_err()
+        );
         let artifact = Artifact {
             name: "test",
             size: 4,
             sha256: "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
         };
-        assert!(stream_verified(&mut b"wrong".as_slice(), &mut Vec::new(), &artifact).is_err());
+        assert!(
+            stream_verified(
+                &mut b"wrong".as_slice(),
+                &mut Vec::new(),
+                &artifact,
+                &AtomicBool::new(false)
+            )
+            .is_err()
+        );
     }
 
     #[test]

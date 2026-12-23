@@ -119,7 +119,7 @@ pub(super) const ART: &[(&str, &str, &[u8])] = &[
         include_bytes!("../../../assets/pigs/feedback/fishing.png"),
     ),
     (
-        "feedback/ghost-grave",
+        crate::pages::skin_art::GRAVE_PREVIEW,
         "墓碑",
         include_bytes!("../../../assets/pigs/feedback/ghost-grave.png"),
     ),

@@ -4,6 +4,8 @@ from pathlib import Path
 from PIL import Image
 from accessories import back, outfit, prop, render, path, line, star
 from portrait import head, face
+from flavors import PALETTES, tinted_base
+from classics import CLASSICS
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / 'assets/wardrobe'
@@ -60,6 +62,9 @@ def base(key, closed):
                     source.putpixel(point, color)
         # The legacy closed pose still has one row of the open pupil at y=132.
         source.paste((*PEACH,255), (96,131,115,133))
+    if key in PALETTES:
+        source.putalpha(idle.getchannel('A'))
+        return tinted_base(source, key, closed)
     if key == 'peach':
         source.putalpha(idle.getchannel('A'))
         return source
@@ -91,7 +96,8 @@ def main():
             base(key, True).save(OUT/part['blink_asset'], optimize=True)
             image = base(key, False)
         else:
-            image = render(DRAW[slot](key), key)
+            drawing = CLASSICS[key]() if key in CLASSICS else DRAW[slot](key)
+            image = render(drawing, key)
         image.save(OUT/part['asset'], optimize=True)
 
 

@@ -298,6 +298,74 @@ fn buying_bombs_respects_price_capacity_and_legacy_surplus() {
 }
 
 #[test]
+fn breaking_a_chest_awards_its_announced_contents_once() {
+    for bomb in [true, false] {
+        let mut mine = Mine {
+            run: (1..1000)
+                .find(|run| (generation::Stream::new(run, 107).roll() < 0.3) == bomb)
+                .unwrap(),
+            ..Mine::default()
+        };
+        let mut coins = 0;
+        mine.cells[6] = MineCell {
+            kind: CellKind::Chest,
+            hp: 2,
+            ..Default::default()
+        };
+        mine.dig(6, 1000, &mut coins).unwrap();
+        assert_eq!((mine.stand, coins, mine.bombs), (6, 0, 0));
+        assert!(!mine.cells[6].revealed);
+        assert!(mine.cells[6].key.is_empty());
+        let message = mine.dig(6, 2000, &mut coins).unwrap();
+        assert_eq!(mine.last_event, message);
+        assert!(mine.cells[6].revealed);
+        assert_eq!(mine.last_bonus, coins);
+        if bomb {
+            assert_eq!((mine.bombs, coins), (1, 0));
+            assert_eq!(mine.cells[6].key, "bomb");
+            assert!(message.contains("炸弹 +1"));
+        } else {
+            assert!(coins > 0);
+            assert_eq!(mine.cells[6].key, "coin");
+            assert!(message.contains(&format!("金币 +{coins}")));
+        }
+        let earned = (mine.bombs, coins);
+        assert!(mine.dig(6, 3000, &mut coins).is_err());
+        assert_eq!((mine.bombs, coins), earned);
+    }
+}
+
+#[test]
+fn blast_credits_all_announced_rewards_and_keeps_selected_position() {
+    let mut mine = Mine {
+        bombs: 1,
+        ..Default::default()
+    };
+    for (i, kind, key) in [
+        (6, CellKind::Ore, "ruby"),
+        (7, CellKind::Chest, ""),
+        (12, CellKind::Fossil, "trex"),
+        (13, CellKind::Ore, "gold"),
+    ] {
+        mine.cells[i].kind = kind;
+        mine.cells[i].key = key.into();
+    }
+    let mut coins = 0;
+    let message = mine.blast(6, 1000, &mut coins).unwrap();
+    assert_eq!(mine.last_event, message);
+    assert_eq!(mine.stand, 6);
+    assert_eq!(mine.last_bonus, coins);
+    assert!(coins >= 8);
+    assert_eq!(mine.ore_count, 2);
+    assert_eq!(mine.bag_value(), 440);
+    assert_eq!(mine.fossils[0].key, "trex");
+    assert_eq!(mine.fossils[0].amount, 1);
+    for label in ["开启宝箱", "红宝石 +1", "霸王龙牙 +1", "金 +1"] {
+        assert!(message.contains(label));
+    }
+}
+
+#[test]
 fn bomb_chest_rewards_coins_instead_at_capacity() {
     let mut mine = Mine {
         bombs: BOMB_CAP,

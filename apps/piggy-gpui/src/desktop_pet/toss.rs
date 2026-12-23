@@ -9,6 +9,12 @@ pub(super) struct Toss {
     dizzy: Option<Instant>,
 }
 
+#[derive(Default)]
+struct LaunchBlockers {
+    panel_open: bool,
+    show_active: bool,
+}
+
 impl Toss {
     pub(super) fn catch(&mut self) -> bool {
         self.dizzy = None;
@@ -18,13 +24,13 @@ impl Toss {
     fn launch(
         &mut self,
         view: &PanelView,
-        panel_open: bool,
+        blockers: LaunchBlockers,
         origin: (i32, i32),
         velocity: (f32, f32),
         scale: f32,
         (area, sprite): (ScreenRect, ScreenRect),
     ) -> bool {
-        if panel_open || !view.hatched || view.dead {
+        if blockers.panel_open || blockers.show_active || !view.hatched || view.dead {
             return false;
         }
         // Compute both extrema with the same rounded device-pixel insets as
@@ -88,8 +94,11 @@ impl DesktopPet {
     }
 
     pub(super) fn start_throw(&mut self, velocity: (f32, f32), cx: &Context<Self>) -> bool {
-        let panel_open = desktop::pet_panel_open(cx);
-        if panel_open {
+        let blockers = LaunchBlockers {
+            panel_open: desktop::pet_panel_open(cx),
+            show_active: self.show_active(),
+        };
+        if self.art_source == Some(ArtSource::Grave) {
             return false;
         }
         let (Some(native), Some(origin)) = (&self.native, self.native_origin) else {
@@ -112,7 +121,7 @@ impl DesktopPet {
         };
         let launched = self.toss.launch(
             &model.view,
-            panel_open,
+            blockers,
             origin,
             velocity,
             native.scale_factor(),
@@ -193,7 +202,14 @@ mod tests {
 
     fn launch(view: &PanelView, velocity: (f32, f32)) -> Toss {
         let mut toss = Toss::default();
-        toss.launch(view, false, (-950, 200), velocity, 1.5, (AREA, PIG));
+        toss.launch(
+            view,
+            LaunchBlockers::default(),
+            (-950, 200),
+            velocity,
+            1.5,
+            (AREA, PIG),
+        );
         toss
     }
 
@@ -230,8 +246,60 @@ mod tests {
         assert!(toss.catch());
         assert!(toss.tick(start + Duration::from_secs(5)).is_none());
         assert!(toss.dizzy.is_none());
-        assert!(toss.launch(&view, false, (-800, 500), (500., -200.), 1.5, (AREA, PIG)));
+        assert!(toss.launch(
+            &view,
+            LaunchBlockers::default(),
+            (-800, 500),
+            (500., -200.),
+            1.5,
+            (AREA, PIG)
+        ));
         assert!(!toss.active.as_ref().unwrap().0.pending_dizzy);
+    }
+
+    #[test]
+    fn care_shows_block_fast_throws_until_the_show_ends() {
+        let view = PanelView::demo();
+        let mut panel = PiggyPanel::new();
+        panel.view.quiet = true;
+        for (kind, duration) in [
+            ("fed", eat::DURATION),
+            ("bathed", bath::DURATION),
+            ("played", play::DURATION),
+        ] {
+            panel.react_to_care(kind, None);
+            let event = panel.desktop_feedback.as_ref().unwrap();
+            let mut show = bath_state::ShowState::default();
+            show.advance(&view, false, Some(event), event.started);
+            let mut toss = Toss::default();
+            for age in [Duration::ZERO, duration / 2, duration] {
+                show.advance(&view, false, None, event.started + age);
+                let blockers = LaunchBlockers {
+                    show_active: show.motion().is_some(),
+                    panel_open: false,
+                };
+                let launched = toss.launch(
+                    &view,
+                    blockers,
+                    (-900, 200),
+                    (2400., -1000.),
+                    1.5,
+                    (AREA, PIG),
+                );
+                assert_eq!(launched, age == duration, "{kind} at {age:?}");
+                assert_eq!(toss.active.is_some(), launched);
+                assert!(toss.dizzy.is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn grave_cannot_launch_even_at_max_scale_and_high_release_speed() {
+        let mut view = PanelView::demo();
+        view.dead = true;
+        view.scene_scale = 250;
+        let toss = launch(&view, (-2200., -1800.));
+        assert!(toss.active.is_none() && toss.dizzy.is_none());
     }
 
     #[test]
@@ -240,7 +308,17 @@ mod tests {
         assert!(launch(&view, (269., 0.)).active.is_none());
         assert!(launch(&view, (270., 0.)).active.is_some());
         let mut blocked = Toss::default();
-        assert!(!blocked.launch(&view, true, (-950, 200), (1200., 0.), 1.5, (AREA, PIG)));
+        assert!(!blocked.launch(
+            &view,
+            LaunchBlockers {
+                panel_open: true,
+                show_active: false
+            },
+            (-950, 200),
+            (1200., 0.),
+            1.5,
+            (AREA, PIG)
+        ));
         assert!(blocked.active.is_none());
         view.dead = true;
         assert!(launch(&view, (1200., 0.)).active.is_none());

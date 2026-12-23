@@ -23,3 +23,18 @@ pub(super) fn layer(
         .size_full(),
     )
 }
+
+type Hand<'a> = (&'a mut SkinMask, Rect, (f32, f32), f32);
+pub(super) fn shape<'a>(
+    (frame, rect, pivot, degrees): &'a Hand<'_>,
+) -> desktop_shape::ShapeSprite<'a> {
+    desktop_shape::ShapeSprite {
+        rows: &frame.rows,
+        rect: *rect,
+        pivot: *pivot,
+        motion: Transform {
+            degrees: *degrees,
+            ..Default::default()
+        },
+    }
+}

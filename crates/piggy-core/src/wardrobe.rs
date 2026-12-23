@@ -1,6 +1,10 @@
 //! Shared wardrobe data and compatibility helpers.
 use serde::{Deserialize, Serialize};
+mod classic;
+mod import;
 mod shop;
+pub use classic::{classic_key, classic_slots, migrate_classic_wardrobe};
+pub use import::{MAX_WARDROBE_ZIP_BYTES, import_wardrobe_zip};
 pub use shop::{WardrobeBlindBoxResult, WardrobeBundleOffer, WardrobePurchase, WardrobeShopError};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -205,11 +209,16 @@ pub fn resolve_wardrobe_dir() -> Option<PathBuf> {
         .find(|p| p.join("manifest.json").is_file())
 }
 
-pub fn load_wardrobe_catalog(save_root: &Path) -> WardrobeCatalog {
+pub fn load_official_wardrobe_catalog() -> WardrobeCatalog {
     let mut catalog = WardrobeCatalog::default();
     if let Some(root) = resolve_wardrobe_dir() {
         load_manifest_dir(&root, &mut catalog, true);
     }
+    catalog
+}
+
+pub fn load_wardrobe_catalog(save_root: &Path) -> WardrobeCatalog {
+    let mut catalog = load_official_wardrobe_catalog();
     let packs = save_root.join("wardrobe-packs");
     if let Ok(entries) = fs::read_dir(packs) {
         let mut dirs = entries

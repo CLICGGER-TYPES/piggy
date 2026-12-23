@@ -70,6 +70,7 @@ pub(crate) struct NativeWindow {
     above: Option<bool>,
     shape: Vec<Rectangle>,
     region_update: Arc<Mutex<RegionUpdate>>,
+    placement: std::rc::Rc<std::cell::Cell<u64>>,
 }
 
 #[derive(Default)]
@@ -88,6 +89,7 @@ impl NativeWindow {
             scale: window.platform_scale_factor(),
             above: None,
             shape: Vec::new(),
+            placement: Default::default(),
             region_update: Arc::new(Mutex::new(RegionUpdate::default())),
         })
     }
@@ -210,6 +212,12 @@ impl NativeWindow {
         origin
     }
 
+    pub(crate) fn has_external_focus(&self) -> bool {
+        // SAFETY: Only compare the returned handle, which can be null during activation.
+        let active = unsafe { GetForegroundWindow() };
+        !active.is_null() && active != self.hwnd
+    }
+
     pub(crate) fn place_panel(&self, rect: Rect) {
         self.position(rect.x, rect.y, Some((rect.width, rect.height)));
     }
@@ -218,11 +226,27 @@ impl NativeWindow {
         // SetWindowPos synchronously delivers WM_MOVE/WM_SIZE. Like GPUI's
         // resize(), run it once the current App borrow has been released.
         let hwnd = self.hwnd;
+        // A second navigation may supersede this rect before the executor
+        // runs. Dropping the window must invalidate outstanding moves too.
+        let request = self.placement.get().wrapping_add(1);
+        self.placement.set(request);
+        let placement = std::rc::Rc::downgrade(&self.placement);
         self.executor
             .spawn(async move {
+                if placement
+                    .upgrade()
+                    .is_none_or(|latest| latest.get() != request)
+                {
+                    return;
+                }
                 let (width, height) = size.unwrap_or_default();
-                let flags =
-                    SWP_NOACTIVATE | SWP_NOZORDER | if size.is_none() { SWP_NOSIZE } else { 0 };
+                let flags = SWP_NOACTIVATE
+                    | SWP_NOZORDER
+                    | if size.is_none() {
+                        SWP_NOSIZE
+                    } else {
+                        SWP_NOCOPYBITS
+                    };
                 // SAFETY: Run on the UI thread, skipping windows closed since scheduling.
                 unsafe {
                     if IsWindow(hwnd) != 0 {
@@ -239,7 +263,7 @@ impl NativeWindow {
         pig: ShapeSprite<'_>,
         window: &gpui::Window,
         overlays: impl IntoIterator<Item = crate::desktop_visuals::Rect>,
-        hand: Option<ShapeSprite<'_>>,
+        extras: impl Iterator<Item = ShapeSprite<'a>>,
         visitors: impl Iterator<Item = ShapeSprite<'a>>,
     ) {
         let mut rows = pig.project(self.scale);
@@ -251,9 +275,7 @@ impl NativeWindow {
                 height: self.pixels(h) as u16,
             });
         }
-        if let Some(hand) = hand {
-            rows.extend(hand.project(self.scale));
-        }
+        rows.extend(extras.flat_map(|sprite| sprite.project(self.scale)));
         rows.extend(visitors.flat_map(|visitor| visitor.project(self.scale)));
         if rows != self.shape {
             let logical = |value: f32| gpui::px(value / self.scale);

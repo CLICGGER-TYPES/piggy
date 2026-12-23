@@ -98,10 +98,13 @@ impl PetX11 {
             height,
         });
         // This private X connection tracks remaps without consuming GPUI events.
-        let _ = connection.change_window_attributes(
-            id,
-            &ChangeWindowAttributesAux::new().event_mask(EventMask::STRUCTURE_NOTIFY),
-        );
+        let mut attrs = ChangeWindowAttributesAux::new().event_mask(EventMask::STRUCTURE_NOTIFY);
+        if class_name == "piggy-panel" {
+            // Preserve overlapping pixels in screen coordinates until GPUI
+            // presents the new viewport, including on a bottom-anchored shrink.
+            attrs = attrs.bit_gravity(Gravity::STATIC);
+        }
+        let _ = connection.change_window_attributes(id, &attrs);
         let _ = randr::select_input(
             &connection,
             root,
@@ -313,6 +316,17 @@ impl PetX11 {
         let _ = self.connection.flush();
     }
 
+    pub(crate) fn has_external_focus(&self) -> bool {
+        self.connection
+            .get_input_focus()
+            .ok()
+            .and_then(|cookie| cookie.reply().ok())
+            .is_some_and(|reply| {
+                // None and PointerRoot are not another application's window.
+                reply.focus > 1 && reply.focus != self.root && reply.focus != self.id
+            })
+    }
+
     pub(crate) fn panel_matches(&self, layout: Rect) -> Option<bool> {
         let Ok(cookie) = self.connection.get_geometry(self.id) else {
             return None;
@@ -370,12 +384,13 @@ impl PetX11 {
     pub(crate) fn shape<'a>(
         &mut self,
         pig: ShapeSprite<'_>,
-        (input_x, input_y): (f32, f32),
+        resting_input: Option<(f32, f32)>,
         interactive: impl Iterator<Item = crate::desktop_visuals::Rect> + Clone,
         overlays: impl IntoIterator<Item = crate::desktop_visuals::Rect>,
-        hand: Option<ShapeSprite<'_>>,
+        extras: impl Iterator<Item = ShapeSprite<'a>>,
         visitors: impl Iterator<Item = ShapeSprite<'a>> + Clone,
     ) {
+        let (input_x, input_y) = resting_input.unwrap_or_default();
         let (input_x, input_y) = (self.pixels(input_x) as i16, self.pixels(input_y) as i16);
         let geometry = |r: &Rectangle| (r.x, r.y, r.width, r.height);
         let scale = self.scale_factor;
@@ -395,6 +410,7 @@ impl PetX11 {
         let input = pig
             .rows
             .iter()
+            .filter(|_| resting_input.is_some())
             .map(|row| Rectangle {
                 x: row.x + input_x,
                 y: row.y + input_y,
@@ -432,9 +448,7 @@ impl PetX11 {
         if self.needs_bounding_shape {
             let mut visible = pig.project(self.scale_factor);
             visible.extend(overlays.into_iter().flat_map(overlay_rows));
-            if let Some(hand) = hand {
-                visible.extend(hand.project(self.scale_factor));
-            }
+            visible.extend(extras.flat_map(|sprite| sprite.project(self.scale_factor)));
             visible.extend(visitors.flat_map(|visitor| visitor.project(self.scale_factor)));
             if !visible
                 .iter()

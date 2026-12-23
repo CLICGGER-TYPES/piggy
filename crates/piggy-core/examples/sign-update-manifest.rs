@@ -1,9 +1,9 @@
-//! Print a hex Ed25519 signature for a release executable or archive.
+//! Print a hex Ed25519 signature for a release archive or installer.
 //!
 //! Usage:
 //!   PIGGY_RELEASE_KEY_HEX=<64 hex chars> \
 //!     cargo run -q -p piggy-core --example sign-update-manifest -- \
-//!     <version> <size> <sha256> <channel> <tag> [archive <url>]
+//!     <version> <size> <sha256> <channel> <tag> <archive|installer> <url>
 
 use ed25519_dalek::{Signer, SigningKey};
 
@@ -22,14 +22,14 @@ fn main() {
         );
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.len() != 5 && args.len() != 7 {
+    if args.len() != 7 || !matches!(args[5].as_str(), "archive" | "installer") {
         eprintln!(
-            "usage: sign-update-manifest <version> <size> <sha256> <channel> <tag> [archive <url>]"
+            "usage: sign-update-manifest <version> <size> <sha256> <channel> <tag> <archive|installer> <url>"
         );
         std::process::exit(2);
     }
     let size: u64 = args[1].parse().expect("size must be an integer");
-    let payload = if args.len() == 7 {
+    let payload = {
         let package = piggy_core::update::PackageManifest {
             kind: args[5].clone(),
             url: args[6].clone(),
@@ -42,18 +42,13 @@ fn main() {
             channel: Some(args[3].clone()),
             tag: Some(args[4].clone()),
             notes: None,
-            url: None,
-            sha256: None,
-            size: None,
-            signature: None,
+            archive: package,
+            installer: None,
             mirrors: vec![],
             pan_url: None,
             pan_label: None,
-            package: Some(package),
         };
-        piggy_core::update::package_payload(&manifest, manifest.package.as_ref().unwrap())
-    } else {
-        piggy_core::update::stable_manifest_payload(&args[0], size, &args[2], &args[3], &args[4])
+        piggy_core::update::package_payload(&manifest, &manifest.archive)
     };
     let signature = key.sign(&payload).to_bytes();
     println!("{}", to_hex(&signature));

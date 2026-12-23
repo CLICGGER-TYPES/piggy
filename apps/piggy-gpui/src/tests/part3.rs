@@ -212,21 +212,6 @@ fn coin_stats_record_income_and_expense() {
 }
 
 #[test]
-fn update_retry_state_round_trips() {
-    let root = std::env::temp_dir().join(format!("piggy-retry-state-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    let state = UpdateRetryState {
-        failed_version: "0.1.3".to_string(),
-        attempts: 2,
-        next_at: 1234,
-        status: "等待后台重试".to_string(),
-    };
-    write_update_json(&retry_state_path(&root), &state).unwrap();
-    assert_eq!(read_update_retry_state(&root).unwrap(), state);
-    let _ = std::fs::remove_dir_all(&root);
-}
-
-#[test]
 fn if_range_prefers_etag_then_last_modified() {
     let mut meta = PartMeta {
         version: "0.1.1".to_string(),
@@ -282,16 +267,6 @@ fn update_failure_count_round_trips() {
     write_update_failure(&root, 2, "0.1.1", "SHA-256 校验失败").unwrap();
     assert_eq!(read_update_failures(&root), Some(2));
     let _ = std::fs::remove_dir_all(&root);
-}
-
-#[test]
-fn update_retry_backoff_grows_and_caps() {
-    assert_eq!(retry_delay_ms(1_000, 0), 1_000);
-    assert_eq!(retry_delay_ms(1_000, 1), 2_000);
-    assert_eq!(retry_delay_ms(1_000, 4), 16_000);
-    assert_eq!(retry_delay_ms(1_000, 10), 600_000);
-    assert_eq!(retry_delay_ms(1_000, 100), 600_000);
-    assert_eq!(retry_delay_ms(1, 0), 500);
 }
 
 #[test]
@@ -614,7 +589,7 @@ fn home_badges_show_status_alerts() {
     ));
     assert_eq!(panel.home_tile_badge(AppKey::Status), Some("在外面"));
     panel.update_manifest =
-        Some(serde_json::from_value(serde_json::json!({"version": "9.9.9"})).unwrap());
+        Some(serde_json::from_value(serde_json::json!({"version": "9.9.9","kind":"archive","size":1,"url":"https://example.org/piggy.zip","sha256":"a".repeat(64),"signature":"aa".repeat(64)})).unwrap());
     assert_eq!(panel.home_tile_badge(AppKey::Settings), Some("!"));
 }
 

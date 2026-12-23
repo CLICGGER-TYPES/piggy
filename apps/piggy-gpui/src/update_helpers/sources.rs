@@ -18,12 +18,6 @@ pub(crate) fn update_source() -> String {
     if let Some(path) = std::env::var_os("PIGGY_UPDATE_MANIFEST") {
         return PathBuf::from(path).display().to_string();
     }
-    if let Some(path) = save_root()
-        .map(|root| root.join("piggy.update.json"))
-        .filter(|p| p.is_file())
-    {
-        return path.display().to_string();
-    }
     RELEASE_API.to_string()
 }
 
@@ -306,28 +300,40 @@ impl Sources {
         urls
     }
 
-    pub(super) fn downloads(&self, manifest: &UpdateManifest) -> Result<Vec<String>, String> {
-        let url = manifest
-            .package
-            .as_ref()
-            .map(|p| p.url.as_str())
-            .or(manifest.url.as_deref())
-            .ok_or("清单未提供下载地址")?;
-        Ok(self.candidates(url, Some(manifest)))
+    pub(super) fn downloads(&self, manifest: &UpdateManifest) -> Vec<String> {
+        self.candidates(&manifest.archive.url, Some(manifest))
     }
 
-    pub(super) fn agent(&self, seconds: u64) -> Result<ureq::Agent, String> {
+    pub(super) fn network_config(
+        &self,
+    ) -> Result<ureq::config::ConfigBuilder<ureq::typestate::AgentScope>, String> {
         let mut builder = ureq::Agent::config_builder()
             .user_agent(concat!("piggy/", env!("CARGO_PKG_VERSION")))
-            .timeout_global(Some(Duration::from_secs(seconds)))
-            .timeout_connect(Some(Duration::from_secs(5)))
-            .timeout_recv_response(Some(Duration::from_secs(8)));
+            .timeout_resolve(Some(Duration::from_secs(8)))
+            .timeout_connect(Some(Duration::from_secs(8)))
+            .timeout_recv_response(Some(Duration::from_secs(15)))
+            // ureq's recv_body timeout is cumulative. Limit each transport read
+            // instead so a slow but progressing large transfer has time to finish.
+            .timeout_per_read(Some(Duration::from_secs(6)))
+            .timeout_per_write(Some(Duration::from_secs(6)));
         if !self.proxy.is_empty() {
             builder = builder.proxy(Some(
                 ureq::Proxy::new(&self.proxy).map_err(|_| "代理地址格式不正确")?,
             ));
         }
-        Ok(builder.build().into())
+        Ok(builder)
+    }
+
+    fn agent(&self, seconds: u64) -> Result<ureq::Agent, String> {
+        Ok(self
+            .network_config()?
+            .timeout_global(Some(Duration::from_secs(seconds)))
+            .build()
+            .into())
+    }
+
+    pub(super) fn download_agent(&self) -> Result<ureq::Agent, String> {
+        self.agent(300)
     }
 
     pub fn check(&self, include_rc: bool) -> Result<(String, Option<UpdateManifest>), String> {
@@ -397,6 +403,19 @@ impl Sources {
     }
 
     pub(crate) fn discover_releases(&self, include_rc: bool) -> Result<Vec<StableRelease>, String> {
+        const LIST_LIMIT: u64 = 2 * 1024 * 1024;
+        // Offline visual QA. This file only supplies release-list metadata,
+        // never an install manifest or an override for signature verification.
+        if let Some(path) = std::env::var_os("PIGGY_UPDATE_RELEASES_FILE") {
+            let mut bytes = Vec::new();
+            std::fs::File::open(path)
+                .and_then(|file| file.take(LIST_LIMIT + 1).read_to_end(&mut bytes))
+                .map_err(|_| "本地版本列表暂不可用")?;
+            if bytes.len() as u64 > LIST_LIMIT {
+                return Err("本地版本列表过大".into());
+            }
+            return parse_release_list(&bytes, include_rc);
+        }
         let agent = self.agent(12)?;
         let mut response = agent
             .get(RELEASE_LIST_API)
@@ -405,7 +424,7 @@ impl Sources {
         let bytes = response
             .body_mut()
             .with_config()
-            .limit(2 * 1024 * 1024)
+            .limit(LIST_LIMIT)
             .read_to_vec()
             .map_err(|_| "版本列表暂不可用")?;
         parse_release_list(&bytes, include_rc)
@@ -489,8 +508,8 @@ fn read_manifest(
             return Err("发布版本与清单标签不符，已停止更新".into());
         }
         if remote
-            && (m.url.as_deref().is_some_and(|url| !web_link(url))
-                || m.package.as_ref().is_some_and(|p| !web_link(&p.url)))
+            && (!web_link(&m.archive.url)
+                || m.installer.as_ref().is_some_and(|p| !web_link(&p.url)))
         {
             return Err("发布清单中的下载链接无效".into());
         }
@@ -500,21 +519,7 @@ fn read_manifest(
 }
 
 pub(super) fn verify_release(manifest: &UpdateManifest, include_rc: bool) -> Result<(), String> {
-    let prerelease = manifest.version.contains('-');
-    let channel = if prerelease { "prerelease" } else { "stable" };
-    if (prerelease && !include_rc) || manifest.channel.as_deref() != Some(channel) {
-        return Err("清单不属于已启用的通道，已停止更新".into());
-    }
-    let expected_tag = format!("v{}", version_key(&manifest.version));
-    if manifest.tag.as_deref() != Some(expected_tag.as_str()) {
-        return Err("清单标签与版本不符，已停止更新".into());
-    }
-    let key = update_public_key()?;
-    if manifest.package.is_some() {
-        piggy_core::update::verify_package_signature(manifest, &key, include_rc)
-    } else {
-        piggy_core::update::verify_manifest_signature(manifest, &key)
-    }
+    piggy_core::update::verify_package_signature(manifest, &update_public_key()?, include_rc)
 }
 
 #[cfg(test)]
@@ -605,6 +610,10 @@ mod tests {
         assert_eq!(complete_release_asset(&release, "win32"), None);
     }
 
+    fn fixture(version: &str, url: &str) -> Vec<u8> {
+        serde_json::to_vec(&serde_json::json!({"version":version, "channel":"stable", "tag":format!("v{version}"), "url":url, "size":1, "sha256":"a".repeat(64), "signature":"0".repeat(128), "kind":"archive"})).unwrap()
+    }
+
     #[test]
     fn github_asset_is_read_then_mirrors_are_tried_in_order() {
         let config = Sources {
@@ -622,7 +631,7 @@ mod tests {
                     1 => Ok(index.to_vec()),
                     2 => Err("连接超时".into()),
                     3 => Ok(b"broken".to_vec()),
-                    _ => Ok(br#"{"version":"0.0.1"}"#.to_vec()),
+                    _ => Ok(fixture("0.0.1", "https://example.org/piggy.zip")),
                 }
             })
             .unwrap();
@@ -646,18 +655,18 @@ mod tests {
             ..Default::default()
         };
         let mut m: UpdateManifest = serde_json::from_value(serde_json::json!({
-            "version": "1.0",
-            "url": "https://example.net/piggy?key=123",
+            "version": "1.0", "kind":"archive", "size":1, "signature":"00","sha256":"a".repeat(64),
+            "url": "https://example.net/piggy.zip?key=123",
             "mirrors": ["https://mirror.example/piggy", "https://mirror.example/piggy", "file:///unsafe"],
             "pan_url": "https://pan.quark.cn/s/example",
             "pan_label": "夸克"
         })).unwrap();
         assert_eq!(
-            sources.downloads(&m).unwrap(),
+            sources.downloads(&m),
             [
-                "https://example.net/piggy?key=123",
+                "https://example.net/piggy.zip?key=123",
                 "https://mirror.example/piggy",
-                "https://cdn.example/piggy"
+                "https://cdn.example/piggy.zip"
             ]
         );
         assert_eq!(
@@ -678,7 +687,7 @@ mod tests {
             assert!(!web_link(link));
         }
         let error = read_manifest(RELEASE_API, false, &mut |_| {
-            Ok(br#"{"version":"9.0","url":"/tmp/local"}"#.to_vec())
+            Ok(fixture("9.0", "/tmp/local.zip"))
         })
         .unwrap_err();
         assert!(error.contains("链接无效"));

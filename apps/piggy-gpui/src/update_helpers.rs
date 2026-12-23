@@ -159,31 +159,6 @@ pub(crate) fn safe_version_name(version: &str) -> String {
         .collect()
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct UpdateRetryState {
-    pub(crate) failed_version: String,
-    pub(crate) attempts: u32,
-    pub(crate) next_at: i64,
-    pub(crate) status: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct UpdateRetryResult {
-    pub(crate) ok: bool,
-    pub(crate) version: String,
-    pub(crate) at: i64,
-    pub(crate) attempts: u32,
-    pub(crate) status: String,
-}
-
-pub(crate) fn retry_state_path(root: &Path) -> PathBuf {
-    root.join("updates").join("retry-state.json")
-}
-
-pub(crate) fn retry_result_path(root: &Path) -> PathBuf {
-    root.join("updates").join("retry-result.json")
-}
-
 pub(crate) fn write_update_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|error| format!("创建更新目录失败：{error}"))?;
@@ -225,149 +200,10 @@ pub(crate) fn write_update_failure(
     )
 }
 
-pub(crate) fn read_update_retry_state(root: &Path) -> Option<UpdateRetryState> {
-    let bytes = std::fs::read(retry_state_path(root)).ok()?;
-    serde_json::from_slice(&bytes).ok()
-}
-
-pub(crate) fn read_update_retry_result(root: &Path) -> Option<UpdateRetryResult> {
-    let bytes = std::fs::read(retry_result_path(root)).ok()?;
-    serde_json::from_slice(&bytes).ok()
-}
-
-pub(crate) fn retry_cancel_path(root: &Path) -> PathBuf {
-    root.join("updates").join("retry-cancel")
-}
-
-/// Sleep in short chunks so a user cancel is observed promptly.
-pub(crate) fn sleep_retry(root: &Path, millis: i64) -> bool {
-    let end = now_ms().saturating_add(millis.max(0));
-    loop {
-        if retry_cancel_path(root).exists() {
-            let _ = std::fs::remove_file(retry_cancel_path(root));
-            return true;
-        }
-        let remaining = end.saturating_sub(now_ms());
-        if remaining <= 0 {
-            return false;
-        }
-        std::thread::sleep(Duration::from_millis(remaining.min(250) as u64));
-    }
-}
-
-pub(crate) fn retry_delay_ms(base_ms: i64, attempts: u32) -> i64 {
-    let shift = attempts.min(10);
-    base_ms.saturating_mul(1i64 << shift).clamp(500, 600_000)
-}
-
 pub(crate) fn version_key(version: &str) -> String {
     version.trim().trim_start_matches('v').to_string()
 }
 
-/// Background retry after rollback: fetch a signed manifest that is not the
-/// version that just failed, download/verify it, and leave a restart prompt.
-pub(crate) fn run_update_retry(
-    root: PathBuf,
-    failed_version: String,
-    mut attempts: u32,
-    mut next_at: i64,
-    sources: Sources,
-) {
-    let base_ms = std::env::var("PIGGY_UPDATE_RETRY_MS")
-        .ok()
-        .and_then(|value| value.parse::<i64>().ok())
-        .unwrap_or(5_000)
-        .max(500);
-    let failed_version = version_key(&failed_version);
-    let _ = std::fs::remove_file(retry_cancel_path(&root));
-    loop {
-        let delay = if next_at > 0 {
-            next_at.saturating_sub(now_ms()).max(0)
-        } else {
-            retry_delay_ms(base_ms, attempts)
-        };
-        let state = UpdateRetryState {
-            failed_version: failed_version.clone(),
-            attempts,
-            next_at: now_ms().saturating_add(delay),
-            status: "等待后台重试".to_string(),
-        };
-        let _ = write_update_json(&retry_state_path(&root), &state);
-        if sleep_retry(&root, delay) {
-            return;
-        }
-        let result = match sources.check(false).map(|(_, m)| m) {
-            Ok(Some(manifest)) if manifest.package.is_some() => {
-                "已发现完整包，请在设置中确认安装".into()
-            }
-            Ok(Some(manifest)) if version_key(&manifest.version) != failed_version => {
-                if retry_cancel_path(&root).exists() {
-                    let _ = std::fs::remove_file(retry_cancel_path(&root));
-                    return;
-                }
-                match download_update_with_progress(&sources, &manifest, false, None, None)
-                    .and_then(|path| {
-                        if retry_cancel_path(&root).exists() {
-                            let _ = std::fs::remove_file(retry_cancel_path(&root));
-                            return Err("已取消后台重试".to_string());
-                        }
-                        piggy_core::update::install_panel_binary(
-                            &root,
-                            &path,
-                            &manifest.version,
-                            now_ms(),
-                        )
-                    }) {
-                    Ok(installed) => {
-                        let _ = std::fs::remove_file(retry_state_path(&root));
-                        let _ = write_update_json(
-                            &retry_result_path(&root),
-                            &UpdateRetryResult {
-                                ok: true,
-                                version: installed.version.clone(),
-                                at: now_ms(),
-                                attempts,
-                                status: format!(
-                                    "后台已装稳定版 v{} · 校验通过 · 重启生效",
-                                    installed.version
-                                ),
-                            },
-                        );
-                        return;
-                    }
-                    Err(error) if error == "已取消后台重试" => return,
-                    Err(error) => format!("后台下载 v{} 失败：{error}", manifest.version),
-                }
-            }
-            Ok(Some(manifest)) => {
-                format!("更新源仍是启动失败版本 v{}，等待稳定版", manifest.version)
-            }
-            Ok(None) => "已是最新，继续等待稳定版".to_string(),
-            Err(error) => format!("后台检查更新失败：{error}"),
-        };
-        attempts = attempts.saturating_add(1);
-        next_at = now_ms().saturating_add(retry_delay_ms(base_ms, attempts));
-        let state = UpdateRetryState {
-            failed_version: failed_version.clone(),
-            attempts,
-            next_at,
-            status: result.clone(),
-        };
-        let _ = write_update_json(&retry_state_path(&root), &state);
-        let _ = write_update_json(
-            &retry_result_path(&root),
-            &UpdateRetryResult {
-                ok: false,
-                version: failed_version.clone(),
-                at: now_ms(),
-                attempts,
-                status: result,
-            },
-        );
-    }
-}
-
-/// Download the artifact, verify its SHA-256, then atomically publish it.
 pub(crate) const DOWNLOAD_CANCELLED: &str = "已取消下载";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -422,7 +258,7 @@ pub(crate) fn remove_part(part: &Path) {
 pub(crate) enum DownloadEvent {
     Progress(u64, u64),
     Restarted(String),
-    Finished(PathBuf),
+    Finished,
     Failed(String),
     Cancelled,
 }
@@ -463,8 +299,20 @@ pub(crate) fn cleanup_update_temps() {
         let name = entry.file_name();
         let name = name.to_string_lossy();
         if name.starts_with("piggy-") && name.contains(".tmp-") {
-            let _ = std::fs::remove_file(path);
+            // An active peer may be atomically publishing a resume sidecar.
+            if entry
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|time| time.elapsed().ok())
+                .is_some_and(|age| age.as_secs() > 3600)
+            {
+                let _ = std::fs::remove_file(path);
+            }
         } else if name.ends_with(".part") {
+            let Ok(Some(_lock)) = download::lock_part(&path) else {
+                continue;
+            };
             let meta = read_part_meta(&part_meta_path(&path));
             let mtime = entry
                 .metadata()
@@ -479,7 +327,10 @@ pub(crate) fn cleanup_update_temps() {
             }
         } else if name.ends_with(".part.meta.json") {
             let part_name = name.trim_end_matches(".meta.json");
-            if !dir.join(part_name).exists() {
+            let part = dir.join(part_name);
+            if let Ok(Some(_lock)) = download::lock_part(&part)
+                && !part.exists()
+            {
                 let _ = std::fs::remove_file(path);
             }
         }
@@ -495,14 +346,6 @@ pub(crate) fn installation_dir() -> Result<PathBuf, String> {
     let panel = format!("piggy{}", std::env::consts::EXE_SUFFIX);
     if exe.file_name() == Some(std::ffi::OsStr::new(&panel)) {
         return Ok(dir.to_owned());
-    }
-    // Older binary-only updates run from save-data/updates. Only use the
-    // original portable root passed by the parent, never the save folder.
-    if let Some(path) = std::env::var_os("PIGGY_UPDATE_PUBKEY_FILE")
-        && let Some(parent) = Path::new(&path).parent()
-        && parent.join(&panel).is_file()
-    {
-        return Ok(parent.to_owned());
     }
     Err("无法定位便携安装目录，请使用完整包手动更新".into())
 }

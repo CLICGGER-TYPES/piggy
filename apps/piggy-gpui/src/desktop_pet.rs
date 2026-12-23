@@ -1,9 +1,14 @@
 mod art;
+mod bath;
+mod bath_state;
 mod care;
 mod eat;
 mod flight;
+mod grave;
 mod motion;
 mod placement;
+mod play;
+mod play_state;
 mod render;
 mod speech;
 #[cfg(test)]
@@ -18,7 +23,6 @@ use crate::*;
 use art::*;
 pub(crate) use art::{FloatingSpeech, desktop_pet_width, paper_box};
 use chrono::Timelike;
-use eat::EatFx;
 use gpui::{MouseButton, ObjectFit, Pixels, Point, Render, Subscription};
 use piggy_core::animalese::Typewriter;
 use piggy_core::dialogue::{self, Activity, Dialogue, Situation};
@@ -86,8 +90,10 @@ pub(crate) struct DesktopPet {
     _observe: Subscription,
     started: Instant,
     last_feedback: Option<Instant>,
-    eat: Option<EatFx>,
+    meal: Option<eat::Meal>,
+    show: bath_state::ShowState,
     last_dev_walk: Option<Instant>,
+    ghost_facing_left: bool,
     cached_preview: Option<&'static str>,
     last_sprite: Option<Arc<gpui::RenderImage>>,
     previous_sprite: Option<(Arc<gpui::RenderImage>, Instant)>,
@@ -117,7 +123,7 @@ pub(crate) struct DesktopPet {
     cached_custom: bool,
     flight: Option<InteractiveMove>,
     toss: toss::Toss,
-    last_input: Option<[Option<Rect>; 8]>,
+    last_input: Option<[Option<Rect>; 13]>,
     layout: PetLayout,
     visitor_art: HashMap<String, SkinMask>,
     last_attachment: Option<desktop::PetAttachment>,
@@ -129,7 +135,7 @@ pub(crate) struct DesktopPet {
 
 #[derive(PartialEq, Eq)]
 enum ArtSource {
-    Soul,
+    Grave,
     Pig { skin: String, form: String },
     Wardrobe(wardrobe::Slots),
 }

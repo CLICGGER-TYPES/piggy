@@ -239,15 +239,7 @@ impl Frame {
 
 pub(super) fn visible_bounds(layout: PetLayout, view: &PanelView) -> Rect {
     let pig = sprite_size(view);
-    let y = layout.baseline
-        - pig
-        - if !view.hatched {
-            17.
-        } else if view.dead {
-            9.
-        } else {
-            0.
-        };
+    let y = layout.baseline - pig - if !view.hatched { 17. } else { 0. };
     ((layout.host_width - pig) * 0.5, y, pig, pig)
 }
 

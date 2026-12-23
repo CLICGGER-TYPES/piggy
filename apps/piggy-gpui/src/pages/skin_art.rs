@@ -1,17 +1,30 @@
 //! Embedded pig poses shared by the desktop, portraits, wardrobe, and room roster.
 
 pub(crate) fn bytes(key: &str) -> Option<&'static [u8]> {
-    Some(match key {
-        "default" => include_bytes!("../../assets/pigs/base/piglet/idle.png"),
-        "mint" => include_bytes!("../../assets/pigs/skins/skin-mint/idle.png"),
-        "chef" => include_bytes!("../../assets/pigs/skins/career-chef/idle.png"),
-        "astronaut" => include_bytes!("../../assets/pigs/skins/career-astronaut/idle.png"),
-        "detective" => include_bytes!("../../assets/pigs/skins/skin-detective/idle.png"),
-        "angel" => include_bytes!("../../assets/pigs/skins/skin-angel/idle.png"),
-        "pirate" => include_bytes!("../../assets/pigs/skins/skin-pirate/idle.png"),
-        "wizard" => include_bytes!("../../assets/pigs/skins/skin-wizard/idle.png"),
-        _ => return None,
-    })
+    if key == "default" {
+        return Some(include_bytes!("../../assets/pigs/base/piglet/idle.png"));
+    }
+    // AssetSource and desktop textures borrow encoded frames. Keep only the
+    // finite set of official outfits here, independent of extension packs.
+    use std::{
+        collections::BTreeMap,
+        sync::{Arc, OnceLock},
+    };
+    static LOOKS: OnceLock<BTreeMap<&str, Arc<[u8]>>> = OnceLock::new();
+    LOOKS
+        .get_or_init(|| {
+            let catalog = piggy_core::wardrobe::load_official_wardrobe_catalog();
+            crate::SKINS
+                .iter()
+                .filter_map(|skin| {
+                    let slots = piggy_core::wardrobe::classic_slots(skin.key)?;
+                    let png = super::skins::composer().compose(&catalog, &slots, false)?;
+                    Some((skin.key, png))
+                })
+                .collect()
+        })
+        .get(key)
+        .map(AsRef::as_ref)
 }
 
 pub(crate) struct SkinAssets;
@@ -43,6 +56,8 @@ pub(crate) fn embedded_path(key: &str) -> Option<String> {
     bytes(key).map(|_| format!("piggy-skin/{key}"))
 }
 
+pub(crate) const GRAVE_PREVIEW: &str = "feedback/ghost-grave";
+
 pub(crate) fn asset_bytes(key: &str) -> Option<&'static [u8]> {
     Some(match key {
         "piglet/idle" => bytes("default")?,
@@ -51,6 +66,7 @@ pub(crate) fn asset_bytes(key: &str) -> Option<&'static [u8]> {
         "fat/idle" => include_bytes!("../../assets/pigs/forms/pig-fat/idle.png"),
         "king/idle" => include_bytes!("../../assets/pigs/forms/pig-king/idle.png"),
         "devil/idle" => include_bytes!("../../assets/pigs/forms/pig-devil/idle.png"),
+        "grave" => include_bytes!("../../assets/pigs/scene/grave.png"),
         "soul" => include_bytes!("../../assets/pigs/scene/soul.png"),
         _ => return bytes(key).or_else(|| crate::dev::art_bytes(key)),
     })

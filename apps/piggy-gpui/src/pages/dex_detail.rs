@@ -146,7 +146,7 @@ impl PiggyPanel {
                         )),
                 );
             if section == DexSection::Skins {
-                let current = !self.view.wardrobe.active && self.view.current_skin == entry.key;
+                let current = self.skin_in_use(&entry.key);
                 let key = entry.key;
                 card = card.child(div().flex().justify_center().child(if current {
                     div()
@@ -170,7 +170,10 @@ impl PiggyPanel {
                 (DexSection::Forms, "devil") => {
                     "当力量与魅力并肩长大，嬉闹声足够多时，一纸约定会来敲门。"
                 }
-                (DexSection::Skins, _) => "完成对应职业的工作，它就会出现在衣柜里。",
+                (DexSection::Skins, "chef" | "astronaut") => {
+                    "完成对应职业的工作，它就会出现在衣柜里。"
+                }
+                (DexSection::Skins, _) => "在穿搭的套装页查看缺少的单品，集齐后即可穿上。",
                 (DexSection::Fish, _) => "水面、钟声和抛竿的远近，都会悄悄改变相遇。",
                 (DexSection::Souvenirs, _) => "离开熟悉的屋檐走远一些，风会把答案带回来。",
                 _ => "有些相遇藏在货架、礼物，或一次意外收获里。",

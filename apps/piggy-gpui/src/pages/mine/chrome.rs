@@ -144,18 +144,40 @@ impl PiggyPanel {
                 );
         }
         let message = self.mine_ui.message.as_ref().unwrap_or(&mine.last_event);
+        let icon = (message == &mine.last_event)
+            .then(|| reward_icon(mine, mine.stand))
+            .flatten();
+        let long = message.chars().count() > 19;
         slot.bg(rgb(BG_CONTENT))
             .border_color(rgb(BORDER))
-            .child(div().flex_1().min_w_0().truncate().child(message.clone()))
+            .when_some(icon, |v, key| {
+                v.bg(rgb(GOLD_BG))
+                    .border_color(rgb(GOLD_EDGE))
+                    .child(mine_art(&key, 18.))
+            })
             .child(
                 div()
-                    .text_color(rgb(TEXT_MUTED))
-                    .child(if mine.stamina_at(now_ms()) == 0 {
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(message.clone())
+                    .id("mine-event")
+                    .when(long, |v| {
+                        v.tooltip(
+                            crate::pages::hover::Preview::summary("⛏", "矿场记录", message.clone())
+                                .tooltip(),
+                        )
+                    }),
+            )
+            .when(!long, |v| {
+                v.child(div().text_color(rgb(TEXT_MUTED)).child(
+                    if mine.stamina_at(now_ms()) == 0 {
                         "每分钟恢复 1 体力"
                     } else {
                         "1 体力/次"
-                    }),
-            )
+                    },
+                ))
+            })
     }
 
     pub(super) fn mine_actions(&self, mine: &Mine, cx: &mut Context<Self>) -> Div {

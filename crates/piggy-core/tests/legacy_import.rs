@@ -49,6 +49,9 @@ fn dsh_exporters_round_trip_through_the_settings_path() {
         } else {
             assert_eq!(save.pig["name"], "小栗子");
             assert_eq!(save.pig["skin"], "mint");
+            assert_eq!(save.pig["wardrobe"]["active"], true);
+            assert_eq!(save.pig["wardrobe"]["equipped"]["Base"], "mint");
+            assert_eq!(save.pig["wardrobe"]["unlocked_parts"], json!(["mint"]));
             assert_eq!(save.owner["coins"], 8654);
             assert_eq!(save.pig["xp"], 1800);
             if file == "owner.zip" {

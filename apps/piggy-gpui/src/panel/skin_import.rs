@@ -1,4 +1,5 @@
 use crate::*;
+use piggy_core::wardrobe::{MAX_WARDROBE_ZIP_BYTES, import_wardrobe_zip};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -12,7 +13,7 @@ impl PiggyPanel {
             let (result, restore) = super::save_import::prompt_for_import_path(
                 cx,
                 "PIGGY_SKIN_TEST_PATH",
-                "选择皮肤 ZIP",
+                "选择皮肤或穿搭包 ZIP",
             )
             .await;
             let _ = this.update(cx, |this, cx| {
@@ -30,17 +31,17 @@ impl PiggyPanel {
     fn apply_skin_zip(&mut self, input: &Path, cx: &mut Context<Self>) {
         let bytes = match std::fs::File::open(input) {
             Ok(file) => {
-                let mut bytes = Vec::with_capacity(piggy_core::skins::MAX_ZIP_BYTES + 1);
+                let mut bytes = Vec::new();
                 if let Err(error) = file
-                    .take((piggy_core::skins::MAX_ZIP_BYTES + 1) as u64)
+                    .take((MAX_WARDROBE_ZIP_BYTES + 1) as u64)
                     .read_to_end(&mut bytes)
                 {
                     self.notice = Some(format!("导入失败：读不到 ZIP（{error}）"));
                     cx.notify();
                     return;
                 }
-                if bytes.len() > piggy_core::skins::MAX_ZIP_BYTES {
-                    self.notice = Some("导入失败：皮肤包超过 2 MB".to_string());
+                if bytes.len() > MAX_WARDROBE_ZIP_BYTES {
+                    self.notice = Some("导入失败：ZIP 超过 8 MB".to_string());
                     cx.notify();
                     return;
                 }
@@ -52,6 +53,24 @@ impl PiggyPanel {
                 return;
             }
         };
+        let Some(root) = save_root() else {
+            self.notice = Some("导入失败：没有可写入的存档目录".to_string());
+            cx.notify();
+            return;
+        };
+        match import_wardrobe_zip(&root, &bytes) {
+            Ok(None) => {}
+            Ok(Some(count)) => {
+                self.notice = Some(format!("已导入 {count} 件穿搭，重启后可用"));
+                cx.notify();
+                return;
+            }
+            Err(error) => {
+                self.notice = Some(format!("导入失败：{error}"));
+                cx.notify();
+                return;
+            }
+        }
         let imported = match piggy_core::skins::validate_package(&bytes) {
             Ok(imported) => imported,
             Err(error) => {
@@ -59,11 +78,6 @@ impl PiggyPanel {
                 cx.notify();
                 return;
             }
-        };
-        let Some(root) = save_root() else {
-            self.notice = Some("导入失败：没有可写入的存档目录".to_string());
-            cx.notify();
-            return;
         };
         let skin_dir = root.join("skins").join(&imported.skin.key);
         if skin_dir.exists() {

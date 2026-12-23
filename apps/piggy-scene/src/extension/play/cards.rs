@@ -122,7 +122,7 @@ pub fn cast(
             .get(&material)
             .and_then(|mat| mat.base_color_texture.as_ref())
             .and_then(|handle| images.get(handle))
-            .expect("pig cards are built from embedded PNGs");
+            .expect("pig cards must have a texture");
         let mut entity = c.spawn((
             Card::from_image(i, sprite),
             Mesh3d(quad.clone()),
@@ -174,6 +174,53 @@ fn costume(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn classic_visitors_match_the_hosts_layered_idle_frame() {
+        let catalog = piggy_core::wardrobe::load_official_wardrobe_catalog();
+        let mut images = Assets::default();
+        let mut mats = Assets::default();
+        for skin in [
+            "mint",
+            "chef",
+            "astronaut",
+            "detective",
+            "angel",
+            "pirate",
+            "wizard",
+        ] {
+            let wardrobe = if skin == "mint" {
+                [(WardrobeSlot::Base, skin.into())].into()
+            } else {
+                catalog
+                    .presets
+                    .iter()
+                    .find(|p| p.id == skin)
+                    .unwrap()
+                    .slots
+                    .clone()
+            };
+            let snapshot = Snapshot {
+                wardrobe,
+                ..default()
+            };
+            let host = costume(&snapshot, &mut images, &mut mats, false).unwrap();
+            let visitor = skins::card(skin, &mut images, false);
+            let pixels = |mat: &StandardMaterial| {
+                let image = images
+                    .get(mat.base_color_texture.as_ref().unwrap())
+                    .unwrap();
+                assert_eq!((image.width(), image.height()), (256, 256), "{skin}");
+                image.data.as_ref().unwrap()
+            };
+            let idle = pixels(mats.get(&host.idle).unwrap());
+            assert!(pixels(&visitor) == idle, "wrong visitor layers for {skin}");
+            assert!(
+                pixels(mats.get(&host.closed).unwrap()) != idle,
+                "no blink for {skin}"
+            );
+        }
+    }
 
     #[test]
     fn napping_sprite_clears_the_mattress_through_tilt_and_breathing() {

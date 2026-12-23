@@ -350,6 +350,13 @@ fn settle_work(save: &mut NativeSave, raw: &RawActivity) -> Option<OfflineWork> 
         crate::life::bump_stat(save, "jobs", 1);
     }
 
+    // Both short and full shifts count as having worked in the profession.
+    if matches!(raw.key.as_str(), "chef" | "astronaut")
+        && save.owner["dex"]["skins"].get(&raw.key).is_none()
+    {
+        crate::life::record_dex_once(save, "skins", &raw.key, raw.ends_at);
+    }
+
     Some(OfflineWork {
         job_label: job.map(|job| job.label).unwrap_or(&raw.key).to_string(),
         coins,

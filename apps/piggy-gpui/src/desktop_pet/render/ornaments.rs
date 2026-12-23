@@ -349,6 +349,26 @@ pub(super) fn render(
     }
 }
 
+pub(super) fn promotion(
+    started: Option<Instant>,
+    view: &PanelView,
+) -> Option<(Duration, &'static str)> {
+    let intensity = view.anim_intensity;
+    let quiet = view.quiet;
+    started
+        .filter(|start| intensity > 0 && !quiet && start.elapsed() < Duration::from_millis(1800))
+        .map(|start| {
+            (
+                start.elapsed(),
+                match view.form.trim_start_matches("pig-") {
+                    "king" => "👑",
+                    "devil" => "😈",
+                    _ => "✨",
+                },
+            )
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

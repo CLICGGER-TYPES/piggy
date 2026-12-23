@@ -1,14 +1,7 @@
-//! Update manifest parsing, version comparison, and panel install marker.
-//!
-//! The panel downloads and verifies the artifact itself; this module owns the
-//! small on-disk marker that tells the next launch which binary to run.
-
-use std::fs::{self, File};
-use std::io::Write;
-use std::path::{Path, PathBuf};
+//! Archive-only update manifests and release signature verification.
 
 use ed25519_dalek::{Signature, VerifyingKey};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 pub const RELEASE_API: &str = "https://api.github.com/repos/CLICGGER-TYPES/piggy/releases/latest";
@@ -29,14 +22,10 @@ struct ReleaseAsset {
 
 impl GithubRelease {
     pub fn manifest_url(&self) -> Option<&str> {
-        ["latest.json", "piggy.update.json"]
-            .into_iter()
-            .find_map(|name| {
-                self.assets
-                    .iter()
-                    .find(|a| a.name == name)
-                    .map(|a| a.browser_download_url.as_str())
-            })
+        self.assets
+            .iter()
+            .find(|a| a.name == "latest.json")
+            .map(|a| a.browser_download_url.as_str())
     }
 }
 
@@ -46,17 +35,10 @@ pub struct UpdateManifest {
     pub version: String,
     #[serde(default)]
     pub notes: Option<String>,
+    #[serde(flatten)]
+    pub archive: PackageManifest,
     #[serde(default)]
-    pub url: Option<String>,
-    /// Lowercase hex SHA-256 of the downloadable artifact.
-    #[serde(default)]
-    pub sha256: Option<String>,
-    /// Exact artifact size in bytes.
-    #[serde(default)]
-    pub size: Option<u64>,
-    /// Hex Ed25519 signature over the canonical manifest payload.
-    #[serde(default)]
-    pub signature: Option<String>,
+    pub installer: Option<PackageManifest>,
     /// Official releases carry `stable` or the opt-in `prerelease` channel.
     #[serde(default)]
     pub channel: Option<String>,
@@ -71,9 +53,6 @@ pub struct UpdateManifest {
     pub pan_url: Option<String>,
     #[serde(default)]
     pub pan_label: Option<String>,
-    /// Optional complete portable archive; older manifests omit this field.
-    #[serde(default)]
-    pub package: Option<PackageManifest>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -83,34 +62,6 @@ pub struct PackageManifest {
     pub size: u64,
     pub sha256: String,
     pub signature: String,
-}
-
-/// Canonical bytes signed by a release manifest.
-pub fn manifest_payload(version: &str, size: u64, sha256: &str) -> Vec<u8> {
-    format!(
-        "piggy-update-v1|{}|{size}|{}",
-        version.trim().trim_start_matches('v'),
-        sha256.trim().to_ascii_lowercase()
-    )
-    .into_bytes()
-}
-
-/// Canonical bytes for a published stable manifest (v2).
-pub fn stable_manifest_payload(
-    version: &str,
-    size: u64,
-    sha256: &str,
-    channel: &str,
-    tag: &str,
-) -> Vec<u8> {
-    format!(
-        "piggy-update-v2|{}|{size}|{}|{}|{}",
-        version.trim().trim_start_matches('v'),
-        sha256.trim().to_ascii_lowercase(),
-        channel.trim(),
-        tag.trim()
-    )
-    .into_bytes()
 }
 
 /// Canonical package signature bytes, bound to the release identity and archive digest.
@@ -135,10 +86,7 @@ pub fn verify_package(
     public_key_hex: &str,
     include_prerelease: bool,
 ) -> Result<(), String> {
-    let package = manifest
-        .package
-        .as_ref()
-        .ok_or_else(|| "更新清单缺少完整安装包".to_string())?;
+    let package = &manifest.archive;
     verify_artifact(bytes, package.size, &package.sha256)?;
     verify_package_signature(manifest, public_key_hex, include_prerelease)
 }
@@ -149,13 +97,7 @@ pub fn verify_package_signature(
     public_key_hex: &str,
     include_prerelease: bool,
 ) -> Result<(), String> {
-    let package = manifest
-        .package
-        .as_ref()
-        .ok_or_else(|| "更新清单缺少完整安装包".to_string())?;
-    if package.kind != "archive" {
-        return Err("更新包类型无效".to_string());
-    }
+    validate_packages(manifest)?;
     if !matches!(manifest.channel.as_deref(), Some("stable" | "prerelease")) {
         return Err("更新清单 channel 无效".to_string());
     }
@@ -178,52 +120,39 @@ pub fn verify_package_signature(
         .try_into()
         .map_err(|_| "更新公钥长度不是 32 字节".to_string())?;
     let verifying = VerifyingKey::from_bytes(&public).map_err(|_| "更新公钥无效".to_string())?;
-    let sig =
-        from_hex(package.signature.trim()).ok_or_else(|| "更新包签名不是合法 hex".to_string())?;
-    let sig = Signature::from_slice(&sig).map_err(|_| "更新包签名长度不是 64 字节".to_string())?;
-    verifying
-        .verify_strict(&package_payload(manifest, package), &sig)
-        .map_err(|_| "更新包签名校验失败".to_string())
+    for package in std::iter::once(&manifest.archive).chain(manifest.installer.iter()) {
+        let sig = from_hex(package.signature.trim()).ok_or("更新包签名不是合法 hex")?;
+        let sig = Signature::from_slice(&sig).map_err(|_| "更新包签名长度不是 64 字节")?;
+        verifying
+            .verify_strict(&package_payload(manifest, package), &sig)
+            .map_err(|_| "更新包签名校验失败")?;
+    }
+    Ok(())
 }
 
-/// Verify the manifest signature with a trusted Ed25519 public key (hex).
-pub fn verify_manifest_signature(
-    manifest: &UpdateManifest,
-    public_key_hex: &str,
-) -> Result<(), String> {
-    let size = manifest
-        .size
-        .ok_or_else(|| "更新清单缺少大小".to_string())?;
-    let sha256 = manifest
-        .sha256
-        .as_deref()
-        .ok_or_else(|| "更新清单缺少 SHA-256".to_string())?;
-    let signature = manifest
-        .signature
-        .as_deref()
-        .ok_or_else(|| "更新清单缺少签名".to_string())?;
-    let public =
-        from_hex(public_key_hex.trim()).ok_or_else(|| "更新公钥不是合法 hex".to_string())?;
-    let public: [u8; 32] = public
-        .try_into()
-        .map_err(|_| "更新公钥长度不是 32 字节".to_string())?;
-    let verifying = VerifyingKey::from_bytes(&public).map_err(|_| "更新公钥无效".to_string())?;
-    let sig = from_hex(signature.trim()).ok_or_else(|| "更新签名不是合法 hex".to_string())?;
-    let sig = Signature::from_slice(&sig).map_err(|_| "更新签名长度不是 64 字节".to_string())?;
-    let payload = if manifest.channel.is_some() || manifest.tag.is_some() {
-        stable_manifest_payload(
-            &manifest.version,
-            size,
-            sha256,
-            manifest.channel.as_deref().unwrap_or(""),
-            manifest.tag.as_deref().unwrap_or(""),
-        )
-    } else {
-        manifest_payload(&manifest.version, size, sha256)
+fn validate_packages(m: &UpdateManifest) -> Result<(), String> {
+    let valid = |p: &PackageManifest, kind: &str, extensions: &[&str]| {
+        let path = p.url.split(['?', '#']).next().unwrap_or_default();
+        let name = path.rsplit('/').next().unwrap_or_default();
+        p.kind == kind
+            && !name.starts_with("piggy-update-")
+            && extensions.iter().any(|ext| name.ends_with(ext))
+            && p.size > 0
+            && p.signature.len() == 128
+            && p.signature.bytes().all(|b| b.is_ascii_hexdigit())
+            && p.sha256.len() == 64
+            && p.sha256.bytes().all(|b| b.is_ascii_hexdigit())
     };
-    verifying
-        .verify_strict(&payload, &sig)
-        .map_err(|_| "更新清单签名校验失败".to_string())
+    if !valid(&m.archive, "archive", &[".zip", ".tar.gz"]) {
+        return Err("更新清单缺少有效的完整安装包".into());
+    }
+    if m.installer
+        .as_ref()
+        .is_some_and(|p| !valid(p, "installer", &[".exe"]))
+    {
+        return Err("Windows 安装包无效".into());
+    }
+    Ok(())
 }
 
 /// Verify the downloaded bytes against the signed size and SHA-256.
@@ -295,6 +224,7 @@ fn select_manifest(
     include_prerelease: bool,
 ) -> Result<Option<UpdateManifest>, serde_json::Error> {
     let mut document: serde_json::Value = serde_json::from_slice(bytes)?;
+    let indexed = document.get("platforms").is_some();
     let selected = if let Some(platforms) = document.get_mut("platforms") {
         platforms
             .get_mut(platform)
@@ -305,7 +235,27 @@ fn select_manifest(
     } else {
         document
     };
+    if selected.get("package").is_some() {
+        return Err(serde::de::Error::custom("ambiguous update package"));
+    }
     let manifest: UpdateManifest = serde_json::from_value(selected)?;
+    validate_packages(&manifest).map_err(serde::de::Error::custom)?;
+    if indexed {
+        let path = manifest
+            .archive
+            .url
+            .split(['?', '#'])
+            .next()
+            .unwrap_or_default();
+        let matches = match platform {
+            "windows-x86_64" => path.ends_with(".zip"),
+            "linux-x86_64" => path.ends_with(".tar.gz") && manifest.installer.is_none(),
+            _ => false,
+        };
+        if !matches {
+            return Err(serde::de::Error::custom("archive/platform mismatch"));
+        }
+    }
     let Some((_, prerelease)) = split_version(&manifest.version) else {
         return Err(serde::de::Error::custom("invalid update version"));
     };
@@ -314,14 +264,11 @@ fn select_manifest(
     } else {
         "stable"
     };
-    if let Some(channel) = manifest.channel.as_deref()
-        && channel != inferred
-    {
+    if manifest.channel.as_deref() != Some(inferred) {
         return Err(serde::de::Error::custom("channel/version mismatch"));
     }
-    if let Some(tag) = manifest.tag.as_deref()
-        && tag.trim_start_matches('v') != manifest.version.trim_start_matches('v')
-    {
+    let expected = format!("v{}", manifest.version.trim_start_matches('v'));
+    if manifest.tag.as_deref() != Some(&expected) {
         return Err(serde::de::Error::custom("tag/version mismatch"));
     }
     if prerelease.is_some() && !include_prerelease {
@@ -401,322 +348,6 @@ fn compare_token(left: &str, right: &str) -> std::cmp::Ordering {
         (Err(_), Ok(_)) => std::cmp::Ordering::Greater,
         (Err(_), Err(_)) => left.cmp(right),
     }
-}
-
-/// Metadata for a panel binary installed under `<save>/updates/`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct InstalledUpdate {
-    pub version: String,
-    pub binary: PathBuf,
-    pub installed_at: i64,
-}
-
-/// `<save>/updates/current.json`; tells the launcher/next panel what to run.
-pub fn installed_update_path(root: &Path) -> PathBuf {
-    root.join("updates").join("current.json")
-}
-
-/// Read the install marker. Corrupt/missing markers are ignored.
-pub fn read_installed_update(root: &Path) -> Option<InstalledUpdate> {
-    let bytes = fs::read(installed_update_path(root)).ok()?;
-    serde_json::from_slice(&bytes).ok()
-}
-
-/// Install a verified panel binary and atomically publish the marker.
-pub fn install_panel_binary(
-    root: &Path,
-    downloaded: &Path,
-    version: &str,
-    now_ms: i64,
-) -> Result<InstalledUpdate, String> {
-    let version = version.trim().trim_start_matches('v');
-    if version.is_empty() {
-        return Err("更新版本为空".to_string());
-    }
-    let dir = root.join("updates").join("installed");
-    fs::create_dir_all(&dir).map_err(|error| format!("创建更新目录失败：{error}"))?;
-    let binary = dir.join(format!(
-        "piggy-panel-{}{}",
-        safe_version_name(version),
-        std::env::consts::EXE_SUFFIX
-    ));
-    #[cfg(windows)]
-    let binary =
-        std::path::absolute(binary).map_err(|error| format!("解析更新路径失败：{error}"))?;
-    let temp = binary.with_extension(format!("tmp-{}", std::process::id()));
-    fs::copy(downloaded, &temp).map_err(|error| format!("复制更新二进制失败：{error}"))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&temp, fs::Permissions::from_mode(0o755))
-            .map_err(|error| format!("设置执行权限失败：{error}"))?;
-    }
-    fs::rename(&temp, &binary).map_err(|error| format!("替换更新二进制失败：{error}"))?;
-    let _ = fs::remove_file(attempt_path(root));
-    let _ = fs::remove_file(health_path(root));
-    let _ = fs::remove_file(heartbeat_path(root));
-    let _ = fs::remove_file(clean_exit_path(root));
-    let installed = InstalledUpdate {
-        version: version.to_string(),
-        binary,
-        installed_at: now_ms,
-    };
-    let marker = installed_update_path(root);
-    let temp_marker = marker.with_extension(format!("tmp-{}", std::process::id()));
-    {
-        let mut file =
-            File::create(&temp_marker).map_err(|error| format!("创建更新标记失败：{error}"))?;
-        let bytes = serde_json::to_vec_pretty(&installed)
-            .map_err(|error| format!("序列化更新标记失败：{error}"))?;
-        file.write_all(&bytes)
-            .map_err(|error| format!("写入更新标记失败：{error}"))?;
-        file.sync_all()
-            .map_err(|error| format!("同步更新标记失败：{error}"))?;
-    }
-    fs::rename(&temp_marker, &marker).map_err(|error| format!("发布更新标记失败：{error}"))?;
-    Ok(installed)
-}
-
-/// One launch attempt of an installed update.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct UpdateAttempt {
-    pub version: String,
-    pub binary: PathBuf,
-    pub at: i64,
-}
-
-/// Written by the updated binary after it reaches its first usable frame.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct UpdateHealth {
-    pub version: String,
-    pub binary: PathBuf,
-    pub healthy_at: i64,
-}
-
-/// Foreground heartbeat from the updated panel.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct UpdateHeartbeat {
-    pub version: String,
-    pub binary: PathBuf,
-    pub at: i64,
-}
-
-/// Written when the updated panel exits cleanly.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct UpdateCleanExit {
-    pub version: String,
-    pub binary: PathBuf,
-    pub at: i64,
-}
-
-/// Written after a failed launch so the old binary can explain the rollback.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct UpdateRollback {
-    pub version: String,
-    pub at: i64,
-    pub reason: String,
-}
-
-fn attempt_path(root: &Path) -> PathBuf {
-    root.join("updates").join("attempt.json")
-}
-
-fn health_path(root: &Path) -> PathBuf {
-    root.join("updates").join("healthy.json")
-}
-
-fn rollback_path(root: &Path) -> PathBuf {
-    root.join("updates").join("rollback.json")
-}
-
-fn heartbeat_path(root: &Path) -> PathBuf {
-    root.join("updates").join("heartbeat.json")
-}
-
-fn clean_exit_path(root: &Path) -> PathBuf {
-    root.join("updates").join("clean-exit.json")
-}
-
-pub fn read_attempt(root: &Path) -> Option<UpdateAttempt> {
-    let bytes = fs::read(attempt_path(root)).ok()?;
-    serde_json::from_slice(&bytes).ok()
-}
-
-pub fn read_health(root: &Path) -> Option<UpdateHealth> {
-    let bytes = fs::read(health_path(root)).ok()?;
-    serde_json::from_slice(&bytes).ok()
-}
-
-pub fn read_heartbeat(root: &Path) -> Option<UpdateHeartbeat> {
-    let bytes = fs::read(heartbeat_path(root)).ok()?;
-    serde_json::from_slice(&bytes).ok()
-}
-
-pub fn read_clean_exit(root: &Path) -> Option<UpdateCleanExit> {
-    let bytes = fs::read(clean_exit_path(root)).ok()?;
-    serde_json::from_slice(&bytes).ok()
-}
-
-pub fn read_rollback(root: &Path) -> Option<UpdateRollback> {
-    let bytes = fs::read(rollback_path(root)).ok()?;
-    serde_json::from_slice(&bytes).ok()
-}
-
-/// Read and remove the one-shot rollback notice.
-pub fn take_rollback(root: &Path) -> Option<UpdateRollback> {
-    let rollback = read_rollback(root)?;
-    let _ = fs::remove_file(rollback_path(root));
-    Some(rollback)
-}
-
-fn write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| format!("创建更新状态目录失败：{error}"))?;
-    }
-    let temp = path.with_extension(format!("tmp-{}", std::process::id()));
-    let bytes =
-        serde_json::to_vec_pretty(value).map_err(|error| format!("序列化更新状态失败：{error}"))?;
-    fs::write(&temp, bytes).map_err(|error| format!("写入更新状态失败：{error}"))?;
-    fs::rename(&temp, path).map_err(|error| format!("发布更新状态失败：{error}"))
-}
-
-pub fn write_attempt(root: &Path, installed: &InstalledUpdate, now_ms: i64) -> Result<(), String> {
-    write_json(
-        &attempt_path(root),
-        &UpdateAttempt {
-            version: installed.version.clone(),
-            binary: installed.binary.clone(),
-            at: now_ms,
-        },
-    )
-}
-
-pub fn write_heartbeat(
-    root: &Path,
-    installed: &InstalledUpdate,
-    now_ms: i64,
-) -> Result<(), String> {
-    write_json(
-        &heartbeat_path(root),
-        &UpdateHeartbeat {
-            version: installed.version.clone(),
-            binary: installed.binary.clone(),
-            at: now_ms,
-        },
-    )
-}
-
-pub fn mark_clean_exit(
-    root: &Path,
-    installed: &InstalledUpdate,
-    now_ms: i64,
-) -> Result<(), String> {
-    write_json(
-        &clean_exit_path(root),
-        &UpdateCleanExit {
-            version: installed.version.clone(),
-            binary: installed.binary.clone(),
-            at: now_ms,
-        },
-    )
-}
-
-pub fn clean_exit_matches(
-    installed: &InstalledUpdate,
-    clean: &UpdateCleanExit,
-    since_ms: i64,
-) -> bool {
-    installed.version == clean.version && installed.binary == clean.binary && clean.at >= since_ms
-}
-
-pub fn mark_healthy(root: &Path, installed: &InstalledUpdate, now_ms: i64) -> Result<(), String> {
-    write_json(
-        &health_path(root),
-        &UpdateHealth {
-            version: installed.version.clone(),
-            binary: installed.binary.clone(),
-            healthy_at: now_ms,
-        },
-    )
-}
-
-pub fn health_matches(installed: &InstalledUpdate, health: &UpdateHealth) -> bool {
-    installed.version == health.version && installed.binary == health.binary
-}
-
-/// A launch was attempted, the grace period elapsed, and no health arrived.
-pub fn rollback_due(
-    installed: &InstalledUpdate,
-    attempt: Option<&UpdateAttempt>,
-    health: Option<&UpdateHealth>,
-    now_ms: i64,
-    grace_ms: i64,
-) -> bool {
-    let Some(attempt) = attempt else {
-        return false;
-    };
-    if attempt.version != installed.version || attempt.binary != installed.binary {
-        return false;
-    }
-    if health.is_some_and(|health| health_matches(installed, health)) {
-        return false;
-    }
-    now_ms.saturating_sub(attempt.at) >= grace_ms.max(0)
-}
-
-/// Disable the installed update, keep the failed binary for inspection, and
-/// publish a one-shot notice for the old panel.
-pub fn rollback_installed(
-    root: &Path,
-    installed: &InstalledUpdate,
-    now_ms: i64,
-    reason: &str,
-) -> Result<UpdateRollback, String> {
-    let failed_dir = root.join("updates").join("failed");
-    fs::create_dir_all(&failed_dir).map_err(|error| format!("创建回滚目录失败：{error}"))?;
-    if installed.binary.exists() {
-        let name = installed
-            .binary
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("piggy-panel");
-        let failed = failed_dir.join(format!("{name}-{now_ms}"));
-        fs::rename(&installed.binary, &failed)
-            .map_err(|error| format!("移动失败更新包失败：{error}"))?;
-    }
-    let _ = fs::remove_file(installed_update_path(root));
-    let _ = fs::remove_file(attempt_path(root));
-    let _ = fs::remove_file(health_path(root));
-    let _ = fs::remove_file(heartbeat_path(root));
-    let _ = fs::remove_file(clean_exit_path(root));
-    let rollback = UpdateRollback {
-        version: installed.version.clone(),
-        at: now_ms,
-        reason: reason.to_string(),
-    };
-    write_json(&rollback_path(root), &rollback)?;
-    Ok(rollback)
-}
-
-/// Whether the next launch should switch to the installed binary.
-pub fn should_restart_into(
-    installed: &InstalledUpdate,
-    current_version: &str,
-    current_exe: &Path,
-) -> bool {
-    installed.binary.exists()
-        && installed.binary != current_exe
-        && is_newer(&installed.version, current_version)
-}
-
-fn safe_version_name(version: &str) -> String {
-    version
-        .chars()
-        .map(|ch| match ch {
-            'a'..='z' | 'A'..='Z' | '0'..='9' | '.' | '-' | '_' => ch,
-            _ => '_',
-        })
-        .collect()
 }
 
 #[cfg(test)]

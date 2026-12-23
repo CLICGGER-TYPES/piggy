@@ -174,6 +174,7 @@ impl NativeSave {
                 self.pig[field] = Value::from("default");
             }
         }
+        crate::wardrobe::migrate_classic_wardrobe(self);
         if self.pig.get("form").and_then(Value::as_str) == Some("crown") {
             self.pig["form"] = Value::from("king");
         }
@@ -338,6 +339,8 @@ const PIG_KEYS: &[&str] = &[
     "stage",
     "form",
     "skin",
+    "active_skin",
+    "wardrobe",
     "bodyWeight",
     "ageMs",
     "timeScale",

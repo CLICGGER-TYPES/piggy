@@ -11,9 +11,6 @@ impl PiggyPanel {
         panel_lock: piggy_core::panel_lock::PanelLock,
     ) -> Self {
         let panel_lock_owned = cfg!(test) || panel_lock.owned();
-        if let Some(root) = lock_root.as_deref() {
-            mark_update_healthy(root);
-        }
         let event_signer = if !LEGACY_PANEL || !panel_lock_owned {
             None
         } else {
@@ -47,23 +44,7 @@ impl PiggyPanel {
             .as_deref()
             .and_then(update_helpers::read_update_failures)
             .unwrap_or(0);
-        let update_rollback = lock_root
-            .as_deref()
-            .and_then(piggy_core::update::take_rollback);
-        let retry_state = lock_root
-            .as_deref()
-            .and_then(update_helpers::read_update_retry_state);
-        let notice = update_rollback
-            .as_ref()
-            .map(|rollback| {
-                format!(
-                    "更新 v{} 启动失败，已回滚到 v{}（{}）",
-                    rollback.version,
-                    piggy_core::VERSION,
-                    rollback.reason
-                )
-            })
-            .or(import_notice)
+        let notice = import_notice
             .or_else(|| {
                 view.notify_warning
                     .clone()
@@ -202,24 +183,24 @@ impl PiggyPanel {
             update_read_version: lock_root
                 .as_deref()
                 .and_then(update_helpers::read_update_read_version),
-            selected_history_version: None,
+            history_page: 0,
+            history_filter: Default::default(),
+            history_busy: false,
+            update_checking: false,
+            update_check_failed: false,
             history_list_open: false,
             confirm_history_version: None,
             history_switch_status: None,
             source_editor: None,
             update_status: None,
             update_manifest: None,
-            staged_archive: None,
-            update_installed: None,
+
             update_error: None,
             update_failures,
             update_progress: None,
             update_fallback: None,
             update_cancel: None,
-            update_rollback,
-            retry_state,
-            retry_running: false,
-            retry_watch_started: false,
+
             scene_ping_seq: 0,
             talk: Default::default(),
             desktop_feedback: None,
@@ -260,8 +241,16 @@ impl PiggyPanel {
     }
 
     pub(crate) fn shop_height(&self) -> f32 {
-        // Includes the shared category strip, footer and purchase controls.
-        460.
+        pages::wardrobe_shop::HEIGHT
+    }
+
+    pub(crate) fn extensions_height(&self) -> f32 {
+        if self.ext_selected.is_some() {
+            450.
+        } else {
+            let notice = self.notice.as_ref().map_or(0., |_| self.notice_height());
+            (NINE_GRID_HEIGHT + pages::GRID_FOOTER + notice).min(theme::PANEL_HEIGHT)
+        }
     }
 
     // These views contain sibling tabs or transient selection rows. Measuring
@@ -269,10 +258,15 @@ impl PiggyPanel {
     // switch. PanelFrame scrolls any overflow inside the shared viewport.
     pub(crate) fn fixed_viewport(&self) -> Option<f32> {
         match self.route {
-            Route::App(AppKey::Skins) => Some(theme::PANEL_HEIGHT),
+            Route::App(AppKey::Settings)
+                if self.settings_section == Some(SettingsSection::Updates) =>
+            {
+                Some(pages::settings::updates::HEIGHT)
+            }
+            Route::App(AppKey::Skins) => Some(pages::wardrobe_ui::HEIGHT),
             Route::App(AppKey::Dev) => Some(dev::HEIGHT),
             Route::App(AppKey::Shop) => Some(self.shop_height()),
-            Route::App(AppKey::Extensions) => Some(450.),
+            Route::App(AppKey::Extensions) => Some(self.extensions_height()),
             Route::App(AppKey::Bag) if self.bag_shelf == BagShelf::Overview => {
                 Some(NINE_GRID_HEIGHT + pages::GRID_FOOTER)
             }
@@ -280,7 +274,14 @@ impl PiggyPanel {
                 Some(NINE_GRID_HEIGHT + pages::GRID_FOOTER)
             }
             Route::App(AppKey::Bag) if self.bag_tile_count() > HOME_PAGE_SIZE => {
-                Some((self.bag_height() + BAG_CONFIRM_HEIGHT).min(theme::PANEL_HEIGHT))
+                // Only the grid, footer and any visible stats persist across
+                // pages. Selected details scroll into view below the grid.
+                let stats = if self.bag_shelf.shows_stats() {
+                    pages::bag::STAT_STRIP_HEIGHT
+                } else {
+                    0.
+                };
+                Some(NINE_GRID_HEIGHT + pages::GRID_FOOTER + stats)
             }
             Route::App(AppKey::Work) if self.work_trait.is_some() => Some(theme::PANEL_HEIGHT),
             Route::App(AppKey::Online) if self.online.show_security_opts => {

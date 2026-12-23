@@ -89,15 +89,21 @@ fn version_is_single_source_across_package_display_logs_and_update_check() {
     let save = read(&root.join("crates/piggy-core/src/save/mod.rs"));
     assert!(save.contains("app_version: crate::VERSION.to_string()"));
 
-    let same = format!(r#"{{"version":"{file_version}"}}"#);
+    let manifest = |v: &str| {
+        serde_json::json!({
+        "version": v,"url":"piggy.zip","kind":"archive","size":1,"sha256":"a".repeat(64),"signature":"a".repeat(128),
+        "channel": if v.contains('-') {"prerelease"} else {"stable"}, "tag":format!("v{v}")
+    }).to_string()
+    };
+    let same = manifest(&file_version);
     assert!(
         piggy_core::update::check_manifest(same.as_bytes(), piggy_core::VERSION)
             .unwrap()
             .is_none()
     );
-    let newer = br#"{"version":"99.0.0"}"#;
+    let newer = manifest("99.0.0");
     assert_eq!(
-        piggy_core::update::check_manifest(newer, piggy_core::VERSION)
+        piggy_core::update::check_manifest(newer.as_bytes(), piggy_core::VERSION)
             .unwrap()
             .unwrap()
             .version,

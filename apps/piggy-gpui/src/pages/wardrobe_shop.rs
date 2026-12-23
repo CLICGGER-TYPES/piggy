@@ -31,6 +31,13 @@ fn draw_wardrobe_with_bytes(
         .map_err(|error| error.to_string())
 }
 
+const PRODUCT_GAP: f32 = 6.;
+const PRODUCTS_HEIGHT: f32 = 26. + PRODUCT_GAP + GRID_HEIGHT;
+const PURCHASE_HEIGHT: f32 = 44.;
+// Frame, shared shop categories, two product rows, pager and purchase card.
+pub(crate) const HEIGHT: f32 =
+    65. + 33. + PRODUCTS_HEIGHT + 2. * PRODUCT_GAP + 22. + PURCHASE_HEIGHT;
+
 impl PiggyPanel {
     pub(crate) fn save_wardrobe_trade(
         &mut self,
@@ -40,7 +47,7 @@ impl PiggyPanel {
         let Some(mut save) = self.save.clone() else {
             return Err("当前没有可写入的存档，交易未完成。".into());
         };
-        save.pig["wardrobe"] = serde_json::to_value(&state).map_err(|e| e.to_string())?;
+        super::wardrobe_ui::write_wardrobe(&mut save, &state)?;
         save.owner["coins"] = serde_json::Value::from(coins);
         let view = PanelView::from_native(&save);
         self.save_change(save, PendingChange::View(view))
@@ -165,17 +172,11 @@ impl PiggyPanel {
 
     pub(crate) fn render_wardrobe_shop(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let coins = Some(format!("🪙 {}", self.view.coins).into());
-        // Keep the pager at the same ordinate for the two-row filter and
-        // product grid, and for one or two bundle offers.
-        const PRODUCTS_HEIGHT: f32 = 2. * 26. + 4. + 8. + GRID_HEIGHT;
-        let mut content = div().flex().flex_col().gap(px(8.)).min_h(px(PRODUCTS_HEIGHT
-            + 8.
-            + 22.
-            + 8.
-            + 50.));
+        // Keep the pager aligned across product filters and bundle pages.
+        let mut content = div().flex().flex_col().gap(px(PRODUCT_GAP));
         let catalog = crate::pages::skins::catalog();
         if self.wardrobe_shop_page == 0 {
-            let mut filters = div().grid().grid_cols(4).gap(px(4.));
+            let mut filters = div().grid().grid_cols(7).gap(px(2.));
             for (slot, label) in std::iter::once((None, "全部"))
                 .chain(SLOTS.map(|(slot, label)| (Some(slot), label)))
             {
@@ -238,7 +239,8 @@ impl PiggyPanel {
                     .flex()
                     .items_center()
                     .gap(px(7.))
-                    .p(px(7.))
+                    .h(px(PURCHASE_HEIGHT))
+                    .px(px(7.))
                     .rounded(px(10.))
                     .bg(rgb(0xfff4e6))
                     .child(

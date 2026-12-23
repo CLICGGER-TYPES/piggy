@@ -37,7 +37,7 @@ pub const SKINS: &[DexEntry] = &[
         emoji: "🌿",
         rarity: "",
         description: "像一口薄荷汽水，清清凉凉。",
-        source: "内置皮肤",
+        source: "免费肤色",
     },
     DexEntry {
         key: "chef",
@@ -61,7 +61,7 @@ pub const SKINS: &[DexEntry] = &[
         emoji: "🔎",
         rarity: "",
         description: "小线索总躲不过它的眼睛。",
-        source: "内置皮肤",
+        source: "商店集齐",
     },
     DexEntry {
         key: "angel",
@@ -69,7 +69,7 @@ pub const SKINS: &[DexEntry] = &[
         emoji: "😇",
         rarity: "",
         description: "光环很亮，脾气还是软软的。",
-        source: "内置皮肤",
+        source: "商店和盲盒",
     },
     DexEntry {
         key: "pirate",
@@ -77,15 +77,15 @@ pub const SKINS: &[DexEntry] = &[
         emoji: "🏴‍☠️",
         rarity: "",
         description: "出门找宝藏，回家找晚饭。",
-        source: "内置皮肤",
+        source: "商店集齐",
     },
     DexEntry {
         key: "wizard",
-        label: "巫师猪",
+        label: "魔法师猪",
         emoji: "🪄",
         rarity: "",
         description: "帽子里没有魔法，只有好奇心。",
-        source: "内置皮肤",
+        source: "商店集齐",
     },
 ];
 

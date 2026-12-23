@@ -54,9 +54,13 @@ impl PiggyPanel {
                 .border_color(rgb(0xd4c4a8))
                 .child(
                     div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(self.pig_portrait(42.))
                         .text_size(px(12.))
                         .font_weight(FontWeight(800.))
-                        .child(inline_label(format!("🪦 {} 走了", self.view.name), 12.)),
+                        .child(inline_label(format!("{} 走了", self.view.name), 12.)),
                 )
                 .child(
                     div()

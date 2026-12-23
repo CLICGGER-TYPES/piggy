@@ -315,12 +315,25 @@ mod tests {
     }
 
     #[test]
-    fn paged_shelf_keeps_selection_space_on_the_last_page() {
+    fn extensions_keep_standard_nine_grid_viewport_with_selection() {
+        let mut panel = PiggyPanel::new();
+        panel.route = Route::App(AppKey::Extensions);
+        assert_eq!(panel.height_for(), NINE_GRID_HEIGHT + GRID_FOOTER);
+        panel.ext_selected = Some("mine");
+        assert_eq!(panel.height_for(), 450.);
+    }
+
+    #[test]
+    fn paged_shelf_uses_only_the_grid_footer_and_stats_on_every_page() {
         let mut panel = PiggyPanel::new();
         panel.route = Route::App(AppKey::Bag);
         panel.bag_shelf = BagShelf::Food;
         panel.view.inventory = ITEMS.iter().map(|item| (item.key.into(), 5)).collect();
         assert!(panel.bag_tile_count() > HOME_PAGE_SIZE);
+        assert_eq!(
+            panel.height_for(),
+            NINE_GRID_HEIGHT + GRID_FOOTER + super::super::bag::STAT_STRIP_HEIGHT
+        );
         let size = panel.panel_size();
         panel.bag_confirm = Some("apple".into());
         assert_eq!(size, panel.panel_size());

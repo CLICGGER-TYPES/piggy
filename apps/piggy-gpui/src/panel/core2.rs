@@ -120,8 +120,15 @@ impl PiggyPanel {
             PendingChange::GameWallet(coins) => self.view.coins = coins,
             PendingChange::PomodoroClock => {}
             PendingChange::Skin(key) => {
+                let wardrobe = &mut self.view.wardrobe;
+                if let Some(slots) = piggy_core::wardrobe::classic_slots(&key) {
+                    wardrobe.unlocked_parts.extend(slots.values().cloned());
+                    wardrobe.equipped = slots;
+                    wardrobe.set_active(true);
+                } else {
+                    wardrobe.active = false;
+                }
                 self.view.current_skin = key;
-                self.view.wardrobe.active = false;
             }
             PendingChange::StudyStart { coins, activity } => {
                 self.view.coins = coins;

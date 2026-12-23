@@ -143,7 +143,10 @@ impl PiggyPanel {
             DexSection::Skins => {
                 SKINS
                     .iter()
-                    .filter(|entry| self.dex_acquired(section, entry.key).is_some())
+                    .filter(|entry| {
+                        self.dex_acquired(section, entry.key).is_some()
+                            || (entry.key != "mint" && self.skin_unlocked(entry.key))
+                    })
                     .count()
                     + self.view.custom_skins.len()
             }

@@ -329,22 +329,23 @@ fn clock_label(now_ms: i64) -> String {
     format!("{:02}:{:02}", minutes / 60, minutes % 60)
 }
 
+fn dex_section<'a>(save: &'a mut NativeSave, section: &str) -> Option<&'a mut Map<String, Value>> {
+    save.owner
+        .as_object_mut()?
+        .entry("dex")
+        .or_insert_with(|| json!({"forms":{},"skins":{},"fish":{},"items":{},"souvenirs":{}}))
+        .as_object_mut()?
+        .entry(section)
+        .or_insert_with(|| json!({}))
+        .as_object_mut()
+}
+
 /// Record a dex acquisition, keeping the first timestamp and adding the count.
 pub fn record_dex(save: &mut NativeSave, section: &str, key: &str, now_ms: i64) {
-    let Some(owner) = save.owner.as_object_mut() else {
+    let Some(entries) = dex_section(save, section) else {
         return;
     };
-    let dex = owner
-        .entry("dex")
-        .or_insert_with(|| json!({"forms":{},"skins":{},"fish":{},"items":{},"souvenirs":{}}));
-    let Some(dex) = dex.as_object_mut() else {
-        return;
-    };
-    let section = dex.entry(section).or_insert_with(|| json!({}));
-    let Some(section) = section.as_object_mut() else {
-        return;
-    };
-    let record = section
+    let record = entries
         .entry(key)
         .or_insert_with(|| json!({"firstAt":now_ms,"count":0}));
     let count = record.get("count").and_then(Value::as_i64).unwrap_or(0) + 1;
@@ -353,6 +354,9 @@ pub fn record_dex(save: &mut NativeSave, section: &str, key: &str, now_ms: i64) 
         .and_then(Value::as_i64)
         .unwrap_or(now_ms);
     *record = json!({"firstAt": first_at, "count": count});
+    if section == "skins" {
+        crate::wardrobe::migrate_classic_wardrobe(save);
+    }
 }
 
 /// Record ownership of a unique collection entry. Unlike stackable dex
@@ -360,20 +364,10 @@ pub fn record_dex(save: &mut NativeSave, section: &str, key: &str, now_ms: i64) 
 /// Existing metadata and unknown fields remain intact for forward
 /// compatibility; only a missing first acquisition time is filled in.
 pub fn record_dex_once(save: &mut NativeSave, section: &str, key: &str, now_ms: i64) {
-    let Some(owner) = save.owner.as_object_mut() else {
+    let Some(entries) = dex_section(save, section) else {
         return;
     };
-    let dex = owner
-        .entry("dex")
-        .or_insert_with(|| json!({"forms":{},"skins":{},"fish":{},"items":{},"souvenirs":{}}));
-    let Some(dex) = dex.as_object_mut() else {
-        return;
-    };
-    let section = dex.entry(section).or_insert_with(|| json!({}));
-    let Some(section) = section.as_object_mut() else {
-        return;
-    };
-    let record = section.entry(key).or_insert_with(|| json!({}));
+    let record = entries.entry(key).or_insert_with(|| json!({}));
     if !record.is_object() {
         *record = json!({});
     }
@@ -384,6 +378,9 @@ pub fn record_dex_once(save: &mut NativeSave, section: &str, key: &str, now_ms: 
         record.insert("firstAt".into(), json!(now_ms));
     }
     record.insert("count".into(), json!(1));
+    if section == "skins" {
+        crate::wardrobe::migrate_classic_wardrobe(save);
+    }
 }
 
 /// Add to a pig generation counter used by achievements and forms.

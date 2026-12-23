@@ -50,6 +50,7 @@ struct Desktop {
     opening: bool,
     native_panel: Option<NativeWindow>,
     last_panel_layout: Option<Rect>,
+    last_panel_shrink: Option<Instant>,
     panel_edge: Option<PanelEdge>,
     last_requested_size: Option<gpui::Size<gpui::Pixels>>,
     dragging_slider: bool,
@@ -103,6 +104,7 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
         opening: false,
         native_panel: None,
         last_panel_layout: None,
+        last_panel_shrink: None,
         panel_edge: None,
         last_requested_size: None,
         dragging_slider: false,
@@ -129,7 +131,7 @@ pub(crate) fn start(launch: Launch, model: Entity<PiggyPanel>, cx: &mut App) {
     cx.on_app_quit(move |cx| {
         #[cfg(windows)]
         tray::shutdown();
-        mark_update_clean_exit();
+
         model.update(cx, |state, _| {
             #[cfg(windows)]
             state.panel_lock.cleanup();
@@ -245,6 +247,7 @@ pub(crate) fn hide_panel(cx: &mut App) {
     desktop.dragging_slider = false;
     desktop.native_panel = None;
     desktop.last_panel_layout = None;
+    desktop.last_panel_shrink = None;
     desktop.panel_edge = None;
     desktop.last_requested_size = None;
     desktop.panel_input_size = None;
@@ -466,6 +469,7 @@ pub(crate) fn show_panel(cx: &mut App) {
             desktop.panel_visible = true;
             desktop.native_panel = None;
             desktop.last_panel_layout = initial_layout.map(|(layout, _)| layout);
+            desktop.last_panel_shrink = None;
             desktop.panel_edge = initial_layout.map(|(_, edge)| edge);
             desktop.last_requested_size =
                 initial_layout.map(|_| size(px(window_width), px(window_height)));

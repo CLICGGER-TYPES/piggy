@@ -689,4 +689,4 @@ use blocks::*;
 mod system;
 #[cfg(test)]
 mod tests;
-mod updates;
+pub(crate) mod updates;

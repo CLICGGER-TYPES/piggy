@@ -106,3 +106,42 @@ fn conflicting_modes_and_missing_save_path_are_rejected() {
     .unwrap();
     assert_eq!(launch.save_dir.as_deref(), Some(Path::new("my saves")));
 }
+
+#[test]
+fn returning_above_pet_keeps_bottom_and_ignores_only_transient_focus_loss() {
+    use super::helpers::{bottom_anchored_shrink, transient_shrink_focus_loss};
+    let anchor = ScreenAnchor {
+        pet: Rect {
+            x: 600,
+            y: 850,
+            width: 80,
+            height: 80,
+        },
+        work_area: Rect {
+            x: 0,
+            y: 0,
+            width: 1280,
+            height: 960,
+        },
+        gap: 8,
+    };
+    for height in [381, 441, 454, 520, 628] {
+        let (old, edge) = anchor.place_panel(292, height, None, false);
+        let (home, _) = anchor.place_panel(292, 336, Some(edge), false);
+        assert!(bottom_anchored_shrink(old, home));
+        assert!(!bottom_anchored_shrink(home, old));
+        for rect in [old, home] {
+            assert_eq!(rect.y + rect.height, anchor.pet.y - anchor.gap);
+        }
+        // The back button leaves the viewport, without a second click.
+        assert!(old.y + 26 < home.y);
+    }
+    let debounce = Some(Duration::from_millis(80));
+    assert!(transient_shrink_focus_loss(debounce, || false));
+    assert!(!transient_shrink_focus_loss(debounce, || true));
+    assert!(!transient_shrink_focus_loss(None, || false));
+    assert!(!transient_shrink_focus_loss(
+        Some(Duration::from_secs(1)),
+        || false
+    ));
+}

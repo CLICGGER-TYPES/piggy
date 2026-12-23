@@ -485,7 +485,10 @@ impl PiggyPanel {
         };
         let config = update_helpers::Sources {
             mirrors: update_helpers::parse_mirrors(mirrors.read(cx).content()),
-            pan_url: pan.read(cx).content().trim().to_owned(),
+            pan_url: pan.as_ref().map_or_else(
+                || self.update_sources.pan_url.clone(),
+                |input| input.read(cx).content().trim().to_owned(),
+            ),
             ..Default::default()
         };
         match config.save() {

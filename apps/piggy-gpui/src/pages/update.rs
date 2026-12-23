@@ -2,6 +2,8 @@ use crate::update_helpers::*;
 use crate::*;
 use gpui::prelude::*;
 
+mod download;
+
 impl PiggyPanel {
     pub(crate) fn include_rc(&self) -> bool {
         self.save
@@ -10,10 +12,7 @@ impl PiggyPanel {
     }
 
     pub(crate) fn toggle_rc(&mut self, cx: &mut Context<Self>) {
-        if self.update_progress.is_some()
-            || self.staged_archive.is_some()
-            || self.update_installed.is_some()
-        {
+        if self.update_progress.is_some() {
             self.notice = Some("请先取消下载或完成更新".into());
         } else if let Some(mut save) = self.save.clone() {
             save.include_prerelease_updates = !save.include_prerelease_updates;
@@ -24,6 +23,9 @@ impl PiggyPanel {
                             save.include_prerelease_updates;
                     }
                     self.save = Some(save);
+                    self.history_filter = Default::default();
+                    self.history_page = 0;
+                    self.confirm_history_version = None;
                     self.stable_releases = offline_history_releases();
                     self.release_discovery_available = false;
                     self.release_discovery_refreshing = false;
@@ -84,14 +86,12 @@ impl PiggyPanel {
                                 return;
                             }
                             state.stable_releases = releases;
-                            if state.include_rc() != include_rc {
-                                return;
-                            }
                             state.release_discovery_refreshing = false;
                             state.release_discovery_available = true;
-                            if state.update_manifest.is_some()
+                            if state.update_checking
+                                || state.update_check_failed
+                                || state.update_manifest.is_some()
                                 || state.update_progress.is_some()
-                                || state.staged_archive.is_some()
                             {
                                 cx.notify();
                                 return;
@@ -111,9 +111,10 @@ impl PiggyPanel {
                             }
                             state.release_discovery_refreshing = false;
                             state.release_discovery_available = false;
-                            if state.update_manifest.is_some()
+                            if state.update_checking
+                                || state.update_check_failed
+                                || state.update_manifest.is_some()
                                 || state.update_progress.is_some()
-                                || state.staged_archive.is_some()
                             {
                                 cx.notify();
                                 return;
@@ -161,11 +162,7 @@ impl PiggyPanel {
     }
 
     pub(crate) fn start_history_switch(&mut self, version: String, cx: &mut Context<Self>) {
-        if self
-            .history_switch_status
-            .as_deref()
-            .is_some_and(|status| status.starts_with("正在准备"))
-        {
+        if self.update_cancel.is_some() {
             return;
         }
         if !update_helpers::history::supported(&version) {
@@ -180,45 +177,34 @@ impl PiggyPanel {
         };
         self.confirm_history_version = None;
         self.history_switch_status = Some(format!("正在准备 v{version} 独立版本…"));
+        self.history_busy = true;
+        let cancel = self.begin_download();
+        let worker_cancel = cancel.clone();
         let (tx, rx) = std::sync::mpsc::channel();
-        let launch_version = version.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(update_helpers::history::launch(&launch_version, &root));
+            let result = update_helpers::history::launch(&version, &root, &worker_cancel);
+            let _ = tx.send(result.map(|()| version));
         });
-        let version_for_ui = version.clone();
         cx.spawn(async move |this, cx| {
             loop {
-                Timer::after(Duration::from_millis(150)).await;
-                match rx.try_recv() {
-                    Ok(Ok(())) => {
-                        let _ = this.update(cx, |state, cx| {
-                            state.history_switch_status = Some(format!(
-                                "已请求打开 v{version_for_ui} 独立版本；如需返回，请关闭该版本窗口并照常启动当前版。"
-                            ));
-                            cx.notify();
-                        });
-                        break;
-                    }
-                    Ok(Err(error)) => {
-                        let _ = this.update(cx, |state, cx| {
-                            state.history_switch_status = Some(
-                                format!("切换未完成：{error}。当前版本与原存档未更改。"),
-                            );
-                            cx.notify();
-                        });
-                        break;
-                    }
-                    Err(TryRecvError::Disconnected) => {
-                        let _ = this.update(cx, |state, cx| {
-                            state.history_switch_status = Some(
-                                "切换进程异常结束；当前版本与原存档未更改。".into(),
-                            );
-                            cx.notify();
-                        });
-                        break;
-                    }
-                    Err(TryRecvError::Empty) => continue,
+                Timer::after(Duration::from_millis(100)).await;
+                if cancel.load(Ordering::SeqCst) {
+                    break;
                 }
+                let result = match rx.try_recv() {
+                    Err(TryRecvError::Empty) => continue,
+                    Ok(Ok(version)) => format!("已打开 v{version}，关闭后可返回当前版"),
+                    _ => "未能打开历史版本，请检查网络或手动下载。原存档未更改。".into(),
+                };
+                let _ = this.update(cx, |state, cx| {
+                    if state.download_active(&cancel) {
+                        state.history_busy = false;
+                        state.update_cancel = None;
+                        state.history_switch_status = Some(result);
+                        cx.notify();
+                    }
+                });
+                break;
             }
         })
         .detach();
@@ -229,6 +215,8 @@ impl PiggyPanel {
         if self.update_progress.is_some() {
             return;
         }
+        self.update_checking = true;
+        self.update_check_failed = false;
         self.update_check_id = self.update_check_id.wrapping_add(1);
         let check_id = self.update_check_id;
         let include_rc = self.include_rc();
@@ -260,6 +248,7 @@ impl PiggyPanel {
                             if check_id != state.update_check_id {
                                 return;
                             }
+                            state.update_checking = false;
                             match result {
                                 Ok((source, Some(manifest))) => {
                                     state.update_status = Some(format!(
@@ -279,7 +268,7 @@ impl PiggyPanel {
                                             let release = state
                                                 .latest_update_release()
                                                 .expect("checked latest release");
-                                            format!("有新版 v{}，可下载完整包升级", release.version)
+                                            format!("有新版 v{}，可在下方手动下载", release.version)
                                         } else if official_source {
                                             format!(
                                                 "{source} · 当前 v{} 无更新",
@@ -292,6 +281,7 @@ impl PiggyPanel {
                                     state.update_manifest = None;
                                 }
                                 Err(_) => {
+                                    state.update_check_failed = true;
                                     if !state.release_discovery_refreshing {
                                         state.update_status = Some(if !official_source {
                                             "自定义更新源不可用或清单校验未通过；当前版本未更改"
@@ -318,6 +308,8 @@ impl PiggyPanel {
                             if state.update_check_id != check_id {
                                 return;
                             }
+                            state.update_checking = false;
+                            state.update_check_failed = true;
                             state.update_status = Some("更新检查线程异常退出".to_string());
                             cx.notify();
                         });
@@ -329,387 +321,21 @@ impl PiggyPanel {
         .detach();
     }
 
-    pub(crate) fn start_update_download(
-        &mut self,
-        manifest: piggy_core::update::UpdateManifest,
-        cx: &mut Context<Self>,
-    ) {
-        if self.update_progress.is_some() {
+    fn restart_for_update(&mut self, version: &str, cx: &mut Context<Self>) {
+        // A failed save may have appeared while downloading. Don't discard it on restart.
+        if self.retry_save.is_some() {
+            self.notice = Some("请先重试保存，再更新".into());
             return;
         }
-        self.update_status = Some(format!("准备下载 v{}…", manifest.version));
-        self.update_error = None;
-        let archive = manifest.package.is_some();
-        let include_rc = self.include_rc();
-        let total = manifest
-            .package
-            .as_ref()
-            .map(|p| p.size)
-            .or(manifest.size)
-            .unwrap_or(0);
-        self.update_progress = Some((0, total));
-        self.update_fallback = None;
-        let cancel = Arc::new(AtomicBool::new(false));
-        self.update_cancel = Some(cancel.clone());
-        cleanup_update_temps();
-        let version = manifest.version.clone();
-        let sources = self.update_sources();
-        let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let result = download_update_with_progress(
-                &sources,
-                &manifest,
-                include_rc,
-                Some(cancel.clone()),
-                Some(tx.clone()),
-            )
-            .and_then(|path| {
-                if !archive {
-                    return Ok(path);
-                }
-                let staged = stage_verified_archive(
-                    &path,
-                    &installation_dir()?,
-                    &version_key(&manifest.version),
-                );
-                let _ = std::fs::remove_file(&path);
-                if cancel.load(Ordering::SeqCst) {
-                    return Err(DOWNLOAD_CANCELLED.into());
-                }
-                staged
-            });
-            let event = match result {
-                Ok(path) => DownloadEvent::Finished(path),
-                Err(error) if error == DOWNLOAD_CANCELLED => DownloadEvent::Cancelled,
-                Err(error) => DownloadEvent::Failed(error),
-            };
-            let _ = tx.send(event);
-        });
-        cx.spawn(async move |this, cx| {
-            loop {
-                Timer::after(Duration::from_millis(100)).await;
-                match rx.try_recv() {
-                    Ok(DownloadEvent::Progress(downloaded, total)) => {
-                        let _ = this.update(cx, |state, cx| {
-                            state.update_progress = Some((downloaded, total));
-                            let mut text = download_progress_text(&version, downloaded, total);
-                            if let Some(reason) = &state.update_fallback {
-                                text = format!("{reason} · {text}");
-                            }
-                            state.update_status = Some(text);
-                            cx.notify();
-                        });
-                    }
-                    Ok(DownloadEvent::Restarted(reason)) => {
-                        let _ = this.update(cx, |state, cx| {
-                            state.update_fallback = Some(reason.clone());
-                            state.update_status = Some(reason);
-                            cx.notify();
-                        });
-                    }
-                    Ok(DownloadEvent::Finished(path)) => {
-                        let _ = this.update(cx, |state, cx| {
-                            state.update_progress = None;
-                            state.update_cancel = None;
-                            state.update_fallback = None;
-                            if archive {
-                                state.staged_archive = Some(version_key(&version));
-                                state.update_status =
-                                    Some(format!("v{version} 已验证，重启后生效"));
-                                state.update_error = None;
-                                cx.notify();
-                                return;
-                            }
-                            match save_root() {
-                                Some(root) => match piggy_core::update::install_panel_binary(
-                                    &root,
-                                    &path,
-                                    &version,
-                                    now_ms(),
-                                ) {
-                                    Ok(installed) => {
-                                        let installed_version = installed.version.clone();
-                                        state.update_installed = Some(installed);
-                                        state.update_error = None;
-                                        state.update_status = Some(format!(
-                                            "已装 v{installed_version} · 校验通过 · 重启生效"
-                                        ));
-                                    }
-                                    Err(error) => {
-                                        state.update_failures =
-                                            state.update_failures.saturating_add(1);
-                                        state.update_error = Some(error.clone());
-                                        let count = state.update_failures;
-                                        let _ =
-                                            write_update_failure(&root, count, &version, &error);
-                                        state.update_status =
-                                            Some(format!("安装失败（第 {count} 次）：{error}"));
-                                    }
-                                },
-                                None => {
-                                    state.update_failures = state.update_failures.saturating_add(1);
-                                    state.update_error = Some("没有可写入的存档目录".to_string());
-                                    state.update_status = Some(format!(
-                                        "安装失败（第 {} 次）：没有可写入的存档目录",
-                                        state.update_failures
-                                    ));
-                                }
-                            }
-                            cx.notify();
-                        });
-                        break;
-                    }
-                    Ok(DownloadEvent::Cancelled) => {
-                        let _ = this.update(cx, |state, cx| {
-                            state.update_progress = None;
-                            state.update_cancel = None;
-                            state.update_fallback = None;
-                            state.update_error = Some("下载已取消".to_string());
-                            state.update_status = Some("已取消下载，可重新下载安装".to_string());
-                            cx.notify();
-                        });
-                        break;
-                    }
-                    Ok(DownloadEvent::Failed(error)) => {
-                        let _ = this.update(cx, |state, cx| {
-                            state.update_progress = None;
-                            state.update_cancel = None;
-                            state.update_fallback = None;
-                            state.update_failures = state.update_failures.saturating_add(1);
-                            state.update_error = Some(error.clone());
-                            let count = state.update_failures;
-                            if let Some(root) = save_root() {
-                                let _ = write_update_failure(&root, count, &version, &error);
-                            }
-                            state.update_status =
-                                Some(format!("第 {count} 次下载未完成，请重试或使用下方备用下载"));
-                            cx.notify();
-                        });
-                        break;
-                    }
-                    Err(TryRecvError::Empty) => continue,
-                    Err(TryRecvError::Disconnected) => {
-                        let _ = this.update(cx, |state, cx| {
-                            state.update_progress = None;
-                            state.update_cancel = None;
-                            state.update_error = Some("下载线程异常退出".to_string());
-                            state.update_status = Some("下载线程异常退出".to_string());
-                            cx.notify();
-                        });
-                        break;
-                    }
-                }
+        self.online.disconnect();
+        self.stop_runtime_for_update();
+        match installation_dir().and_then(|root| apply_staged(&root, &version_key(version))) {
+            Ok(()) => cx.quit(),
+            Err(error) => {
+                self.update_status = Some(format!("更新未完成：{error}"));
+                self.update_error = Some(error);
+                cx.notify();
             }
-        })
-        .detach();
-    }
-
-    pub(crate) fn cancel_update_download(&mut self, cx: &mut Context<Self>) {
-        if let Some(cancel) = &self.update_cancel {
-            cancel.store(true, Ordering::SeqCst);
-            self.update_status = Some("正在取消下载…".to_string());
-            cx.notify();
         }
-    }
-
-    pub(crate) fn start_update_heartbeat(&mut self, cx: &mut Context<Self>) {
-        let Some(root) = save_root() else {
-            return;
-        };
-        let Some(installed) = piggy_core::update::read_installed_update(&root) else {
-            return;
-        };
-        let Ok(current) = std::env::current_exe() else {
-            return;
-        };
-        if current != installed.binary || installed.version != piggy_core::VERSION {
-            return;
-        }
-        cx.spawn(async move |_this, _cx| {
-            loop {
-                let Some(root) = save_root() else {
-                    return;
-                };
-                let Some(current) = piggy_core::update::read_installed_update(&root) else {
-                    return;
-                };
-                if current.binary != installed.binary {
-                    return;
-                }
-                if piggy_core::update::write_heartbeat(&root, &installed, now_ms()).is_err() {
-                    return;
-                }
-                Timer::after(Duration::from_millis(1_000)).await;
-            }
-        })
-        .detach();
-    }
-
-    pub(crate) fn cancel_rollback_retry(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(root) = save_root() else {
-            self.notice = Some("没有可取消的后台更新重试。".to_string());
-            cx.notify();
-            return;
-        };
-        let Some(state) = self.retry_state.clone() else {
-            self.notice = Some("没有进行中的后台更新重试。".to_string());
-            cx.notify();
-            return;
-        };
-        if self.retry_running {
-            let _ = std::fs::write(retry_cancel_path(&root), b"1");
-        }
-        let _ = std::fs::remove_file(retry_state_path(&root));
-        let _ = write_update_json(
-            &retry_result_path(&root),
-            &UpdateRetryResult {
-                ok: false,
-                version: state.failed_version.clone(),
-                at: now_ms(),
-                attempts: state.attempts,
-                status: "已取消后台更新重试".to_string(),
-            },
-        );
-        self.retry_state = None;
-        self.retry_running = false;
-        self.update_status = Some("已取消后台更新重试".to_string());
-        self.notice = Some("已取消后台更新重试，可在设置页手动检查更新。".to_string());
-        self.resize_panel(window, cx);
-        cx.notify();
-    }
-
-    pub(crate) fn start_rollback_retry(&mut self, cx: &mut Context<Self>) {
-        if !cfg!(test) && !self.panel_lock.owned() {
-            return;
-        }
-        let state = self.retry_state.clone();
-        let rollback = self.update_rollback.clone();
-        let Some((failed_version, attempts, next_at, resumed)) = state
-            .map(|state| (state.failed_version, state.attempts, state.next_at, true))
-            .or_else(|| rollback.map(|rollback| (rollback.version, 0, 0, false)))
-        else {
-            return;
-        };
-        let Some(root) = save_root() else {
-            return;
-        };
-        if !self.retry_running {
-            self.retry_running = true;
-            if resumed {
-                self.update_status = Some(format!(
-                    "后台重试已恢复（第 {} 次）",
-                    attempts.saturating_add(1)
-                ));
-            }
-            self.retry_state = Some(UpdateRetryState {
-                failed_version: failed_version.clone(),
-                attempts,
-                next_at,
-                status: if resumed {
-                    "后台重试已恢复".to_string()
-                } else {
-                    "等待后台重试".to_string()
-                },
-            });
-            let sources = self.update_sources();
-            std::thread::spawn(move || {
-                run_update_retry(root, failed_version, attempts, next_at, sources);
-            });
-        }
-        if self.retry_watch_started {
-            return;
-        }
-        self.retry_watch_started = true;
-        let Some(root) = save_root() else {
-            return;
-        };
-        cx.spawn(async move |this, cx| {
-            let mut last_at = 0i64;
-            loop {
-                Timer::after(Duration::from_millis(500)).await;
-                if let Some(state) = read_update_retry_state(&root) {
-                    let _ = this.update(cx, |panel, cx| {
-                        panel.retry_state = Some(state.clone());
-                        cx.notify();
-                    });
-                }
-                let Some(result) = read_update_retry_result(&root) else {
-                    continue;
-                };
-                if result.at == last_at {
-                    continue;
-                }
-                last_at = result.at;
-                let ok = result.ok;
-                let version = result.version.clone();
-                let status = result.status.clone();
-                let _ = this.update(cx, |state, cx| {
-                    state.update_status = Some(status.clone());
-                    if ok {
-                        state.update_installed = piggy_core::update::read_installed_update(&root);
-                        state.notice = Some(format!("后台已装稳定版 v{version} · 重启生效"));
-                        state.retry_running = false;
-                    }
-                    cx.notify();
-                });
-            }
-        })
-        .detach();
-    }
-
-    pub(crate) fn restart_for_update(&mut self, cx: &mut Context<Self>) {
-        if self.staged_archive.is_some() || self.update_installed.is_some() {
-            self.online.disconnect();
-            self.stop_runtime_for_update();
-        }
-        if let Some(version) = self.staged_archive.clone() {
-            match installation_dir().and_then(|root| apply_staged(&root, &version)) {
-                Ok(()) => cx.quit(),
-                Err(error) => {
-                    self.staged_archive = None;
-                    self.update_status = Some(format!("更新未完成：{error}"));
-                    self.update_error = Some(error);
-                    cx.notify();
-                }
-            }
-            return;
-        }
-        let Some(installed) = self.update_installed.clone() else {
-            self.notice = Some("没有已安装的更新。".to_string());
-            cx.notify();
-            return;
-        };
-        let Some(root) = save_root() else {
-            self.notice = Some("没有可写入的存档目录".into());
-            cx.notify();
-            return;
-        };
-        let _ = piggy_core::update::write_attempt(&root, &installed, now_ms());
-        if let Err(error) = launch_update(&root, &installed) {
-            let rollback = piggy_core::update::rollback_installed(
-                &root,
-                &installed,
-                now_ms(),
-                "新二进制无法启动",
-            );
-            self.update_installed = None;
-            self.update_status = Some(format!("v{} 启动失败，已回滚", installed.version));
-            self.notice = Some(match rollback {
-                Ok(_) => format!(
-                    "更新 v{} 启动失败，已回滚到 v{}",
-                    installed.version,
-                    piggy_core::VERSION
-                ),
-                Err(rollback_error) => {
-                    format!(
-                        "重启到 v{} 失败：{error}；回滚失败：{rollback_error}",
-                        installed.version
-                    )
-                }
-            });
-        } else {
-            cx.quit();
-        }
-        cx.notify();
     }
 }

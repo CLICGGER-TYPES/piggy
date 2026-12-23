@@ -180,11 +180,24 @@ impl PiggyPanel {
         if key == "default" {
             return true;
         }
-        if let Some(skin) = SKINS.iter().find(|skin| skin.key == key) {
-            return skin.source != "职业解锁"
-                || self.dex_acquired(DexSection::Skins, key).is_some();
+        if let Some(slots) = piggy_core::wardrobe::classic_slots(key) {
+            return self.dex_acquired(DexSection::Skins, key).is_some()
+                || slots.values().all(|id| {
+                    self.view.wardrobe.unlocked_parts.contains(id)
+                        || super::skins::catalog().parts.get(id).is_some_and(|part| {
+                            part.source == piggy_core::wardrobe::WardrobeSource::Free
+                        })
+                });
         }
         self.view.custom_skins.iter().any(|skin| skin.key == key)
+    }
+
+    pub(crate) fn skin_in_use(&self, key: &str) -> bool {
+        if self.view.wardrobe.active {
+            piggy_core::wardrobe::classic_key(&self.view.wardrobe.equipped) == Some(key)
+        } else {
+            self.view.current_skin == key
+        }
     }
 
     pub(crate) fn apply_skin_change(
@@ -198,7 +211,7 @@ impl PiggyPanel {
             cx.notify();
             return;
         }
-        if self.view.current_skin == key && !self.view.wardrobe.active {
+        if self.skin_in_use(key) {
             self.notice = Some("已经在用这款皮肤。".to_string());
             cx.notify();
             return;
@@ -238,6 +251,7 @@ impl PiggyPanel {
         wardrobe.active = false;
         candidate.pig["wardrobe"] = serde_json::to_value(&wardrobe)
             .map_err(|error| format!("穿搭迁移保存失败：{error}"))?;
+        piggy_core::wardrobe::migrate_classic_wardrobe(&mut candidate);
         self.save_change(candidate, change).map(Some)
     }
 }

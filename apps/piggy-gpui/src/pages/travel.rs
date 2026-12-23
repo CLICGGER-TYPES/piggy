@@ -2,9 +2,13 @@ use crate::*;
 use gpui::prelude::*;
 
 impl PiggyPanel {
+    fn astronaut_unlocked(&self) -> bool {
+        self.dex_acquired(DexSection::Skins, "astronaut").is_some()
+    }
+
     pub(crate) fn render_travel(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let on_back = cx.listener(Self::back_click);
-        let astronaut_unlocked = self.dex_acquired(DexSection::Skins, "astronaut").is_some();
+        let astronaut_unlocked = self.astronaut_unlocked();
         let mut destinations = Tiles::default();
         for trip in TRIPS {
             let color = match trip.key {
@@ -174,7 +178,7 @@ impl PiggyPanel {
             self.request_switch(SwitchTarget::Travel(trip), window, cx);
             return;
         }
-        let astronaut_unlocked = self.dex_acquired(DexSection::Skins, "astronaut").is_some();
+        let astronaut_unlocked = self.astronaut_unlocked();
         if let Some(reason) = travel_block_reason(
             trip,
             self.view.coins,
@@ -421,5 +425,34 @@ impl PiggyPanel {
         });
         self.resize_panel(window, cx);
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn space_requires_career_history_even_with_a_full_suit() {
+        let trip = TRIPS
+            .iter()
+            .find(|trip| trip.requires == "当过宇航员")
+            .unwrap();
+        let mut panel = PiggyPanel::new();
+        let blocked = |panel: &PiggyPanel| {
+            travel_block_reason(trip, trip.cost, 100, 5, panel.astronaut_unlocked(), false)
+        };
+        let slots = piggy_core::wardrobe::classic_slots("astronaut").unwrap();
+        panel
+            .view
+            .wardrobe
+            .unlocked_parts
+            .extend(slots.into_values());
+        panel.view.dex = serde_json::json!({"skins": {}});
+        assert!(panel.skin_unlocked("astronaut"));
+        assert_eq!(blocked(&panel).as_deref(), Some("需 当过宇航员"));
+        panel.view.dex = serde_json::json!({"skins": {"astronaut": {"count": 1}}});
+        panel.view.wardrobe = Default::default();
+        assert_eq!(blocked(&panel), None);
     }
 }

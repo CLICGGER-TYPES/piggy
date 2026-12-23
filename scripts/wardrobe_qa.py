@@ -1,4 +1,4 @@
-"""Build the contact sheet from Rust wardrobe_qa frames. Requires Pillow and Noto Sans CJK."""
+"""Contact sheets from Rust QA frames or --classics assets/wardrobe. Requires Pillow and Noto Sans CJK."""
 import argparse
 import json
 from pathlib import Path
@@ -22,7 +22,8 @@ def verify_pair(idle, blink):
 
 def build(frames, out, font):
     labels = json.loads((frames / "labels.json").read_text(encoding="utf-8"))
-    assert len(labels) == 36
+    manifest = Path(__file__).resolve().parents[1] / "assets/wardrobe/manifest.json"
+    assert len(labels) == len(json.loads(manifest.read_text(encoding="utf-8"))["presets"])
     pairs = []
     for i, name in enumerate(labels, 1):
         idle, blink = (Image.open(frames / f"{i:02}-{pose}.png") for pose in ["idle", "blink"])
@@ -53,10 +54,69 @@ def build(frames, out, font):
     board.save(out)
 
 
+LAYERS = ("Back", "Base", "Outfit", "Face", "Head", "Prop")
+CLASSICS = ("chef", "astronaut", "detective", "angel", "pirate", "wizard")
+
+
+def compose(root, parts, slots, blink):
+    image = Image.new("RGBA", (256, 256))
+    for slot in LAYERS:
+        if slot not in slots:
+            continue
+        part = parts[slots[slot]]
+        assert part["slot"] == slot
+        asset = part["blink_asset" if blink and slot == "Base" else "asset"]
+        with Image.open(root / asset) as layer:
+            assert layer.size == image.size and layer.mode == image.mode
+            image.alpha_composite(layer)
+    return image
+
+
+def classics_sheet(root, out, font):
+    manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+    parts = {p["id"]: p for p in manifest["parts"]}
+    bases = [p for p in parts.values() if p["slot"] == "Base"]
+    assert len(bases) == 18
+    sets = {p["id"]: p for p in manifest["presets"]}
+    cards = []
+    for base in bases:
+        slots = {"Base": base["id"]}
+        idle, blink = (compose(root, parts, slots, pose) for pose in (False, True))
+        assert verify_pair(idle, blink) > 0, base["id"]
+        cards.append((base["label"], idle))
+    for key in CLASSICS:
+        preset = sets[key]
+        for base in bases:
+            slots = {**preset["slots"], "Base": base["id"]}
+            idle, blink = (compose(root, parts, slots, pose) for pose in (False, True))
+            assert verify_pair(idle, blink) > 0, slots
+            if base["id"] == preset["slots"]["Base"]:
+                cards.append((preset["label"], idle))
+    assert len(cards) == 24
+    board = Image.new("RGB", (1744, 1536), "#f3eef8")
+    draw = ImageDraw.Draw(board)
+    title, label, small = [ImageFont.truetype(font, n, index=2) for n in (45, 27, 22)]
+    draw.text((43, 27), "小猪衣橱", "#493b57", font=title)
+    draw.text((1700, 69), "18 种肤色   /   6 套经典穿搭", "#735f83", font=label, anchor="rm")
+    draw.text((44, 1112), "经典套装", "#493b57", font=title)
+    draw.text((1700, 1153), "可拆分混搭", "#735f83", font=label, anchor="rm")
+    for i, (name, image) in enumerate(cards):
+        x = 40 + i % 6 * 280
+        y = 120 + i // 6 * 330 + (96 if i >= 18 else 0)
+        draw.rounded_rectangle((x, y, x+264, y+312), 22, "#fcfbff" if i < 18 else "#fff8f6")
+        if i < 18:
+            draw.text((x+17,y+9), f"{i+1:02}", "#ab90a7", font=small)
+        board.paste(image, (x+4, y+10), image)
+        draw.text((x+132, y+271), name, "#493b57", font=label, anchor="mm")
+    board.save(out)
+    print(f"{len(bases)} bases + {len(CLASSICS)*len(bases)} dressed pairs checked")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("frames", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--font", default="NotoSansCJK-Medium.ttc")
+    parser.add_argument("--classics", action="store_true", help="Use wardrobe asset directory as frames")
     args = parser.parse_args()
-    build(args.frames, args.out, args.font)
+    (classics_sheet if args.classics else build)(args.frames, args.out, args.font)

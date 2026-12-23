@@ -157,6 +157,7 @@ impl PiggyPanel {
                                 this.bag_confirm = Some(key.into());
                                 this.bag_confirm_qty = 1;
                                 this.bag_hold_direction = 0;
+                                this.panel_scroll.scroll_to_bottom();
                             } else {
                                 match item.kind {
                                     ItemKind::Medicine => {
@@ -379,6 +380,9 @@ impl PiggyPanel {
                 .tooltip(preview.tooltip())
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.bag_souvenir = (this.bag_souvenir != Some(index)).then_some(index);
+                    if this.bag_souvenir.is_some() {
+                        this.panel_scroll.scroll_to_bottom();
+                    }
                     this.notice = None;
                     this.resize_panel(window, cx);
                     cx.notify();
@@ -648,6 +652,10 @@ impl PiggyPanel {
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.bag_diary_index = (!selected).then_some(index);
+                    if !selected {
+                        // Reveal the start of a long entry, not its last line.
+                        this.panel_scroll.set_offset(point(px(0.), px(-150.)));
+                    }
                     this.resize_panel(window, cx);
                     cx.notify();
                 })),

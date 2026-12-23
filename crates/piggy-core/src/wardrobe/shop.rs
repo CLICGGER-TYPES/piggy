@@ -54,6 +54,32 @@ const WARDROBE_BUNDLES: &[(&str, &str, &[&str])] = &[
         "温柔冬日礼盒",
         &["tabby", "cow", "beanie", "star_bandaid", "cat_ears"],
     ),
+    (
+        "detective_clues",
+        "午后探案礼盒",
+        &["detective_hat", "detective_coat", "cocoa", "calico"],
+    ),
+    (
+        "pirate_treasure",
+        "海盗寻宝礼盒",
+        &[
+            "pirate_bandana",
+            "pirate_coat",
+            "pirate_eyepatch",
+            "tangerine",
+            "lemon",
+        ],
+    ),
+    (
+        "wizard_moon",
+        "月夜巫术礼盒",
+        &["wizard_hat", "wizard_robe", "taro", "charcoal"],
+    ),
+    (
+        "golden_halo",
+        "云端光环礼盒",
+        &["angel_halo", "sky", "matcha"],
+    ),
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -550,7 +576,7 @@ mod tests {
         let catalog = official_catalog();
         let state = WardrobeState::default();
         let offers = catalog.wardrobe_bundles(&state);
-        assert_eq!(offers.len(), 8);
+        assert_eq!(offers.len(), 12);
         assert_eq!(
             offers
                 .iter()
@@ -565,6 +591,10 @@ mod tests {
                 "国风雅集礼盒",
                 "消防巡游礼盒",
                 "温柔冬日礼盒",
+                "午后探案礼盒",
+                "海盗寻宝礼盒",
+                "月夜巫术礼盒",
+                "云端光环礼盒",
             ]
         );
         let covered = offers

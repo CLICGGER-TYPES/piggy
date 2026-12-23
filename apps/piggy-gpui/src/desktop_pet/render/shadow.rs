@@ -2,12 +2,17 @@ use super::*;
 use std::sync::OnceLock;
 
 #[derive(Clone, Copy)]
-pub(super) struct Contact {
+pub(in crate::desktop_pet) struct Contact {
     pub rect: Rect,
     opacity: f32,
 }
 
 impl Contact {
+    pub fn bath(frame: &bath::Frame, bottom: f32) -> Option<Self> {
+        frame.shadow.map(|(cx, floor, size, lift)| {
+            Self::new(cx, floor - (1. - bottom) * size, size, false, lift, 0.)
+        })
+    }
     pub fn new(center: f32, feet: f32, pig: f32, held: bool, height: f32, squash: f32) -> Self {
         let airborne = (height / (1.6 * pig)).clamp(0., 1.);
         let lift = if held {

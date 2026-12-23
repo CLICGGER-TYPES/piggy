@@ -183,10 +183,11 @@ impl PiggyPanel {
                 app_tile(key, entry.emoji, entry.label, color, style)
                     .id(gpui::SharedString::from(format!("ext-tile-{key}")))
                     .tooltip(preview.tooltip())
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_click(cx.listener(move |this, _, window, cx| {
                         this.ext_remove = None;
                         this.ext_selected = (!selected).then_some(key);
                         this.notice = None;
+                        this.resize_panel(window, cx);
                         cx.notify();
                     })),
             );

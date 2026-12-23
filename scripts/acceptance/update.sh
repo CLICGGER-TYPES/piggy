@@ -2,8 +2,10 @@
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 
+export PIGGY_UPDATE_MANIFEST="${PIGGY_UPDATE_MANIFEST:-$SCRIPT_DIR/../../dist/latest.json}"
+export PIGGY_UPDATE_PUBKEY="${PIGGY_RELEASE_PUBKEY_HEX:-${PIGGY_UPDATE_PUBKEY:-}}"
 reset_save
-start_panel "PIGGY_UPDATE_MANIFEST=/home/z/piggy-regression-m189/stable-channel/v0.1.1/piggy.update.json PIGGY_UPDATE_PUBKEY_FILE=/home/z/piggy-regression-m189/stable-channel/v0.1.1/piggy.update.pub"
+start_panel
 open_settings
 scroll -30
 sleep 0.8

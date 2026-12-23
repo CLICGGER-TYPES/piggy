@@ -1,4 +1,71 @@
 use super::*;
+use std::fs::{File, TryLockError};
+
+#[cfg(test)]
+mod tests;
+
+// A stable sidecar lock preserves Range resumption across runs. Never remove
+// the lock file: a second opener must lock the same inode, even after a rename.
+pub(super) fn lock_part(path: &Path) -> std::io::Result<Option<File>> {
+    let file = File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path.with_extension("part.lock"))?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(e)) => Err(e),
+    }
+}
+
+struct PartLease {
+    path: PathBuf,
+    _lock: File,
+    cancel: Option<Arc<AtomicBool>>,
+}
+
+impl PartLease {
+    fn acquire(dir: &Path, version: &str, cancel: Option<Arc<AtomicBool>>) -> Result<Self, String> {
+        let mut slot = 0;
+        loop {
+            let path = if slot == 0 {
+                dir.join(format!("piggy-{version}.part"))
+            } else {
+                dir.join(format!("piggy-{version}.{slot}.part"))
+            };
+            if let Some(lock) = lock_part(&path).map_err(|e| format!("无法锁定下载文件：{e}"))?
+            {
+                return Ok(Self {
+                    path,
+                    _lock: lock,
+                    cancel,
+                });
+            }
+            slot += 1;
+        }
+    }
+
+    fn check(&self) -> Result<(), String> {
+        if self
+            .cancel
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::SeqCst))
+        {
+            return Err(DOWNLOAD_CANCELLED.into());
+        }
+        Ok(())
+    }
+}
+
+impl Drop for PartLease {
+    fn drop(&mut self) {
+        if self.check().is_err() {
+            remove_part(&self.path);
+        }
+    }
+}
 
 pub(crate) fn download_update_with_progress(
     sources: &Sources,
@@ -8,8 +75,13 @@ pub(crate) fn download_update_with_progress(
     progress: Option<Sender<DownloadEvent>>,
 ) -> Result<PathBuf, String> {
     sources::verify_release(manifest, include_rc)?;
+    let root = save_root().ok_or_else(|| "没有可写入的存档目录".to_string())?;
+    let dir = root.join("updates");
+    std::fs::create_dir_all(&dir).map_err(|error| format!("创建更新目录失败：{error}"))?;
+    cleanup_update_temps();
+    let agent = sources.download_agent()?;
     let mut error = String::new();
-    for (index, url) in sources.downloads(manifest)?.iter().enumerate() {
+    for (index, url) in sources.downloads(manifest).iter().enumerate() {
         if cancel.as_ref().is_some_and(|c| c.load(Ordering::SeqCst)) {
             return Err(DOWNLOAD_CANCELLED.into());
         }
@@ -21,10 +93,10 @@ pub(crate) fn download_update_with_progress(
             )));
         }
         match download_from(
-            sources,
+            &dir,
+            &agent,
             url,
             manifest,
-            include_rc,
             cancel.clone(),
             progress.clone(),
         ) {
@@ -37,32 +109,29 @@ pub(crate) fn download_update_with_progress(
 }
 
 fn download_from(
-    sources: &Sources,
+    dir: &Path,
+    agent: &ureq::Agent,
     url: &str,
     manifest: &piggy_core::update::UpdateManifest,
-    include_rc: bool,
     cancel: Option<Arc<AtomicBool>>,
     progress: Option<Sender<DownloadEvent>>,
 ) -> Result<PathBuf, String> {
-    let (expected, expected_size) = if let Some(package) = &manifest.package {
-        (package.sha256.as_str(), package.size)
-    } else {
-        (
-            manifest.sha256.as_deref().ok_or("清单未提供 SHA-256")?,
-            manifest.size.ok_or("清单未提供大小")?,
-        )
+    let expected_size = manifest.archive.size;
+    let version = format!(
+        "{}-archive",
+        safe_version_name(manifest.version.trim_start_matches('v'))
+    );
+    let lease = PartLease::acquire(dir, &version, cancel.clone())?;
+    lease.check()?;
+    let temp = lease.path.clone();
+    // The lease ends once the transfer finishes. Extraction can outlive it,
+    // so a retry must never reuse a path an older extractor will unlink.
+    let path = {
+        static ARCHIVE_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let id = ARCHIVE_ID.fetch_add(1, Ordering::Relaxed);
+        temp.with_extension(format!("{}-{id}.bin", std::process::id()))
     };
-    let mut version = safe_version_name(manifest.version.trim_start_matches('v'));
-    if manifest.package.is_some() {
-        version.push_str("-archive");
-    }
-    let root = save_root().ok_or_else(|| "没有可写入的存档目录".to_string())?;
-    let dir = root.join("updates");
-    std::fs::create_dir_all(&dir).map_err(|error| format!("创建更新目录失败：{error}"))?;
-    let path = dir.join(format!("piggy-{version}.bin"));
-    let temp = dir.join(format!("piggy-{version}.part"));
     let meta_path = part_meta_path(&temp);
-    cleanup_update_temps();
     let mut meta = read_part_meta(&meta_path);
     let mut resume = std::fs::metadata(&temp).map(|meta| meta.len()).unwrap_or(0);
     if resume > expected_size {
@@ -83,7 +152,6 @@ fn download_from(
     }
 
     if url.starts_with("http://") || url.starts_with("https://") {
-        let agent = sources.agent(120)?;
         if resume > 0 {
             let validators = meta
                 .as_ref()
@@ -130,6 +198,7 @@ fn download_from(
             let _ = tx.send(DownloadEvent::Restarted(reason.clone()));
         }
 
+        lease.check()?;
         let mut request = agent.get(url);
         if resume > 0 {
             request = request.header("Range", format!("bytes={resume}-"));
@@ -137,9 +206,9 @@ fn download_from(
                 request = request.header("If-Range", value);
             }
         }
-        let mut response = request
-            .call()
-            .map_err(|error| format!("HTTP 请求失败：{error}"))?;
+        let response = request.call();
+        lease.check()?;
+        let mut response = response.map_err(|error| format!("HTTP 请求失败：{error}"))?;
         let status = response.status().as_u16();
         let response_etag = response
             .headers()
@@ -203,12 +272,7 @@ fn download_from(
             throttle_ms,
         );
         let mut reader = response.body_mut().as_reader();
-        if let Err(error) = copy_reader(&mut reader, start, truncate) {
-            if error == DOWNLOAD_CANCELLED {
-                remove_part(&temp);
-            }
-            return Err(error);
-        }
+        copy_reader(&mut reader, start, truncate)?;
     } else {
         if resume > 0 {
             remove_part(&temp);
@@ -223,12 +287,7 @@ fn download_from(
             expected_size,
             throttle_ms,
         );
-        if let Err(error) = copy_reader(&mut reader, 0, true) {
-            if error == DOWNLOAD_CANCELLED {
-                remove_part(&temp);
-            }
-            return Err(error);
-        }
+        copy_reader(&mut reader, 0, true)?;
         meta = Some(PartMeta {
             version: version.clone(),
             size: expected_size,
@@ -241,6 +300,7 @@ fn download_from(
         }
     }
 
+    lease.check()?;
     let downloaded = std::fs::metadata(&temp).map(|meta| meta.len()).unwrap_or(0);
     if downloaded != expected_size {
         return Err(format!(
@@ -248,15 +308,15 @@ fn download_from(
         ));
     }
     let bytes = std::fs::read(&temp).map_err(|error| format!("读取更新包失败：{error}"))?;
-    let verified = if manifest.package.is_some() {
-        piggy_core::update::verify_package(manifest, &bytes, &update_public_key()?, include_rc)
-    } else {
-        piggy_core::update::verify_artifact(&bytes, expected_size, expected)
-    };
+    // The caller verified this immutable manifest before trying any mirrors.
+    // Check each completed transfer against its signed digest and byte count.
+    let verified =
+        piggy_core::update::verify_artifact(&bytes, expected_size, &manifest.archive.sha256);
     if let Err(error) = verified {
         remove_part(&temp);
         return Err(error);
     }
+    lease.check()?;
     std::fs::rename(&temp, &path).map_err(|error| format!("落盘更新包失败：{error}"))?;
     let _ = std::fs::remove_file(part_meta_path(&temp));
     Ok(path)
@@ -296,9 +356,14 @@ pub(crate) fn make_copy_reader(
             {
                 return Err(DOWNLOAD_CANCELLED.to_string());
             }
-            let read = reader
-                .read(&mut buffer)
-                .map_err(|error| format!("读取更新包失败：{error}"))?;
+            let read = reader.read(&mut buffer);
+            if cancel
+                .as_ref()
+                .is_some_and(|flag| flag.load(Ordering::SeqCst))
+            {
+                return Err(DOWNLOAD_CANCELLED.into());
+            }
+            let read = read.map_err(|error| format!("读取更新包失败：{error}"))?;
             if read == 0 {
                 break;
             }

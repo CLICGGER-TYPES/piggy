@@ -6,6 +6,15 @@ mod part2;
 mod part3;
 
 #[test]
+fn setup_uses_the_imported_profile_even_with_a_writable_portable_tree() {
+    let app = tempfile::tempdir().unwrap();
+    std::fs::create_dir(app.path().join("libexec")).unwrap();
+    std::fs::write(app.path().join("piggy.install.ini"), "[Piggy]\nInstalled=1").unwrap();
+    assert_eq!(crate::portable_save_root(app.path()), None);
+    assert!(!app.path().join("save-data").exists());
+}
+
+#[test]
 fn writable_portable_saves_leave_no_probe_and_preserve_existing_files() {
     let app = tempfile::tempdir().unwrap();
     assert_eq!(crate::portable_save_root(app.path()), None);

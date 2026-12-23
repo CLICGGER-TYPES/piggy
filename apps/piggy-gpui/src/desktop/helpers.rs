@@ -51,6 +51,17 @@ pub(super) fn close_panel_if_group_inactive(panel: gpui::AnyWindowHandle, cx: &m
     {
         return;
     }
+    // Returning from a tall page can leave the pointer over the root.
+    // Only suppress ambiguous focus loss. A real outside press is handled
+    // independently by the shell, and an external focus owner always wins.
+    if transient_shrink_focus_loss(desktop.last_panel_shrink.map(|at| at.elapsed()), || {
+        desktop
+            .native_panel
+            .as_ref()
+            .is_some_and(NativeWindow::has_external_focus)
+    }) {
+        return;
+    }
     hide_panel(cx);
 }
 
@@ -95,6 +106,12 @@ pub(super) fn layout_native_panel(cx: &mut App) {
         desktop.panel_edge = Some(edge);
         let layout_changed = desktop.last_panel_layout != Some(layout);
         if layout_changed {
+            if desktop
+                .last_panel_layout
+                .is_some_and(|old| bottom_anchored_shrink(old, layout))
+            {
+                desktop.last_panel_shrink = Some(Instant::now());
+            }
             native.place_panel(layout);
             desktop.last_panel_layout = Some(layout);
         }
@@ -103,4 +120,16 @@ pub(super) fn layout_native_panel(cx: &mut App) {
             native.shape_panel(layout.width, layout.height, native.pixels(_radius));
         }
     }
+}
+
+pub(super) fn bottom_anchored_shrink(old: Rect, next: Rect) -> bool {
+    next.y > old.y && next.y + next.height == old.y + old.height
+}
+
+pub(super) fn transient_shrink_focus_loss(
+    elapsed: Option<Duration>,
+    external_focus: impl FnOnce() -> bool,
+) -> bool {
+    // Allow the 80ms focus debounce and the native configure round trip.
+    elapsed.is_some_and(|age| age < Duration::from_millis(240)) && !external_focus()
 }

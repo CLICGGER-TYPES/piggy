@@ -373,6 +373,13 @@ mod tests {
                 save.pig["skin"] = "default".into();
                 save.pig["active_skin"] = "default".into();
             }
+            if key == "wizard" {
+                save.pig["wardrobe"] = serde_json::json!({
+                    "active": true,
+                    "equipped": {"Base":"peach", "Outfit":"wizard_robe", "Head":"wizard_hat"},
+                    "unlocked_parts": ["peach", "wizard_robe", "wizard_hat"],
+                });
+            }
             assert_eq!(store.read_native().unwrap().unwrap(), save, "{key}");
         }
         fs::remove_dir_all(root).unwrap();

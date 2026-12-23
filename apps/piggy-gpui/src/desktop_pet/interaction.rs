@@ -46,8 +46,10 @@ impl DesktopPet {
             _observe: observe,
             started,
             last_feedback: None,
-            eat: None,
+            meal: None,
+            show: Default::default(),
             last_dev_walk: None,
+            ghost_facing_left: false,
             cached_preview: None,
             last_sprite: None,
             previous_sprite: None,
@@ -188,7 +190,7 @@ impl DesktopPet {
         quiet: bool,
         animated: bool,
     ) {
-        if animated && !quiet {
+        if self.show_active() || (animated && !quiet) {
             self.next_quiet_frame = None;
             window.request_animation_frame();
         } else if animated {
@@ -244,10 +246,12 @@ impl DesktopPet {
             .map_or_else(|| size.round() as i32, |native| native.pixels(size))
             .max(1) as u32;
         let (skin, form) = skin_art::look(view);
-        let source = if !view.hatched {
+        let grave = grave::active(view, preview);
+        let preview = preview.filter(|_| !grave);
+        let source = if grave {
+            Some(ArtSource::Grave)
+        } else if !view.hatched {
             None
-        } else if view.dead {
-            Some(ArtSource::Soul)
         } else if view.wardrobe.active {
             Some(ArtSource::Wardrobe(view.wardrobe.equipped.clone()))
         } else {
@@ -257,6 +261,7 @@ impl DesktopPet {
             })
         };
         if source != self.art_source {
+            self.show.cancel();
             if let (
                 Some(ArtSource::Pig { form: before, .. }),
                 Some(ArtSource::Pig { form: after, .. }),
@@ -271,7 +276,11 @@ impl DesktopPet {
             self.cached_custom = false;
             match &source {
                 None => {}
-                Some(ArtSource::Soul) => self.cache_art("soul".into(), extent),
+                Some(ArtSource::Grave) => {
+                    self.cache_art("grave".into(), extent);
+                    self.cache_art("soul".into(), extent);
+                    self.toss.catch();
+                }
                 Some(ArtSource::Wardrobe(slots)) => self.cache_costume(slots, extent),
                 Some(ArtSource::Pig { skin, form }) => {
                     self.cached_custom = custom_skin_path(skin).is_some();
@@ -292,6 +301,7 @@ impl DesktopPet {
             self.box_art.resize_mask(extent);
         }
         if self.cached_preview != preview {
+            self.show.cancel();
             if let Some(old) = self.cached_preview
                 && !self.art_keys.iter().any(|key| key == old)
             {
@@ -324,6 +334,12 @@ impl DesktopPet {
         contact: &'static str,
         cx: &mut Context<Self>,
     ) {
+        // The pig moves underneath the pointer during a leap. Accept the click
+        // on press and never arm a stroke, drag or throw for this gesture.
+        if self.show_active() {
+            cx.defer(desktop::show_panel);
+            return;
+        }
         let pointer = self.native.as_ref().and_then(|native| native.pointer());
         let mut samples = flight::VelocitySamples::default();
         if let Some((x, y)) = pointer {
@@ -333,11 +349,13 @@ impl DesktopPet {
         self.flight = None;
         self.landing = None;
         let view = &self.model.read(cx).view;
-        self.petting.press(
-            self.started.elapsed(),
-            render::ornaments::has_pests(view),
-            view.pet_hand_enabled,
-        );
+        if self.art_source != Some(ArtSource::Grave) {
+            self.petting.press(
+                self.started.elapsed(),
+                render::ornaments::has_pests(view),
+                view.pet_hand_enabled,
+            );
+        }
         self.model.update(cx, |state, _| {
             state.talk.next = Some(Instant::now() + bubble_interval(&state.view.bubble_frequency));
             state.touch_desktop_pet();
@@ -478,6 +496,11 @@ impl DesktopPet {
     pub(in crate::desktop_pet) fn release(&mut self, cx: &mut Context<Self>) {
         self.pointer_returned(cx);
         if let Some(contact) = self.finish_drag(cx) {
+            if self.art_source == Some(ArtSource::Grave) {
+                cx.defer(desktop::show_panel);
+                cx.notify();
+                return;
+            }
             self.model.update(cx, |state, cx| {
                 if state.view.hatched {
                     state.desktop_care(contact);
@@ -566,4 +589,29 @@ pub(crate) fn custom_skin_path(key: &str) -> Option<PathBuf> {
     }
     let path = save_root()?.join("skins").join(key).join("idle.png");
     path.is_file().then_some(path)
+}
+
+impl DesktopPet {
+    pub(super) fn hit_area(
+        rect: Rect,
+        (x, y, pig): (f32, f32, f32),
+        mirrored: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        placed(rect)
+            .cursor_pointer()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                    let part_x = (f32::from(event.position.x) - x) / pig;
+                    let part_y = (f32::from(event.position.y) - y) / pig;
+                    let contact =
+                        contact_glyph(if mirrored { 1. - part_x } else { part_x }, part_y);
+                    this.begin_drag(event.position, contact, cx);
+                }),
+            )
+            .on_mouse_up(MouseButton::Right, |_, _, cx| {
+                cx.defer(desktop::toggle_panel)
+            })
+    }
 }

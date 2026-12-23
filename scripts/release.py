@@ -1,4 +1,4 @@
-"""Build portable archives and the signed portable and legacy executable index used by Piggy."""
+"""Build portable archives, a Windows installer and Piggy's signed update index."""
 import hashlib
 import json
 import mmap
@@ -53,8 +53,41 @@ def paths(platform):
     suffix = PLATFORMS[platform]
     folder = f"piggy-{VERSION}-{platform}"
     archive = DIST / (folder + (".zip" if suffix else ".tar.gz"))
-    payload = DIST / f"piggy-update-{VERSION}-{platform}{suffix}"
-    return folder, archive, payload
+    return folder, archive
+
+
+def installer_path():
+    return DIST / f"Piggy-Setup-{VERSION}-windows-x86_64.exe"
+
+
+def find_iscc():
+    compiler = shutil.which("iscc")
+    if compiler:
+        return Path(compiler)
+    program_files = os.getenv("ProgramFiles(x86)", r"C:\Program Files (x86)")
+    fallback = Path(program_files) / "Inno Setup 6" / "ISCC.exe"
+    if not fallback.is_file():
+        raise SystemExit(f"Install Inno Setup 6: ISCC.exe not in PATH or at {fallback}")
+    return fallback
+
+
+def build_installer(stage):
+    output = installer_path()
+    # A stale installer must never satisfy a successful but empty compiler run.
+    with tempfile.TemporaryDirectory(dir=DIST) as temp:
+        target = Path(temp).resolve()
+        subprocess.run([
+            find_iscc(),
+            f"/DAppVersion={VERSION}",
+            f"/DSourceDir={stage.resolve()}",
+            f"/DOutputDir={target}",
+            f"/DOutputBase={output.stem}",
+            ROOT / "scripts/windows/piggy-setup.iss",
+        ], check=True)
+        generated = target / output.name
+        if not generated.is_file() or not generated.stat().st_size:
+            raise SystemExit(f"ISCC did not generate {output.name}")
+        generated.replace(output)
 
 
 def binaries(platform):
@@ -134,8 +167,8 @@ def check_windows_imports(path):
                          f"Rebuild with --target {MSVC_TARGET} and +crt-static.")
 
 
-def package(platform):
-    folder, archive, payload = paths(platform)
+def package(platform, *, preview=False):
+    folder, archive = paths(platform)
     DIST.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as temp:
         stage = Path(temp) / folder
@@ -157,12 +190,13 @@ def package(platform):
         normalize_json_files(stage / "libexec/assets/furniture")
         if PUBLIC:
             (stage / "piggy.update.pub").write_text(PUBLIC + "\n", encoding="ascii")
-        shutil.copyfile(stage / ("piggy" + PLATFORMS[platform]), payload)
         if archive.suffix == ".zip":
             with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
                 for path in sorted(stage.rglob("*")):
                     if path.is_file():
                         bundle.write(path, path.relative_to(temp))
+            if not preview:
+                build_installer(stage)
         else:
             executable_members = {f"{folder}/{name}" for name in binaries(platform)}
 
@@ -175,8 +209,8 @@ def package(platform):
                 bundle.add(stage, arcname=folder, filter=tar_filter)
 
 
-def verify_package(platform, expected):
-    folder, archive, _ = paths(platform)
+def verify_package(platform):
+    folder, archive = paths(platform)
     if archive.suffix == ".zip":
         bundle = zipfile.ZipFile(archive)
         read = bundle.open
@@ -233,55 +267,58 @@ def verify_package(platform, expected):
                 if name == "piggy.update.pub":
                     if stream.read().decode("ascii").strip() != PUBLIC:
                         raise SystemExit("Archive uses the wrong update public key")
-                elif name == "piggy" + PLATFORMS[platform]:
-                    if digest(stream) != expected:
-                        raise SystemExit("Update payload differs from packaged desktop")
                 elif not stream.read(1):
                     raise SystemExit(f"Empty archive member {name}")
 
 
-def index():
+def index(*, require_installer=False):
     repository = os.environ.get("GITHUB_REPOSITORY", "CLICGGER-TYPES/piggy")
     base = f"https://github.com/{repository}/releases/download/{TAG}"
     pan = os.getenv("PIGGY_FALLBACK_DOWNLOAD_URL", "").strip()
     platforms = {}
-    assets = []
-    signer = ROOT / "target/debug/examples/sign-update-manifest"
-    if os.name == "nt":
-        signer = signer.with_suffix(".exe")
+    checksums = {}
+    examples = ROOT / "target/debug/examples"
+    suffix = ".exe" if os.name == "nt" else ""
+    signer = examples / f"sign-update-manifest{suffix}"
+    verifier = examples / f"verify-update-manifest{suffix}"
     channel = "prerelease" if "-" in VERSION else "stable"
-    for platform in PLATFORMS:
-        _, archive, payload = paths(platform)
-        size = payload.stat().st_size
-        checksum = sha(payload)
-        verify_package(platform, checksum)
-        archive_size = archive.stat().st_size
-        archive_sha = sha(archive)
-        archive_url = f"{base}/{archive.name}"
-        signature = subprocess.check_output([
-            signer,
-            VERSION, str(size), checksum, channel, TAG,
-        ], text=True).strip()
-        package_signature = subprocess.check_output([
-            signer,
-            VERSION, str(archive_size), archive_sha, channel, TAG, "archive", archive_url,
-        ], text=True).strip()
-        manifest = dict(version=VERSION, channel=channel, tag=TAG,
-                        url=f"{base}/{payload.name}", size=size,
-                        sha256=checksum, signature=signature,
-                        package=dict(kind="archive", url=archive_url, size=archive_size,
-                                     sha256=archive_sha, signature=package_signature))
-        if pan:
-            manifest.update(pan_url=pan, pan_label="夸克网盘备用下载")
-        platforms[platform] = manifest
-        assets.extend([archive, payload])
+    installer = installer_path()
+    if require_installer and not installer.is_file():
+        raise SystemExit(f"Missing Windows installer: {installer.name}")
 
-    # Existing Linux clients consume the top level. New clients select by OS.
+    def sign(path, kind):
+        size = path.stat().st_size
+        if not size:
+            raise SystemExit(f"Empty {kind}: {path.name}")
+        checksum = sha(path)
+        url = f"{base}/{path.name}"
+        signature = subprocess.check_output([
+            signer, VERSION, str(size), checksum, channel, TAG, kind, url,
+        ], text=True).strip()
+        checksums[path.name] = checksum
+        return dict(kind=kind, url=url, size=size, sha256=checksum, signature=signature)
+
+    for platform in PLATFORMS:
+        _, archive = paths(platform)
+        verify_package(platform)
+        manifest = dict(version=VERSION, channel=channel, tag=TAG, **sign(archive, "archive"))
+        if platform == "windows-x86_64":
+            if installer.is_file():
+                manifest["installer"] = sign(installer, "installer")
+            if pan:
+                manifest.update(pan_url=pan, pan_label="夸克网盘一键更新包（.exe）")
+        platforms[platform] = manifest
+
     latest = DIST / "latest.json"
-    latest.write_text(json.dumps({**platforms["linux-x86_64"], "platforms": platforms},
-                                 ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    with tempfile.TemporaryDirectory(dir=DIST) as temp:
+        candidate = Path(temp) / latest.name
+        candidate.write_text(json.dumps({"platforms": platforms}, ensure_ascii=False, indent=2)
+                             + "\n", encoding="utf-8")
+        subprocess.run([verifier, candidate, PUBLIC], check=True)
+        candidate.replace(latest)
+    checksums[latest.name] = sha(latest)
     (DIST / "SHA256SUMS.txt").write_text(
-        "".join(f"{sha(path)}  {path.name}\n" for path in sorted([*assets, latest])),
+        "".join(f"{digest}  {name}\n" for name, digest in sorted(checksums.items())),
         encoding="ascii",
     )
 
@@ -290,13 +327,13 @@ if __name__ == "__main__":
     match sys.argv[1:]:
         case ["validate"]:
             validate()
-        case ["index"]:
+        case ["index"] | ["index", "--require-installer"]:
             validate()
-            index()
+            index(require_installer="--require-installer" in sys.argv)
         case ["preview", platform] if platform in PLATFORMS:
-            package(platform)
+            package(platform, preview=True)
         case [platform] if platform in PLATFORMS:
             validate()
             package(platform)
         case _:
-            raise SystemExit("usage: release.py validate|linux-x86_64|windows-x86_64|preview <platform>|index")
+            raise SystemExit("usage: release.py validate|linux-x86_64|windows-x86_64|preview <platform>|index [--require-installer]")

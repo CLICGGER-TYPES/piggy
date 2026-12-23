@@ -62,8 +62,8 @@ impl DesktopPet {
         let model = self.model.read(cx);
         let view = &model.view;
         let layout = self.layout;
-        let boxed = !view.hatched;
-        let dead = view.dead;
+        let dead = self.art_source == Some(ArtSource::Grave);
+        let boxed = !view.hatched && !dead;
         let quiet = view.quiet;
         let intensity = f32::from(view.anim_intensity) / 100.;
         let resting = self.press.is_none()
@@ -74,27 +74,40 @@ impl DesktopPet {
                         .is_some_and(|energy| energy <= 0.2)
             });
 
-        if let Some(feedback) = feedback
-            && self.last_feedback != Some(feedback.started)
-        {
+        let fresh = feedback.filter(|f| self.last_feedback != Some(f.started));
+        if let Some(event) = fresh {
+            self.last_feedback = Some(event.started);
+        }
+        self.show.advance(view, dead, fresh, Instant::now());
+        eat::sync_meal(&mut self.meal, self.show.meal(), fresh, window);
+        if self.show.meal().is_some() && self.meal.is_none() {
+            // No colour glyphs at all: leave input responsive.
+            self.show.cancel();
+        }
+        if let Some(state) = self.show.motion() {
+            return self.show_frame(now, sprite_size(view), state);
+        }
+        if let Some(feedback) = fresh.filter(|f| {
+            !matches!(
+                f.effect,
+                Some(sound::Effect::Bathe | sound::Effect::Play | sound::Effect::Feed)
+            )
+        }) {
             self.motion.react(
                 feedback.state,
                 now,
                 MOTION_TIME.saturating_sub(feedback.started.elapsed()),
             );
-            if feedback.effect == Some(sound::Effect::Feed) && !boxed && !dead {
-                EatFx::start(
-                    &mut self.eat,
-                    window,
-                    feedback.food.as_deref().unwrap_or("🍎"),
-                    feedback.started,
-                );
-            }
-            self.last_feedback = Some(feedback.started);
         }
         let effect = feedback.and_then(|feedback| {
             feedback
                 .effect
+                .filter(|effect| {
+                    !matches!(
+                        effect,
+                        sound::Effect::Bathe | sound::Effect::Play | sound::Effect::Feed
+                    )
+                })
                 .map(|effect| (effect, feedback.started.elapsed()))
         });
         let celebration = model
@@ -127,7 +140,9 @@ impl DesktopPet {
                     && model.settings_section == Some(SettingsSection::SoundMotion)
                     && desktop::pet_panel_open(cx)
             });
-        let snap = if let Some(start) = preview {
+        let snap = if dead {
+            None
+        } else if let Some(start) = preview {
             let mut sample = PetSnap::default();
             sample.press(Duration::ZERO);
             sample.sample(start.elapsed(), intensity.max(0.5))
@@ -151,6 +166,7 @@ impl DesktopPet {
         let forced_motion = model
             .dev
             .motion
+            .filter(|_| !dead)
             .map(|(clip, start)| (clip, start, start.elapsed()));
         let forced_walk = forced_motion
             .filter(|(clip, _, age)| *clip == Clip::Walk && *age < Duration::from_secs(6));
@@ -187,21 +203,25 @@ impl DesktopPet {
         } else {
             Pose::Idle
         };
-        let eat = self
-            .eat
-            .as_ref()
-            .filter(|fx| !boxed && !dead && fx.active());
         let mirrored = walk.is_some_and(|(left, _)| !left);
-        let stable_x = (layout.host_width - pig) * 0.5 + self.walk_offset;
-        let stable_y = layout.baseline
-            - pig
-            - if boxed {
-                17.
-            } else if dead {
-                9.
-            } else {
-                0.
+        if dead {
+            self.walk_offset = 0.;
+            return Frame {
+                effect: None,
+                celebration: None,
+                snap: None,
+                idle: None,
+                state: frame.state,
+                instant,
+                pose: Pose::Idle,
+                mirrored: false,
+                stable_x: (layout.host_width - pig) * 0.5,
+                stable_y: layout.baseline - pig,
+                transform: Transform::default(),
             };
+        }
+        let stable_x = (layout.host_width - pig) * 0.5 + self.walk_offset;
+        let stable_y = layout.baseline - pig - if boxed { 17. } else { 0. };
         let royal = skin_art::look(view).1 == "king";
         let animation = match effect {
             _ if forced_idle.is_some() => forced_idle,
@@ -211,10 +231,8 @@ impl DesktopPet {
             Some((sound::Effect::Pet, age)) if !direct_pat => Some((Clip::Pet, age)),
             Some((sound::Effect::Feed, _)) => None,
             Some((sound::Effect::Play, age)) => Some((Clip::Play, age)),
-            Some((sound::Effect::Bathe, age)) => Some((Clip::Bathe, age)),
             Some((sound::Effect::Hatch, age)) => Some((Clip::Jump, age)),
             _ if boxed => Some((Clip::Box, now)),
-            _ if dead => Some((Clip::Haunt, now)),
             _ if let Some((_, age)) = walk => Some((Clip::Walk, age)),
             _ if let Some(progress) = progress => Some((
                 match (progress.kind, royal) {
@@ -252,9 +270,6 @@ impl DesktopPet {
             },
             |(clip, age)| clip.sample(age, intensity),
         );
-        if let Some(fx) = eat {
-            fx.chomp(&mut transform, intensity);
-        }
         if self.is_flying() {
             let (_, tilt, squash) = self.flight_pose();
             let stretch = self.toss.stretch();

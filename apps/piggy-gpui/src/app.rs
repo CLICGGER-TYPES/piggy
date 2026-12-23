@@ -562,8 +562,7 @@ impl PiggyPanel {
         self.maintain_care(cx);
         self.start_online_clock(cx);
         self.start_release_discovery(cx);
-        self.start_update_heartbeat(cx);
-        self.start_rollback_retry(cx);
+
         if LEGACY_PANEL {
             self.start_scene_ping_watcher(cx);
         } else {

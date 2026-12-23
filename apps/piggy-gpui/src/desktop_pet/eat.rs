@@ -1,274 +1,256 @@
-//! Food is its own layer. Scallops and motion keys follow effects.js at cee4545.
+//! All choreography is in units of one pig, around the resting hoof line.
+//! Only the renderer turns the sampled poses into pixels and native regions.
 use super::*;
+use std::f32::consts::{PI, TAU};
 
-const SIDE: u32 = 160;
-const BITES: [f32; 3] = [0.35, 0.95, 1.55];
-const LEFT: [(f32, f32, f32); 5] = [
-    (0.40, 0.12, 0.09),
-    (0.37, 0.32, 0.13),
-    (0.41, 0.53, 0.10),
-    (0.36, 0.74, 0.12),
-    (0.40, 0.93, 0.08),
-];
-const BOTTOM: [(f32, f32, f32); 5] = [
-    (0.10, 0.64, 0.10),
-    (0.30, 0.67, 0.13),
-    (0.52, 0.65, 0.09),
-    (0.72, 0.68, 0.12),
-    (0.90, 0.64, 0.09),
-];
-// Seconds, scale, degrees, vertical translation in percent.
-const KEYS: [(f32, f32, f32, f32); 16] = [
-    (0., 0.82, -2., 2.),
-    (0.12, 1.04, 1., -1.),
-    (0.25, 1.06, -3., 0.),
-    (0.35, 0.94, 0., 1.),
-    (0.48, 1.04, 1.5, -2.),
-    (0.62, 0.99, -1., 0.),
-    (0.76, 1.03, 1., -1.),
-    (0.88, 1.05, 2., -1.),
-    (0.95, 0.93, 0., 1.),
-    (1.08, 1.03, -1.5, -1.),
-    (1.22, 0.99, 1., 0.),
-    (1.36, 1.03, -1., -1.),
-    (1.47, 1.08, 2., -2.),
-    (1.55, 1.16, -2., -3.),
-    (1.66, 0., 0., 3.),
-    (2., 0., 0., 3.),
-];
-
-fn item_state(t: f32) -> (f32, f32, f32) {
-    for pair in KEYS.windows(2) {
-        let (a, b) = (pair[0], pair[1]);
-        if t <= b.0 {
-            let p = (t - a.0) / (b.0 - a.0);
-            let p = p * p * (3. - 2. * p);
-            let mix = |x: f32, y: f32| x + (y - x) * p;
-            return (mix(a.1, b.1), mix(a.2, b.2), mix(a.3, b.3));
-        }
-    }
-    (0., 0., 3.)
-}
-
-fn bite(image: &mut image::RgbaImage, bottom: bool) {
-    let side = SIDE as f32;
-    let circles = if bottom { &BOTTOM } else { &LEFT };
-    for (x, y, pixel) in image.enumerate_pixels_mut() {
-        if pixel[3] == 0 {
-            continue;
-        }
-        let (x, y) = ((x as f32 + 0.5) / side, (y as f32 + 0.5) / side);
-        let cut = if bottom { y >= 0.72 } else { x < 0.30 };
-        if cut {
-            *pixel = image::Rgba([0; 4]);
-            continue;
-        }
-        for &(cx, cy, r) in circles {
-            let d = (x - cx).powi(2) + (y - cy).powi(2);
-            if d <= r * r {
-                *pixel = image::Rgba([0; 4]);
-                break;
-            }
-            // Half of the 9px stroke remains on the opaque side of the cut.
-            if d < (r + 4.5 / side).powi(2) {
-                *pixel = image::Rgba([255, 249, 232, pixel[3]]);
-            }
-        }
-    }
-}
-
-pub(super) struct EatFx {
-    emoji: String,
-    started: Instant,
-    frames: [Arc<gpui::RenderImage>; 3],
-}
-
-pub(super) struct FoodFrame {
-    pub(super) bounds: Rect,
-    image: Arc<gpui::RenderImage>,
-    rect: Rect,
-    motion: Transform,
-    time: f32,
-    intensity: f32,
-}
-
-impl EatFx {
-    pub(super) fn start(
-        slot: &mut Option<Self>,
-        window: &mut Window,
-        emoji: &str,
-        started: Instant,
-    ) {
-        if let Some(fx) = slot
-            && fx.emoji == emoji
-        {
-            fx.started = started;
-            return;
-        }
-        if let Some(old) = slot.take() {
-            for image in old.frames {
-                let _ = window.drop_image(image);
-            }
-        }
-        let Some(glyph) = SkinMask::emoji(window, emoji).or_else(|| SkinMask::emoji(window, "🍎"))
-        else {
-            return;
-        };
-        let glyph = glyph
-            .resize(132, 132, image::imageops::FilterType::Lanczos3)
-            .into_rgba8();
-        let mut image = image::RgbaImage::new(SIDE, SIDE);
-        let x = (SIDE - glyph.width()) / 2;
-        let y = (SIDE - glyph.height()) / 2 + 4;
-        image::imageops::overlay(&mut image, &glyph, x.into(), y.into());
-        let whole = render_image(image.clone());
-        bite(&mut image, false);
-        let first = render_image(image.clone());
-        bite(&mut image, true);
-        *slot = Some(Self {
-            emoji: emoji.into(),
-            started,
-            frames: [whole, first, render_image(image)],
-        });
-    }
-
-    pub(super) fn active(&self) -> bool {
-        self.started.elapsed() < Duration::from_millis(1680)
-    }
-
-    pub(super) fn chomp(&self, body: &mut Transform, intensity: f32) {
-        let time = self.started.elapsed().as_secs_f32();
-        for at in BITES {
-            let age = time - at;
-            if (-0.11..0.27).contains(&age) {
-                let phase = if age < 0. { age / 0.11 } else { age / 0.27 };
-                let dip = (phase * std::f32::consts::FRAC_PI_2).cos().powi(2) * intensity;
-                body.y += 2.5 * dip;
-                body.x -= 2. * dip;
-                body.sx *= 1. + 0.055 * dip;
-                body.sy *= 1. - 0.09 * dip;
-                body.degrees -= 3. * dip;
-            }
-        }
-    }
-
-    pub(super) fn frame(
-        &self,
-        left: f32,
-        top: f32,
-        bottom: f32,
-        pig: f32,
-        intensity: f32,
-    ) -> FoodFrame {
-        let t = self.started.elapsed().as_secs_f32();
-        let stage = usize::from(t >= BITES[0]) + usize::from(t >= BITES[1]);
-        let (s, angle, y) = item_state(t);
-        let shake = BITES
-            .into_iter()
-            .find_map(|at| {
-                let p = (t - at) / 0.12;
-                (0.0..1.)
-                    .contains(&p)
-                    .then(|| (p * std::f32::consts::TAU * 3.).sin() * 0.05 * (1. - p))
-            })
-            .unwrap_or(0.);
-        let edge = (pig * 0.57).clamp(32., 48.);
-        let x = (left - edge * 0.79).clamp(5., WIDTH - edge - 5.);
-        let cy = top + (bottom - top) * 0.61;
-        let scale = if t >= BITES[2] {
-            s
-        } else {
-            1. + (s - 1.) * intensity
-        };
-        FoodFrame {
-            bounds: (x - 5., cy - edge * 0.5 - 7., edge + 10., edge + 14.),
-            rect: (
-                x + shake * edge * intensity,
-                cy - edge * 0.5 + y * edge * 0.01 * intensity,
-                edge,
-                edge,
-            ),
-            motion: Transform {
-                sx: scale,
-                sy: scale,
-                degrees: angle * intensity,
-                ..Default::default()
-            },
-            image: self.frames[stage].clone(),
-            time: t,
-            intensity,
-        }
-    }
-}
-
-impl FoodFrame {
-    pub(super) fn render(self) -> Div {
-        let (x, y, edge, _) = self.rect;
-        let (bx, by, _, _) = self.bounds;
-        let motion = self.motion;
-        let image = self.image;
-        let mut layer = placed(self.bounds).child(
-            gpui::canvas(
-                |_, _, _| (),
-                move |bounds, (), window, _| {
-                    if motion.sx > 0.01 {
-                        let rect = Bounds::new(
-                            bounds.origin + point(px(x - bx), px(y - by)),
-                            size(px(edge), px(edge)),
-                        );
-                        paint_sprite(window, rect, image.clone(), motion, (0.5, 0.68));
-                    }
-                },
-            )
-            .size_full(),
-        );
-        for (index, at) in BITES.into_iter().enumerate() {
-            let q = (self.time - at) / 0.34;
-            if !(0.0..1.).contains(&q) || self.intensity == 0. {
-                continue;
-            }
-            let (ox, oy) = [(0.31, 0.62), (0.54, 0.67), (0.50, 0.62)][index];
-            for (i, color) in [0xe8a23c, 0xf6d58c, 0xa85d2a, 0xfff0c2]
-                .into_iter()
-                .enumerate()
-            {
-                let k = i as f32;
-                let vx = (k - 1.5) * 9. + if index == 1 { 4. } else { -2. };
-                let vy = -19. - k * 4. + if index == 1 { 10. } else { 0. };
-                let side = 3.4 - k * 0.45;
-                let dx = vx * q * self.intensity;
-                let dy = (vy * q + 26. * q * q) * self.intensity;
-                layer = layer.child(
-                    placed((x - bx + edge * ox + dx, y - by + edge * oy + dy, side, side))
-                        .bg(rgb(color))
-                        .opacity(1. - q),
-                );
-            }
-        }
-        layer
-    }
-}
-
+mod bite;
+mod layers;
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn bites_only_remove_pixels_and_outline_the_remaining_food() {
-        let mut food = image::RgbaImage::from_pixel(SIDE, SIDE, image::Rgba([220, 0, 0, 255]));
-        food.put_pixel(79, 50, image::Rgba([0; 4]));
-        let area = |im: &image::RgbaImage| im.pixels().filter(|p| p[3] != 0).count();
-        let whole = area(&food);
-        bite(&mut food, false);
-        let first = area(&food);
-        assert!(first < whole);
-        assert_eq!(food[(79, 50)][3], 0);
-        assert_eq!(food[(81, 50)].0, [255, 249, 232, 255]);
-        assert_eq!(food[(118, 110)][3], 255);
-        bite(&mut food, true);
-        assert_eq!(food[(118, 110)][3], 0);
-        assert!(area(&food) < first);
-        assert_eq!(food[(125, 45)][3], 255);
-        assert_eq!(item_state(1.55), (1.16, -2., -3.));
-        assert_eq!(item_state(1.68).0, 0.);
+mod tests;
+
+pub(super) use bite::Meal;
+use layers::{Art, Prop};
+
+pub(super) const DURATION: Duration = Duration::from_millis(6250);
+
+pub(super) fn sync_meal(
+    slot: &mut Option<Meal>,
+    sample: Option<(u64, f32)>,
+    fresh: Option<&PetFeedback>,
+    window: &mut Window,
+) {
+    if slot.as_ref().map(|m| m.seed) == sample.map(|s| s.0) {
+        return;
+    }
+    // The window owns atlas entries independently of the CPU's Arc handles.
+    if let Some(old) = slot.take() {
+        for image in old.images {
+            let _ = window.drop_image(image);
+        }
+    }
+    if let (Some((seed, _)), Some(event)) = (sample, fresh) {
+        *slot = Meal::new(window, event.food.as_deref().unwrap_or("🍎"), seed);
+    }
+}
+
+#[derive(Debug, PartialEq, Clone, Copy)]
+enum Act {
+    Set,
+    Up,
+    Biu,
+    Bite,
+    Wipe,
+    Down,
+    Exit,
+}
+
+fn cue(age: f32) -> Option<(Act, f32)> {
+    let mut start = 0.;
+    for (end, act) in [
+        (0.55, Act::Set),
+        (1.05, Act::Up),
+        (1.45, Act::Biu),
+        (4.25, Act::Bite),
+        (5.20, Act::Wipe),
+        (5.65, Act::Down),
+        (DURATION.as_secs_f32(), Act::Exit),
+    ] {
+        if age >= start && age < end {
+            return Some((act, (age - start) / (end - start)));
+        }
+        start = end;
+    }
+    None
+}
+
+fn ease(t: f32) -> f32 {
+    let x = t.clamp(0., 1.);
+    x * x * (3. - 2. * x)
+}
+
+fn pop(t: f32) -> f32 {
+    1.26 * ease(t / 0.42) - 0.32 * ease((t - 0.42) / 0.33) + 0.06 * ease((t - 0.75) / 0.25)
+}
+
+#[derive(Default)]
+struct Motion {
+    travel: f32,
+    lift: f32,
+    squash: f32,
+    lean: f32,
+    tilt: f32,
+    bounce: f32,
+}
+
+impl Motion {
+    fn jump(&mut self, t: f32, up: bool) {
+        let air = ((t - 0.16) / 0.64).clamp(0., 1.);
+        let landing = ((t - 0.8) / 0.2).clamp(0., 1.);
+        let spring = (PI * landing).sin();
+        self.travel = if up { ease(air) } else { 1. - ease(air) };
+        self.lift = 0.225 * 4. * air * (1. - air);
+        self.squash =
+            0.14 * (PI * (t / 0.22).min(1.)).sin() - 0.085 * (PI * air).sin() + 0.12 * spring;
+        self.tilt = if up { -9. } else { 9. } * (TAU * air).sin();
+        self.bounce = if up { spring } else { 0. };
+    }
+
+    fn chomp(&mut self, meal: &Meal, age: f32) {
+        for (i, at) in meal.times.iter().enumerate() {
+            let dt = age - at;
+            let bite = ease((dt + 0.17) / 0.17) * ease(1. - dt / 0.155);
+            let chew = ((dt - 0.1) / 0.38).clamp(0., 1.);
+            let wobble = (PI * chew).sin();
+            let pulse = (TAU * chew * (2. + ((meal.seed >> i) & 1) as f32)).sin() * wobble;
+            // Reach progressively across the plate as the cut retreats.
+            self.lean += (0.128 + i as f32 * 0.014) * bite - 0.017 * pulse;
+            self.tilt += -10. * bite + 4.5 * wobble + 2.2 * pulse;
+            self.squash += 0.065 * bite + 0.058 * pulse;
+            self.lift += 0.024 * bite + if i == 3 { 0.085 } else { 0.022 } * wobble;
+        }
+    }
+}
+
+pub(super) struct Frame {
+    body: Prop,
+    props: Vec<Prop>,
+    shadow: render::shadow::Contact,
+}
+
+// Nose centres measured in the unmirrored 256 px source paintings.
+fn muzzle(form: &str) -> (f32, f32) {
+    match form.trim_start_matches("pig-") {
+        "fat" => (0.16, 0.49),
+        "round" => (0.19, 0.60),
+        "king" => (0.21, 0.485),
+        "devil" => (0.21, 0.54),
+        _ => (0.234, 0.575),
+    }
+}
+
+impl Frame {
+    pub fn sample(
+        age: f32,
+        meal: &Meal,
+        layout: PetLayout,
+        pig: f32,
+        bottom: f32,
+        form: &str,
+    ) -> Option<Self> {
+        let (act, t) = cue(age)?;
+        let mut m = Motion::default();
+        let mut reveal = 1.;
+        let mut alpha = 1.;
+        let wipe = (TAU * 2.5 * t).sin() * (PI * t).sin();
+        match act {
+            Act::Set | Act::Exit => {
+                let u = if act == Act::Set { t } else { 1. - t };
+                reveal = 1.046 * ease(u / 0.67) - 0.046 * ease((u - 0.67) / 0.33);
+                alpha = ease(u / 0.72);
+            }
+            Act::Up | Act::Down => m.jump(t, act == Act::Up),
+            _ => {
+                m.travel = 1.;
+                match act {
+                    Act::Bite => m.chomp(meal, age),
+                    Act::Wipe => {
+                        m.tilt = 5. * (PI * t).sin() + 3. * wipe;
+                        m.lean = -0.018 * wipe;
+                    }
+                    Act::Biu => m.squash = -0.045 * (PI * t).sin(),
+                    _ => unreachable!(),
+                }
+            }
+        }
+
+        let mid = layout.host_width * 0.5;
+        let rest = (layout.baseline - pig * (1. - bottom))
+            .clamp(0.83 * pig + 1., layout.height - 0.135 * pig - 1.);
+        // Ease away from a screen-edge baseline before taking off.
+        let floor = rest + (1.415 * pig + 1. - rest).max(0.) * alpha;
+        let seat = mid + 0.26 * pig;
+        let seat_h = 0.335 * pig * (1. - 0.095 * m.bounce);
+        let feet = floor - m.travel * 0.76 * seat_h;
+        let size = pig * (1. - 0.12 * m.travel);
+        let h = size * (1. - m.squash);
+        let mut body = Prop::actor(
+            mid + (0.26 * m.travel - m.lean) * pig,
+            feet - m.lift * pig - (bottom - 0.5) * h,
+            size * (1. + m.squash * 0.55),
+            h,
+            m.tilt,
+        );
+        body.fit(layout);
+        let shadow =
+            render::shadow::Contact::new(body.cx, feet, size, false, m.lift * pig * 4., m.squash);
+        let mut props = Vec::with_capacity(9);
+        let table = mid - 0.39 * pig;
+        let plate = (table + 0.033 * pig, floor - 0.396 * pig);
+        if reveal > 0.001 {
+            props.push(Prop::new(
+                Art::Stool,
+                seat,
+                floor - 0.45 * seat_h * reveal,
+                seat_h * 1.65 * reveal,
+                alpha,
+            ));
+            props.push(Prop::new(
+                Art::Table,
+                table,
+                floor - 0.45 * 0.528 * pig * reveal,
+                0.66 * pig * reveal,
+                alpha,
+            ));
+        }
+        if matches!(act, Act::Biu | Act::Bite) {
+            // Evaluate the impact pose even between beats. Crumbs remain in
+            // world space while the actor springs back to chew.
+            let mut impact = Motion::default();
+            let i = meal
+                .times
+                .iter()
+                .position(|at| age < at + 0.41)
+                .unwrap_or(3);
+            impact.chomp(meal, meal.times[i]);
+            let h = size * (1. - impact.squash);
+            let peak = Prop::actor(
+                seat - impact.lean * pig,
+                feet - impact.lift * pig - (bottom - 0.5) * h,
+                size * (1. + impact.squash * 0.55),
+                h,
+                impact.tilt,
+            );
+            let (x, y) = peak.anchor(muzzle(form));
+            layers::serve(&mut props, meal, age, plate, pig, (x - 0.055 * pig, y));
+        }
+        if act == Act::Wipe {
+            layers::wipe(&mut props, body.anchor(muzzle(form)), t, wipe, pig);
+        }
+        for prop in &mut props {
+            prop.fit(layout);
+        }
+        Some(Self {
+            body,
+            props,
+            shadow,
+        })
+    }
+}
+
+impl DesktopPet {
+    pub(super) fn dining_frame(&self, layout: PetLayout, pig: f32) -> Option<Frame> {
+        let (_, age) = self.show.meal()?;
+        let mask = &self.art_cache.get(&self.art_keys[Pose::Idle as usize])?[0];
+        Frame::sample(
+            age,
+            self.meal.as_ref()?,
+            layout,
+            pig,
+            mask.bottom / mask.extent as f32,
+            match &self.art_source {
+                Some(ArtSource::Pig { form, .. }) => form,
+                _ => "piglet",
+            },
+        )
     }
 }

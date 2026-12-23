@@ -40,7 +40,9 @@ fn thumbnail(look: Look) -> Option<Thumbnail> {
     Some(image)
 }
 
-pub(super) fn wardrobe_thumbnail(slots: &BTreeMap<WardrobeSlot, String>) -> Option<Thumbnail> {
+pub(in crate::pages) fn wardrobe_thumbnail(
+    slots: &BTreeMap<WardrobeSlot, String>,
+) -> Option<Thumbnail> {
     thumbnail(Look::Layers(slots.clone()))
 }
 

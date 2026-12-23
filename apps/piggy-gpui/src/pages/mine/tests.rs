@@ -45,7 +45,7 @@ fn all_48_tiles_render_without_leaking_hidden_loot() {
         let cell = &mine.cells[index];
         if matches!(
             cell.kind,
-            CellKind::Ladder | CellKind::Fossil | CellKind::Ore
+            CellKind::Ladder | CellKind::Fossil | CellKind::Ore | CellKind::Chest
         ) {
             assert_eq!(tile_key(&mine, index).as_deref(), Some("tile-rock.webp"));
         }
@@ -60,6 +60,59 @@ fn all_48_tiles_render_without_leaking_hidden_loot() {
         .unwrap();
     mine.cells[ladder].revealed = true;
     assert_eq!(tile_key(&mine, ladder).as_deref(), Some("tile-ladder.webp"));
+}
+
+#[test]
+fn miner_tracks_hits_without_leaking_chest_or_covering_its_reward() {
+    let mut mine = Mine::default();
+    let mut coins = 0;
+    mine.cells[8] = mine::MineCell {
+        kind: CellKind::Chest,
+        hp: 3,
+        ..Default::default()
+    };
+    assert_eq!(miner_tile(&mine), 2);
+    for key in [
+        "tile-rock.webp",
+        "tile-rock-crack1.webp",
+        "tile-rock-crack2.webp",
+    ] {
+        assert_eq!(tile_key(&mine, 8).as_deref(), Some(key));
+        assert_eq!(reward_icon(&mine, 8), None);
+        mine.dig(8, 1000, &mut coins).unwrap();
+        assert_eq!(mine.stand, 8);
+        if !mine.cells[8].revealed {
+            assert_eq!(miner_tile(&mine), 8);
+        }
+    }
+    assert_eq!(miner_tile(&mine), 2);
+    assert_eq!(tile_key(&mine, 8).as_deref(), Some("tile-chest-open.webp"));
+    let key = if coins > 0 {
+        "coin.webp"
+    } else {
+        "tool-bomb.webp"
+    };
+    assert_eq!(reward_icon(&mine, 8).as_deref(), Some(key));
+}
+
+#[test]
+fn blasting_moves_the_miner_and_exposes_treasure_art() {
+    let mut mine = Mine {
+        bombs: 1,
+        ..Default::default()
+    };
+    for (i, kind, key) in [
+        (6, CellKind::Soil, ""),
+        (7, CellKind::Ore, "ruby"),
+        (12, CellKind::Fossil, "trex"),
+    ] {
+        mine.cells[i].kind = kind;
+        mine.cells[i].key = key.into();
+    }
+    mine.blast(6, 1000, &mut 0).unwrap();
+    assert_eq!(miner_tile(&mine), 6);
+    assert_eq!(reward_icon(&mine, 7).as_deref(), Some("ore-ruby.webp"));
+    assert_eq!(reward_icon(&mine, 12).as_deref(), Some("fossil-trex.webp"));
 }
 
 #[test]

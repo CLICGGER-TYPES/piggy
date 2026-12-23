@@ -1,6 +1,7 @@
 //! The mine occupies the same compact column in the main and detached windows.
 use crate::*;
 use gpui::prelude::*;
+use gpui::{Animation, AnimationExt};
 use piggy_core::mine::{self, COMBO_MS, CellKind, MAX_DEPTH, MAX_STAMINA, Mine};
 use theme::{
     BG, BG_CONTENT, BG_DISABLED, BORDER, CORAL, PRIMARY, PRIMARY_ACTIVE, PRIMARY_SOFT, SAND, TEXT,
@@ -221,22 +222,94 @@ fn tile_key(mine: &Mine, index: usize) -> Option<String> {
             _ => return None,
         }
     } else if cell.hp < mine.hits_needed(index) {
-        if cell.hp == 1 {
-            "tile-rock-crack2.webp"
-        } else {
+        if mine.hits_needed(index) - cell.hp == 1 {
             "tile-rock-crack1.webp"
+        } else {
+            "tile-rock-crack2.webp"
         }
     } else {
         match cell.kind {
             CellKind::Hard => "tile-hard.webp",
-            CellKind::Chest => "tile-chest.webp",
             _ => "tile-rock.webp",
         }
     };
     Some(key.into())
 }
 
+fn reward_icon(mine: &Mine, index: usize) -> Option<String> {
+    let cell = &mine.cells[index];
+    if !cell.revealed {
+        return None;
+    }
+    match cell.kind {
+        CellKind::Chest => match cell.key.as_str() {
+            "coin" => Some("coin.webp".into()),
+            "bomb" => Some("tool-bomb.webp".into()),
+            _ => None, // Older saves did not record the contents.
+        },
+        CellKind::Ore | CellKind::Fossil => tile_key(mine, index),
+        _ => None,
+    }
+}
+
+fn has_artifact(cell: &mine::MineCell) -> bool {
+    cell.revealed
+        && matches!(
+            cell.kind,
+            CellKind::Chest | CellKind::Ore | CellKind::Fossil | CellKind::Ladder
+        )
+}
+
+// Stand beside newly uncovered treasure so the entire sprite remains visible.
+fn miner_tile(mine: &Mine) -> usize {
+    let target = mine.stand;
+    if !has_artifact(&mine.cells[target]) {
+        return target;
+    }
+    mine.cells
+        .iter()
+        .enumerate()
+        .position(|(i, cell)| {
+            cell.revealed
+                && !has_artifact(cell)
+                && (i / COLUMNS).abs_diff(target / COLUMNS)
+                    + (i % COLUMNS).abs_diff(target % COLUMNS)
+                    == 1
+        })
+        .unwrap_or(target)
+}
+
 impl PiggyPanel {
+    fn miner(&self, mine: &Mine, shared: bool) -> AnyElement {
+        let edge = if shared { 23. } else { 35. };
+        let pig = div()
+            .absolute()
+            .bottom(px(0.))
+            .left(px(0.))
+            .size(px(edge))
+            .child(self.pig_portrait(edge))
+            .when(!shared, |v| {
+                v.child(
+                    div()
+                        .absolute()
+                        .right(px(-4.))
+                        .top(px(-3.))
+                        .child(mine_art(pick_icon(mine.pickaxe), 17.)),
+                )
+            });
+        let intensity = f32::from(self.view.anim_intensity) / 100.;
+        if intensity > 0. && mine.last_action_at_ms > 0 {
+            pig.with_animation(
+                ("miner-hop", mine.digs as usize),
+                Animation::new(Duration::from_millis(330)),
+                move |v, phase| v.bottom(px((phase * std::f32::consts::PI).sin() * 5. * intensity)),
+            )
+            .into_any_element()
+        } else {
+            pig.into_any_element()
+        }
+    }
+
     /// A detached mine does not own the route of the main panel.
     fn mine_action(
         &mut self,
@@ -308,6 +381,7 @@ impl PiggyPanel {
             .border_2()
             .border_color(rgb(0xd0c1a6))
             .bg(rgb(BORDER));
+        let miner = miner_tile(mine);
         for (i, cell) in mine.cells.iter().enumerate() {
             let reachable = mine.can_dig(i);
             let blast = !cell.revealed && self.mine_ui.in_blast(i);
@@ -321,8 +395,33 @@ impl PiggyPanel {
                 .overflow_hidden()
                 .bg(rgb(0xf8f2e5));
             if let Some(key) = tile_key(mine, i) {
-                let rock = key.starts_with("tile-rock") || key == "tile-hard.webp";
-                tile = tile.child(mine_art(&key, if rock { TILE } else { 32. }));
+                let art = if i == miner && has_artifact(cell) {
+                    div()
+                        .absolute()
+                        .top(px(0.))
+                        .right(px(0.))
+                        .child(mine_art(&key, 26.))
+                        .into_any_element()
+                } else {
+                    mine_art(&key, if has_artifact(cell) { 32. } else { TILE })
+                };
+                tile = tile.child(art);
+            }
+            if cell.kind == CellKind::Chest
+                && let Some(key) = reward_icon(mine, i)
+            {
+                tile = tile.child(
+                    div()
+                        .absolute()
+                        .right(px(0.))
+                        .bottom(px(0.))
+                        .rounded_full()
+                        .bg(rgb(GOLD_BG))
+                        .child(mine_art(&key, 16.)),
+                );
+            }
+            if i == miner {
+                tile = tile.child(self.miner(mine, has_artifact(cell)));
             }
             if reachable || blast {
                 tile = tile.child(
