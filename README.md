@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/pig.png" width="96" alt="小猪"></p>
 <h1 align="center">piggy</h1>
 <p align="center">
-  <a href="https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.4"><img alt="v0.1.4" src="https://img.shields.io/badge/release-v0.1.4-e07882"></a>
+  <a href="https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.5"><img alt="v0.1.5" src="https://img.shields.io/badge/release-v0.1.5-e07882"></a>
   <img alt="Linux | Windows" src="https://img.shields.io/badge/Linux%20%7C%20Windows-x86__64-397b91">
   <img alt="Rust 1.97" src="https://img.shields.io/badge/Rust-1.97-b65b29">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-498561"></a>
@@ -25,27 +25,32 @@
 
 从 [GitHub Releases](https://github.com/CLICGGER-TYPES/piggy/releases) 下载对应系统的 **x86_64 完整包**，解压时保留整个目录结构。旧版若缺少 `piggy.update.pub`，需先手动安装一次带公钥的新版完整包。首次使用无需安装 Rust，也无需单独启动房间服务。
 
-| 系统 | v0.1.4 安装包 | 启动 |
+| 系统 | v0.1.5 安装包 | 启动 |
 | --- | --- | --- |
-| Windows | [piggy-0.1.4-windows-x86_64.zip](https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.4/piggy-0.1.4-windows-x86_64.zip) | 全部解压后双击 `piggy.exe`。点击托盘小猪打开面板，右键可隐藏面板或退出。 |
-| Linux | [piggy-0.1.4-linux-x86_64.tar.gz](https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.4/piggy-0.1.4-linux-x86_64.tar.gz) | 用 `tar -xzf piggy-0.1.4-linux-x86_64.tar.gz` 解压，进入解压目录运行 `./piggy`。 |
+| Windows（推荐一键安装/升级） | [Piggy-Setup-0.1.5-windows-x86_64.exe](https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.5/Piggy-Setup-0.1.5-windows-x86_64.exe) | 双击向导完成安装或原地覆盖升级，自动关闭旧进程、备份并导入旧版/便携存档。 |
+| Windows（便携压缩包） | [piggy-0.1.5-windows-x86_64.zip](https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.5/piggy-0.1.5-windows-x86_64.zip) | 全部解压后双击 `piggy.exe`。点击托盘小猪打开面板，右键可隐藏面板或退出。 |
+| Linux | [piggy-0.1.5-linux-x86_64.tar.gz](https://github.com/CLICGGER-TYPES/piggy/releases/download/v0.1.5/piggy-0.1.5-linux-x86_64.tar.gz) | 用 `tar -xzf piggy-0.1.5-linux-x86_64.tar.gz` 解压，进入解压目录运行 `./piggy`。 |
 
 **第一次见面**，戳开纸盒，给小猪起个名字。左键摸摸，按住拖动，右键打开面板。解压目录可写时，存档放在旁边的 `save-data/`。只读安装会使用下文的用户数据目录。手动换包前先退出小猪并备份存档。
 
 ### 国内网盘（夸克网盘）
 
-- **首次下载（国内直链）**：前往固定的[夸克网盘分享](https://pan.quark.cn/s/2c97245679ad)；也可打开不变的[夸克总目录](https://pan.quark.cn/s/0ef88e5bda2d)。下载后，按同目录或 [v0.1.4 发布页](https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.4) 的 `SHA256SUMS.txt` 核对文件。
-- **从 v0.1.0 或 v0.1.2 升级**：先退出小猪并备份存档。手动下载一次 v0.1.4 完整包并解压，保留已有的 `save-data/`；之后即可使用新版内的版本提醒与历史体验入口。
+- **Windows 国内直链**：前往固定的[夸克网盘分享](https://pan.quark.cn/s/2c97245679ad)下载 `Piggy-Setup-0.1.5-windows-x86_64.exe`；也可打开不变的[夸克总目录](https://pan.quark.cn/s/0ef88e5bda2d)。下载后，可按 [v0.1.5 发布页](https://github.com/CLICGGER-TYPES/piggy/releases/tag/v0.1.5) 的 `SHA256SUMS.txt` 核对文件。
+- **从旧版本升级**：Windows 直接运行新版 `Piggy-Setup-0.1.5-windows-x86_64.exe`（便携版放到旧目录旁双击即可自动导入存档）；或安装新版后在「设置 → 版本更新」一键自动更新。Linux 直接通过 GitHub 发布页或内置更新下载完整包。
 
 ## 穿搭与换肤（源码版）
 
-在换肤页的「自由穿搭」选择底色、头饰、服装、脸饰、背饰或小物。再点已选配饰可以卸下。底色始终保留。「套装库」提供 36 套搭配和 8 款经典外观。经典皮肤沿用原有解锁条件。「扩展与自定」可以保存、重穿和删除自己的搭配，也可以导入整套 ZIP 皮肤。切回经典或 ZIP 会停用分层显示，已收藏的穿搭会保留。
+在穿搭页的「自由搭」里，可以从 18 款肤色中挑选底色，再搭配服饰、头饰、面饰、手持和背饰。再次点击已选配饰即可卸下。点「保存当前搭配」收藏造型，到「套装」里重穿或删除收藏。这里也能切回素颜或使用已导入的皮肤。
 
-桌宠和我的家园共用 46 件穿搭部件，其中 12 件免费解锁；商店款按普通 65、稀有 160、史诗 320 金币定价，八种跨槽位主题礼盒按未拥有部件合计价的八折出售，涵盖邮差职场、田园暖阳、千禧梦核、星空魔法、复古学院、国风雅集、消防巡游和温柔冬日。另有 5 件盲盒限定款，单抽 120、五连抽 540 金币；稀有度概率为普通 69%、稀有 24%、史诗 6%、限定 1%，每五抽若仍有未拥有款则保证抽中一件未拥有款，重复款按稀有度返还 40/70/120/180 金币。旧存档中已穿的部件会迁移为永久解锁。更新时请保留安装目录的 `assets/wardrobe/`。邮差、园丁、雨衣、画家、消防员和音乐家旧整皮已退役；新版造型在套装库中。园丁职业不变。
+「套装」提供 42 套搭配。薄荷小猪沿用免费的薄荷汽水肤色，厨师、宇航员、侦探、天使、海盗和魔法师可整套穿戴，也可拆开混搭。旧存档中已解锁的外观会自动获得对应单品。完成厨师或宇航员工作可获得相应的职业套装，太空旅行仍需要宇航员职业记录。
+
+桌宠和我的家园共用 68 件穿搭部件，其中 14 件免费、4 件职业解锁。商店款按普通 65、稀有 160、史诗 320 金币定价，12 种跨槽位主题礼盒按未拥有部件合计价的八折出售。另有 5 件盲盒限定款，单抽 120、五连抽 540 金币；稀有度概率为普通 69%、稀有 24%、史诗 6%、限定 1%，每五抽若仍有未拥有款则保证抽中一件未拥有款，重复款按稀有度返还 40/70/120/180 金币。旧存档中已穿的部件会迁移为永久解锁。更新时请保留安装目录的 `assets/wardrobe/`。邮差、园丁、雨衣、画家、消防员和音乐家旧整皮已退役；新版造型在「套装」中。园丁职业不变。
 
 ### 自制穿搭包
 
-将文件放在当前存档目录的 `wardrobe-packs/<包名>/`，重启后读取。每个目录包含 `manifest.json` 和所引用的透明 PNG。可参考 [官方清单](assets/wardrobe/manifest.json)，例如只增加一顶帽子和一套搭配时可写成
+在穿搭页下方导入 ZIP。穿搭包的根目录应有 `manifest.json`，图片可放在子目录，安装后重启即可使用。导入的单品在本地免费穿戴，不进入商店或盲盒。旧版 `skin.json` 皮肤包也能导入。
+
+也可以将文件放在当前存档目录的 `wardrobe-packs/<包名>/`，重启后读取。每个目录包含 `manifest.json` 和所引用的透明 PNG。可参考 [官方清单](assets/wardrobe/manifest.json)，例如只增加一顶帽子和一套搭配时可写成
 
 ```json
 {
@@ -65,6 +70,15 @@
 - 先载入官方清单，再按目录名合并扩展。自定义 ID 请加前缀，重名不会替换内置部件。官方目录可用 `PIGGY_WARDROBE_DIR` 指向含清单的目录。缺图时角色可以回到默认外观。
 - `rarity` 支持 Common、Rare、Epic、Limited；`source` 支持 Free、Shop、BlindBox、Career、Extension。官方清单定义免费、商店和盲盒部件的来源、定价与分组，当前经济参数见本节开头的衣橱说明。
 - 离线复查可在仓库根运行 `cargo run --offline -p piggy-core --example wardrobe_qa -- <帧目录>`，再运行 `python3 scripts/wardrobe_qa.py <帧目录> <拼图.png> --font <中文字体.ttc>`。拼图使用 Pillow，重新绘制图层还需 librsvg 的 `rsvg-convert`。
+
+## v0.1.5 更新内容
+
+- **三大桌宠互动剧场**：洗澡升级为 8 段完整冲澡剧场（浴缸滑入、拉帘冲澡、甩水、毛巾擦干、金星闪亮）；道具玩耍触发双猪聚会（异色小猪来访追逐转圈、DuangDuang 贴撞与拱屁股）；吃饭升级为餐桌跳凳、食物弹现、伪随机自然咬痕与手帕擦嘴。
+- **桌面抛掷物理、挥手驱虫与灵动细节**：小猪/中猪/大猪全阶段支持桌面抛掷弹跳与 MC 风格摔晕动效；脏污或生病时摸猪先挥手驱赶苍蝇与病毒再摸头并聚拢爱心；新增柔和椭圆接地影、严重度分级蚊虫、大墓碑与环绕飞舞的小猪幽灵，以及在线奖励一键全领。
+- **18 款肤色与六层自由穿搭**：经典皮肤全部拆分为独立穿搭部件，扩展至 18 款官方肤色、68 件部件与 42 套套装，桌宠与 3D 我的家园实时同步，支持穿搭商店、主题礼盒、保底盲盒与自定义 ZIP 导入。
+- **3D 猪屋 402 款 CC0 家具与模拟人生 4 式建房**：接入 402 款 CC0 3D 家具模型、左右建房抽屉与幽灵预览拖拽摆放/旋转，修复床上小憩高度贴合与滚轮/重选问题。
+- **原生农场与宝石矿场重制**：Rust/GPUI 原生农场与矿场体验升级，大农场新增帮工猪巡逻干活动画，宝石矿场重制紧凑方格、矿工猪跟随与宝箱/化石掉落。
+- **标准 3×3 九宫格与一键更新/Windows 安装器**：统一基础面板九宫格与高度消除翻页跳动；淘汰零散单文件更新包，改为完整包一键原地更新并新增中文向导式 Windows 一键安装/升级器（`.exe`），自动备份并迁移旧存档。
 
 ## v0.1.4 更新内容
 
@@ -144,19 +158,19 @@ Linux 下使用 Vulkan、Mutter 120 Hz 虚拟屏和 1152 × 756 的家园窗口�
 
 「创建房间」自动启动本机局域网服务，随机分配 TCP 端口，通过 UDP 47826 发现房间。离开房间或退出程序会关服。局域网默认明文传输，仅在可信网络中使用。设置密码后房主复制的邀请码含密码，只分享给受邀者。
 
-「加入房间」可点附近房间，或在同一个输入框粘贴邀请码、输入 `主机:端口`、`主机:端口/房间号` 或六位房间号。仅输入地址适用于独立单房间主机。仅输入房间号会先查附近房间，再查手动配置的服务器。需要自建公网服务时，在可选设置中选择「服务器」，填写地址、TLS、接入密钥和 CA 路径。详见[房间服务](https://github.com/CLICGGER-TYPES/piggy/tree/v0.1.4/services/piggy-room)。
+「加入房间」可点附近房间，或在同一个输入框粘贴邀请码、输入 `主机:端口`、`主机:端口/房间号` 或六位房间号。仅输入地址适用于独立单房间主机。仅输入房间号会先查附近房间，再查手动配置的服务器。需要自建公网服务时，在可选设置中选择「服务器」，填写地址、TLS、接入密钥和 CA 路径。详见[房间服务](https://github.com/CLICGGER-TYPES/piggy/tree/v0.1.5/services/piggy-room)。
 
 ### 版本更新
 
 启动后异步检查 GitHub 发布列表，每 6 小时复查。默认只提示稳定版。打开「设置 → 版本更新 → 接收 RC 预发布版更新」后，偏好立即存档并重新检查。按版本顺序选择稳定版或候选版，例如从 `0.1.5-rc.2` 更新到 `0.1.5`。关闭开关不会降级当前版本。
 
-选择「一键更新 (保留存档)」下载完整包，支持断点续传和镜像。程序用 `piggy.update.pub` 验证清单中对应平台的包签名，核对版本、通道、标签、字节数和 SHA-256 后才解压。点击「立即重启完成更新」会断开联机、关闭本实例的 3D 场景，并替换主程序、房间服务、`libexec/`、`assets/`、`docs/`、公钥和随包说明文件。请将个人资料放在这些受管目录之外。更新保留 `save-data/` 和其它非受管文件。替换失败会尝试还原备份。Windows 需要允许系统 PowerShell 运行本地更新脚本。无法自动更新时可使用下方手动下载入口。
+选择「立即更新」下载完整包，支持断点续传和镜像。程序用 `piggy.update.pub` 验证清单中对应平台的包签名，核对版本、通道、标签、字节数和 SHA-256 后才解压。下载完成后自动断开联机、关闭本实例的 3D 场景，替换主程序、房间服务、`libexec/`、`assets/`、`docs/`、公钥和随包说明文件，然后自动重启。请将个人资料放在这些受管目录之外。更新保留 `save-data/` 和其它非受管文件。替换失败会尝试还原备份。Windows 需要允许系统 PowerShell 运行本地更新脚本。无法自动更新时可使用下方手动下载入口。
 
 「设置 → 版本更新 → 历史版本」可选 v0.1.0 或 v0.1.2 并查看 Linux / Windows 完整包。打开旧版前需要二次确认；程序下载并核对固定的官方包大小和 SHA-256，在独立目录中解压，并从当前存档安全复制出独立副本。旧版的进度不会覆盖当前存档。返回当前版时关闭旧版窗口，再照常启动当前版本。v0.1.1 和其他未登记版本只提供官方页面，不提供切换执行入口。
 
-- 在「配置镜像与网盘」保存镜像目录、清单网址或含 `{url}` 的代理模板。多个镜像用逗号分隔。可通过 `PIGGY_UPDATE_MIRRORS` 覆盖。网络代理在「系统网络」配置。
+- 在「高级设置」保存镜像目录、清单网址或含 `{url}` 的代理模板。多个镜像用逗号分隔。可通过 `PIGGY_UPDATE_MIRRORS` 覆盖。网络代理在「系统网络」配置。
 - 下载先尝试清单的 `url`，再试 `mirrors` 中的完整文件网址，最后试本机配置的镜像。发布清单可附 `pan_url` 和 `pan_label` 供手动下载。
-- 默认夸克备用分享为[固定链接](https://pan.quark.cn/s/2c97245679ad)，原有自定义网盘地址可通过界面或 `PIGGY_FALLBACK_DOWNLOAD_URL` 保留设置。网盘文件需核对版本后手动使用。原有 `PIGGY_UPDATE_URL`、`PIGGY_UPDATE_MANIFEST` 和本地 `piggy.update.json` 仍优先于默认签名清单检查地址。
+- Windows 可用[夸克网盘一键更新包（.exe）](https://pan.quark.cn/s/2c97245679ad)。把安装器放进旧便携版目录再双击，可导入同目录或 `save-data/` 下的存档。安装版使用 `%LOCALAPPDATA%\Piggy`，升级前会在其中的 `backups` 备份。Linux 手动下载使用 GitHub 完整包。可用 `PIGGY_UPDATE_URL` 或 `PIGGY_UPDATE_MANIFEST` 指向签名清单。
 
 ## 从 dsh-piggy 切换
 
@@ -209,7 +223,7 @@ const event = { version: 1, source: "opencode", id: "session-42/turn-7", type: "
 
 ## 从源码构建
 
-仓库固定 Rust 1.97.1。Windows 需要 Visual Studio C++ 构建工具、Windows SDK 和 `fxc.exe`。Linux 依赖见 [CI 工作流](https://github.com/CLICGGER-TYPES/piggy/blob/v0.1.4/.github/workflows/ci.yml)。在仓库根目录构建两个工作区。Windows 构建、测试和 Clippy 都要显式指定 `--target x86_64-pc-windows-msvc`，让目标程序静态链接 CRT，宿主过程宏保持动态链接。在 PowerShell 中也可先设置 `$env:CARGO_BUILD_TARGET = "x86_64-pc-windows-msvc"`，再运行以下命令。
+仓库固定 Rust 1.97.1。Windows 需要 Visual Studio C++ 构建工具、Windows SDK 和 `fxc.exe`。Linux 依赖见 [CI 工作流](https://github.com/CLICGGER-TYPES/piggy/blob/v0.1.5/.github/workflows/ci.yml)。在仓库根目录构建两个工作区。Windows 构建、测试和 Clippy 都要显式指定 `--target x86_64-pc-windows-msvc`，让目标程序静态链接 CRT，宿主过程宏保持动态链接。在 PowerShell 中也可先设置 `$env:CARGO_BUILD_TARGET = "x86_64-pc-windows-msvc"`，再运行以下命令。
 
 ```sh
 cargo build --locked --release -p piggy-gpui --bin piggy -p piggy-room --bin piggy-room
@@ -225,7 +239,7 @@ cargo build --locked --release --manifest-path apps/piggy-scene/Cargo.toml --bin
 
 发布需要仓库 Secret `PIGGY_RELEASE_KEY_HEX`（32 字节 Ed25519 私钥种子的十六进制表示）和变量 `PIGGY_RELEASE_PUBKEY_HEX`（对应公钥）。工作流校验标签与 `VERSION` 一致，稳定版如 `v0.1.5` 正常发布，`v0.1.5-rc.2` 等带预发布后缀的版本发布为 GitHub Pre-release。
 
-每个平台的 `latest.json` 条目保留旧客户端使用的主程序签名字段，新增 `package` 完整包描述。签名内容由 Rust 的 `package_payload` 统一生成，绑定版本、通道、标签、类型、大小、摘要和地址。只在缺少 `package` 时走旧的单文件流程。发布的 `SHA256SUMS.txt` 覆盖两个便携包、两个主程序更新文件及清单。
+`latest.json` 按平台列出完整归档包，Windows 另含 `installer`。工作流使用 Inno Setup 6 编译中文向导，通过 Rust 的 `sign-update-manifest` 和 `verify-update-manifest` 签发并核验三个文件，签名绑定版本、通道、标签、类型、大小、摘要和地址。`SHA256SUMS.txt` 覆盖两个归档包、安装器和清单。夸克只上传 `Piggy-Setup-<版本>-windows-x86_64.exe`。
 
 </details>
 
